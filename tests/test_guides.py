@@ -28,6 +28,8 @@ from pprl._destroy import RECEIPTS, receipt_name
 from pprl._guides import (
     DEPLOYMENT_FILE,
     GUIDE_ROLES,
+    GUIDE_STEPS,
+    TEMPLATES,
     guide_name,
     guides,
     render,
@@ -57,6 +59,11 @@ WALKTHROUGH = SOURCE_ROOT / "docs" / "walkthrough.md"
 _CITED = re.compile(r"^> \*\*Guide:\*\* (\w+) guide, steps? ([^.]+)\.$", re.MULTILINE)
 # A walkthrough step's pprl commands, without their arguments
 _WALKTHROUGH_COMMAND = re.compile(r"^(pprl \w+)", re.MULTILINE)
+# A guide's mention of a step or two by number, such as "step 7",
+# "steps 1 to 3" or "steps 6 and 7"
+_STEP_CITED = re.compile(r"\bsteps? (\d+)(?: (to|and) (\d+))?")
+# A step number written into a template, in a heading or after "step"
+_STEP_WRITTEN = re.compile(r'class="step">\d|\bsteps? (?:\$step_\w+ (?:to|and) )?\d')
 
 
 def _guide_steps(page: str) -> dict[str, str]:
@@ -263,6 +270,40 @@ class TestGuides:
         for name, page in pages.items():
             assert f"pprl {RELEASE}, generated at {shown}." in page, name
             assert f"This guide was generated at {shown} for " in page, name
+
+    @pytest.mark.parametrize("name", list(_example()[1]))
+    def test_steps_numbered(self, guides: dict, name: str) -> None:
+        """A guide's steps are numbered 1 to N, one for each of its role's steps."""
+        role, _ = _example()[1][name]
+        numbers = list(_guide_steps(guides[name]))
+        expected = [str(n) for n in range(1, len(GUIDE_STEPS[role]) + 1)]
+        assert numbers == expected, f"{name} numbers its steps {numbers}"
+
+    @pytest.mark.parametrize("name", list(_example()[1]))
+    def test_steps_cited(self, guides: dict, name: str) -> None:
+        """Every step a guide cites by number is one of its own steps.
+
+        In "steps N to M", N also comes before M.
+        """
+        page = guides[name]
+        sections = _guide_steps(page)
+        problems = []
+        for cited in _STEP_CITED.finditer(page):
+            first, joined, last = cited.groups()
+            if missing := [n for n in (first, last) if n and n not in sections]:
+                problems.append(f"{cited.group()!r}: no step {missing}")
+            elif joined == "to" and int(first) >= int(last):
+                problems.append(f"{cited.group()!r}: not in order")
+        assert not problems, "\n".join(problems)
+
+    @pytest.mark.parametrize(
+        "template", sorted(p.name for p in TEMPLATES.glob("*.html"))
+    )
+    def test_no_written_step_numbers(self, template: str) -> None:
+        """A template refers to each step by its name, never by a number."""
+        text = read_text(TEMPLATES / template)
+        written = [m.group() for m in _STEP_WRITTEN.finditer(text)]
+        assert not written, f"{template} writes step numbers: {written}"
 
     @pytest.mark.parametrize("name", list(_example()[1]))
     def test_guide_matches_code(self, guides: dict, name: str) -> None:

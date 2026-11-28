@@ -84,6 +84,37 @@ TIMES = ("bundles", "secrets", "hash", "link", "review", "pack", "merge", "destr
 GUIDE_ROLES = (*AGENTS, "host", Role.COORDINATOR)
 # The roles other than the sites that each name a contact in deployment.yml.
 CONTACT_ROLES = (Role.COORDINATOR, *AGENTS, "host")
+# Each role's steps, in the order its guide shows them. A template refers to
+# a step only as $step_<name>, which is the step's number.
+GUIDE_STEPS = {
+    Role.SITE: (
+        "install",
+        "workspace",
+        "keys",
+        "export_tables",
+        "select",
+        "export_patients",
+        "clean",
+        "hash",
+        "pack",
+        "send_hashes",
+        "send_tables",
+        "end",
+    ),
+    Role.LINKAGE: ("install", "workspace", "link", "send", "delete_hashes"),
+    Role.MERGE: ("install", "workspace", "merge", "send", "end"),
+    "host": ("receive", "confirm"),
+    Role.COORDINATOR: (
+        "install",
+        "workspace",
+        "bundles",
+        "send_bundles",
+        "secrets",
+        "review",
+        "go_ahead",
+        "end",
+    ),
+}
 TEMPLATES = Path(__file__).parent / "templates"
 WHEEL_URL = (
     "https://github.com/TuftsCTSI/pprl/releases/download/"
@@ -346,6 +377,15 @@ def _merged_tables(rules: dict, folder: str) -> str:
     return "\n".join(items)
 
 
+def step_numbers(role: str) -> dict[str, int]:
+    """Return the number of each of a role's steps, from 1, keyed by its placeholder.
+
+    >>> step_numbers("host")
+    {'step_receive': 1, 'step_confirm': 2}
+    """
+    return {f"step_{name}": n for n, name in enumerate(GUIDE_STEPS[role], 1)}
+
+
 def _values(
     project: dict,
     deployment: dict,
@@ -389,6 +429,7 @@ def _values(
         "site_count": len(sites),
         "id": code(project["id"]),
         **times,
+        **step_numbers(role),
     }
     if role in (Role.SITE, *AGENTS):
         values["bundle"] = code(bundle_name(role, site), "file")
