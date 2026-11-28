@@ -159,9 +159,9 @@ pprl guides
 ```
 
 - `bundles` writes each role's bundle: `coordinator/outbox/site_a/site_a.pprl`, `coordinator/outbox/site_b/site_b.pprl`, `coordinator/outbox/linkage/linkage.pprl` and `coordinator/outbox/merge/merge.pprl`. None of them contains the secret.
-- `guides` writes a guide for each recipient next to its bundle, such as `coordinator/outbox/site_a/site_a.guide.html`. The coordinator's own guide, `coordinator/coordinator.guide.html`, is never sent. Open the guides in a browser: each one lists exactly the files and commands that its role uses in the steps below.
+- `guides` writes a guide for each other role next to its bundle, such as `coordinator/outbox/site_a/site_a.guide.html`. The coordinator's own guide, `coordinator/coordinator.guide.html`, is never sent. Open the guides in a browser: each one lists exactly the files and commands that its role uses in the steps below.
 
-A workspace's `outbox/` folder only ever holds files that its role sends to another role, in one folder per recipient.
+A workspace's `outbox/` folder only ever holds files that its role sends to another role, in one folder for each role it sends to.
 
 ## Step 4. Transfer: coordinator → every role
 
@@ -526,17 +526,25 @@ The merge agent sends site_a its merged dataset file. From `build/walkthrough`, 
 cp merge/outbox/site_a/site_a.merged.pprl site_a/
 ```
 
-## Step 29. Coordinator: waits for the merged dataset to arrive
+## Step 29. site_a participant: unpacks and stores the merged dataset
 
-> **Guide:** coordinator guide, step 8.
+> **Guide:** site guide, steps 12 and 13.
 
-The site_a participant tells the coordinator that the merged dataset file has arrived. There's nothing to run. The coordinator waits for this before the next step.
+In `site_a`, run:
+
+```text
+pprl unpack
+```
+
+`unpack` checks that the merged file was made from the tables that site_a sent, `site_a/outbox/merge/site_a.tables.pprl`, and unlocks it with site_a's private key. It writes the folder `site_a/merged/`, with one CSV file for each table: here, `merged/observation_period.csv`, with the 1,900 merged rows.
+
+In a real project, the site_a participant now moves `merged/` to the storage the organization has approved for the merged dataset, before opening any file in it, and tells the coordinator that the dataset is stored. Here, the data is made up, so open `merged/observation_period.csv` where it is. site_a's `pprl destroy`, in step 31, deletes it.
 
 ## Step 30. Coordinator: tells the roles to destroy the workspaces
 
 > **Guide:** coordinator guide, step 8.
 
-Once site_a confirms receipt of the merged dataset, the coordinator tells each site participant and the merge agent that the project's transfers are complete, and that the workspaces may be destroyed. No role destroys a workspace before this. There is no command for this; in a real project, it's a message.
+Once site_a says that the merged dataset is stored, the coordinator tells each site participant and the merge agent that the project's transfers are complete, and that the workspaces may be destroyed. No role destroys a workspace before this. There is no command for this; in a real project, it's a message.
 
 ## Step 31. site_a participant: destroys the workspace and sends the receipt
 
@@ -548,7 +556,7 @@ In `site_a`, run:
 pprl destroy
 ```
 
-This deletes every file in the workspace, the hashes, the secret file and the private key included. Then the site_a participant sends the receipt to the coordinator.
+This deletes every file in the workspace, the hashes, the secret file, the private key and `merged/` included. Then the site_a participant sends the receipt to the coordinator.
 
 From `build/walkthrough`, run:
 
@@ -608,8 +616,8 @@ pprl destroy
 
 This deletes the receipts the coordinator received, along with everything else, and leaves only the coordinator's receipt, `coordinator/outbox/coordinator/coordinator.receipt_<date>.txt`.
 
-Every workspace now holds only its receipt. In a real project, the only copy of the data left is the host's merged table: the study's dataset. Here, you can delete `build/walkthrough/` when you're done.
+Every workspace now holds only its receipt. In a real project, the only copy of the data left is the merged dataset, in each recipient site's approved storage: the study's dataset. Here, you can delete `build/walkthrough/` when you're done.
 
 ## Next steps
 
-`make demo` (or `uv run python -m tests.playground demo`) runs a project like this one automatically, and `make try` (or `uv run python -m tests.playground list`) lists individual usability scenarios to run. The README lists various commands you can run.
+`make demo` (or `uv run python -m tests.playground demo`) runs a project like this one automatically, and `make try` (or `uv run python -m tests.playground list`) lists individual usability scenarios to run. The README lists various commands you can run. [roles.md](roles.md) sets out who receives what in a project, which roles one person may hold together, and what pprl's encryption protects.

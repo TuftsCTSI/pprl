@@ -10,7 +10,6 @@ This software is used to perform privacy-preserving record linkage (PPRL) to det
 1. Each participating site (a hospital or health system) hashes patient identifiers. Similar records yield similar hashes, but the hashes can't be converted back to identifiers.
 2. Hashes are sent only to a linkage agent, who compares the hashes to detect any likely matches.
 3. Clinical data and linkages are sent to the merge agent, who produces a consolidated dataset.
-4. A designated host receives the merged dataset.
 
 ## Quick start
 
