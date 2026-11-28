@@ -24,6 +24,7 @@ from pprl import _messages as msg
 from pprl._io import read_strings_csv, read_text, write_text
 from pprl._shared import Member
 from tests.helpers import (
+    EXPECTED_OVERLAP,
     MERGE_TABLES,
     PROJECT_SETTINGS,
     SITE_TABLES,
@@ -245,6 +246,11 @@ BUNDLES = [
             ("hash_length", "the hash length", msg.HASH_LENGTH_INVALID),
             ("fill_ratio", "the fill ratio", msg.FILL_RATIO_INVALID),
             ("threshold", "threshold", msg.THRESHOLD_INVALID),
+            (
+                "expected_overlap",
+                "the expected overlap",
+                (msg.EXPECTED_OVERLAP_INVALID, "is missing"),
+            ),
             ("secret_check", "the same-secret check", msg.SECRET_CHECK_INVALID),
             ("tables", "the merge rules", msg.TABLES_NOT_SETTINGS),
         )
@@ -297,6 +303,34 @@ BUNDLES = [
         "gave a threshold above 1",
         msg.THRESHOLD_INVALID,
         config={"threshold": 1.5},
+    ),
+    Case(
+        "bundles",
+        "out-of-range",
+        "gave an expected overlap of 0",
+        (msg.EXPECTED_OVERLAP_INVALID, "is 0."),
+        config={"expected_overlap": 0},
+    ),
+    Case(
+        "bundles",
+        "out-of-range",
+        "gave an expected overlap above 1",
+        (msg.EXPECTED_OVERLAP_INVALID, "is 1.5"),
+        config={"expected_overlap": 1.5},
+    ),
+    Case(
+        "bundles",
+        "wrong-type",
+        "gave the expected overlap as a percentage, in text",
+        (msg.EXPECTED_OVERLAP_INVALID, "is 20%"),
+        config={"expected_overlap": "20%"},
+    ),
+    Case(
+        "bundles",
+        "wrong-type",
+        "gave an expected overlap for each pair of sites, instead of one share",
+        msg.EXPECTED_OVERLAP_INVALID,
+        config={"expected_overlap": {"site_a and site_b": 0.2}},
     ),
     Case(
         "bundles",
@@ -864,6 +898,7 @@ def _bundle_bytes(folder: Path) -> bytes:
             "role": "linkage",
             "sites": list(SITES),
             "threshold": THRESHOLD,
+            "expected_overlap": EXPECTED_OVERLAP,
             "secret_check": True,
         },
     )

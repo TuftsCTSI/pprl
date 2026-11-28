@@ -128,10 +128,11 @@ SITE_TABLES = {
 
 
 # The sites of a test project, the sites that receive its merged dataset,
-# and its linkage agent's threshold.
+# and its linkage agent's threshold and expected overlap.
 SITES = ("site_a", "site_b")
 RECIPIENTS = ("site_a",)
 THRESHOLD = 0.95
+EXPECTED_OVERLAP = 0.20
 
 # A test project's project.yml, as the coordinator writes it for pprl bundles
 # (see ``coordinator_workspace``).
@@ -143,6 +144,7 @@ PROJECT_SETTINGS = {
     "fields": SYNTH_FIELDS,
     **HASH_SIZES,
     "threshold": THRESHOLD,
+    "expected_overlap": EXPECTED_OVERLAP,
     "secret_check": True,
     "tables": MERGE_TABLES,
 }
@@ -196,6 +198,7 @@ def write_bundle(folder: Path, **settings: object) -> dict:
         "linkage": {
             "sites": list(SITES),
             "threshold": THRESHOLD,
+            "expected_overlap": EXPECTED_OVERLAP,
             "secret_check": True,
         },
         "merge": {

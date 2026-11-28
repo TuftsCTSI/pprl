@@ -13,6 +13,8 @@ there to make the folder their workspace:
     hash_length: 1024                # bits in each hash
     fill_ratio: 1.0                  # bits set by all fields / hash_length
     threshold: 0.80
+    expected_overlap: 0.20           # a guess at the share of the smaller
+                                     # site's records that link
     secret_check: true               # whether link runs the same-secret check
     tables: {...}                    # each table's selection and merge rules
 
@@ -62,7 +64,7 @@ from ._merge import check_tables, table_columns
 from ._messages import Label
 from ._pprl_file import PprlFileError, file_name
 from ._rules import check_site_tables
-from ._shared import RELEASE, Member, Role, is_text, outbox
+from ._shared import RELEASE, Member, Role, is_number, is_text, outbox
 from ._ui import ValidationContext, add_work, advance, finish_progress, ok_user
 
 if TYPE_CHECKING:
@@ -84,6 +86,7 @@ PROJECT_KEYS = (
     "project_salt",
     "record_salt",
     "threshold",
+    "expected_overlap",
     "secret_check",
     "tables",
 )
@@ -100,6 +103,20 @@ def _check_name(ctx: ValidationContext, name: object) -> bool:
         return True
     ctx.fail(Label.PROJECT_NAME, msg.PROJECT_NAME_INVALID(value=_wording.shown(name)))
     return False
+
+
+def _check_expected_overlap(ctx: ValidationContext, value: object) -> None:
+    """Check `expected_overlap`, the coordinator's guess at how much links.
+
+    It is the share of the smaller site's records expected to link, one
+    share for every pair of sites: a number above 0, up to 1. It is a guess,
+    so pprl never stops for it.
+    """
+    if not (is_number(value) and 0 < value <= 1):
+        ctx.fail(
+            Label.EXPECTED_OVERLAP,
+            msg.EXPECTED_OVERLAP_INVALID(value=_wording.shown(value)),
+        )
 
 
 def _check_secret_check(ctx: ValidationContext, value: object) -> None:
@@ -213,6 +230,7 @@ def check_project(ctx: ValidationContext, project: dict) -> bool:
     check_number_in_range(
         ctx, Label.THRESHOLD, msg.THRESHOLD_INVALID, project.get("threshold")
     )
+    _check_expected_overlap(ctx, project.get("expected_overlap"))
     _check_secret_check(ctx, project.get("secret_check"))
     id_column = project["id"] if id_ok else None
     if check_tables(ctx, project.get("tables"), id_column):

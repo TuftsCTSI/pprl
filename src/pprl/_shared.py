@@ -56,7 +56,7 @@ ROLE_KEYS = {
         "record_salt",
         "tables",
     ),
-    Role.LINKAGE: ("sites", "threshold", "secret_check"),
+    Role.LINKAGE: ("sites", "threshold", "expected_overlap", "secret_check"),
     Role.MERGE: ("id", "sites", "recipients", "tables"),
 }
 

@@ -99,6 +99,7 @@ class TestBundleContents:
             assert "secret" not in data, f"{name} has no secret"
         assert bundles["linkage.pprl"]["threshold"] == 0.95
         assert bundles["linkage.pprl"]["secret_check"] is True
+        assert bundles["linkage.pprl"]["expected_overlap"] == 0.20
         assert bundles["merge.pprl"]["sites"] == ["site_a", "site_b", "site_c"]
         assert bundles["merge.pprl"]["recipients"] == ["site_a"]
         assert [b["recipient"] for b in site_bundles] == [True, False, False], (
@@ -157,6 +158,14 @@ class TestBundleContents:
                         assert key in bundle, (project, path.name, key)
                     expected = given.get(key) if site else None
                     assert bundle.get(key) == expected, (project, path.name, key)
+
+    def test_expected_overlap_to_linkage_agent_only(self, tmp_path: Path) -> None:
+        """project.yml's expected_overlap reaches only the linkage agent."""
+        _coordinator(tmp_path, expected_overlap=0.35)
+        for path in _outbox(tmp_path).glob("*/*.pprl"):
+            bundle = _bundle.read(path)
+            linkage = bundle["role"] == "linkage"
+            assert bundle.get("expected_overlap") == (0.35 if linkage else None), path
 
     def test_secret_check_to_linkage_agent_only(self, tmp_path: Path) -> None:
         """project.yml's secret_check reaches only the linkage agent, which runs link.

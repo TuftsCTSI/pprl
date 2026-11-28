@@ -962,6 +962,12 @@ THRESHOLD_INVALID = Message(
     "Give a number such as `threshold: 0.80`.",
     kind=SETTINGS,
 )
+EXPECTED_OVERLAP_INVALID = Message(
+    "`expected_overlap` should be a positive number ≤1, but it is {value}.",
+    "Give your guess at the share of the smaller site's records that link, such "
+    "as `expected_overlap: 0.20`.",
+    kind=SETTINGS,
+)
 HASH_LENGTH_INVALID = Message(
     "`hash_length` should be a whole number of bits, a multiple of 8, from {lo} "
     "to {hi} and at least 8 for each field, but is {value}.",
@@ -1660,6 +1666,7 @@ class Label:
     FIELDS = "fields"
     ID_COLUMN = "id"
     THRESHOLD = "threshold"
+    EXPECTED_OVERLAP = "expected_overlap"
     HASH_LENGTH_SETTING = "hash_length"
     FILL_RATIO = "fill_ratio"
     XOR_FOLDS = "xor_folds"
