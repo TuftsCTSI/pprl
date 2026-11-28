@@ -289,12 +289,10 @@ DESTROY_NOTE_RELEASE = Message(
     "This workspace was created with pprl {release}; this is pprl {version}."
 )
 # Who receives what each role sends.
-RECIPIENTS = {
+SENT_TO = {
     "linkage": "the linkage agent",
     "merge": "the merge agent",
-    "host": "the host",
     "coordinator": "the coordinator",
-    "recipients": "each bundle's recipient",
 }
 DESTROY_PROMPT = 'To delete these files permanently, type "yes": '
 DESTROY_YES = "yes"
@@ -443,8 +441,16 @@ DESTROY_LIMITS = (
     "history, retention policies and backups; OneDrive keeps deleted files for up "
     "to 93 days), so follow these up. Nor can it "
     "delete files you sent on, such as hashes at the linkage agent: each "
-    "recipient destroys the copies received, and confirms that. Your drive's "
+    "role that receives a file destroys its copy, and confirms that. Your drive's "
     "encryption protects data left on the drive after deletion."
+)
+# Who may receive the merged dataset, stated in the site, merge and
+# coordinator guides.
+DISCLOSURE = (
+    "The merged dataset holds data from every site, so sending it to each "
+    "recipient site must meet the IRB's requirements and any applicable laws. "
+    "Which sites may receive it is the IRB's decision, and pprl does not "
+    "enforce it."
 )
 CONTACTS_INVALID = Message(
     "`contacts` should give the name and email address of one person for each "
@@ -485,7 +491,7 @@ GUIDE_EXISTS = Message(
     "To write them again, first delete every earlier guide.",
 )
 WROTE_GUIDES = Message(
-    "Wrote {guides}, one for each recipient, and {own}, for you.",
+    "Wrote {guides}, one for each other role, and {own}, for you.",
 )
 
 # ---------------------------------------------------------------------------
@@ -1829,7 +1835,7 @@ HELP_READS = {
 HELP_WRITES = {
     "folder": Message("{name}, a CSV file per table"),
     "kept": Message("{names}, kept in this workspace"),
-    "sent": Message("{names}, for {recipient}"),
+    "sent": Message("{names}, for {role}"),
     "each recipient": Message("{names}, for each recipient site"),
 }
 # The files that the other commands read and write.
@@ -1844,14 +1850,14 @@ HELP_FILES = {
         "sweep.yml, and the files it names",
         "a CSV file of the results",
     ),
-    "bundles": ("project.yml", "every role's bundle, in outbox/<recipient>/"),
+    "bundles": ("project.yml", "every role's bundle, in outbox/<role>/"),
     "secrets": (
         "project.yml, and each site's public key",
         "each site's secret file, in outbox/<site>/",
     ),
     "guides": (
         "project.yml and deployment.yml",
-        "every other role's guide, in outbox/<recipient>/, and coordinator.guide.html",
+        "every other role's guide, in outbox/<role>/, and coordinator.guide.html",
     ),
     "review": ("linkage_report.pprl", "linkage_report.svg, beside it"),
     "destroy": (

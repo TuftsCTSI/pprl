@@ -11,7 +11,6 @@ deployment.yml, next to project.yml:
       site_b: {name: Ben Example, email: ben@example.org}
       linkage: {name: Lee Example, email: lee@example.org}
       merge: {name: Max Example, email: max@example.org}
-      host: {name: Hal Example, email: hal@example.org}
     times:  # planned times, for scheduling; no command reads them
       bundles: 2026-11-16 09:00  # bundles and guides sent
       secrets: 2026-11-16 09:30  # secrets generated and sent
@@ -24,13 +23,13 @@ deployment.yml, next to project.yml:
     wheel: https://...     # optional: where pprl is installed from, and its
                            # #sha256=... if known
 
-``pprl guides`` writes a guide for each recipient into its outbox folder,
-next to its bundle: outbox/site_a/site_a.guide.html and one for each other
+``pprl guides`` writes every other role's guide into that role's outbox
+folder, next to its bundle: outbox/site_a/site_a.guide.html and one for each other
 site, outbox/linkage/linkage.guide.html and outbox/merge/merge.guide.html.
 The coordinator's own guide, coordinator.guide.html, is never sent, so it
 goes in the workspace itself. Every guide names the installed pprl release, as the
 bundles do. A guide holds nothing from another role's bundle unless its own
-recipient needs it.
+role needs it.
 
 Wherever a guide says to send a file, it names the person who receives it.
 Questions and problems always go to the coordinator.
@@ -82,7 +81,7 @@ TIMES = ("bundles", "secrets", "hash", "link", "review", "pack", "merge", "destr
 # coordinator, last.
 GUIDE_ROLES = (*AGENTS, Role.COORDINATOR)
 # The roles other than the sites that each name a contact in deployment.yml.
-CONTACT_ROLES = (Role.COORDINATOR, *AGENTS, "host")
+CONTACT_ROLES = (Role.COORDINATOR, *AGENTS)
 # Each role's steps, in the order its guide shows them. A template refers to
 # a step only as $step_<name>, which is the step's number.
 GUIDE_STEPS: dict[str, tuple[str, ...]] = {
@@ -147,8 +146,8 @@ def guide_name(role: str, site: str | None = None) -> str:
 def _guide_path(role: str, site: str | None = None) -> str:
     """Return where ``pprl guides`` writes a role's guide.
 
-    In the coordinator's workspace, every guide goes in its recipient's
-    outbox folder to be sent, except the coordinator's own.
+    In the coordinator's workspace, every guide goes in its role's outbox
+    folder to be sent, except the coordinator's own.
     """
     name = guide_name(role, site)
     return name if role == Role.COORDINATOR else outbox(site or role, name)
@@ -178,7 +177,7 @@ def contact_names(sites: list[str]) -> list[str]:
     """List whom deployment.yml names a contact for, in the order it shows them.
 
     >>> contact_names(["site_a", "site_b"])
-    ['coordinator', 'site_a', 'site_b', 'linkage', 'merge', 'host']
+    ['coordinator', 'site_a', 'site_b', 'linkage', 'merge']
     """
     first, *others = CONTACT_ROLES
     return [str(first), *sites, *map(str, others)]
@@ -422,7 +421,7 @@ def _values(
         "release": _e(release),
         "generated": _e(f"{generated:{GENERATED_FORMAT}}"),
         "role_title": _e(
-            msg.owner(role, site) if role == Role.SITE else msg.RECIPIENTS[role]
+            msg.owner(role, site) if role == Role.SITE else msg.SENT_TO[role]
         ),
         # The coordinator, whom every role writes to with questions
         "contact_name": _e(contact["name"]),
@@ -435,6 +434,7 @@ def _values(
         "destroy": code("pprl destroy", "command"),
         "deleted_at_end": _e(msg.WORKSPACE_DELETED_AT_END),
         "destroy_limits": _e(msg.DESTROY_LIMITS),
+        "disclosure": _e(msg.DISCLOSURE),
         "receipt": code(
             f"{RECEIPTS}/{receipt_name(owner_name(role, site), '<date>', 1)}", "file"
         ),
@@ -442,6 +442,7 @@ def _values(
         "marker": code(MARKER_NAME, "file"),
         "outbox": code(f"{OUTBOX}/", "file"),
         "sites": _listed(_e(s) for s in sites),
+        "recipients": _listed(_e(s) for s in project["recipients"]),
         "site_count": len(sites),
         "id": code(project["id"]),
         **times,
@@ -460,7 +461,6 @@ def _values(
             "inspect_hashes": code(
                 f"pprl inspect {FILES['hashes'].written(site)}", "command"
             ),
-            "recipients": _listed(_e(s) for s in project["recipients"]),
             "recipient_tables": _merged_tables(
                 project["tables"], FILES["merged_folder"].name
             ),
@@ -468,6 +468,7 @@ def _values(
         values |= _recipient_values(values, recipient=recipient)
     if role == Role.MERGE:
         values["merged_tables"] = _merged_tables(project["tables"])
+        values["merged_sends"] = _merged_sends(project["recipients"], contacts)
     if role == Role.COORDINATOR:
         values |= _coordinator_values(sites, contacts)
         values |= {
@@ -525,7 +526,7 @@ def _file_values(role: str, site: str | None, project: dict) -> dict:
         values[key] = code(FILES[key].named(site), "file")
     for key in files.uploads:
         file = FILES[key]
-        if file.recipient == SITE and site is None:
+        if file.sent_to == SITE and site is None:
             values[f"{key}_out"] = "\n".join(
                 f"<li>{code(file.written(s), 'file')}, for {_e(s)}</li>"
                 for s in file.sites(project)
@@ -534,7 +535,7 @@ def _file_values(role: str, site: str | None, project: dict) -> dict:
             values[f"{key}_out"] = code(file.written(site), "file")
     for key in files.downloads:
         file = FILES[key]
-        if file.of_site and file.recipient != SITE:
+        if file.of_site and file.sent_to != SITE:
             values[f"{key}_received"] = "\n".join(
                 f"<li>{code(file.named(s), 'file')}, from {_e(s)}</li>"
                 for s in file.sites(project)
@@ -542,6 +543,15 @@ def _file_values(role: str, site: str | None, project: dict) -> dict:
         else:
             values[key] = code(file.named(site), "file")
     return values
+
+
+def _merged_sends(recipients: list[str], contacts: dict) -> str:
+    """List whom the merge agent's guide sends each merged dataset file to."""
+    return "\n".join(
+        f"<tr><td>{_e(msg.owner(Role.SITE, s))}</td><td>{_person(contacts[s])}</td>"
+        f"<td>{code(FILES['merged'].written(s), 'file')}</td></tr>"
+        for s in recipients
+    )
 
 
 def _coordinator_values(sites: list[str], contacts: dict) -> dict:
@@ -557,7 +567,7 @@ def _coordinator_values(sites: list[str], contacts: dict) -> dict:
         files = [bundle_name(role, site), guide_name(role, site)]
         rows.append(
             row(
-                msg.owner(role, site) if site else msg.RECIPIENTS[role],
+                msg.owner(role, site) if site else msg.SENT_TO[role],
                 site or role,
                 files,
             )

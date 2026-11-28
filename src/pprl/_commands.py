@@ -92,7 +92,7 @@ LINKAGES = file_name("linkages")
 # review.
 LINKAGE_REPORT = file_name("linkage_report")
 # The placeholder for the site's name in the file names in FILES, and for
-# the site as a file's recipient.
+# the site as the role a file is sent to.
 SITE = "{site}"
 
 
@@ -105,19 +105,20 @@ class File:
     for the site the file is for), and whether it is a folder holding one
     CSV file per table. A file with a copy for each site has one only for
     each recipient site if ``recipients_only``. The role that writes a file
-    to be sent writes it to outbox/<recipient>/. The recipient keeps it in
-    its own workspace folder, under the same name.
+    to be sent writes it to outbox/<role>/, for the role it is sent to. The
+    role that receives it keeps it in its own workspace folder, under the
+    same name.
     """
 
     name: str
-    recipient: str | None = None
+    sent_to: str | None = None
     folder: bool = False
     recipients_only: bool = False
 
     @property
-    def recipient_role(self) -> str | None:
+    def sent_to_role(self) -> str | None:
         """Return the role the file is sent to: a site, if it is sent to its site."""
-        return Role.SITE if self.recipient == SITE else self.recipient
+        return Role.SITE if self.sent_to == SITE else self.sent_to
 
     @property
     def of_site(self) -> bool:
@@ -139,9 +140,9 @@ class File:
         ('outbox/linkage/site_a.hashes.pprl', 'outbox/site_a/site_a.secret.pprl')
         """
         name = self.named(site)
-        if self.recipient is None:
+        if self.sent_to is None:
             return name
-        return outbox(self.recipient.replace(SITE, str(site)), name)
+        return outbox(self.sent_to.replace(SITE, str(site)), name)
 
     def each(self, site: str | None = None, sites: Sequence[str] = ()) -> list:
         """Return the file's names in a workspace.
@@ -410,10 +411,10 @@ def _role_files(role: str) -> RoleFiles:
     read = dict.fromkeys(key for command in commands for key in command.reads)
     written = dict.fromkeys(key for command in commands for key in command.writes)
     return RoleFiles(
-        reads=tuple(k for k in read if k not in written and not FILES[k].recipient),
-        writes=tuple(k for k in written if not FILES[k].recipient),
-        uploads=tuple(k for k in written if FILES[k].recipient),
-        downloads=tuple(k for k in read if FILES[k].recipient_role == role),
+        reads=tuple(k for k in read if k not in written and not FILES[k].sent_to),
+        writes=tuple(k for k in written if not FILES[k].sent_to),
+        uploads=tuple(k for k in written if FILES[k].sent_to),
+        downloads=tuple(k for k in read if FILES[k].sent_to_role == role),
     )
 
 

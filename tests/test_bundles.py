@@ -57,7 +57,7 @@ def _outbox(folder: Path) -> Path:
 
 
 def _bundle_path(folder: Path, name: str) -> Path:
-    """Return where pprl bundles writes the bundle ``name``: outbox/<recipient>/."""
+    """Return where pprl bundles writes the bundle ``name``: outbox/<role>/."""
     return _outbox(folder) / name.removesuffix(".pprl") / name
 
 

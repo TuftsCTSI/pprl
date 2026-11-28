@@ -1,4 +1,5 @@
-<p>You are <strong>the merge agent</strong> of $project. Each site participant ($sites) sends you the site's clinical tables, keyed by study ids that mean nothing outside the project, and the linkage agent sends you which study ids belong to the same person. You merge the tables into one dataset, with one new id for each person, for the host. You never see a hash, a name, or a site's own id.</p>
+<p>You are <strong>the merge agent</strong> of $project. Each site participant ($sites) sends you the site's clinical tables, keyed by study ids that mean nothing outside the project, and the linkage agent sends you which study ids belong to the same person. You merge the tables into one dataset, with one new id for each person, for the recipient sites, $recipients. You never see a hash, a name, or a site's own id.</p>
+<p>$disclosure</p>
 <p><strong>Do not run <code class="command">pprl merge</code> until the go-ahead from $contact_name</strong>, which you should receive around $time_review. You can create your workspace at any time before merging, such as once the files arrive. Keep the linkage file, which reaches you before the go-ahead, unopened. The go-ahead goes out only once the linkage agent has deleted every copy of the hashes.</p>
 
 <p>The project's times:</p>
@@ -8,7 +9,7 @@
 <tr><td>$time_link</td><td>linkage file received</td></tr>
 <tr><td>$time_review</td><td>go-ahead received from $contact_name</td></tr>
 <tr><td>$time_pack</td><td>every site's tables received</td></tr>
-<tr><td>$time_merge</td><td>merged dataset sent to the host (steps $step_install to $step_send)</td></tr>
+<tr><td>$time_merge</td><td>merged dataset sent to each recipient site (steps $step_install to $step_send)</td></tr>
 <tr><td>$time_destroy</td><td>workspace destroyed, receipt sent (step $step_end)</td></tr>
 </table>
 <p>All times are Eastern time.</p>
@@ -43,7 +44,12 @@ $merged_tables
 <p>The column $id holds each person's new id, the same in every table: a random number, drawn anew each time, that no site's ids can be traced from.</p>
 
 <h2><span class="step">$step_send.</span> Send the merged dataset</h2>
-<p>Send each file in step $step_merge, as it is, to its site's participant, over a secure channel. This is planned for around $time_merge. Never send anything else from your workspace, and above all never send the sites' tables or the linkage file on.</p>
+<p>Send each file in step $step_merge, as it is, to its site's participant, over a secure channel, planned for around $time_merge:</p>
+<table>
+<tr><th>To</th><th>Contact</th><th>File</th></tr>
+$merged_sends
+</table>
+<p>Never send anything else from your workspace, and above all never send the sites' tables or the linkage file on.</p>
 
 <h2><span class="step">$step_end.</span> At the end of the project</h2>
 <p><strong>Do not run $destroy until $contact_name tells you that the project's transfers are complete.</strong> This is planned for shortly before $time_destroy. Then delete any copy you shared of the merged dataset, and every other copy of the files you received, wherever they were shared, such as in your downloads folder. Then, in your workspace, run:</p>

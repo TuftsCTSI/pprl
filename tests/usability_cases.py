@@ -2678,9 +2678,9 @@ GUIDES = [
     Case(
         "guides",
         "missing-key",
-        "left out the host's contact",
-        (msg.CONTACTS_INVALID, "host is missing"),
-        config={"contacts": {k: v for k, v in CONTACTS.items() if k != "host"}},
+        "left out the merge agent's contact",
+        (msg.CONTACTS_INVALID, "merge is missing"),
+        config={"contacts": {k: v for k, v in CONTACTS.items() if k != "merge"}},
     ),
     Case(
         "guides",
@@ -2688,7 +2688,7 @@ GUIDES = [
         "gave one person for every role",
         (
             msg.CONTACTS_INVALID,
-            "coordinator, site_a, site_b, linkage, merge, host is missing",
+            "coordinator, site_a, site_b, linkage, merge is missing",
         ),
         config={"contacts": {"name": "Jo Example", "email": "jo@example.org"}},
     ),

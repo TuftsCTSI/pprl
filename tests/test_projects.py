@@ -65,26 +65,26 @@ class Project:
         assert rc == 0, f"{argv} in {where.name}:\n{output}"
         return output
 
-    def upload(self, sender: str, path: Path, recipient: str) -> None:
-        """Upload the file or folder at ``path``, from ``sender`` to ``recipient``.
+    def upload(self, sender: str, path: Path, receiver: str) -> None:
+        """Upload the file or folder at ``path``, from ``sender`` to ``receiver``.
 
-        Every file is sent from the sender's outbox, in the recipient's folder
+        Every file is sent from the sender's outbox, in the receiver's folder
         there. No log is ever sent.
         """
         assert path.parent.parent.name == "outbox", f"{path} is not in an outbox"
-        assert path.parent.name == recipient, f"{path} is not for {recipient}"
-        box = self.sent / recipient
+        assert path.parent.name == receiver, f"{path} is not for {receiver}"
+        box = self.sent / receiver
         box.mkdir(parents=True, exist_ok=True)
         if path.is_dir():
             shutil.copytree(path, box / path.name)
         else:
             shutil.copy(path, box / path.name)
-        self.transfers.add((path.name, sender, recipient))
+        self.transfers.add((path.name, sender, receiver))
 
-    def download(self, recipient: str, name: str, into: Path) -> None:
-        """Have ``recipient`` download ``name`` into ``into``."""
+    def download(self, receiver: str, name: str, into: Path) -> None:
+        """Have ``receiver`` download ``name`` into ``into``."""
         into.mkdir(parents=True, exist_ok=True)
-        source = self.sent / recipient / name
+        source = self.sent / receiver / name
         if source.is_dir():
             shutil.copytree(source, into / name)
         else:
@@ -93,8 +93,8 @@ class Project:
     def send(self, sender: str, path: Path, folder: Path) -> None:
         """Send the file at ``path``, from ``sender``, over a secure channel.
 
-        The file never goes straight into the recipient's folder. The
-        recipient saves it to ``folder`` themselves.
+        The file never goes straight into the receiver's folder. The
+        receiver saves it to ``folder`` themselves.
         """
         shutil.copy(path, folder / path.name)
         self.transfers.add((path.name, sender, folder.name))

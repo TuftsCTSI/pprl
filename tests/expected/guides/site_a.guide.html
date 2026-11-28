@@ -51,6 +51,7 @@
 <p>pprl 3.0.0, generated at 2026-11-16 08:30:00. Questions: Jo Example (<a href="mailto:jo@example.org">jo@example.org</a>).</p>
 </header>
 <p>You are <strong>the site_a participant</strong> of Example project: you run pprl for site_a, one of its 2 sites, site_a and site_b. You turn your patients' identifying details into hashes, which let the linkage agent find the same person at different sites without seeing a name, and you prepare your clinical tables for the merge agent. No patient's details, and none of your own ids, leave your site.</p>
+<p>The merged dataset holds data from every site, so sending it to each recipient site must meet the IRB&#x27;s requirements and any applicable laws. Which sites may receive it is the IRB&#x27;s decision, and pprl does not enforce it.</p>
 
 <p>The project's times:</p>
 <table>
@@ -151,7 +152,7 @@
 <p><strong>Do not run <code class="command">pprl destroy</code> until Jo Example tells you that the project's transfers are complete.</strong> This is planned for shortly before 17:00 on Monday 16 November 2026. Then delete every copy of a file you sent or received outside your workspace, wherever it was shared, such as in your downloads folder or in messages you sent or received, emptying deleted items: your hash file above all, and your tables, your secret file and your bundle. Then, in your workspace, run:</p>
 <pre><code class="command">pprl destroy</code></pre>
 <p>pprl lists every file in your workspace, asks you to type "yes", and deletes them permanently. It leaves the folder, with only your receipt, <code class="file">outbox/coordinator/site_a.receipt_&lt;date&gt;.txt</code>: send it to Jo Example over a secure channel. The receipt holds your workspace's <code class="file">site_a.log</code>, and no patient details or secret. You may then delete the folder.</p>
-<p>pprl destroy cannot delete copies kept by your storage (recycle bins, version history, retention policies and backups; OneDrive keeps deleted files for up to 93 days), so follow these up. Nor can it delete files you sent on, such as hashes at the linkage agent: each recipient destroys the copies received, and confirms that. Your drive&#x27;s encryption protects data left on the drive after deletion.</p>
+<p>pprl destroy cannot delete copies kept by your storage (recycle bins, version history, retention policies and backups; OneDrive keeps deleted files for up to 93 days), so follow these up. Nor can it delete files you sent on, such as hashes at the linkage agent: each role that receives a file destroys its copy, and confirms that. Your drive&#x27;s encryption protects data left on the drive after deletion.</p>
 
 <h2>Questions</h2>
 <p>Write to Jo Example (<a href="mailto:jo@example.org">jo@example.org</a>) about anything unclear, however small: a step in this guide, a message you did not expect, or anything that did not seem right. Each question helps the project. If pprl stops with a problem and its message doesn't settle it, send <code class="file">site_a.log</code>, in your workspace, to Jo Example over a secure channel: it holds what pprl showed you, and no patient details or secret.</p>

@@ -316,9 +316,9 @@ def _read_help(file: File, role: str, site: str) -> str:
     """
     if file.folder:
         return msg.HELP_READS["folder"](name=file.named(site))
-    if file.recipient == role and file.of_site:
+    if file.sent_to == role and file.of_site:
         return msg.HELP_READS["each site"](name=file.named(msg.HELP_SOME_SITE))
-    if file.recipient and file.recipient_role != role:
+    if file.sent_to and file.sent_to_role != role:
         return file.written(site)
     return file.named(site)
 
@@ -341,12 +341,12 @@ def _files_help(command: Command, site: str) -> tuple[str, str]:
         if file.recipients_only:
             name = file.written(msg.HELP_SOME_SITE)
             return msg.HELP_WRITES["each recipient"](names=name)
-        recipient = msg.RECIPIENTS[file.recipient or ""]
-        return msg.HELP_WRITES["sent"](names=name, recipient=recipient)
+        role = msg.SENT_TO[file.sent_to or ""]
+        return msg.HELP_WRITES["sent"](names=name, role=role)
 
     written = [FILES[key] for key in command.writes]
-    own = [kept(file) for file in written if not file.recipient]
-    writes = [sent(file) for file in written if file.recipient]
+    own = [kept(file) for file in written if not file.sent_to]
+    writes = [sent(file) for file in written if file.sent_to]
     if own:
         writes.insert(0, msg.HELP_WRITES["kept"](names=_wording.listed_and(own)))
     reads = _wording.listed_and(

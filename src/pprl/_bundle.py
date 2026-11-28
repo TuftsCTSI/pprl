@@ -4,8 +4,9 @@ The coordinator writes all of a project's bundles with ``pprl bundles``.
 Each bundle gives one person exactly the settings their role needs, and
 nothing that belongs to another role.
 
-A bundle is a pprl file of kind ``bundle``. It is named for its recipient
-only: site_a.pprl, linkage.pprl, merge.pprl. Its header gives:
+A bundle is a pprl file of kind ``bundle``. It is named for the role it is
+for, and nothing else: site_a.pprl, linkage.pprl, merge.pprl. Its header
+gives:
 
 - the project
 - the bundle set, a new id each time ``pprl bundles`` writes the bundles
@@ -58,13 +59,13 @@ class BundleError(UserFacingError):
 
 
 # Names that no site may use. A site is named in its bundle, its guide and
-# its outbox folder, so it cannot share a name with another recipient
-# (coordinator, linkage, merge, host) or with link's output, linkages.pprl.
-RESERVED_SITES = (Role.COORDINATOR, Role.LINKAGE, Role.MERGE, "host", "linkages")
+# its outbox folder, so it cannot share a name with another role
+# (coordinator, linkage, merge) or with link's output, linkages.pprl.
+RESERVED_SITES = (Role.COORDINATOR, Role.LINKAGE, Role.MERGE, "linkages")
 
 
 def bundle_name(role: str, site: str | None = None) -> str:
-    """Return the file name of a role's bundle, which is the recipient's name.
+    """Return the file name of a role's bundle, which is the role's name.
 
     >>> bundle_name(Role.SITE, "site_a"), bundle_name(Role.LINKAGE)
     ('site_a.pprl', 'linkage.pprl')

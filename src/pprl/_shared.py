@@ -113,21 +113,21 @@ SIMILARITY = "similarity"
 SEPARATOR = "\x1f"
 
 # The workspace folder for files the role sends to another role, with one
-# folder inside for each recipient. Nothing else goes there; every other file
-# stays in the workspace folder itself.
+# folder inside for each role it sends to. Nothing else goes there; every
+# other file stays in the workspace folder itself.
 OUTBOX = "outbox"
 
 
-def outbox(recipient: str, name: str = "") -> str:
-    """Return the workspace path where a file to be sent to ``recipient`` is written.
+def outbox(role: str, name: str = "") -> str:
+    """Return the workspace path where a file to be sent to ``role`` is written.
 
-    The recipient is a role (coordinator, linkage, merge or host) or a site.
-    Without ``name``, return the recipient's folder.
+    The role is the coordinator, the linkage agent, the merge agent or a site.
+    Without ``name``, return the role's folder.
 
     >>> outbox("merge", "linkages.pprl"), outbox("site_a")
     ('outbox/merge/linkages.pprl', 'outbox/site_a')
     """
-    return "/".join(filter(None, (OUTBOX, recipient, name)))
+    return "/".join(filter(None, (OUTBOX, role, name)))
 
 
 # Config keys that only pprl itself may set. A config's keys are passed to a

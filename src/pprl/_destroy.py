@@ -91,9 +91,9 @@ def known_names(marker: Marker | None, settings: dict | None) -> set:
 
     The names include the marker, the log and the bundle, the role's inputs
     and outputs, and the files the role receives. An upload is listed under
-    its own name and also under the name its recipient gives it. Each table's
-    CSV file in a folder of tables is listed too. If the marker cannot be
-    read, no role-specific names are included.
+    its own name and also under the name the role that receives it gives it.
+    Each table's CSV file in a folder of tables is listed too. If the marker
+    cannot be read, no role-specific names are included.
     """
     known = {_workspace.MARKER_NAME, "outbox"}
     if marker is None:
@@ -134,7 +134,7 @@ def _written(file: File, site: str | None, settings: dict) -> list[str]:
     An agent that writes a copy for each site keeps every copy, each in the
     outbox folder of its site.
     """
-    if file.recipient == SITE and site is None:
+    if file.sent_to == SITE and site is None:
         return [file.written(s) for s in file.sites(settings)]
     return [file.written(site)]
 

@@ -50,7 +50,8 @@
 <h1>Example project: guide for the merge agent</h1>
 <p>pprl 3.0.0, generated at 2026-11-16 08:30:00. Questions: Jo Example (<a href="mailto:jo@example.org">jo@example.org</a>).</p>
 </header>
-<p>You are <strong>the merge agent</strong> of Example project. Each site participant (site_a and site_b) sends you the site's clinical tables, keyed by study ids that mean nothing outside the project, and the linkage agent sends you which study ids belong to the same person. You merge the tables into one dataset, with one new id for each person, for the host. You never see a hash, a name, or a site's own id.</p>
+<p>You are <strong>the merge agent</strong> of Example project. Each site participant (site_a and site_b) sends you the site's clinical tables, keyed by study ids that mean nothing outside the project, and the linkage agent sends you which study ids belong to the same person. You merge the tables into one dataset, with one new id for each person, for the recipient sites, site_a. You never see a hash, a name, or a site's own id.</p>
+<p>The merged dataset holds data from every site, so sending it to each recipient site must meet the IRB&#x27;s requirements and any applicable laws. Which sites may receive it is the IRB&#x27;s decision, and pprl does not enforce it.</p>
 <p><strong>Do not run <code class="command">pprl merge</code> until the go-ahead from Jo Example</strong>, which you should receive around 14:30 on Monday 16 November 2026. You can create your workspace at any time before merging, such as once the files arrive. Keep the linkage file, which reaches you before the go-ahead, unopened. The go-ahead goes out only once the linkage agent has deleted every copy of the hashes.</p>
 
 <p>The project's times:</p>
@@ -60,7 +61,7 @@
 <tr><td>14:00 on Monday 16 November 2026</td><td>linkage file received</td></tr>
 <tr><td>14:30 on Monday 16 November 2026</td><td>go-ahead received from Jo Example</td></tr>
 <tr><td>15:00 on Monday 16 November 2026</td><td>every site's tables received</td></tr>
-<tr><td>16:30 on Monday 16 November 2026</td><td>merged dataset sent to the host (steps 1 to 4)</td></tr>
+<tr><td>16:30 on Monday 16 November 2026</td><td>merged dataset sent to each recipient site (steps 1 to 4)</td></tr>
 <tr><td>17:00 on Monday 16 November 2026</td><td>workspace destroyed, receipt sent (step 5)</td></tr>
 </table>
 <p>All times are Eastern time.</p>
@@ -96,13 +97,18 @@
 <p>The column <code>person_id</code> holds each person's new id, the same in every table: a random number, drawn anew each time, that no site's ids can be traced from.</p>
 
 <h2><span class="step">4.</span> Send the merged dataset</h2>
-<p>Send each file in step 3, as it is, to its site's participant, over a secure channel. This is planned for around 16:30 on Monday 16 November 2026. Never send anything else from your workspace, and above all never send the sites' tables or the linkage file on.</p>
+<p>Send each file in step 3, as it is, to its site's participant, over a secure channel, planned for around 16:30 on Monday 16 November 2026:</p>
+<table>
+<tr><th>To</th><th>Contact</th><th>File</th></tr>
+<tr><td>the site_a participant</td><td>Ana Example (<a href="mailto:ana@example.org">ana@example.org</a>)</td><td><code class="file">outbox/site_a/site_a.merged.pprl</code></td></tr>
+</table>
+<p>Never send anything else from your workspace, and above all never send the sites' tables or the linkage file on.</p>
 
 <h2><span class="step">5.</span> At the end of the project</h2>
 <p><strong>Do not run <code class="command">pprl destroy</code> until Jo Example tells you that the project's transfers are complete.</strong> This is planned for shortly before 17:00 on Monday 16 November 2026. Then delete any copy you shared of the merged dataset, and every other copy of the files you received, wherever they were shared, such as in your downloads folder. Then, in your workspace, run:</p>
 <pre><code class="command">pprl destroy</code></pre>
 <p>pprl lists every file in your workspace, asks you to type "yes", and deletes them permanently. It leaves the folder, with only your receipt, <code class="file">outbox/coordinator/merge.receipt_&lt;date&gt;.txt</code>: send it to Jo Example over a secure channel. The receipt holds your workspace's <code class="file">merge.log</code>, and no patient details or secret. You may then delete the folder.</p>
-<p>pprl destroy cannot delete copies kept by your storage (recycle bins, version history, retention policies and backups; OneDrive keeps deleted files for up to 93 days), so follow these up. Nor can it delete files you sent on, such as hashes at the linkage agent: each recipient destroys the copies received, and confirms that. Your drive&#x27;s encryption protects data left on the drive after deletion.</p>
+<p>pprl destroy cannot delete copies kept by your storage (recycle bins, version history, retention policies and backups; OneDrive keeps deleted files for up to 93 days), so follow these up. Nor can it delete files you sent on, such as hashes at the linkage agent: each role that receives a file destroys its copy, and confirms that. Your drive&#x27;s encryption protects data left on the drive after deletion.</p>
 
 <h2>Questions</h2>
 <p>Write to Jo Example (<a href="mailto:jo@example.org">jo@example.org</a>) about anything unclear, however small: a step in this guide, a message you did not expect, or anything that did not seem right. Each question helps the project. If pprl stops with a problem and its message doesn't settle it, send <code class="file">merge.log</code>, in your workspace, to Jo Example over a secure channel: it holds what pprl showed you, and no patient details or secret.</p>

@@ -140,7 +140,6 @@ contacts:
   site_b: {name: Ben Example, email: ben@example.org}
   linkage: {name: Lee Example, email: lee@example.org}
   merge: {name: Max Example, email: max@example.org}
-  host: {name: Hal Example, email: hal@example.org}
 times:
   bundles: 2026-11-16 09:00
   secrets: 2026-11-16 09:30
