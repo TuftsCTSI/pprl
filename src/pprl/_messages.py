@@ -65,52 +65,30 @@ WROTE_LINKAGE_REPORT = Message(
 )
 # What link found for each pair of sites.
 LINKED_PAIR = Message("{first} and {second}: {count:record(s)} linked")
-# How strong a pair of sites' linked pairs are, and their near misses, around
-# the threshold within the project's review band.
-LINK_WEAK = Message(
-    "{first} and {second}: {weak:pair(s)} scored {threshold:.2f} to {high:.2f}, just "
-    "above the threshold."
-)
-LINK_NEAR = Message(
-    "{site}: about {near:record(s)} not linked to {other} scored {low:.2f} to "
-    "{threshold:.2f}, just below the threshold (estimated from {sample:record(s)})."
-)
-LINK_FALSE = Message(
-    "{first} and {second}: roughly {false:false pair(s)} ({low:,} to {high}), from "
-    "the records with two or more candidates."
-)
-FALSE_NO_LIMIT = "no upper limit"
+# Findings about a linkage, which link writes into the linkage report for the
+# coordinator, who weighs them. They stop nothing, so they have no fix.
 LINK_MOST = Message(
     "{first} and {second} linked {share:.0%} of the records of {smaller}, the "
-    "smaller site.",
-    "This can be right, if nearly every patient of one site is the other's too.",
-    kind=ESCALATES,
+    "smaller site. This can be right, if nearly every patient of one site is the "
+    "other's too.",
 )
 LINK_MANY_FALSE = Message(
     "{first} and {second}: roughly {share:.0%} of the linked pairs may be false, from "
     "the records with two or more candidates.",
-    kind=ESCALATES,
 )
 LINK_MOSTLY_FALSE = Message(
     "{first} and {second}: about half or more of the linked pairs may be false, from "
     "the records with two or more candidates.",
-    kind=ESCALATES,
 )
 LINK_MOSTLY_WEAK = Message(
     "{first} and {second}: {share:.0%} of the linked pairs scored just above the "
     "threshold.",
-    kind=ESCALATES,
 )
+NOTHING_LINKED_PAIR = Message("{first} and {second}: no records linked.")
 # Stops link before it compares anything.
 LINK_OTHER_SECRET = Message(
     "{first} and {second} hashed with different secrets: how often each bit is set "
     "does not agree (correlation {correlation:.2f}).",
-    kind=ESCALATES,
-)
-NOTHING_LINKED_PAIR = Message(
-    "{first} and {second}: no records linked",
-    "The linkage file was written, but if these sites share patients, the file "
-    "lacks those pairs.",
     kind=ESCALATES,
 )
 SELECT_TABLE_REPORT = Message("{table}: kept {kept:,} of {rows:row(s)}.")

@@ -1,12 +1,12 @@
 """Measure how strong a linkage is.
 
-Link reports these measures and writes them to the linkage report's
-``quality`` member, which the linkage agent sends to the coordinator. They
-are aggregates: counts and shares, never a record.
+Link writes these measures to the linkage report's ``quality`` member,
+which the linkage agent sends to the coordinator. They are aggregates:
+counts and shares, never a record.
 
 Only ``threshold`` decides which records link. The review band extends
 REVIEW_BAND on either side of the threshold (see ``band``). For each pair
-of sites, link reports what falls around the threshold:
+of sites, the report holds what falls around the threshold:
 
 * Weak pairs: linked pairs that score between the threshold and the top of
   the band. Raising the threshold to the top would split them. They are
@@ -19,8 +19,9 @@ of sites, link reports what falls around the threshold:
 * A rough estimate of false pairs, based on the records with several
   candidates (see ``false_pairs``). Missed pairs are left for the
   coordinator to judge from the overlap the study expects.
-* Warnings: a pair of sites that links nearly every record of the smaller
-  site, has many false pairs, or has mostly weak pairs.
+* Findings: a pair of sites that links no records, links nearly every
+  record of the smaller site, has many false pairs, or has mostly weak
+  pairs. They are for the coordinator to weigh, and stop nothing.
 
 Before comparing anything, link stops if two sites hashed with different
 secrets (see ``bit_correlations``).
@@ -47,7 +48,7 @@ if TYPE_CHECKING:
 BIN = 0.01  # The width of each bin in a histogram of scores
 REVIEW_BAND = 0.05  # How far on either side of the threshold link reports on
 SAMPLE = 20_000  # How many records per site get their best score found
-# Link warns when a share goes above these limits (see warned).
+# A share above one of these limits is a finding (see findings).
 MOST_LINKED = 0.95
 MANY_FALSE = 0.10
 MOSTLY_WEAK = 0.5
@@ -150,15 +151,6 @@ def linked_between(linked: list[set[int]], first: int, second: int) -> int:
     return sum(1 for datasets in linked if {first, second} <= datasets)
 
 
-def other_site(pair: dict, site: str) -> str:
-    """Return the site in ``pair`` that is not ``site``.
-
-    ``pair`` has the form that ``quality`` holds.
-    """
-    first, second = pair["sites"]
-    return second if site == first else first
-
-
 def group_strengths(pairs: tuple, groups: list, sizes: list[int]) -> tuple:
     """Find each group's strength, which is the score of its weakest pair.
 
@@ -258,6 +250,7 @@ def summary(
     best: dict,
     correlations: dict | None,
     secret_check: bool = True,
+    expected_overlap: float | None = None,
 ) -> dict:
     """Summarize what link found, for the linkage report's ``quality`` member.
 
@@ -271,6 +264,8 @@ def summary(
       ``bit_correlations``.
     - ``secret_check``: whether link ran the same-secret check. Without it,
       there are no correlations.
+    - ``expected_overlap``: the coordinator's guess at the share of the
+      smaller site's records that link, for the coordinator to compare.
     """
     low, high = band(threshold)
     _, (within, w0, w1) = group_strengths(pairs, groups, sizes)
@@ -315,24 +310,29 @@ def summary(
             sum(pair["ambiguous"].values()),
         )
         found.append(pair)
-    return {
+    quality = {
         "threshold": threshold,
         "review_band": [low, high],
         "secret_check": secret_check,
+        "expected_overlap": expected_overlap,
         "pairs": found,
         "best": np.sum(
             [histogram(scores_at) for _, scores_at, _ in best.values()], axis=0
         ).tolist(),
     }
+    quality["findings"] = findings(quality)
+    return quality
 
 
-def warned(quality: dict) -> list:
-    """List the warnings that a linkage's ``quality`` calls for, as messages."""
+def findings(quality: dict) -> list:
+    """List the findings that a linkage's ``quality`` calls for, as messages."""
     shown = []
     for pair in quality["pairs"]:
         first, second = pair["sites"]
         sizes_by_site = pair["records"]
         smaller = min(pair["sites"], key=lambda s: sizes_by_site[s])
+        if not pair["linked"]:
+            shown.append(msg.NOTHING_LINKED_PAIR(first=first, second=second))
         if pair["linked"] and pair["linked"] > MOST_LINKED * sizes_by_site[smaller]:
             share = pair["linked"] / sizes_by_site[smaller]
             shown.append(
@@ -356,56 +356,6 @@ def warned(quality: dict) -> list:
                 )
             )
     return shown
-
-
-def shown_limit(high: float | None) -> str:
-    """Format the top of a false-pair interval for a message.
-
-    >>> shown_limit(1200), shown_limit(None) == msg.FALSE_NO_LIMIT
-    ('1,200', True)
-    """
-    return msg.FALSE_NO_LIMIT if high is None else f"{high:,}"
-
-
-def reported(quality: dict) -> list:
-    """List what to show about a linkage's ``quality``, for each pair of sites."""
-    low, high = quality["review_band"]
-    threshold = quality["threshold"]
-    lines = []
-    for pair in quality["pairs"]:
-        first, second = pair["sites"]
-        lines.append(
-            msg.LINK_WEAK(
-                first=first,
-                second=second,
-                weak=pair["weak"],
-                threshold=threshold,
-                high=high,
-            )
-        )
-        for site, near in pair["near"].items():
-            lines.append(
-                msg.LINK_NEAR(
-                    site=site,
-                    other=other_site(pair, site),
-                    near=near["estimate"],
-                    low=low,
-                    threshold=threshold,
-                    sample=near["sample"],
-                )
-            )
-        false = pair["false"]
-        if false["estimate"] is not None:
-            lines.append(
-                msg.LINK_FALSE(
-                    first=first,
-                    second=second,
-                    false=false["estimate"],
-                    low=false["low"],
-                    high=shown_limit(false["high"]),
-                )
-            )
-    return lines
 
 
 def info_lines(quality: dict) -> list:
@@ -444,6 +394,6 @@ def info_lines(quality: dict) -> list:
             ),
         ]
     lines.append(msg.INFO_LINK_BEST(counts=_wording.listed(quality["best"])))
-    for warning in warned(quality):
-        lines.append(msg.INFO_LINK_WARNING(text=warning.partition("\n")[0]))
+    for finding in quality["findings"]:
+        lines.append(msg.INFO_LINK_WARNING(text=finding))
     return lines

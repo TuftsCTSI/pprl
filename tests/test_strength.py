@@ -1,6 +1,7 @@
-"""Test how strong a linkage is: weak pairs, near misses and warnings.
+"""Test how strong a linkage is: weak pairs, near misses and findings.
 
-These are reported around the threshold, within the project's review band.
+The linkage report holds these around the threshold, within the project's
+review band.
 Only `threshold` decides which records link. The review band only reports.
 """
 
@@ -14,7 +15,7 @@ import pytest
 from bitarray import bitarray
 from clkhash.serialization import deserialize_bitarray
 
-from pprl import _hash, _link, _pprl_file, _quality, _ui, _wording
+from pprl import _hash, _link, _pprl_file, _quality, _ui
 from pprl import _messages as msg
 from pprl._bundle import bundle_name
 from pprl._io import read_text
@@ -50,7 +51,7 @@ pytestmark = pytest.mark.quality
 
 
 def _quality_found(threshold: float = THRESHOLD) -> dict:
-    """Make a linkage's ``quality``, with an estimate and a warning."""
+    """Make a linkage's ``quality``, with an estimate and a finding."""
     pair = {
         "sites": list(SITES),
         "linked": 120,
@@ -63,13 +64,16 @@ def _quality_found(threshold: float = THRESHOLD) -> dict:
         "false": {"estimate": 7, "low": 2, "high": None},
         "near": {"site_a": {"sample": 57}, "site_b": {"sample": 57}},
     }
-    return {
+    quality = {
         "threshold": threshold,
         "review_band": list(_quality.band(threshold)),
         "secret_check": True,
+        "expected_overlap": 0.2,
         "pairs": [pair],
         "best": [0] * 82 + [8] * 5 + [0] * 8 + [15] * 5,
     }
+    quality["findings"] = _quality.findings(quality)
+    return quality
 
 
 def _pairs(*rows: tuple) -> tuple:
@@ -154,17 +158,19 @@ class TestStrength:
     @pytest.mark.parametrize(
         ("change", "message"),
         [
+            ({"linked": 0}, msg.NOTHING_LINKED_PAIR),
             ({"linked": 97}, msg.LINK_MOST),
             ({"false": {"estimate": 11}}, msg.LINK_MANY_FALSE),
             ({"false": {"estimate": None}}, msg.LINK_MOSTLY_FALSE),
             ({"weak": 60}, msg.LINK_MOSTLY_WEAK),
         ],
     )
-    def test_warnings(self, change: dict, message: str) -> None:
-        """Link warns about a linkage that is likely bad.
+    def test_findings(self, change: dict, message: str) -> None:
+        """Link finds what may be wrong with a linkage, for the coordinator.
 
-        It warns about a pair that links nearly all of the smaller site, many
-        false pairs, or mostly weak pairs.
+        A finding is a pair that links no records, nearly all of the smaller
+        site, many false pairs, or mostly weak pairs. It has no fix, since it
+        stops nothing.
         """
         pair = {
             "sites": ["site_a", "site_b"],
@@ -174,10 +180,10 @@ class TestStrength:
             "false": {"estimate": 10},
             "records": {"site_a": 100, "site_b": 200},
         }
-        assert _quality.warned({"pairs": [pair]}) == []
-        [warning] = _quality.warned({"pairs": [pair | change]})
-        assert shows(message, warning), warning
-        assert _wording.ESCALATE in warning
+        assert _quality.findings({"pairs": [pair]}) == []
+        [finding] = _quality.findings({"pairs": [pair | change]})
+        assert shows(message, finding), finding
+        assert "\n" not in finding, f"No fix: {finding}"
 
 
 class TestBestScores:
@@ -232,6 +238,7 @@ def _linked(tmp_path: Path, *, report: bool, shared: int = 490) -> PprlFile:
         output=file_name("linkages"),
         sites=list(SITES),
         report=REPORT if report else None,
+        expected_overlap=0.2 if report else None,
         provenance=provenance(),
         **call_kwargs(tmp_path),
     )
@@ -266,8 +273,9 @@ class TestLinkageFile:
     ) -> None:
         """The linkage file gives each group's strength; the report, what link found.
 
-        What link found around the threshold is what it reports. The linkage
-        file holds no quality, and the report no record.
+        The linkage file holds no quality, and the report no record. Link
+        links nearly every record of each site here, which is a finding in
+        the report, never a warning at link.
         """
         linkage = _linked(tmp_path, report=True)
         rows = linkage.members["linkages"]
@@ -283,8 +291,14 @@ class TestLinkageFile:
         [pair] = quality["pairs"]
         assert pair["linked"] == rows["group_id"].nunique()
         assert pair["near"]["site_a"]["sample"] == 500, "every record of a small site"
-        output = capsys.readouterr().out
-        assert "just above the threshold" in output
+        assert quality["expected_overlap"] == 0.2
+        [finding] = quality["findings"]
+        assert shows(msg.LINK_MOST, finding), finding
+        captured = capsys.readouterr()
+        assert shows(msg.LINKED_PAIR, captured.out), captured.out
+        for output in (captured.out, captured.err):
+            assert "[WARN]" not in output, output
+            assert not shows(msg.LINK_MOST, output), output
 
     def test_without_report(self, tmp_path: Path) -> None:
         """Without a report (as in a sweep), link writes no linkage report.
@@ -516,7 +530,7 @@ class TestSameSecret:
         assert rc == 1
         assert shows(msg.LINK_OTHER_SECRET, captured.err), captured.err
         assert shows(msg.NOTHING_WRITTEN, captured.err), captured.err
-        assert not shows(msg.NOTHING_LINKED_PAIR, captured.out), "Nothing was compared"
+        assert not shows(msg.LINKED_PAIR, captured.out), "Nothing was compared"
         assert not (cleaned / file_name("linkages")).exists()
         assert not (cleaned / REPORT).exists()
         for site in SITES:

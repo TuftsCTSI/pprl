@@ -38,12 +38,10 @@ from ._ui import (
     advance,
     finish_progress,
     info_log,
-    note_user,
     ok_user,
     plan_steps,
     step,
     stoppable,
-    warn_user,
 )
 from ._workers import worker_pool
 
@@ -342,6 +340,7 @@ def link(
     *,
     report: str | None = None,
     secret_check: bool = True,
+    expected_overlap: float | None = None,
     provenance: dict | None = None,
     data_folder: Path | str,
     output_folder: Path | str,
@@ -368,14 +367,17 @@ def link(
     sites : list of str, optional
         The site each hash file must be, in order.
     report : str, optional
-        Output filename for the linkage report. With it, link reports its
-        weak pairs and near misses around the threshold, and writes what it
-        found to the report's ``quality`` member, for pprl review. The report
-        holds only counts, never a record. A sweep does not report.
+        Output filename for the linkage report. With it, link writes what
+        it found around the threshold, and its findings, to the report's
+        ``quality`` member, for pprl review. The report holds only counts,
+        never a record. A sweep does not report.
     secret_check : bool, optional
         Whether a reporting link runs the same-secret check first. The
         linkage agent's bundle says; a project that uses ``record_salt``
         turns it off, since salting each record makes the check fail.
+    expected_overlap : float, optional
+        The coordinator's guess at the share of the smaller site's records
+        that link. A reporting link writes it into the report.
     provenance : dict, optional
         The ``project`` and bundle ``set`` that every hash file must belong
         to, and that the linkage file is written for. Without it (as in a
@@ -452,6 +454,7 @@ def link(
             best=best,
             correlations=correlations,
             secret_check=secret_check,
+            expected_overlap=expected_overlap,
         )
     step(msg.STEP_WRITING_LINKAGE)
     written = [p for p in (linkages_file_path, report_path) if p is not None]
@@ -479,7 +482,7 @@ def link(
         ok_user(msg.WROTE_LINKAGE_REPORT(output=display_name(report_path)))
     _report_pairs(linked, site_values)
     if quality is not None:
-        _report_quality(quality)
+        _log_quality(quality)
     return 0
 
 
@@ -650,28 +653,19 @@ def best_scores(
 def _report_pairs(linked: list, sites: list[str]) -> None:
     """Report how many records each pair of sites linked.
 
-    ``linked`` gives each group's datasets. Warn about any pair of sites
-    that linked no records.
+    ``linked`` gives each group's datasets. A pair of sites that linked no
+    records is shown too, and is a finding in the linkage report.
     """
     for i, j in combinations(range(len(sites)), 2):
         count = _quality.linked_between(linked, i, j)
-        names = {"first": sites[i], "second": sites[j]}
-        if count:
-            ok_user(msg.LINKED_PAIR(count=count, **names))
-        else:
-            warn_user(msg.NOTHING_LINKED_PAIR(**names))
+        ok_user(msg.LINKED_PAIR(count=count, first=sites[i], second=sites[j]))
 
 
-def _report_quality(quality: dict) -> None:
-    """Report what link found about the quality of its linked pairs.
+def _log_quality(quality: dict) -> None:
+    """Write the [INFO] lines for what link found to the linkage agent's own log.
 
-    Show a summary, write the [INFO] lines to the linkage agent's own log,
-    for troubleshooting, and show any warnings. pprl review reads the same
-    figures from the linkage report, never from the log.
+    They are for troubleshooting. pprl review reads the same figures from the
+    linkage report, never from the log.
     """
-    for line in _quality.reported(quality):
-        note_user(line)
     for line in _quality.info_lines(quality):
         info_log(line)
-    for warning in _quality.warned(quality):
-        warn_user(warning)

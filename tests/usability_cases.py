@@ -1801,7 +1801,7 @@ LINK = [
         "link",
         "different-secrets",
         "linked a site's hashes made with another secret (nothing links)",
-        (msg.NOTHING_LINKED_PAIR, "site_a and site_b: no records linked"),
+        (msg.LINKED_PAIR, "site_a and site_b: 0 records linked"),
         **site_b_hashes(copied("other_secret.hashes.pprl")),
         accepted=True,
     ),

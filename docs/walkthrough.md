@@ -386,11 +386,11 @@ pprl link
 pprl inspect outbox/merge/linkages.pprl
 ```
 
-`link` compares the two sites' hashes and writes `outbox/merge/linkages.pprl`: one row per linked record, giving its group, its site and its `study_id`. It links 100 pairs, one record from each site, so the file has 200 rows: every one of the 100 people at both sites. It also estimates how many of its pairs are false, here none.
+`link` compares the two sites' hashes and writes `outbox/merge/linkages.pprl`: one row per linked record, giving its group, its site and its `study_id`. It links 100 pairs, one record from each site, so the file has 200 rows: every one of the 100 people at both sites.
 
 `inspect` shows what the linkage file holds, and which hash files it was made from.
 
-`link` also writes `outbox/coordinator/linkage_report.pprl`, the linkage report: the same-secret check, the count of linked records for each pair of sites, the estimate of false pairs, the histogram of best scores, and any warnings. It holds counts only, never a record or a hash. Run `pprl inspect` on it to see what it holds.
+`link` also writes `outbox/coordinator/linkage_report.pprl`, the linkage report: the same-secret check, the count of linked records for each pair of sites, the estimate of false pairs, the histogram of best scores, the expected overlap, and any findings, such as a pair of sites that linked no records. It holds counts only, never a record or a hash. Run `pprl inspect` on it to see what it holds.
 
 ## Step 20. Transfer: linkage → merge and coordinator
 

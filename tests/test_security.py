@@ -245,17 +245,23 @@ class TestSecurity:
             f"Expected 0 -- secrets must match exactly for linkage."
         )
 
-        # --- Link links nothing, and says so for that pair of sites ---
+        # --- Link links nothing, and its report says so for that pair of sites ---
+        # Too few records for the same-secret check, so link runs.
         rc = _link.link(
             hashes=[hashes_x.name, hashes_y.name],
             threshold=0.95,
             output="linkages_sens.pprl",
+            report="linkage_report_sens.pprl",
             **call_kwargs(tmp_path),
         )
         assert rc == 0
         assert len(members(tmp_path / "linkages_sens.pprl", "linkages")) == 0
-        assert shows(msg.NOTHING_LINKED_PAIR, capsys.readouterr().out), (
-            "link warns that site_a and site_b linked no records"
+        assert shows(msg.LINKED_PAIR, capsys.readouterr().out)
+        [finding] = members(tmp_path / "linkage_report_sens.pprl", "quality")[
+            "findings"
+        ]
+        assert shows(msg.NOTHING_LINKED_PAIR, finding), (
+            "The report finds that site_a and site_b linked no records"
         )
 
     # =========================================================================

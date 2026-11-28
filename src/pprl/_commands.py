@@ -364,6 +364,7 @@ COMMANDS = {
             "hashes": FILES["hashes"].each(sites=bundle["sites"]),
             "threshold": bundle["threshold"],
             "secret_check": bundle["secret_check"],
+            "expected_overlap": bundle["expected_overlap"],
             "output": _written("linkages", bundle),
             "report": _written("linkage_report", bundle),
             "sites": bundle["sites"],

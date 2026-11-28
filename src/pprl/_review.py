@@ -130,9 +130,9 @@ def show_checklist(quality: dict) -> None:
     info_block(rows)
     for pair in quality["pairs"]:
         _show_false(pair)
-    warnings = _quality.warned(quality)
+    warnings = quality["findings"]
     for warning in warnings:
-        warn_user(msg.REVIEW_WARNING(text=warning.partition("\n")[0]))
+        warn_user(msg.REVIEW_WARNING(text=warning))
     if not warnings:
         ok_user(msg.REVIEW_NO_WARNINGS)
 

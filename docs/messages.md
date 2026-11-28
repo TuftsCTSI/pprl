@@ -15,15 +15,12 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | Found {groups:group(s)} of linked records. Wrote {output}. |  |
 | Wrote {output}, the linkage report for the coordinator. It holds counts only. |  |
 | {first} and {second}: {count:record(s)} linked |  |
-| {first} and {second}: {weak:pair(s)} scored {threshold:.2f} to {high:.2f}, just above the threshold. |  |
-| {site}: about {near:record(s)} not linked to {other} scored {low:.2f} to {threshold:.2f}, just below the threshold (estimated from {sample:record(s)}). |  |
-| {first} and {second}: roughly {false:false pair(s)} ({low:,} to {high}), from the records with two or more candidates. |  |
-| {first} and {second} linked {share:.0%} of the records of {smaller}, the smaller site. | This can be right, if nearly every patient of one site is the other's too. Send your log (the .log file in this folder) to the coordinator over a secure channel. |
-| {first} and {second}: roughly {share:.0%} of the linked pairs may be false, from the records with two or more candidates. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
-| {first} and {second}: about half or more of the linked pairs may be false, from the records with two or more candidates. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
-| {first} and {second}: {share:.0%} of the linked pairs scored just above the threshold. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
+| {first} and {second} linked {share:.0%} of the records of {smaller}, the smaller site. This can be right, if nearly every patient of one site is the other's too. |  |
+| {first} and {second}: roughly {share:.0%} of the linked pairs may be false, from the records with two or more candidates. |  |
+| {first} and {second}: about half or more of the linked pairs may be false, from the records with two or more candidates. |  |
+| {first} and {second}: {share:.0%} of the linked pairs scored just above the threshold. |  |
+| {first} and {second}: no records linked. |  |
 | {first} and {second} hashed with different secrets: how often each bit is set does not agree (correlation {correlation:.2f}). | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
-| {first} and {second}: no records linked | The linkage file was written, but if these sites share patients, the file lacks those pairs. Send your log (the .log file in this folder) to the coordinator over a secure channel. |
 | {table}: kept {kept:,} of {rows:row(s)}. |  |
 | Left out {count:row(s)}: {rule}. |  |
 | Emptied {columns} in every row kept. |  |
