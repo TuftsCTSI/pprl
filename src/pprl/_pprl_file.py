@@ -93,7 +93,7 @@ _REQUIRED_MEMBERS = {
     "selected": {Member.COHORT: ()},
     "clean": {Member.PATIENTS: ()},
     "hashes": {Member.HASHES: HASH_COLUMNS},
-    "tables": {},
+    "tables": {Member.PUBLIC_KEY: ()},
     "linkages": {Member.LINKAGES: LINKAGE_COLUMNS},
     "linkage_report": {Member.QUALITY: ()},
     "merged": {Member.KEY: ()},
@@ -104,6 +104,7 @@ _JSON_MEMBERS = {
     "private_key": {Member.KEY},
     "public_key": {Member.KEY},
     "secret": {Member.KEY},
+    "tables": {Member.PUBLIC_KEY},
     "linkage_report": {Member.QUALITY},
     "merged": {Member.KEY},
 }
@@ -147,8 +148,8 @@ class PprlFile:
     """A pprl file's header, and its members by name.
 
     A CSV member is a DataFrame of strings, and a JSON member is a dict. A
-    file read with ``lazy`` (see ``read``) has no members loaded. Use
-    ``chunks`` to read a member one part at a time.
+    file read with ``lazy`` (see ``read``) has only its JSON members loaded.
+    Use ``chunks`` to read a CSV member one part at a time.
     """
 
     header: dict
@@ -450,10 +451,10 @@ def read(
     ``project``, ``set_id`` (the bundle set) and ``site`` that is given,
     check that the file matches it.
 
-    ``lazy`` reads no members, for a file too large to hold in memory. It
-    still checks that the file is complete. Each member's rows and columns
-    are then checked as ``PprlFile.chunks`` reads it. If the user
-    ``supplied`` the file's name, messages mark the name that way.
+    ``lazy`` reads only the JSON members, for a file too large to hold in
+    memory. It still checks that the file is complete. Each CSV member's
+    rows and columns are then checked as ``PprlFile.chunks`` reads it. If
+    the user ``supplied`` the file's name, messages mark the name that way.
 
     Raise PprlFileError with a message for the user that never quotes the
     file's contents. Raise FileNotFoundError if there is no file.
@@ -491,8 +492,8 @@ def read(
 def _unpack(path: Path | str, name: str, *, lazy: bool = False) -> PprlFile:
     """Read the header and members of a pprl file, checking that it is complete.
 
-    If ``lazy``, read only the header. Locked members are never read. The
-    file is read a block at a time.
+    If ``lazy``, read only the header and the JSON members, which are small.
+    Locked members are never read. The file is read a block at a time.
     ``name`` is the file's name, for messages.
     """
     damaged = PprlFileError(msg.FILE_DAMAGED(name=name))
@@ -508,7 +509,9 @@ def _unpack(path: Path | str, name: str, *, lazy: bool = False) -> PprlFile:
             pprl_file = PprlFile(header, path=Path(path))
             for described in header["members"]:
                 length = payload.length()
-                if lazy or described["type"] == "locked":
+                if described["type"] == "locked" or (
+                    lazy and described["type"] != "json"
+                ):
                     payload.skip(length)
                     continue
                 part = payload.read(length)

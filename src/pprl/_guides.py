@@ -56,7 +56,13 @@ from ._destroy import RECEIPTS, receipt_name
 from ._io import display_name, for_writing, read_text
 from ._merge import column_rules, merged_columns, table_columns
 from ._messages import Label
-from ._project import AGENTS, PROJECT_FILE, PROJECT_KEYS, check_project, recipients
+from ._project import (
+    AGENTS,
+    PROJECT_FILE,
+    PROJECT_KEYS,
+    check_project,
+    roles_sent_to,
+)
 from ._review import HISTOGRAM
 from ._rules import rendered
 from ._schema import field_types
@@ -457,7 +463,7 @@ def _coordinator_values(sites: list[str], contacts: dict) -> dict:
         return f"<tr><td>{_e(who)}</td><td>{person}</td><td>{names}</td></tr>"
 
     rows = []
-    for role, site in recipients(sites, (*AGENTS, "host")):
+    for role, site in roles_sent_to(sites, (*AGENTS, "host")):
         files = [guide_name(role, site)]
         if role != "host":  # The host is the only role with no bundle.
             files.insert(0, bundle_name(role, site))
@@ -515,7 +521,7 @@ def guides(project: dict, deployment: dict, release: str, generated: datetime) -
         _guide_path(role, site): render(
             project, deployment, release, role, site, generated=generated
         )
-        for role, site in recipients(project["sites"], GUIDE_ROLES)
+        for role, site in roles_sent_to(project["sites"], GUIDE_ROLES)
     }
 
 
@@ -536,7 +542,7 @@ def write_guides(folder: Path) -> int:
     sites_ok = check_project(ctx, project)
     check_deployment(ctx, deployment, RELEASE, project["sites"] if sites_ok else None)
     if sites_ok:
-        for role, site in recipients(project["sites"], GUIDE_ROLES):
+        for role, site in roles_sent_to(project["sites"], GUIDE_ROLES):
             name = _guide_path(role, site)
             label = Label.GUIDE(who=Path(name).name.split(".")[0])
             if (folder / name).exists():

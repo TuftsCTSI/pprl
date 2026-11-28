@@ -21,7 +21,14 @@ from pprl._merge import (
 )
 from pprl._pprl_file import file_name
 from tests import merge_reference
-from tests.helpers import SITES, provenance, seeds, shows, strip_ansi
+from tests.helpers import (
+    SITES,
+    provenance,
+    public_key_member,
+    seeds,
+    shows,
+    strip_ansi,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -45,8 +52,9 @@ class MergeCase:
 
     When the merge runs, the linkages are written into linkages.pprl, as
     pprl link writes them. Each site's tables are written into
-    site_X.tables.pprl, as pprl pack writes them; a site with no tables
-    gets an empty file. A file that already exists is kept. The linkage file
+    site_X.tables.pprl, as pprl pack writes them, with the public key of a
+    key pair made for the site in keys/; a site with no tables gets a file
+    with only its key. A file that already exists is kept. The linkage file
     names no inputs, so merge has no clean run to compare.
     """
 
@@ -100,8 +108,12 @@ class MergeCase:
         for site, members in self.tables.items():
             tables_file = self.folder / file_name("tables", site)
             if not tables_file.exists():
+                key = public_key_member(self.folder / "keys", site)
                 _pprl_file.write(
-                    tables_file, "tables", members, provenance=provenance(site)
+                    tables_file,
+                    "tables",
+                    key | members,
+                    provenance=provenance(site),
                 )
         return _merge.merge(
             linkages=file_name("linkages"),
@@ -946,7 +958,8 @@ class TestRuns:
             self._write(
                 tmp_path / file_name("tables", site),
                 "tables",
-                {"scores": pd.DataFrame({"study_id": ["1"], "score": ["5"]})},
+                public_key_member(tmp_path / "keys", site)
+                | {"scores": pd.DataFrame({"study_id": ["1"], "score": ["5"]})},
                 provenance=provenance(site),
                 inputs=[source],
             )

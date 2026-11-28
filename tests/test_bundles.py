@@ -100,6 +100,11 @@ class TestBundleContents:
         assert bundles["linkage.pprl"]["threshold"] == 0.95
         assert bundles["linkage.pprl"]["secret_check"] is True
         assert bundles["merge.pprl"]["sites"] == ["site_a", "site_b", "site_c"]
+        assert bundles["merge.pprl"]["recipients"] == ["site_a"]
+        assert [b["recipient"] for b in site_bundles] == [True, False, False], (
+            "Each site's bundle says whether the site receives the merged dataset"
+        )
+        assert "recipients" not in bundles["linkage.pprl"]
         assert bundles["merge.pprl"]["tables"] == MERGE_TABLES
         assert all(b["id"] == "person_id" for b in site_bundles)
         assert bundles["merge.pprl"]["id"] == "person_id"

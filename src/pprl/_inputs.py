@@ -737,7 +737,7 @@ def check_pprl_input(
     this release. With ``provenance`` (a dict of the workspace's ``project``
     and bundle ``set``), also check that the file belongs to this project
     and bundle set, and to ``site`` if given. Return the PprlFile, or None.
-    With ``lazy``, the members are not loaded.
+    With ``lazy``, only the JSON members are loaded.
     """
     provenance = provenance or {}
     problems = (FileNotFoundError, TypeError, ValueError, _pprl_file.PprlFileError)

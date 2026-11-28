@@ -41,6 +41,7 @@ from tests.helpers import (
     make_workspace,
     members,
     provenance,
+    public_key_member,
     run_in,
     shows,
     synthesize_patients,
@@ -412,6 +413,8 @@ class TestSecurity:
                     member: read_strings_csv(io.StringIO(csv))
                     for member, csv in texts.items()
                 }
+                if kind == "tables":
+                    frames = public_key_member(tmp_path / "keys", site) | frames
                 _pprl_file.write(
                     folder / name,
                     kind,

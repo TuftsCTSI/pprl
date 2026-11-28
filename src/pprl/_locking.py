@@ -102,6 +102,22 @@ def write_key_pair(
         )
 
 
+def public_key_of(private_file: PprlFile) -> dict:
+    """Return the public key of the private key in ``private_file``.
+
+    It is in the form of a public key file's ``key`` member. Raise
+    PprlFileError if ``private_file`` does not hold a usable private key.
+    """
+    try:
+        private_key = X25519PrivateKey.from_private_bytes(
+            _value(private_file, "private")
+        )
+    except ValueError:
+        raise _damaged(private_file) from None
+    public_bytes = private_key.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
+    return {"public": public_bytes.hex()}
+
+
 def _value(pprl_file: PprlFile, name: str) -> bytes:
     """Return the bytes stored under ``name`` in the ``key`` member of ``pprl_file``.
 

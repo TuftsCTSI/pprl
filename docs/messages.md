@@ -98,6 +98,9 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | `sites` should list 2 or more site names, but is {value}. | Write them as a list, such as `sites: [site_a, site_b]`; the first is the one whose values merge prefers. |
 | `sites` lists {sites} more than once. | List each site once. |
 | `sites` lists {sites}, which would name a site's bundle as another file. | Name each site anything but {names}. |
+| `recipients` should list the sites that receive the merged dataset, but is {value}. | Write 1 or more of the sites as a list, such as `recipients: [site_a]`. |
+| `recipients` lists {sites} more than once. | List each site once. |
+| `recipients` lists {names}, which `sites` does not. | List only sites that `sites` lists. |
 | {name} already exists, and pprl never replaces a file or folder. | To write new bundles, first delete every earlier one. |
 | Wrote {names}. |  |
 | {name} already exists, and pprl never replaces a file or folder. | To make a new secret, first delete every site's earlier secret file, in outbox/<site>/. |

@@ -28,6 +28,11 @@ bucket in turn and writes the buckets in order (see ``_bucketed`` and
 The packed file names the cleaned patient file it took the study_ids from
 as its input. This lets merge confirm that the study_ids match the ones in
 the site's hashes.
+
+The packed file also holds the site's public key, in its ``public key``
+member, so that the merge agent can lock the merged dataset to it. pack
+derives the key from the site's private key file, and never writes the
+private key.
 """
 
 import math
@@ -36,8 +41,8 @@ from typing import TYPE_CHECKING
 
 import pandas as pd
 
+from . import _locking, _pprl_file
 from . import _messages as msg
-from . import _pprl_file
 from ._inputs import (
     check_exact_columns,
     check_id_column,
@@ -109,6 +114,7 @@ def pack(
     cleaned: str | None = None,
     patients: str | None = None,
     *,
+    private_key: str | None = None,
     flagged: str | None = None,
     output: str | None = None,
     provenance: dict,
@@ -132,6 +138,9 @@ def pack(
         The names of the patient file that clean read, and of the file of
         rows clean set aside. They are used in the warning about rows left
         out.
+    private_key : str
+        Filename of the site's private key file. The tables file holds its
+        public key.
     output : str
         Filename of the pprl file to write the tables to (in output_folder).
     provenance : dict
@@ -166,6 +175,7 @@ def pack(
         provenance=provenance,
         site=site,
     )
+    public_key = _public_key(ctx, private_key, data_folder, provenance)
     if (
         selected_file
         and clean_file
@@ -200,7 +210,12 @@ def pack(
         if ctx.conclude():
             return 1
         # These are None only after a failure, which conclude has reported.
-        if id_column is None or out_path is None or clean_file is None:
+        if (
+            id_column is None
+            or out_path is None
+            or clean_file is None
+            or public_key is None
+        ):
             raise AssertionError
 
         step(msg.STEP_SORTING, sum(t.buckets.rows for t in packed.values()))
@@ -222,7 +237,7 @@ def pack(
         _pprl_file.write(
             out_path,
             "tables",
-            spooled,
+            {Member.PUBLIC_KEY: public_key, **spooled},
             provenance=provenance,
             inputs=[clean_file],
         )
@@ -233,6 +248,33 @@ def pack(
         )
     )
     return 0
+
+
+def _public_key(
+    ctx: ValidationContext,
+    private_key: str | None,
+    data_folder: Path | str,
+    provenance: dict,
+) -> dict | None:
+    """Return the site's public key, derived from its private key file.
+
+    Return None if the file is missing or unusable; ``ctx`` records the
+    problem.
+    """
+    private = check_pprl_input(
+        ctx,
+        Label.PRIVATE_KEY,
+        private_key,
+        data_folder,
+        "private_key",
+        provenance=provenance,
+        site=provenance["site"],
+    )
+    if private is None:
+        return None
+    with ctx.attempt(Label.PRIVATE_KEY, PprlFileError):
+        return _locking.public_key_of(private)
+    return None
 
 
 @dataclass

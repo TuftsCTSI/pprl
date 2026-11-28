@@ -203,6 +203,14 @@ PPRL = [
         argv=("hash", "--help"),
         accepted=True,
     ),
+    Case(
+        "pprl",
+        "valid",
+        "ran pprl pack --help, in a workspace (the private key among its files)",
+        "site_a.clean.pprl and site_a.private_key.pprl",
+        argv=("pack", "--help"),
+        accepted=True,
+    ),
 ]
 
 
@@ -232,6 +240,7 @@ BUNDLES = [
             ("name", "the project's name", (msg.PROJECT_NAME_INVALID, "is missing")),
             ("id", "the id column", msg.ID_COLUMN_MISSING),
             ("sites", "sites", (msg.SITES_NOT_LIST, "is missing")),
+            ("recipients", "recipients", (msg.RECIPIENTS_NOT_LIST, "is missing")),
             ("fields", "fields", msg.FIELDS_MISSING),
             ("hash_length", "the hash length", msg.HASH_LENGTH_INVALID),
             ("fill_ratio", "the fill ratio", msg.FILL_RATIO_INVALID),
@@ -253,6 +262,34 @@ BUNDLES = [
         "gave a site name with a space",
         (msg.INVALID_SITE, '"site a"'),
         config={"sites": ["site a", "site_b"]},
+    ),
+    Case(
+        "bundles",
+        "too-few",
+        "gave an empty list of recipients",
+        (msg.RECIPIENTS_NOT_LIST, "is empty"),
+        config={"recipients": []},
+    ),
+    Case(
+        "bundles",
+        "wrong-type",
+        "gave one recipient as a name, instead of a list",
+        (msg.RECIPIENTS_NOT_LIST, "is site_a"),
+        config={"recipients": "site_a"},
+    ),
+    Case(
+        "bundles",
+        "project",
+        "listed a recipient twice",
+        (msg.RECIPIENTS_REPEATED, "lists site_a more"),
+        config={"recipients": ["site_a", "site_a"]},
+    ),
+    Case(
+        "bundles",
+        "project",
+        "listed a recipient that is not one of the sites",
+        (msg.RECIPIENTS_NOT_SITES, "lists site_z,"),
+        config={"recipients": ["site_a", "site_z"]},
     ),
     Case(
         "bundles",
@@ -1250,6 +1287,16 @@ CLEAN = [
     ),
 ]
 
+
+def copied(name: str) -> Callable[[Path], bytes]:
+    """Make file bytes: the workspace's file ``name``, unchanged."""
+
+    def data(folder: Path) -> bytes:
+        return (Path(folder) / name).read_bytes()
+
+    return data
+
+
 # ---------------------------------------------------------------------------
 # hash
 # ---------------------------------------------------------------------------
@@ -1298,7 +1345,7 @@ HASH = [
         "pprl-other-kind",
         "gave its packed tables under the cleaned file's name",
         msg.FILE_OTHER_KIND,
-        files={CLEANED_FILE: repacked(CLEANED_FILE, kind="tables")},
+        files={CLEANED_FILE: copied("site_a.tables.pprl")},
     ),
     Case(
         "hash",
@@ -1533,6 +1580,13 @@ PACK = [
     ),
     Case(
         "pack",
+        "input-missing",
+        "has no private key (it was deleted)",
+        (msg.FILE_NOT_FOUND, "site_a.private_key.pprl"),
+        files={"site_a.private_key.pprl": DROP},
+    ),
+    Case(
+        "pack",
         "input-empty",
         "gave an empty selected tables file",
         msg.NOT_A_PPRL_FILE,
@@ -1631,15 +1685,6 @@ def hash_file(name: str, data: object) -> dict:
 
 LINKED = "Wrote outbox/merge/linkages.pprl."
 SITE_B_HASHES = "site_b.hashes.pprl"
-
-
-def copied(name: str) -> Callable[[Path], bytes]:
-    """Make file bytes: the workspace's file ``name``, unchanged."""
-
-    def data(folder: Path) -> bytes:
-        return (Path(folder) / name).read_bytes()
-
-    return data
 
 
 def site_b_hashes(data: object) -> dict:
@@ -1976,7 +2021,10 @@ def _tables_without_scores(folder: Path) -> bytes:
     _pprl_file.write(
         staged,
         "tables",
-        {"visits": original.members["scores"].rename(columns={"score": "visit"})},
+        {
+            Member.PUBLIC_KEY: original.members[Member.PUBLIC_KEY],
+            "visits": original.members["scores"].rename(columns={"score": "visit"}),
+        },
         provenance=provenance("site_b"),
         inputs=original.header["inputs"],
     )

@@ -26,7 +26,8 @@ folder itself. For site_a:
              hash   site_a.clean.pprl, site_a.private_key.pprl,
                     site_a.secret.pprl
                         -> outbox/linkage/site_a.hashes.pprl
-             pack   site_a.selected.pprl, site_a.clean.pprl
+             pack   site_a.selected.pprl, site_a.clean.pprl,
+                    site_a.private_key.pprl
                         -> outbox/merge/site_a.tables.pprl
     linkage  link   site_X.hashes.pprl for every site
                         -> outbox/merge/linkages.pprl,
@@ -296,13 +297,14 @@ COMMANDS = {
     "pack": Command(
         Role.SITE,
         _pack.pack,
-        ("selected", "cleaned"),
+        ("selected", "cleaned", "private_key"),
         ("tables",),
         lambda bundle: {
             "tables": bundle["tables"],
             "id_column": bundle["id"],
             "selected": _files(bundle)["selected"],
             "cleaned": _files(bundle)["cleaned"],
+            "private_key": _files(bundle)["private_key"],
             "patients": PATIENTS,
             "flagged": _files(bundle)["set_aside"],
             "output": _written("tables", bundle),

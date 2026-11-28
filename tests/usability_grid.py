@@ -53,6 +53,7 @@ from tests.helpers import (
     markdown_cell,
     markdown_page,
     provenance,
+    public_key_member,
     run_scenario,
     strip_ansi,
     two_site_scenario,
@@ -631,7 +632,7 @@ def build_inputs(folder: Path) -> None:
         _pprl_file.write(
             folder / file_name("tables", site),
             "tables",
-            {"scores": as_cleaned(scores)},
+            public_key_member(staging / "keys", site) | {"scores": as_cleaned(scores)},
             provenance=provenance(site),
             inputs=[cleaned[site]],
         )
@@ -709,7 +710,9 @@ def repacked(
         original = _pprl_file.read(Path(folder) / name, check_release=False)
         members = dict(original.members)
         if change is not None:
-            key = member or next(iter(members))
+            key = member or next(
+                n for n, m in members.items() if not isinstance(m, dict)
+            )
             members[key] = change(members[key])
         staged = Path(folder) / ".repacked.pprl"
         kept = ("kind", "project", "set", "site", "inputs")

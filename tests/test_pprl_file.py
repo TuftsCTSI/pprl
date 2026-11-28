@@ -399,6 +399,7 @@ NEEDED = {
     "secret": (Member.KEY, "json"),
     "selected": (Member.COHORT, "csv"),
     "clean": (Member.PATIENTS, "csv"),
+    "tables": (Member.PUBLIC_KEY, "json"),
     "hashes": (Member.HASHES, "csv"),
     "linkages": (Member.LINKAGES, "csv"),
     "merged": (Member.KEY, "json"),

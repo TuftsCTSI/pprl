@@ -34,7 +34,7 @@ from pprl._guides import (
     workspace_name,
 )
 from pprl._io import read_text
-from pprl._project import PROJECT_FILE, recipients
+from pprl._project import PROJECT_FILE, roles_sent_to
 from pprl._review import HISTOGRAM
 from pprl._shared import OUTBOX, RELEASE, log_name, outbox, owner_name
 from pprl._workspace import MARKER_NAME
@@ -201,7 +201,7 @@ def render_examples(release: str) -> dict:
         guide_name(role, site): render(
             project, deployment, release, role, site, generated=EXAMPLE_GENERATED
         )
-        for role, site in recipients(project["sites"][:1], GUIDE_ROLES)
+        for role, site in roles_sent_to(project["sites"][:1], GUIDE_ROLES)
     }
 
 
@@ -259,7 +259,7 @@ class TestGuides:
         deployment = read_config(EXAMPLES / DEPLOYMENT_FILE)
         pages = guides(project, deployment, RELEASE, EXAMPLE_GENERATED)
         shown = "2026-11-16 08:30:00"
-        assert len(pages) == len(recipients(project["sites"], GUIDE_ROLES))
+        assert len(pages) == len(roles_sent_to(project["sites"], GUIDE_ROLES))
         for name, page in pages.items():
             assert f"pprl {RELEASE}, generated at {shown}." in page, name
             assert f"This guide was generated at {shown} for " in page, name

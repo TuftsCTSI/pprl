@@ -37,6 +37,7 @@ Create `coordinator/project.yml`:
 name: Walkthrough project
 id: person_id
 sites: [site_a, site_b]
+recipients: [site_a]
 fields:
   name: 0.45
   city: 0.10

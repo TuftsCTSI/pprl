@@ -353,6 +353,19 @@ SITES_RESERVED = Message(
     "`sites` lists {sites}, which would name a site's bundle as another file.",
     "Name each site anything but {names}.",
 )
+RECIPIENTS_NOT_LIST = Message(
+    "`recipients` should list the sites that receive the merged dataset, but "
+    "is {value}.",
+    "Write 1 or more of the sites as a list, such as `recipients: [site_a]`.",
+)
+RECIPIENTS_REPEATED = Message(
+    "`recipients` lists {sites} more than once.",
+    "List each site once.",
+)
+RECIPIENTS_NOT_SITES = Message(
+    "`recipients` lists {names}, which `sites` does not.",
+    "List only sites that `sites` lists.",
+)
 # What pprl says about a file or folder it would otherwise overwrite.
 _EXISTS = "{name} already exists, and pprl never replaces a file or folder."
 BUNDLE_EXISTS = Message(
@@ -1598,6 +1611,7 @@ class Label:
     PATIENTS_FILE = "patients file"
     PATIENTS_CONTENT = "patients content"
     SITES = "sites"
+    RECIPIENTS = "recipients"
     PROJECT_NAME = "name"
     BUNDLE = Message("{who} bundle")
     GUIDE = Message("{who} guide")

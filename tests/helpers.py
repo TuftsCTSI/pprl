@@ -127,8 +127,10 @@ SITE_TABLES = {
 }
 
 
-# The sites of a test project, and its linkage agent's threshold.
+# The sites of a test project, the sites that receive its merged dataset,
+# and its linkage agent's threshold.
 SITES = ("site_a", "site_b")
+RECIPIENTS = ("site_a",)
 THRESHOLD = 0.95
 
 # A test project's project.yml, as the coordinator writes it for pprl bundles
@@ -137,6 +139,7 @@ PROJECT_SETTINGS = {
     "name": "Test project",
     "id": SYNTH_ID,
     "sites": list(SITES),
+    "recipients": list(RECIPIENTS),
     "fields": SYNTH_FIELDS,
     **HASH_SIZES,
     "threshold": THRESHOLD,
@@ -181,6 +184,7 @@ def write_bundle(folder: Path, **settings: object) -> dict:
     defaults = {
         "site": {
             "site": marker.site,
+            "recipient": marker.site in RECIPIENTS,
             "id": SYNTH_ID,
             "fields": SYNTH_FIELDS,
             **HASH_SIZES,
@@ -197,6 +201,7 @@ def write_bundle(folder: Path, **settings: object) -> dict:
         "merge": {
             "id": SYNTH_ID,
             "sites": list(SITES),
+            "recipients": list(RECIPIENTS),
             "tables": MERGE_TABLES,
         },
     }[marker.role]
@@ -238,6 +243,23 @@ def write_site_keys(folder: Path, secret: str = SYNTH_SECRET) -> None:
         {Member.KEY: _locking.lock(secret, _pprl_file.read(public))},
         provenance=of_site,
     )
+
+
+def public_key_member(folder: Path, site: str) -> dict:
+    """Make a key pair for ``site`` in ``folder``, and return a tables file's key.
+
+    The folder gets the site's private key file and public key file, as
+    pprl init names them. Return the ``public key`` member that pprl pack
+    writes into the site's tables file.
+    """
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    public = folder / file_name("public_key", site)
+    if not public.exists():
+        _locking.write_key_pair(
+            folder / file_name("private_key", site), public, provenance(site)
+        )
+    return {Member.PUBLIC_KEY: _pprl_file.read(public).members[Member.KEY]}
 
 
 def make_workspace(

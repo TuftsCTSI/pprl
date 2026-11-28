@@ -26,6 +26,7 @@ from pprl._pprl_file import PprlFileError, Spooled
 from pprl._shared import Member
 from tests.commands import DESTROY_YES
 from tests.helpers import (
+    SITE_TABLES,
     SITES,
     SYNTH_SECRET,
     coordinator_workspace,
@@ -479,6 +480,93 @@ class TestSecrets:
         """Without project.yml it stops, because it can't know the sites."""
         make_workspace(tmp_path, role="coordinator")
         _secrets_refused(tmp_path)
+
+
+def _ready_to_pack(folder: Path) -> None:
+    """Make site_a's workspace ``folder``, and run select and clean there."""
+    make_workspace(folder, tables=SITE_TABLES)
+    write_text(
+        folder / "patients.csv",
+        "person_id,name,city,state,zip,dob\n"
+        + "".join(f"{i},Pat {i},Boston,MA,02101,1990-01-0{i}\n" for i in range(1, 6)),
+    )
+    write_text(
+        folder / "tables" / "scores.csv",
+        "person_id,score\n" + "".join(f"{i},{i}\n" for i in range(1, 6)),
+    )
+    for command in ("select", "clean"):
+        rc, output = run_in(folder, [command])
+        assert rc == 0, output
+
+
+def _pack_refused(folder: Path, says: Message) -> str:
+    """Run pprl pack in ``folder``, and check that it is refused.
+
+    The output shows ``says``, and no tables file is written. Return the
+    output.
+    """
+    rc, output = run_in(folder, ["pack"])
+    assert rc == 1, output
+    assert shows(says, output), output
+    assert not shows(msg.UNEXPECTED, output), output
+    assert not (folder / "outbox" / "merge" / "site_a.tables.pprl").exists()
+    return output
+
+
+class TestPack:
+    """The site's public key, which pprl pack writes into its tables file."""
+
+    def test_public_key_in_tables(self, tmp_path: Path) -> None:
+        """The tables file holds the site's public key, and not its private key.
+
+        The key is the one in the public key file that init wrote.
+        """
+        _ready_to_pack(tmp_path)
+        rc, output = run_in(tmp_path, ["pack"])
+        assert rc == 0, output
+        packed = tmp_path / "outbox" / "merge" / "site_a.tables.pprl"
+        tables = _pprl_file.read(packed)
+        public = tmp_path / "outbox" / "coordinator" / "site_a.public_key.pprl"
+        assert (
+            tables.members[Member.PUBLIC_KEY]
+            == _pprl_file.read(public).members[Member.KEY]
+        )
+        private = _pprl_file.read(tmp_path / "site_a.private_key.pprl")
+        assert private.members[Member.KEY]["private"] not in str(tables.members)
+        assert set(tables.members) == {Member.PUBLIC_KEY, "scores"}
+
+    def test_key_without_public_key_file(self, tmp_path: Path) -> None:
+        """Pack derives the key from the private key, so the public key file may go."""
+        _ready_to_pack(tmp_path)
+        public = tmp_path / "outbox" / "coordinator" / "site_a.public_key.pprl"
+        expected = _pprl_file.read(public).members[Member.KEY]
+        public.unlink()
+        rc, output = run_in(tmp_path, ["pack"])
+        assert rc == 0, output
+        packed = tmp_path / "outbox" / "merge" / "site_a.tables.pprl"
+        assert _pprl_file.read(packed).members[Member.PUBLIC_KEY] == expected
+
+    def test_lost_private_key(self, tmp_path: Path) -> None:
+        """Without the private key, pack stops and names the missing file."""
+        _ready_to_pack(tmp_path)
+        (tmp_path / "site_a.private_key.pprl").unlink()
+        output = _pack_refused(tmp_path, msg.FILE_NOT_FOUND)
+        assert "site_a.private_key.pprl" in output, output
+
+    def test_unusable_private_key(self, tmp_path: Path) -> None:
+        """A private key file that holds no usable key is refused as damaged."""
+        _ready_to_pack(tmp_path)
+        path = tmp_path / "site_a.private_key.pprl"
+        write_again(path, {Member.KEY: {"private": "00"}}, _pprl_file.read(path).header)
+        output = _pack_refused(tmp_path, msg.FILE_DAMAGED)
+        assert "site_a.private_key.pprl" in output, output
+
+    def test_damaged_private_key(self, tmp_path: Path) -> None:
+        """A private key file cut short is refused as damaged."""
+        _ready_to_pack(tmp_path)
+        path = tmp_path / "site_a.private_key.pprl"
+        path.write_bytes(path.read_bytes()[:-8])
+        _pack_refused(tmp_path, msg.FILE_DAMAGED)
 
 
 class TestHash:
