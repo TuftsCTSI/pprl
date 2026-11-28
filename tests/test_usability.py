@@ -286,6 +286,22 @@ class TestLayout:
             assert len(tag) == _ui.TEXT_COLUMN, repr(tag)
             assert re.fullmatch(r"\[[ A-Z/?]{4}\] ", tag), repr(tag)
 
+    def test_splash_page(self) -> None:
+        """The splash page lists every command once, on one line for each role.
+
+        Each command has a description for its own help. The page names no
+        file: each role's guide says what a command reads.
+        """
+        shown = strip_ansi(cli._format_help())
+        names = [
+            name.split()[0] for _, commands in msg.HELP_GROUPS for name in commands
+        ]
+        assert sorted(names) == sorted(cli._COMMANDS), names
+        assert set(msg.HELP_DESCRIPTIONS) == set(cli._COMMANDS)
+        rows = [line for line in shown.splitlines() if line.strip()]
+        assert len(rows) == len(msg.HELP_GROUPS) + 2, shown
+        assert not re.search(r"\.(pprl|csv|yml)\b", shown), shown
+
     def test_wrapped_in_terminal(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:

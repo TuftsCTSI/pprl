@@ -28,12 +28,7 @@ A generated document lists every message, so the wording can be reviewed
 there.
 """
 
-from typing import TYPE_CHECKING
-
 from ._wording import ESCALATES, SETTINGS, Message, begin_section
-
-if TYPE_CHECKING:
-    from collections.abc import Iterable
 
 # Whose workspace it is, for each role except a site.
 _OWNERS = {
@@ -1726,44 +1721,34 @@ begin_section("Help")
 # ---------------------------------------------------------------------------
 
 HELP_TITLE = Message("pprl {version} · Privacy-Preserving Record Linkage")
-HELP_USAGE = "Usage: pprl <command>, in your workspace folder"
-# Every command, grouped by what it works on.
+# Every command, on one line for each role that runs it, in the order the
+# role runs them. Every role runs the workspace's commands.
 HELP_GROUPS = (
-    (
-        "Workspace:",
-        (
-            (
-                "init",
-                "Create or inspect a workspace",
-            ),
-            ("inspect <file>", "Inspect a .pprl or .csv file in this workspace"),
-            ("destroy", "Delete every file in this workspace permanently"),
-        ),
-    ),
-    (
-        "Project:",
-        (
-            ("synth", "Generate synthetic data from synth.yml"),
-            ("sweep", "Compare linkage across thresholds or schemas, from sweep.yml"),
-            ("bundles", "Write every role's bundle from project.yml"),
-            ("secrets", "Lock a new secret to each site's public key"),
-            ("guides", "Write every role's guide from project.yml and deployment.yml"),
-            ("review", "Check a linkage, from the linkage agent's report"),
-        ),
-    ),
-    (
-        "Data:",
-        (
-            ("clean", "Filter and validate patient identifiers for hashing"),
-            ("hash", "Hash a set of patient identifiers"),
-            ("select", "Filter and validate data files for merging"),
-            ("pack", "Consolidate data files for the merge agent"),
-            ("link", "Link the sites' hash files"),
-            ("merge", "Merge the sites' data based on linkages"),
-        ),
-    ),
+    ("Workspace", ("init", "inspect <file>", "destroy")),
+    ("Coordinator", ("synth", "sweep", "bundles", "secrets", "guides", "review")),
+    ("Site", ("select", "clean", "hash", "pack")),
+    ("Linkage", ("link",)),
+    ("Merge", ("merge",)),
 )
-HELP_FOOTER = "Run pprl <command> --help for what a command reads and writes."
+HELP_FOOTER = "Run pprl <command> in your workspace folder, or pprl <command> --help."
+# Each command's description, which its own help shows.
+HELP_DESCRIPTIONS = {
+    "init": "Create or inspect a workspace",
+    "inspect": "Inspect a .pprl or .csv file in this workspace",
+    "destroy": "Delete every file in this workspace permanently",
+    "synth": "Generate synthetic data from synth.yml",
+    "sweep": "Compare linkage across thresholds or schemas, from sweep.yml",
+    "bundles": "Write every role's bundle from project.yml",
+    "secrets": "Lock a new secret to each site's public key",
+    "guides": "Write every role's guide from project.yml and deployment.yml",
+    "review": "Check a linkage, from the linkage agent's report",
+    "select": "Filter and validate data files for merging",
+    "clean": "Filter and validate patient identifiers for hashing",
+    "hash": "Hash a set of patient identifiers",
+    "pack": "Consolidate data files for the merge agent",
+    "link": "Link the sites' hash files",
+    "merge": "Merge the sites' data based on linkages",
+}
 # A command's own help (pprl <command> --help): its usage, and the files it
 # reads and writes, by their names in the workspace. {site} is this
 # workspace's site, or <site> outside a workspace.
@@ -1880,12 +1865,3 @@ REVIEW_SCORE = "Dice similarity"
 REVIEW_RECORDS = Message("Records (≤{sample:,} per site, log scale)")
 REVIEW_THRESHOLD = Message("Threshold {threshold:.2f}")
 REVIEW_BAND = Message("Review band {low:.2f} to {high:.2f}")
-
-
-def help_for(command: str, groups: Iterable = HELP_GROUPS) -> str:
-    """Return the one-line description of a command."""
-    for _, commands in groups:
-        for name, description in commands:
-            if name.split()[0] == command:
-                return description
-    raise KeyError(command)

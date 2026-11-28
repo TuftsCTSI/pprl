@@ -228,13 +228,18 @@ def _dim(text: str) -> str:
     return f"{Style.DIM}{text}{Style.RESET_ALL}"
 
 
+def _name(text: str) -> str:
+    """Show a command's or argument's name, in bright cyan."""
+    return f"{Fore.CYAN + Style.BRIGHT}{text}{Style.RESET_ALL}"
+
+
 def _cmd(name: str, desc: str, pad: int) -> str:
     """Format a command or argument with its description.
 
     The description starts ``pad`` columns after the start of the command.
     """
     padding = " " * (pad - len(name))
-    return f"  {Fore.CYAN + Style.BRIGHT}{name}{Style.RESET_ALL}{padding}{desc}"
+    return f"  {_name(name)}{padding}{desc}"
 
 
 def _pad(names: Iterable[str]) -> int:
@@ -346,7 +351,9 @@ def _command_help(name: str, parser: argparse.ArgumentParser) -> str:
     else:
         reads, writes = msg.HELP_FILES[name]
     return _format_command_help(
-        msg.HELP_COMMAND_TITLE(command=f"pprl {name}", description=msg.help_for(name)),
+        msg.HELP_COMMAND_TITLE(
+            command=f"pprl {name}", description=msg.HELP_DESCRIPTIONS[name]
+        ),
         [
             *((labels["usage"], usage) for usage in usages),
             (labels["reads"], reads),
@@ -359,15 +366,16 @@ def _command_help(name: str, parser: argparse.ArgumentParser) -> str:
 def _format_help() -> str:
     """Format pprl's help, which is the splash page.
 
-    It lists every command, grouped by what the command works on, with the
-    descriptions lined up. The page is the same in any folder.
+    It lists every command on one line for each role that runs it, with the
+    roles' commands lined up. The page is the same in any folder.
     """
     groups = msg.HELP_GROUPS
-    pad = _pad(name for _, commands in groups for name, _ in commands)
-    lines = ["", _bright(msg.HELP_TITLE(version=RELEASE)), "", _dim(msg.HELP_USAGE)]
-    for heading, commands in groups:
-        lines += ["", _bright(heading)]
-        lines += [_cmd(name, description, pad) for name, description in commands]
+    width = max(len(role) for role, _ in groups)
+    lines = ["", _bright(msg.HELP_TITLE(version=RELEASE)), ""]
+    lines += [
+        _bright(f"{role:<{width}}") + "  " + "  ".join(map(_name, commands))
+        for role, commands in groups
+    ]
     lines += ["", _dim(msg.HELP_FOOTER), ""]
     return "\n".join(lines)
 

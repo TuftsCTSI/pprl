@@ -370,11 +370,14 @@ class TestProjectCommands:
             assert shows(msg.NOT_A_WORKSPACE, output), output
 
     def test_help(self, tmp_path: Path) -> None:
-        """Pprl on its own lists the commands on the project, with the others."""
+        """Pprl on its own lists the commands on the project, on one line."""
         rc, output = run_in(tmp_path, [])
         assert rc == 1, output
-        for command in ("synth", "sweep", "bundles", "guides", "review"):
-            assert f"\n  {command}" in output, output
+        role, commands = msg.HELP_GROUPS[1]
+        line = next(line for line in output.splitlines() if line.startswith(role))
+        assert line.split()[1:] == list(commands), output
+        for command in ("synth", "sweep", "bundles", "secrets", "guides", "review"):
+            assert command in commands, commands
 
     def test_example_project(self, tmp_path: Path) -> None:
         """Pprl bundles accepts the example project.yml.
