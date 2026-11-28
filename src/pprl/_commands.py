@@ -29,6 +29,9 @@ folder itself. For site_a:
              pack   site_a.selected.pprl, site_a.clean.pprl,
                     site_a.private_key.pprl
                         -> outbox/merge/site_a.tables.pprl
+             unpack site_a.merged.pprl, site_a.private_key.pprl,
+                    outbox/merge/site_a.tables.pprl
+                        -> merged/<table>.csv
     linkage  link   site_X.hashes.pprl for every site
                         -> outbox/merge/linkages.pprl,
                            outbox/coordinator/linkage_report.pprl
@@ -56,7 +59,17 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from . import _bundle, _clean, _hash, _link, _merge, _pack, _select, _wording
+from . import (
+    _bundle,
+    _clean,
+    _hash,
+    _link,
+    _merge,
+    _pack,
+    _select,
+    _unpack,
+    _wording,
+)
 from . import _messages as msg
 from ._config import run_command
 from ._pprl_file import file_name
@@ -170,6 +183,7 @@ FILES = {
     "linkages": File(LINKAGES, Role.MERGE),
     "linkage_report": File(LINKAGE_REPORT, Role.COORDINATOR),
     "merged": File(file_name("merged", SITE), SITE, recipients_only=True),
+    "merged_folder": File("merged", folder=True),
 }
 
 
@@ -325,6 +339,20 @@ COMMANDS = {
             "output": _written("tables", bundle),
         },
         _pack.STEPS,
+    ),
+    "unpack": Command(
+        Role.SITE,
+        _unpack.unpack,
+        ("merged", "private_key", "tables"),
+        ("merged_folder",),
+        lambda bundle: {
+            "recipient": bundle["recipient"],
+            "merged": _files(bundle)["merged"],
+            "private_key": _files(bundle)["private_key"],
+            "tables": _written("tables", bundle),
+            "output": FILES["merged_folder"].name,
+        },
+        _unpack.STEPS,
     ),
     "link": Command(
         Role.LINKAGE,

@@ -1674,6 +1674,74 @@ PACK = [
 ]
 
 # ---------------------------------------------------------------------------
+# unpack
+# ---------------------------------------------------------------------------
+
+MERGED_FILE = "site_a.merged.pprl"
+SENT_TABLES = "outbox/merge/site_a.tables.pprl"
+
+UNPACK = [
+    setting_case("unpack"),
+    Case(
+        "unpack",
+        "input-missing",
+        "has no merged dataset file (the merge agent has not sent it)",
+        (msg.FILE_NOT_FOUND, MERGED_FILE),
+        files={MERGED_FILE: DROP},
+    ),
+    Case(
+        "unpack",
+        "input-missing",
+        "has no tables file in its outbox (it was moved after it was sent)",
+        (msg.FILE_NOT_FOUND, SENT_TABLES),
+        files={SENT_TABLES: DROP},
+    ),
+    Case(
+        "unpack",
+        "input-missing",
+        "has no private key (it was deleted)",
+        (msg.FILE_NOT_FOUND, "site_a.private_key.pprl"),
+        files={"site_a.private_key.pprl": DROP},
+    ),
+    Case(
+        "unpack",
+        "input-empty",
+        "gave an empty merged dataset file",
+        msg.NOT_A_PPRL_FILE,
+        files={MERGED_FILE: ""},
+    ),
+    Case(
+        "unpack",
+        "output-exists",
+        "already has a merged/ folder",
+        (msg.OUTPUT_EXISTS, "merged"),
+        files={"merged/scores.csv": "earlier output\n"},
+    ),
+    Case(
+        "unpack",
+        "not-recipient",
+        "ran it at a site that is not a recipient",
+        (msg.UNPACK_NOT_RECIPIENT, "site_a is not a recipient site"),
+        bundle={"recipient": False},
+    ),
+    Case(
+        "unpack",
+        "other-tables",
+        "ran pprl pack again after the tables were sent",
+        (msg.UNPACK_OTHER_TABLES, f"{MERGED_FILE} was not made from {SENT_TABLES}"),
+        files={SENT_TABLES: repacked(SENT_TABLES)},
+    ),
+    Case(
+        "unpack",
+        "valid",
+        "unpacked the merged dataset that the merge agent sent",
+        f"Unlocked {MERGED_FILE}, and wrote 1 table to merged/.",
+        accepted=True,
+        creates="merged/scores.csv",
+    ),
+]
+
+# ---------------------------------------------------------------------------
 # link and sweep, which both read hash files
 # ---------------------------------------------------------------------------
 
@@ -2771,6 +2839,7 @@ CASES = [
     *CLEAN,
     *HASH,
     *PACK,
+    *UNPACK,
     *LINK,
     *SWEEP,
     *MERGE,

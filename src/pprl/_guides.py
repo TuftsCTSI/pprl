@@ -98,6 +98,8 @@ GUIDE_STEPS: dict[str, tuple[str, ...]] = {
         "pack",
         "send_hashes",
         "send_tables",
+        "unpack",
+        "store",
         "end",
     ),
     Role.LINKAGE: ("install", "workspace", "link", "send", "delete_hashes"),
@@ -113,6 +115,8 @@ GUIDE_STEPS: dict[str, tuple[str, ...]] = {
         "end",
     ),
 }
+# The steps that only a recipient site's guide has.
+RECIPIENT_STEPS = ("unpack", "store")
 TEMPLATES = Path(__file__).parent / "templates"
 WHEEL_URL = (
     "https://github.com/TuftsCTSI/pprl/releases/download/"
@@ -378,13 +382,23 @@ def _merged_tables(rules: dict, folder: str | None = None) -> str:
     return "\n".join(items)
 
 
-def step_numbers(role: str) -> dict[str, int]:
+def step_numbers(role: str, *, recipient: bool = True) -> dict[str, int]:
     """Return the number of each of a role's steps, from 1, keyed by its placeholder.
+
+    A site that is not a ``recipient`` has no RECIPIENT_STEPS.
 
     >>> step_numbers(Role.MERGE)["step_merge"], step_numbers(Role.MERGE)["step_end"]
     (3, 5)
+    >>> site = step_numbers(Role.SITE)
+    >>> site["step_end"], step_numbers(Role.SITE, recipient=False)["step_end"]
+    (14, 12)
     """
-    return {f"step_{name}": n for n, name in enumerate(GUIDE_STEPS[role], 1)}
+    steps = [
+        name
+        for name in GUIDE_STEPS[role]
+        if recipient or role != Role.SITE or name not in RECIPIENT_STEPS
+    ]
+    return {f"step_{name}": n for n, name in enumerate(steps, 1)}
 
 
 def _values(
@@ -399,6 +413,7 @@ def _values(
     """Return every placeholder value a template may use, escaped or as HTML."""
     times = {f"time_{k}": _when(deployment["times"][k]) for k in TIMES}
     sites = project["sites"]
+    recipient = site in project["recipients"]
     wheel = deployment.get("wheel") or WHEEL_URL.format(release=release)
     contacts = deployment["contacts"]
     contact = contacts[Role.COORDINATOR]
@@ -430,7 +445,7 @@ def _values(
         "site_count": len(sites),
         "id": code(project["id"]),
         **times,
-        **step_numbers(role),
+        **step_numbers(role, recipient=recipient),
     }
     if role in (Role.SITE, *AGENTS):
         values["bundle"] = code(bundle_name(role, site), "file")
@@ -445,7 +460,12 @@ def _values(
             "inspect_hashes": code(
                 f"pprl inspect {FILES['hashes'].written(site)}", "command"
             ),
+            "recipients": _listed(_e(s) for s in project["recipients"]),
+            "recipient_tables": _merged_tables(
+                project["tables"], FILES["merged_folder"].name
+            ),
         }
+        values |= _recipient_values(values, recipient=recipient)
     if role == Role.MERGE:
         values["merged_tables"] = _merged_tables(project["tables"])
     if role == Role.COORDINATOR:
@@ -460,6 +480,32 @@ def _values(
             "review": code("pprl review", "command"),
         }
     return values
+
+
+def _fragment(name: str, values: dict) -> str:
+    """Render the template ``name``, which is part of a guide, with ``values``."""
+    return Template(read_text(TEMPLATES / name)).substitute(values).rstrip("\n")
+
+
+def _recipient_values(values: dict, *, recipient: bool) -> dict:
+    """Return the parts of a site's guide that depend on whether it is a recipient.
+
+    A recipient site's guide has the steps that receive and store the merged
+    dataset, and their row in the times table. Any other site's says that
+    it does not receive the merged dataset. Each part goes where its
+    placeholder is, at the end of a line, and an empty part leaves no line.
+    """
+    if recipient:
+        return {
+            "recipient_steps": _fragment("site_recipient.html", values) + "\n\n",
+            "recipient_time": "\n" + _fragment("site_recipient_time.html", values),
+            "not_recipient": "",
+        }
+    return {
+        "recipient_steps": "",
+        "recipient_time": "",
+        "not_recipient": "\n" + _fragment("site_not_recipient.html", values),
+    }
 
 
 def _file_values(role: str, site: str | None, project: dict) -> dict:

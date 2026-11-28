@@ -237,7 +237,8 @@ def demo(size: str, *, messy: bool, keep: bool = False) -> None:
     4. site_a and site_b select, clean, hash and pack.
     5. The linkage agent links.
     6. The merge agent merges the sites' score tables.
-    7. Each role destroys its workspace (unless ``keep``), leaving its
+    7. site_a, the recipient site, unpacks the merged dataset.
+    8. Each role destroys its workspace (unless ``keep``), leaving its
        receipt.
     """
     reset()
@@ -262,6 +263,12 @@ def demo(size: str, *, messy: bool, keep: bool = False) -> None:
         PLAYGROUND / "merge",
     )
     _pprl("merge", "merge")
+    print("\n== site_a, the recipient site, unpacks the merged dataset")
+    shutil.copy(
+        PLAYGROUND / "merge" / OUTBOX / "site_a" / "site_a.merged.pprl",
+        PLAYGROUND / "site_a",
+    )
+    _pprl("site_a", "unpack")
     if keep:
         print(
             f"\nEvery workspace is in {_shown(PLAYGROUND)}/; `make reset` "

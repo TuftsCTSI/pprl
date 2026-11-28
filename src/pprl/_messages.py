@@ -1387,6 +1387,23 @@ VALUES_NOT_IN_SCALE = Message(
 ROWS_IN_TABLE = Message("{name}, table {table}")
 
 # ---------------------------------------------------------------------------
+begin_section("Unpacking the merged dataset")
+# ---------------------------------------------------------------------------
+
+UNPACK_NOT_RECIPIENT = Message(
+    "{site} is not a recipient site: its bundle says that it does not receive "
+    "the merged dataset, so it has nothing to unpack.",
+    "If {site} should receive the merged dataset, write to the coordinator.",
+)
+UNPACK_OTHER_TABLES = Message(
+    "{merged} was not made from {tables}, the tables file this site sent to the "
+    "merge agent.",
+    "Ask the merge agent whether {merged} is the file made from the tables you sent.",
+    kind=ESCALATES,
+)
+UNPACKED = Message("Unlocked {name}, and wrote {count:table(s)} to {output}.")
+
+# ---------------------------------------------------------------------------
 begin_section("Synthetic data scenarios")
 # ---------------------------------------------------------------------------
 
@@ -1618,6 +1635,7 @@ class Label:
     PATIENTS_CONTENT = "patients content"
     SITES = "sites"
     RECIPIENTS = "recipients"
+    RECIPIENT = "recipient"
     PROJECT_NAME = "name"
     BUNDLE = Message("{who} bundle")
     GUIDE = Message("{who} guide")
@@ -1652,6 +1670,8 @@ class Label:
     SITE_PAIRING = "site pairing"
     HASH_LENGTH = "hash length"
     LINKAGES_FILE = "linkages file"
+    MERGED_FILE = "merged dataset file"
+    TABLES_FILE = "tables file"
     LINKAGE_REPORT = "linkage report"
     TABLES = "tables"
     OUTPUT = "output"
@@ -1709,6 +1729,7 @@ STEP_READING_SITES = "Reading site files"
 STEP_SCANNING = "Scanning tables"
 STEP_MERGING = "Merging tables"
 STEP_WRITING_MERGED = "Writing merged files"
+STEP_UNLOCKING = "Unlocking tables"
 STEP_PREPARING = "Preparing records"
 STEP_LINKING = "Linking records"
 STEP_GENERATING = "Generating individuals"
@@ -1754,7 +1775,7 @@ HELP_TITLE = Message("pprl {version} · Privacy-Preserving Record Linkage")
 HELP_GROUPS = (
     ("Workspace", ("init", "inspect <file>", "destroy")),
     ("Coordinator", ("synth", "sweep", "bundles", "secrets", "guides", "review")),
-    ("Site", ("select", "clean", "hash", "pack")),
+    ("Site", ("select", "clean", "hash", "pack", "unpack")),
     ("Linkage", ("link",)),
     ("Merge", ("merge",)),
 )
@@ -1774,6 +1795,7 @@ HELP_DESCRIPTIONS = {
     "clean": "Filter and validate patient identifiers for hashing",
     "hash": "Hash a set of patient identifiers",
     "pack": "Consolidate data files for the merge agent",
+    "unpack": "Unlock the merged dataset that the merge agent sent",
     "link": "Link the sites' hash files",
     "merge": "Merge the sites' data based on linkages",
 }

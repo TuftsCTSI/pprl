@@ -308,18 +308,30 @@ def _here() -> Marker | None:
         return None
 
 
+def _read_help(file: File, role: str, site: str) -> str:
+    """Name a file that a command of ``role`` reads, for its help.
+
+    The file is named as it is in ``site``'s workspace: a file that the
+    role writes to send is named where it is in the outbox.
+    """
+    if file.folder:
+        return msg.HELP_READS["folder"](name=file.named(site))
+    if file.recipient == role and file.of_site:
+        return msg.HELP_READS["each site"](name=file.named(msg.HELP_SOME_SITE))
+    if file.recipient and file.recipient_role != role:
+        return file.written(site)
+    return file.named(site)
+
+
 def _files_help(command: Command, site: str) -> tuple[str, str]:
     """List what a role's ``command`` reads and writes, for its help.
 
     Files are named as they are in ``site``'s workspace.
     """
 
-    def read(file: File) -> str:
+    def kept(file: File) -> str:
         if file.folder:
-            return msg.HELP_READS["folder"](name=file.named(site))
-        if file.recipient == command.role and file.of_site:
-            name = file.named(msg.HELP_SOME_SITE)
-            return msg.HELP_READS["each site"](name=name)
+            return msg.HELP_WRITES["folder"](name=file.named(site))
         return file.named(site)
 
     def sent(file: File) -> str:
@@ -333,11 +345,13 @@ def _files_help(command: Command, site: str) -> tuple[str, str]:
         return msg.HELP_WRITES["sent"](names=name, recipient=recipient)
 
     written = [FILES[key] for key in command.writes]
-    kept = [file.named(site) for file in written if not file.recipient]
+    own = [kept(file) for file in written if not file.recipient]
     writes = [sent(file) for file in written if file.recipient]
-    if kept:
-        writes.insert(0, msg.HELP_WRITES["kept"](names=_wording.listed_and(kept)))
-    reads = _wording.listed_and(read(FILES[key]) for key in command.reads)
+    if own:
+        writes.insert(0, msg.HELP_WRITES["kept"](names=_wording.listed_and(own)))
+    reads = _wording.listed_and(
+        _read_help(FILES[key], command.role, site) for key in command.reads
+    )
     return reads, _wording.listed_and(writes)
 
 

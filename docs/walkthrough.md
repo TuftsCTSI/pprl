@@ -541,7 +541,7 @@ Once site_a confirms receipt of the merged dataset, the coordinator tells each s
 
 ## Step 31. site_a participant: destroys the workspace and sends the receipt
 
-> **Guide:** site guide, step 12.
+> **Guide:** site_a guide, step 14.
 
 In `site_a`, run:
 
@@ -561,7 +561,7 @@ The coordinator reads the receipt, as in step 24.
 
 ## Step 32. site_b participant: destroys the workspace and sends the receipt
 
-> **Guide:** site guide, step 12.
+> **Guide:** site_b guide, step 12.
 
 In `site_b`, run:
 

@@ -1018,3 +1018,172 @@ class TestMerged:
             assert shows(msg.INSPECT_LOCKED(name=name), output), output
         assert "row" not in output, output
         assert "visit_date" not in output, output
+
+
+def _ready_to_unpack(folder: Path, *, recipient: bool = True) -> PprlFile:
+    """Make site_a's workspace ``folder``, as it is once its tables are sent.
+
+    Its bundle makes it a ``recipient`` site, or not. The workspace holds its
+    tables file, in outbox/merge/, with its public key. Return the tables
+    file.
+    """
+    make_workspace(folder, recipient=recipient)
+    public = _pprl_file.read(
+        folder / "outbox" / "coordinator" / "site_a.public_key.pprl"
+    )
+    path = folder / "outbox" / "merge" / "site_a.tables.pprl"
+    _pprl_file.write(
+        path,
+        "tables",
+        {Member.PUBLIC_KEY: public.members[Member.KEY]},
+        provenance=provenance("site_a"),
+    )
+    return _pprl_file.read(path)
+
+
+def _sent(
+    folder: Path,
+    tables_file: PprlFile,
+    locked_to: PprlFile | None = None,
+    **header: object,
+) -> Path:
+    """Write the merged dataset file of MERGED_TABLES that site_a receives.
+
+    It is made from ``tables_file`` and another site's, and locked to the
+    key in ``locked_to`` (``tables_file`` by default). ``header`` replaces
+    any of the project, set and site it is written for. It is saved in the
+    workspace ``folder``, as the site saves it. Return its path.
+    """
+    staging = folder.parent / "staging"
+    staging.mkdir()
+    compressed = {}
+    for name, frame in MERGED_TABLES.items():
+        table = staging / f"{name}.csv"
+        write_csv_frame(frame, table)
+        compressed[name] = _locking.compress(
+            Spooled(table, len(frame), list(frame.columns)), staging / f"{name}.z"
+        )
+    path = folder / "site_a.merged.pprl"
+    _locking.write_merged(
+        path,
+        compressed,
+        locked_to or tables_file,
+        provenance=provenance("site_a") | header,
+        inputs=[tables_file, TABLES_INPUT],
+    )
+    return path
+
+
+def _unpack_refused(folder: Path, says: Message) -> str:
+    """Run pprl unpack in ``folder``, and check that it is refused.
+
+    The output shows ``says``, and nothing is written: no folder of merged
+    tables, and no staging folder. Return the output.
+    """
+    rc, output = run_in(folder, ["unpack"])
+    assert rc == 1, output
+    assert shows(says, output), output
+    assert not shows(msg.UNEXPECTED, output), output
+    assert not (folder / "merged").exists()
+    assert not list(folder.glob(".tmp.*"))
+    return output
+
+
+class TestUnpack:
+    """pprl unpack, which unlocks the merged dataset at a recipient site."""
+
+    def test_unpacks(self, tmp_path: Path) -> None:
+        """A recipient site unpacks its merged dataset file into merged/.
+
+        Each table is a CSV file, as merge wrote it. The locked file stays
+        in the workspace, for pprl destroy.
+        """
+        folder = tmp_path / "site_a"
+        _sent(folder, _ready_to_unpack(folder))
+        rc, output = run_in(folder, ["unpack"])
+        assert rc == 0, output
+        assert shows(
+            msg.UNPACKED(
+                name="site_a.merged.pprl", count=len(MERGED_TABLES), output="merged/"
+            ),
+            output,
+        ), output
+        merged = folder / "merged"
+        assert sorted(p.name for p in merged.iterdir()) == sorted(
+            f"{name}.csv" for name in MERGED_TABLES
+        )
+        for name, frame in MERGED_TABLES.items():
+            assert read_strings_csv(merged / f"{name}.csv").equals(frame), name
+        assert (folder / "site_a.merged.pprl").is_file()
+
+    def test_not_recipient(self, tmp_path: Path) -> None:
+        """A site that its bundle does not make a recipient has nothing to unpack."""
+        folder = tmp_path / "site_a"
+        _sent(folder, _ready_to_unpack(folder, recipient=False))
+        _unpack_refused(folder, msg.UNPACK_NOT_RECIPIENT)
+
+    @pytest.mark.parametrize(
+        ("header", "says"),
+        [
+            ({"site": "site_b"}, msg.FILE_OF_OTHER_SITE),
+            ({"project": OTHER_ID}, msg.FILE_OTHER_PROJECT),
+            ({"set": OTHER_ID}, msg.FILE_OTHER_SET),
+        ],
+        ids=["site", "project", "set"],
+    )
+    def test_other_file(self, tmp_path: Path, header: dict, says: Message) -> None:
+        """A merged dataset file for another site, project or bundle set is refused."""
+        folder = tmp_path / "site_a"
+        _sent(folder, _ready_to_unpack(folder), **header)
+        _unpack_refused(folder, says)
+
+    def test_other_tables(self, tmp_path: Path) -> None:
+        """A merged dataset file made from another tables file is refused.
+
+        Here pprl pack ran again after the tables were sent, so the tables
+        file in the outbox is not the one the merge agent merged.
+        """
+        folder = tmp_path / "site_a"
+        _sent(folder, _ready_to_unpack(folder))
+        tables = folder / "outbox" / "merge" / "site_a.tables.pprl"
+        sent = _pprl_file.read(tables)
+        tables.unlink()
+        _pprl_file.write(
+            tables, "tables", dict(sent.members), provenance=provenance("site_a")
+        )
+        _unpack_refused(folder, msg.UNPACK_OTHER_TABLES)
+
+    def test_no_tables_file(self, tmp_path: Path) -> None:
+        """The tables file the site sent is needed, to check the merged file."""
+        folder = tmp_path / "site_a"
+        _sent(folder, _ready_to_unpack(folder))
+        (folder / "outbox" / "merge" / "site_a.tables.pprl").unlink()
+        output = _unpack_refused(folder, msg.FILE_NOT_FOUND)
+        assert "outbox/merge/site_a.tables.pprl" in output, output
+
+    def test_other_key(self, tmp_path: Path) -> None:
+        """A merged dataset file locked to another key is refused."""
+        folder = tmp_path / "site_a"
+        tables_file = _ready_to_unpack(folder)
+        _, other = _key_pair(tmp_path, "site_b")
+        _sent(folder, tables_file, _tables_file(tmp_path, other, "site_b"))
+        _unpack_refused(folder, msg.MERGED_OTHER_KEY)
+
+    def test_damaged(self, tmp_path: Path) -> None:
+        """A merged dataset file that was cut short writes nothing."""
+        folder = tmp_path / "site_a"
+        merged = _sent(folder, _ready_to_unpack(folder))
+        _reframed(merged, parts=lambda parts: parts.__setitem__(1, parts[1][:-5]))
+        _unpack_refused(folder, msg.FILE_DAMAGED)
+
+    def test_merged_there_already(self, tmp_path: Path) -> None:
+        """A merged/ folder already there is never replaced, nor anything in it."""
+        folder = tmp_path / "site_a"
+        _sent(folder, _ready_to_unpack(folder))
+        earlier = folder / "merged" / "person.csv"
+        write_text(earlier, "kept\n")
+        rc, output = run_in(folder, ["unpack"])
+        assert rc == 1, output
+        assert shows(msg.OUTPUT_EXISTS, output), output
+        assert read_text(earlier) == "kept\n"
+        assert sorted(p.name for p in (folder / "merged").iterdir()) == ["person.csv"]

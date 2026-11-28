@@ -1,0 +1,12 @@
+<h2><span class="step">$step_unpack.</span> Unpack the merged dataset</h2>
+<p>$site is a recipient site: it receives the merged dataset, which holds every site's data. The merge agent, $contact_merge, sends you $merged over a secure channel, expected around $time_merge. It is locked to your workspace's public key, so that only your workspace can open it. Save it in your workspace as $merged, without opening it, and run:</p>
+<pre><code class="command">pprl unpack</code></pre>
+<p>pprl checks that the file was made from the tables you sent, $tables_out, which must still be in your workspace's $outbox folder. It unlocks the file with your private key, and writes the folder $merged_folder, with one CSV file for each table:</p>
+<ul>
+$recipient_tables
+</ul>
+<p>If pprl stops instead, it writes nothing: do what its message says.</p>
+
+<h2><span class="step">$step_store.</span> Store the merged dataset</h2>
+<p>Move the folder $merged_folder, as it is, out of your workspace to the storage your organization has approved for the merged dataset, before you open any file in it. Opening a file can leave copies of it elsewhere on the disk, such as recent files, AutoRecover files and previews, which $destroy cannot delete, so open the dataset only once it is in approved storage. Then tell $contact_name that you have stored it.</p>
+<p>Do this before the end of the project: $destroy deletes every file left in your workspace, $merged_folder too.</p>

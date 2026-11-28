@@ -367,14 +367,8 @@ class TestProjects:
         _separation(project, secret, names)
 
         [recipient] = RECIPIENTS
+        project.run(project.folder / recipient, ["unpack"])
         received = project.folder / recipient / "merged"
-        _locking.unlock_merged(
-            _pprl_file.read(project.folder / recipient / f"{recipient}.merged.pprl"),
-            _pprl_file.read(
-                project.folder / recipient / f"{recipient}.private_key.pprl"
-            ),
-            received,
-        )
         scores = read_csv_frame(received / "scores.csv")
         assert list(scores.columns) == ["person_id", "score"], "No site's details"
         for table, rules in MERGE_TABLES.items():

@@ -1,4 +1,4 @@
-<p>You are <strong>the $site participant</strong> of $project: you run pprl for $site, one of its $site_count sites, $sites. You turn your patients' identifying details into hashes, which let the linkage agent find the same person at different sites without seeing a name, and you prepare your clinical tables for the merge agent. No patient's details, and none of your own ids, leave your site.</p>
+<p>You are <strong>the $site participant</strong> of $project: you run pprl for $site, one of its $site_count sites, $sites. You turn your patients' identifying details into hashes, which let the linkage agent find the same person at different sites without seeing a name, and you prepare your clinical tables for the merge agent. No patient's details, and none of your own ids, leave your site.</p>$not_recipient
 
 <p>The project's times:</p>
 <table>
@@ -7,7 +7,7 @@
 <tr><td>$time_secrets</td><td>public key sent, secret file received (steps $step_install to $step_keys)</td></tr>
 <tr><td>$time_hash</td><td>hashes sent to the linkage agent (steps $step_export_tables to $step_send_hashes)</td></tr>
 <tr><td>$time_review</td><td>go-ahead received from $contact_name</td></tr>
-<tr><td>$time_pack</td><td>tables sent to the merge agent (step $step_send_tables)</td></tr>
+<tr><td>$time_pack</td><td>tables sent to the merge agent (step $step_send_tables)</td></tr>$recipient_time
 <tr><td>$time_destroy</td><td>workspace destroyed, receipt sent (step $step_end)</td></tr>
 </table>
 <p>All times are Eastern time.</p>
@@ -76,7 +76,7 @@ $patient_columns
 <p>Leave every other file in your workspace as it is: $destroy deletes them all at the end of the project (step $step_end).</p>
 <p>Do not run <code class="command">pprl clean</code> again after the go-ahead: the study ids would no longer match the linkage.</p>
 
-<h2><span class="step">$step_end.</span> At the end of the project</h2>
+$recipient_steps<h2><span class="step">$step_end.</span> At the end of the project</h2>
 <p><strong>Do not run $destroy until $contact_name tells you that the project's transfers are complete.</strong> This is planned for shortly before $time_destroy. Then delete every copy of a file you sent or received outside your workspace, wherever it was shared, such as in your downloads folder or in messages you sent or received, emptying deleted items: your hash file above all, and your tables, your secret file and your bundle. Then, in your workspace, run:</p>
 <pre>$destroy</pre>
 <p>pprl lists every file in your workspace, asks you to type "yes", and deletes them permanently. It leaves the folder, with only your receipt, $receipt: send it to $contact_name over a secure channel. The receipt holds your workspace's $log, and no patient details or secret. You may then delete the folder.</p>

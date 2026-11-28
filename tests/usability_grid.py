@@ -30,7 +30,7 @@ from typing import TYPE_CHECKING, cast, overload
 
 from clkhash.serialization import deserialize_bitarray, serialize_bitarray
 
-from pprl import _hash, _link, _pprl_file
+from pprl import _hash, _link, _merge, _pprl_file
 from pprl._config import read_config
 from pprl._guides import DEPLOYMENT_FILE
 from pprl._io import read_csv_frame, write_csv_frame, write_text
@@ -41,6 +41,7 @@ from pprl.cli import main
 from tests.helpers import (
     EXAMPLES,
     HASH_SIZES,
+    MERGE_TABLES,
     PROJECT_SETTINGS,
     SOURCE_ROOT,
     SYNTH_FIELDS,
@@ -163,6 +164,14 @@ COMMANDS = {
             "output",
         ),
         _command(
+            "unpack",
+            "Unlock the merged dataset (a recipient site)",
+            "bundle",
+            "files",
+            "pprl-files",
+            "output",
+        ),
+        _command(
             "link",
             "Link the sites' hash files (the linkage agent)",
             "bundle",
@@ -226,6 +235,11 @@ _TAKES = {
     "bundle": "reads no bundle",
 }
 
+# The private key of site_a's tables file in the inputs (see build_inputs).
+# Every site workspace has a key pair of its own, which this replaces for
+# unpack.
+RECIPIENT_KEY = "recipient_key.pprl"
+
 # The role whose workspace each pprl command runs in. Also the inputs it reads
 # there, by their fixed names, copied from the inputs (see build_inputs), and
 # the inputs left out because the command would write them.
@@ -234,7 +248,15 @@ ROLES = {
     "merge": "merge",
     **dict.fromkeys(("synth", "bundles", "guides", "sweep"), "coordinator"),
 }
-FIXED_INPUTS = {"clean": {"patients.csv": "patients_a.csv"}}
+FIXED_INPUTS = {
+    "clean": {"patients.csv": "patients_a.csv"},
+    # The private key that site_a.tables.pprl holds the public key of, and
+    # the tables file as the site keeps it once sent.
+    "unpack": {
+        "site_a.private_key.pprl": RECIPIENT_KEY,
+        "outbox/merge/site_a.tables.pprl": file_name("tables", "site_a"),
+    },
+}
 LEFT_OUT = {"select": ("site_a.selected.pprl",), "clean": ("site_a.clean.pprl",)}
 
 
@@ -409,6 +431,18 @@ INPUTS = {
             "Command-specific",
             "Cleaned file of another run of select",
             "pack",
+        ),
+        Input(
+            "not-recipient",
+            "Command-specific",
+            "A site that does not receive the merged dataset",
+            "unpack",
+        ),
+        Input(
+            "other-tables",
+            "Command-specific",
+            "Merged dataset made from another tables file",
+            "unpack",
         ),
         Input("merge-config", "Command-specific", "Table config mistakes", "merge"),
         Input(
@@ -609,6 +643,9 @@ def build_inputs(folder: Path) -> None:
     other_secret.hashes.pprl        site_b's hashes, made with another secret
     linkages.pprl                   the two sites linked
     site_a.tables.pprl, site_b...   each site's table as pack writes it
+    site_a.merged.pprl              the merged dataset, as merge writes it
+                                    for site_a
+    recipient_key.pprl              site_a's private key, which unlocks it
     """
     folder = Path(folder)
     staging = folder.parent / f"{folder.name}_staging"
@@ -675,6 +712,19 @@ def build_inputs(folder: Path) -> None:
         **call_kwargs(folder),
     )
     assert rc == 0, "Could not link the inputs"
+    rc = _merge.merge(
+        linkages=file_name("linkages"),
+        sites=["site_a", "site_b"],
+        id_column=SYNTH_ID,
+        tables=MERGE_TABLES,
+        outputs={"site_a": file_name("merged", "site_a")},
+        provenance=provenance(),
+        **call_kwargs(folder),
+    )
+    assert rc == 0, "Could not merge the inputs"
+    shutil.copy(
+        staging / "keys" / file_name("private_key", "site_a"), folder / RECIPIENT_KEY
+    )
     shutil.rmtree(staging)
 
 
@@ -772,6 +822,7 @@ def _copy_inputs(case: Case, inputs: Path, folder: Path) -> None:
     shutil.copytree(inputs, folder, dirs_exist_ok=True)
     for name, source in FIXED_INPUTS.get(case.command, {}).items():
         if name != source:
+            (folder / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(folder / source, folder / name)
     for name in LEFT_OUT.get(case.command, ()):
         path = folder / name

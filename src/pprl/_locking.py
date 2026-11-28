@@ -60,6 +60,7 @@ from ._io import (
 )
 from ._pprl_file import PprlFileError, Streamed
 from ._shared import Member
+from ._ui import add_work, advance
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator
@@ -301,7 +302,8 @@ def unlock_merged(
     Write each table as a CSV file in the new folder ``folder``, named after
     the table. The folder appears only once every chunk has decrypted and
     every table's rows and columns match those sealed in the file, so a
-    failure leaves nothing. Return each table's rows, by name.
+    failure leaves nothing. The progress bar's current step counts the
+    tables' rows as they are checked. Return each table's rows, by name.
 
     Raise PprlFileError if the file was locked to another key, or was
     changed, or if either file is unusable.
@@ -328,6 +330,7 @@ def unlock_merged(
             msg.MERGED_OTHER_KEY(name=display_name(merged_file.path))
         ) from None
     file_key, tables = _opened(opened, list(places), merged_file)
+    add_work(sum(rows for rows, _columns in tables.values()))
     aead = AESGCM(file_key)
     with for_writing_folder(Path(folder)) as staged:
         staged.mkdir()
@@ -456,6 +459,7 @@ def _check_counts(merged_file: PprlFile, path: Path, rows: int, columns: list) -
             if list(frame.columns) != columns:
                 raise damaged
             found, frames = found + len(frame), frames + 1
+            advance(len(frame))
     except ValueError, UnicodeDecodeError, pd.errors.ParserError:
         raise damaged from None
     if found != rows or not frames:

@@ -28,11 +28,11 @@ from pprl._destroy import RECEIPTS, receipt_name
 from pprl._guides import (
     DEPLOYMENT_FILE,
     GUIDE_ROLES,
-    GUIDE_STEPS,
     TEMPLATES,
     guide_name,
     guides,
     render,
+    step_numbers,
     workspace_name,
 )
 from pprl._io import read_text
@@ -97,11 +97,21 @@ class _Code(HTMLParser):
             self._open = None
 
 
+def _stored_sites(project: dict) -> list[str]:
+    """List the sites whose guides are stored: a recipient site, and one that isn't.
+
+    The example project's first site is a recipient, and its second is not.
+    """
+    first, second = project["sites"][:2]
+    assert first in project["recipients"], "The first site is a recipient"
+    assert second not in project["recipients"], "The second site is not"
+    return [first, second]
+
+
 def _example() -> tuple[dict, dict]:
     project = read_config(EXAMPLES / PROJECT_FILE)
-    site = project["sites"][0]
     roles = {
-        guide_name("site", site): ("site", site),
+        **{guide_name("site", site): ("site", site) for site in _stored_sites(project)},
         **{
             guide_name(role): (role, None)
             for role in ("linkage", "merge", "coordinator")
@@ -118,20 +128,32 @@ def _known_files(project: dict, role: str, site: str) -> set[str]:
     common.add(f"{RECEIPTS}/{receipt_name(owner_name(role, site), '<date>', 1)}")
     if role == "site":
         files = site_files(site)
-        return common | {
-            files["bundle"],
-            files["private_key"],
-            files["secret"],
-            outbox("coordinator", files["public_key"]),
-            PATIENTS,
-            f"{TABLES}/",
-            *(f"{TABLES}/{t}.csv" for t in tables),
-            files["selected"],
-            files["cleaned"],
-            files["set_aside"],
-            outbox("linkage", files["hashes"]),
-            outbox("merge", files["tables"]),
-        }
+        received = set()
+        if site in project["recipients"]:
+            merged = FILES["merged_folder"].named()
+            received = {
+                files["merged"],
+                merged,
+                *(f"{merged}{t}.csv" for t in tables),
+            }
+        return (
+            common
+            | received
+            | {
+                files["bundle"],
+                files["private_key"],
+                files["secret"],
+                outbox("coordinator", files["public_key"]),
+                PATIENTS,
+                f"{TABLES}/",
+                *(f"{TABLES}/{t}.csv" for t in tables),
+                files["selected"],
+                files["cleaned"],
+                files["set_aside"],
+                outbox("linkage", files["hashes"]),
+                outbox("merge", files["tables"]),
+            }
+        )
     if role == "linkage":
         return common | {
             bundle_name(role),
@@ -194,8 +216,8 @@ def _command_problems(command: str, role: str) -> str | None:
 def render_examples(release: str) -> dict:
     """Render the example project's guides, keyed by file name.
 
-    Render them the way the stored copies hold them: one site's guide, and
-    every other role's.
+    Render them the way the stored copies hold them: the guides of a site
+    that is a recipient and of one that isn't, and every other role's.
     """
     project = read_config(EXAMPLES / PROJECT_FILE)
     deployment = read_config(EXAMPLES / DEPLOYMENT_FILE)
@@ -203,7 +225,7 @@ def render_examples(release: str) -> dict:
         guide_name(role, site): render(
             project, deployment, release, role, site, generated=EXAMPLE_GENERATED
         )
-        for role, site in roles_sent_to(project["sites"][:1], GUIDE_ROLES)
+        for role, site in roles_sent_to(_stored_sites(project), GUIDE_ROLES)
     }
 
 
@@ -218,9 +240,9 @@ class TestGuides:
 
     def test_example_guides_current(self, guides: dict) -> None:
         """The stored example guides match what pprl guides renders now."""
-        assert sorted(p.name for p in EXAMPLE_GUIDES.iterdir()) == sorted(guides)
         for name, page in guides.items():
             assert_text_matches(page, EXAMPLE_GUIDES / name, f"guide {name}")
+        assert sorted(p.name for p in EXAMPLE_GUIDES.iterdir()) == sorted(guides)
 
     def test_walkthrough_cites_guides(self, guides: dict) -> None:
         """Each walkthrough step names the guide steps it follows, correctly.
@@ -269,9 +291,11 @@ class TestGuides:
     @pytest.mark.parametrize("name", list(_example()[1]))
     def test_steps_numbered(self, guides: dict, name: str) -> None:
         """A guide's steps are numbered 1 to N, one for each of its role's steps."""
-        role, _ = _example()[1][name]
+        project, roles = _example()
+        role, site = roles[name]
         numbers = list(_guide_steps(guides[name]))
-        expected = [str(n) for n in range(1, len(GUIDE_STEPS[role]) + 1)]
+        steps = step_numbers(role, recipient=site in project["recipients"])
+        expected = [str(n) for n in range(1, len(steps) + 1)]
         assert numbers == expected, f"{name} numbers its steps {numbers}"
 
     @pytest.mark.parametrize("name", list(_example()[1]))
@@ -305,8 +329,9 @@ class TestGuides:
         """Every command and file a guide shows matches the code.
 
         Each command a guide shows can be run by its role, and the role's
-        commands appear in the order the role runs them. Each file and folder
-        is named the way pprl names it.
+        commands appear in the order the role runs them. Only a recipient
+        site runs pprl unpack. Each file and folder is named the way pprl
+        names it.
         """
         project, roles = _example()
         role, site = roles[name]
@@ -328,5 +353,7 @@ class TestGuides:
         commands = [t.split()[1] for k, t in found if k == "command" and " " in t]
         commands = [c for c in commands if c in _commands.COMMANDS]
         own = [c for c, cmd in _commands.COMMANDS.items() if cmd.role == role]
+        if role == "site" and site not in project["recipients"]:
+            own.remove("unpack")
         if role != "coordinator":
             assert list(dict.fromkeys(commands)) == own, f"{role} runs {own}, in order"

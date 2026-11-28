@@ -340,6 +340,14 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | {column} has {count:value(s)} not on the `scale` of take_top_ordinal, in {where}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (In a command on the project: Add every value the data uses to `scale`, or correct the data.) |
 | {name}, table {table} |  |
 
+## Unpacking the merged dataset
+
+| Message | To fix |
+| --- | --- |
+| {site} is not a recipient site: its bundle says that it does not receive the merged dataset, so it has nothing to unpack. | If {site} should receive the merged dataset, write to the coordinator. |
+| {merged} was not made from {tables}, the tables file this site sent to the merge agent. | Ask the merge agent whether {merged} is the file made from the tables you sent. Send your log (the .log file in this folder) to the coordinator over a secure channel. |
+| Unlocked {name}, and wrote {count:table(s)} to {output}. |  |
+
 ## Synthetic data scenarios
 
 | Message | To fix |
