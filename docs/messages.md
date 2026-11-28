@@ -39,7 +39,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | {strategy} on {column} |  |
 | each from the row its {lead} came from |  |
 | pprl's own check of the merged {table} failed: {check}. Nothing was written. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
-| Wrote {count:merged table(s)} to the folder {output}. |  |
+| Wrote {count:merged table(s)}, locked to each recipient site's public key, to {names}. |  |
 | Wrote the dataset to the folder {output}: {individuals:individual(s)} at {sites:site(s)}. |  |
 | Linked at {count:threshold(s)}. |  |
 | Linked at {count:threshold(s)}. Wrote {output}. |  |
@@ -98,9 +98,9 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | `sites` should list 2 or more site names, but is {value}. | Write them as a list, such as `sites: [site_a, site_b]`; the first is the one whose values merge prefers. |
 | `sites` lists {sites} more than once. | List each site once. |
 | `sites` lists {sites}, which would name a site's bundle as another file. | Name each site anything but {names}. |
-| `recipients` should list the sites that receive the merged dataset, but is {value}. | Write 1 or more of the sites as a list, such as `recipients: [site_a]`. |
-| `recipients` lists {sites} more than once. | List each site once. |
-| `recipients` lists {names}, which `sites` does not. | List only sites that `sites` lists. |
+| `recipients` should list the sites that receive the merged dataset, but is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (In a command on the project: Write 1 or more of the sites as a list, such as `recipients: [site_a]`.) |
+| `recipients` lists {sites} more than once. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (In a command on the project: List each site once.) |
+| `recipients` lists {names}, which `sites` does not. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (In a command on the project: List only sites that `sites` lists.) |
 | {name} already exists, and pprl never replaces a file or folder. | To write new bundles, first delete every earlier one. |
 | Wrote {names}. |  |
 | {name} already exists, and pprl never replaces a file or folder. | To make a new secret, first delete every site's earlier secret file, in outbox/<site>/. |

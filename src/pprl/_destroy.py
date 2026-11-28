@@ -33,7 +33,7 @@ from typing import TYPE_CHECKING
 
 from . import _messages as msg
 from . import _wording, _workspace
-from ._commands import FILES, ROLE_FILES, workspace_bundle
+from ._commands import FILES, ROLE_FILES, SITE, workspace_bundle
 from ._io import read_text, workspace, write_text
 from ._shared import OUTBOX, RELEASE, Role, is_other_release, now, owner_name
 from ._ui import (
@@ -55,6 +55,7 @@ from ._workspace import WorkspaceError
 if TYPE_CHECKING:
     from datetime import datetime
 
+    from ._commands import File
     from ._workspace import Marker
 
 
@@ -103,14 +104,18 @@ def known_names(marker: Marker | None, settings: dict | None) -> set:
     known.add(marker.bundle_name)
     settings = settings or {}
     files = ROLE_FILES[marker.role]
-    site, sites = marker.site, settings.get("sites") or ()
+    site = marker.site
     names = [
         *([FILES["public_key"].written(site)] if site else []),
-        *(FILES[key].written(site) for key in files.uploads),
+        *(
+            name
+            for key in files.uploads
+            for name in _written(FILES[key], site, settings)
+        ),
         *(
             name
             for key in (*files.reads, *files.writes, *files.uploads, *files.downloads)
-            for name in FILES[key].each(site, sites)
+            for name in FILES[key].each(site, FILES[key].sites(settings))
         ),
     ]
     tables = settings.get("tables") or {}
@@ -121,6 +126,17 @@ def known_names(marker: Marker | None, settings: dict | None) -> set:
         else:
             known.add(name)
     return known
+
+
+def _written(file: File, site: str | None, settings: dict) -> list[str]:
+    """List where a role keeps ``file``, which it writes to send.
+
+    An agent that writes a copy for each site keeps every copy, each in the
+    outbox folder of its site.
+    """
+    if file.recipient == SITE and site is None:
+        return [file.written(s) for s in file.sites(settings)]
+    return [file.written(site)]
 
 
 def contents(folder: Path) -> list[tuple[str, int]]:

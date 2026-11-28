@@ -33,6 +33,7 @@ from tests.helpers import (
     MERGE_TABLES,
     PROJECT_SETTINGS,
     RECEIPT_GLOB,
+    RECIPIENTS,
     log_of,
     run_in,
     write_yaml,
@@ -171,9 +172,8 @@ def _coordinator(project: Project) -> Path:
     for who in (*SITES, "linkage", "merge"):
         project.upload("coordinator", outbox / who / _bundle_of(who), who)
         project.upload("coordinator", outbox / who / f"{who}.guide.html", who)
-    project.upload("coordinator", outbox / "host" / "host.guide.html", "host")
     guides = [*outbox.glob("*/*.guide.html"), coordinator / "coordinator.guide.html"]
-    assert len(guides) == len(SITES) + 4, "A guide for every role"
+    assert len(guides) == len(SITES) + 3, "A guide for every role"
     return coordinator
 
 
@@ -326,8 +326,9 @@ class TestProjects:
         """A project, with each role doing its part, ends with only the merged dataset.
 
         The linkage agent links the sites' hashes, and the merge agent merges
-        their tables. The host receives only the merged dataset, with new ids
-        and none of the sites' ids.
+        their tables. Each recipient site receives the merged dataset, locked
+        to its own key, with new ids and none of the sites' ids. No other
+        site receives it.
         """
         project = Project(tmp_path)
         coordinator = _coordinator(project)
@@ -356,17 +357,28 @@ class TestProjects:
         for site in SITES:
             project.download("merge", f"{site}.tables.pprl", merge)
         project.run(merge, ["merge"])
-        project.upload("merge", merge / "outbox" / "host" / "merged", "host")
+        assert sorted(p.name for p in (merge / "outbox").iterdir()) == sorted(
+            RECIPIENTS
+        ), "A merged dataset file for each recipient site, and none for the others"
+        for site in RECIPIENTS:
+            name = f"{site}.merged.pprl"
+            project.upload("merge", merge / "outbox" / site / name, site)
+            project.download(site, name, project.folder / site)
         _separation(project, secret, names)
 
-        hosted = sorted(p.name for p in (project.sent / "host").iterdir())
-        assert hosted == ["host.guide.html", "merged"], (
-            "The host receives only its guide and merged/"
+        [recipient] = RECIPIENTS
+        received = project.folder / recipient / "merged"
+        _locking.unlock_merged(
+            _pprl_file.read(project.folder / recipient / f"{recipient}.merged.pprl"),
+            _pprl_file.read(
+                project.folder / recipient / f"{recipient}.private_key.pprl"
+            ),
+            received,
         )
-        scores = read_csv_frame(project.sent / "host" / "merged" / "scores.csv")
+        scores = read_csv_frame(received / "scores.csv")
         assert list(scores.columns) == ["person_id", "score"], "No site's details"
         for table, rules in MERGE_TABLES.items():
-            merged = read_csv_frame(project.sent / "host" / "merged" / f"{table}.csv")
+            merged = read_csv_frame(received / f"{table}.csv")
             expected = merged_columns(rules["primary_key"], column_rules(rules))
             assert list(merged.columns) == expected, (
                 f"The guides name {table}'s columns as merge writes them"
@@ -385,14 +397,13 @@ class TestProjects:
                 for who in (*SITES, "linkage", "merge")
                 for name in (_bundle_of(who), f"{who}.guide.html")
             ),
-            ("host.guide.html", "coordinator", "host"),
             *((f"{site}.public_key.pprl", site, "coordinator") for site in SITES),
             *((f"{site}.secret.pprl", "coordinator", site) for site in SITES),
             *((f"{site}.hashes.pprl", site, "linkage") for site in SITES),
             *((f"{site}.tables.pprl", site, "merge") for site in SITES),
             ("linkages.pprl", "linkage", "merge"),
             ("linkage_report.pprl", "linkage", "coordinator"),
-            ("merged", "merge", "host"),
+            *((f"{site}.merged.pprl", "merge", site) for site in RECIPIENTS),
             *(
                 (
                     next((tmp_path / role).glob(RECEIPT_GLOB)).name,

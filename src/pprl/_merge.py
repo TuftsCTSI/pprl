@@ -1,7 +1,9 @@
 """Run ``pprl merge``: combine linked records from several sites, one row per person.
 
 ``merge`` checks the config, the linkage file and every site's tables,
-then merges each table. When several sites' records belong to the same
+then merges each table. It writes the merged tables into one merged dataset
+file for each recipient site, locked to that site's public key, which is in
+the site's tables file. When several sites' records belong to the same
 person, strategies resolve the conflicts. A column's ``rank_by`` lists
 strategies in order, each comparing a column it names. A tie under one
 strategy goes to the next. Tethered columns take their values from the same
@@ -21,19 +23,20 @@ from typing import TYPE_CHECKING, override
 
 import pandas as pd
 
+from . import _locking, _pprl_file, _wording
 from . import _messages as msg
-from . import _pprl_file, _wording
 from ._dates import are_iso_8601, as_iso_8601
 from ._inputs import (
     check_columns,
     check_id_column,
     check_output,
     check_pprl_input,
+    check_recipients,
     check_sites,
 )
-from ._io import CHUNK_ROWS, PLAIN_NAME, Buckets, for_writing_folder, scratch
+from ._io import CHUNK_ROWS, PLAIN_NAME, Buckets, for_writing_together, scratch
 from ._messages import Label
-from ._pprl_file import file_name, lineage_ids
+from ._pprl_file import PprlFileError, Spooled, file_name, lineage_ids
 from ._shared import LINKAGE_COLUMNS, SEPARATOR, STUDY_ID, Member
 from ._ui import (
     ValidationContext,
@@ -52,6 +55,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
     from pathlib import Path
 
+    from ._locking import Compressed
     from ._pprl_file import PprlFile
     from ._wording import Message
 
@@ -74,8 +78,9 @@ _COLUMN_KEYS = frozenset({"rank_by", "tether", "drop"})
 # The steps of merge's progress bar, with each step's share of the bar.
 STEPS = (
     (msg.STEP_READING_SITES, 2),
-    (msg.STEP_SCANNING, 32),
-    (msg.STEP_MERGING, 66),
+    (msg.STEP_SCANNING, 30),
+    (msg.STEP_MERGING, 58),
+    (msg.STEP_WRITING_MERGED, 10),
 )
 
 
@@ -84,7 +89,7 @@ def merge(
     sites: list[str] | None = None,
     id_column: str | None = None,
     tables: dict | None = None,
-    output: str | None = None,
+    outputs: dict[str, str] | None = None,
     *,
     provenance: dict,
     data_folder: Path | str,
@@ -93,7 +98,9 @@ def merge(
     """Merge linked records from multiple sites into one dataset.
 
     Read a linkage file and each site's packed tables. Resolve conflicts with
-    the declared strategies, and write one output CSV file per table.
+    the declared strategies, and write the merged tables, one per table,
+    into a merged dataset file for each recipient site. Either every
+    recipient's file is written, or none is.
 
     Parameters
     ----------
@@ -107,8 +114,10 @@ def merge(
         person's new id, which replaces the study_id from the sites' tables.
     tables : dict
         Per-table merge configuration (primary keys, strategies, tethers).
-    output : str
-        Subdirectory name for output files (within output_folder).
+    outputs : dict
+        The name of each recipient site's merged dataset file (within
+        output_folder), keyed by the site. Each file is locked to the public
+        key in the site's tables file.
     provenance : dict
         The ``project`` and bundle ``set`` that every file must belong to.
 
@@ -118,10 +127,10 @@ def merge(
         0 on success, 1 on validation failure.
     """
     ctx = ValidationContext()
-    check_sites(ctx, sites, msg.MERGE_SITES_NOT_LIST)
+    sites_ok = check_sites(ctx, sites, msg.MERGE_SITES_NOT_LIST)
     id_ok = check_id_column(ctx, id_column)
     check_tables(ctx, tables, id_column if id_ok else None)
-    out_dir = check_output(ctx, Label.OUTPUT, "output", output, output_folder)
+    out_paths = _check_outputs(ctx, outputs, sites if sites_ok else None, output_folder)
     linkage_file = check_pprl_input(
         ctx,
         Label.LINKAGES_FILE,
@@ -131,12 +140,13 @@ def merge(
         provenance=provenance,
     )
     site_files = _site_files(ctx, sites, linkage_file, data_folder, provenance)
+    _check_public_keys(ctx, site_files, out_paths or {})
     if ctx.conclude():
         return 1
     # These are None only after a failure, which conclude has reported.
     if id_column is None or tables is None or sites is None or linkage_file is None:
         raise AssertionError
-    if output is None or out_dir is None:
+    if outputs is None or out_paths is None:
         raise AssertionError
     site_files = _present(site_files)
     linkage_df = linkage_file.members[Member.LINKAGES]
@@ -160,16 +170,84 @@ def merge(
 
         note_user(msg.MERGE_SITE_ORDER(sites=_wording.listed(sites)))
         try:
-            reports, written = _merged_tables(
-                tables, scanned, sources, sites, working, out_dir=out_dir
+            reports, compressed = _merged_tables(
+                tables, scanned, sources, sites, working
             )
         except _InconsistentError as problem:
             return fail(
                 msg.MERGE_INCONSISTENT(table=problem.table, check=problem.check)
             )
+        _write_merged(
+            out_paths,
+            compressed,
+            site_files,
+            provenance=provenance,
+            inputs=[linkage_file, *site_files.values()],
+        )
     finish_progress()
-    _report_merged(reports, written, output)
+    _report_merged(reports, list(outputs.values()))
     return 0
+
+
+def _check_outputs(
+    ctx: ValidationContext,
+    outputs: object,
+    sites: list[str] | None,
+    folder: Path | str,
+) -> dict[str, Path] | None:
+    """Check ``outputs``, each recipient site's merged dataset file, keyed by site.
+
+    The recipients must be sites (of ``sites``, unless they are unusable and
+    None), and none of the files may exist yet. Return each file's path,
+    keyed by site, or None.
+    """
+    recipients = list(outputs) if isinstance(outputs, dict) else None
+    if not check_recipients(ctx, recipients, sites) or not isinstance(outputs, dict):
+        return None
+    paths = {
+        site: check_output(ctx, Label.OUTPUT, "outputs", name, folder)
+        for site, name in outputs.items()
+    }
+    found = {site: path for site, path in paths.items() if path is not None}
+    return found if len(found) == len(paths) else None
+
+
+def _check_public_keys(
+    ctx: ValidationContext,
+    site_files: dict[str, PprlFile | None],
+    out_paths: dict[str, Path],
+) -> None:
+    """Check that each recipient's tables file holds a usable public key."""
+    for site in out_paths:
+        site_file = site_files.get(site)
+        if site_file is not None:
+            with ctx.attempt(Label.SITE_FILE(site=site), PprlFileError):
+                _locking.check_public_key(site_file)
+
+
+def _write_merged(
+    out_paths: dict[str, Path],
+    compressed: dict[str, Compressed],
+    site_files: dict[str, PprlFile],
+    *,
+    provenance: dict,
+    inputs: list[PprlFile],
+) -> None:
+    """Write each recipient's merged dataset file, at its place in ``out_paths``.
+
+    Each file is locked to the public key in its site's tables file, and is
+    for that site. Either every file is written, or none is.
+    """
+    step(msg.STEP_WRITING_MERGED)
+    with for_writing_together(*out_paths.values()):
+        for site, path in out_paths.items():
+            _locking.write_merged(
+                path,
+                compressed,
+                site_files[site],
+                provenance={**provenance, "site": site},
+                inputs=inputs,
+            )
 
 
 def _site_files(
@@ -238,43 +316,43 @@ def _merged_tables(
     sources: _Sources,
     sites: list[str],
     working: Path,
-    *,
-    out_dir: Path,
-) -> tuple[dict, dict]:
-    """Merge every table into its CSV file in the folder ``out_dir``.
+) -> tuple[dict, dict[str, Compressed]]:
+    """Merge every table, then compress it, in the working folder ``working``.
 
-    Merge one bucket of people at a time (see _merge_in_buckets). Either
-    every table is written, or, if one fails its check (_InconsistentError),
-    none is. Return what merging did and the rows written, each keyed by
-    table name.
+    Merge one bucket of people at a time (see _merge_in_buckets), into a CSV
+    file that is deleted once it is compressed. Raise _InconsistentError if
+    a table fails its check. Return what merging did and each compressed
+    table, each keyed by table name.
     """
-    reports, written = {}, {}
+    reports, compressed = {}, {}
     # Each row counts twice: once as it goes into a bucket, and once as its
     # bucket is merged.
     step(msg.STEP_MERGING, 2 * sum(table.facts.rows for table in scanned.values()))
-    with for_writing_folder(out_dir) as staged:
-        staged.mkdir()
-        for name, config in tables.items():
-            reports[name], written[name] = _merge_in_buckets(
-                name,
-                config,
-                scanned[name],
-                sources,
-                sites,
-                working=working,
-                output=staged / f"{name}.csv",
-            )
-    return reports, written
+    merged = working / "merged"
+    merged.mkdir()
+    for name, config in tables.items():
+        reports[name], table = _merge_in_buckets(
+            name,
+            config,
+            scanned[name],
+            sources,
+            sites,
+            working=working,
+            output=merged / f"{name}.csv",
+        )
+        compressed[name] = _locking.compress(table, merged / f"{name}.csv.z")
+        table.path.unlink()
+    return reports, compressed
 
 
-def _report_merged(reports: dict, written: dict, output: str) -> None:
-    """Report what merging each table did, and the folder ``output`` it went to.
+def _report_merged(reports: dict, written: list[str]) -> None:
+    """Report what merging each table did, and the files ``written``.
 
     See _show_report.
     """
     for name, report in reports.items():
         _show_report(name, report)
-    ok_user(msg.WROTE_MERGED(count=len(written), output=output))
+    ok_user(msg.WROTE_MERGED(count=len(reports), names=_wording.listed(written)))
 
 
 # A bucket holds about this many rows of a table, from all sites together.
@@ -422,10 +500,10 @@ def _merge_in_buckets(
     *,
     working: Path,
     output: Path,
-) -> tuple[dict[str | None, PartCounts], int]:
+) -> tuple[dict[str | None, PartCounts], Spooled]:
     """Merge a table into the CSV file ``output``, one bucket of people at a time.
 
-    Return what merging did (see merge_table) and the number of rows written.
+    Return what merging did (see merge_table) and the table written.
 
     Every site's rows are written into buckets in ``working``. Each bucket
     covers a range of new person ids, so all of a person's rows land in one
@@ -472,7 +550,7 @@ def _merge_in_buckets(
             if value in scanned.facts.values  # noqa: PD011 (a set, not pandas)
         ]
     columns = merged_columns(primary_key, rules)
-    return report, buckets.spool(output, columns, merged)
+    return report, Spooled(output, buckets.spool(output, columns, merged), columns)
 
 
 def merged_columns(primary_key: list[str], rules: list[dict]) -> list[str]:

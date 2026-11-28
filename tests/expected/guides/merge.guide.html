@@ -85,14 +85,18 @@
 </ul>
 <p>Never open or rename them: pprl refuses a file that was opened and saved. Then run:</p>
 <pre><code class="command">pprl merge</code></pre>
-<p>pprl checks that every file is from this project's set of bundles, and that each site's tables and hashes came from the same run at that site, then merges each table by the project's rules. It writes <code class="file">outbox/host/merged/</code>, one CSV file for each table:</p>
+<p>pprl checks that every file is from this project's set of bundles, and that each site's tables and hashes came from the same run at that site, then merges each table by the project's rules. It writes one merged dataset file for each site that receives the merged dataset, locked so that only that site can open it:</p>
 <ul>
-<li><code class="file">outbox/host/merged/scores.csv</code>: the columns <code>person_id</code> and <code>score</code>; one row for each <code>person_id</code>.</li>
+<li><code class="file">outbox/site_a/site_a.merged.pprl</code>, for site_a</li>
+</ul>
+<p>Each file holds every table, as one CSV file:</p>
+<ul>
+<li><code>scores</code>: the columns <code>person_id</code> and <code>score</code>; one row for each <code>person_id</code>.</li>
 </ul>
 <p>The column <code>person_id</code> holds each person's new id, the same in every table: a random number, drawn anew each time, that no site's ids can be traced from.</p>
 
 <h2><span class="step">4.</span> Send the merged dataset</h2>
-<p>Send exactly the files in your workspace's <code class="file">outbox/host/merged/</code> folder, as they are, to the host, Hal Example (<a href="mailto:hal@example.org">hal@example.org</a>), over a secure channel. This is planned for around 16:30 on Monday 16 November 2026. Never send anything else from your workspace, and above all never send the sites' tables or the linkage file on.</p>
+<p>Send each file in step 3, as it is, to its site's participant, over a secure channel. This is planned for around 16:30 on Monday 16 November 2026. Never send anything else from your workspace, and above all never send the sites' tables or the linkage file on.</p>
 
 <h2><span class="step">5.</span> At the end of the project</h2>
 <p><strong>Do not run <code class="command">pprl destroy</code> until Jo Example tells you that the project's transfers are complete.</strong> This is planned for shortly before 17:00 on Monday 16 November 2026. Then delete any copy you shared of the merged dataset, and every other copy of the files you received, wherever they were shared, such as in your downloads folder. Then, in your workspace, run:</p>

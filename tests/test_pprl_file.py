@@ -17,8 +17,8 @@ from typing import TYPE_CHECKING
 import pandas as pd
 import pytest
 
-from pprl import _locking, _pprl_file
 from pprl import _messages as msg
+from pprl import _pprl_file
 from pprl._io import BLOCK, write_text
 from pprl._pprl_file import (
     FIRST_LINE,
@@ -26,7 +26,6 @@ from pprl._pprl_file import (
     MAX_HEADER,
     MAX_LINEAGE,
     PprlFileError,
-    Spooled,
 )
 from pprl._shared import LINKAGE_COLUMNS, Member
 from tests.helpers import (
@@ -598,15 +597,12 @@ def _site_workspace(folder: Path, site: str) -> None:
 
 @pytest.fixture(scope="module")
 def written(tmp_path_factory: pytest.TempPathFactory) -> list[Path]:
-    """Return every pprl file that a project's roles write.
-
-    The commands make them all, but for a merged dataset file for site_a,
-    made from the linkage file and every site's tables file.
-    """
+    """Return every pprl file that a project's roles write, as the commands write it."""
     root = tmp_path_factory.mktemp("project")
     coordinator_workspace(root / "coordinator")
-    agent = root / "linkage"
+    agent, merge = root / "linkage", root / "merge"
     make_workspace(agent, role="linkage")
+    make_workspace(merge, role="merge")
     for site in SITES:
         folder = root / site
         _site_workspace(folder, site)
@@ -614,41 +610,13 @@ def written(tmp_path_factory: pytest.TempPathFactory) -> list[Path]:
             rc, output = run_in(folder, [command])
             assert rc == 0, output
         shutil.copy(folder / "outbox" / "linkage" / f"{site}.hashes.pprl", agent)
+        shutil.copy(folder / "outbox" / "merge" / f"{site}.tables.pprl", merge)
     rc, output = run_in(agent, ["link"])
     assert rc == 0, output
-    _write_merged(
-        root,
-        [
-            _pprl_file.read(agent / "outbox" / "merge" / "linkages.pprl"),
-            *(
-                _pprl_file.read(
-                    root / site / "outbox" / "merge" / f"{site}.tables.pprl"
-                )
-                for site in SITES
-            ),
-        ],
-    )
+    shutil.copy(agent / "outbox" / "merge" / "linkages.pprl", merge)
+    rc, output = run_in(merge, ["merge"])
+    assert rc == 0, output
     return sorted(root.rglob("*.pprl"))
-
-
-def _write_merged(root: Path, inputs: list) -> None:
-    """Write a merged dataset file for site_a, made from ``inputs``, in root/merge."""
-    folder = root / "merge"
-    folder.mkdir()
-    table = folder / "scores.csv"
-    write_text(table, "person_id,score\n1,1\n")
-    compressed = _locking.compress(
-        Spooled(table, 1, ["person_id", "score"]), folder / "scores.csv.z"
-    )
-    public = root / "site_a" / "outbox" / "coordinator" / "site_a.public_key.pprl"
-    key_file = _pprl_file.read(public)
-    _locking.write_merged(
-        folder / "site_a.merged.pprl",
-        {"scores": compressed},
-        key_file,
-        provenance={key: key_file.header[key] for key in ("project", "set", "site")},
-        inputs=inputs,
-    )
 
 
 class TestRoundTrip:

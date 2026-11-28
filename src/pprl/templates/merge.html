@@ -32,14 +32,18 @@ $tables_received
 </ul>
 <p>Never open or rename them: pprl refuses a file that was opened and saved. Then run:</p>
 <pre><code class="command">pprl merge</code></pre>
-<p>pprl checks that every file is from this project's set of bundles, and that each site's tables and hashes came from the same run at that site, then merges each table by the project's rules. It writes $merged_out, one CSV file for each table:</p>
+<p>pprl checks that every file is from this project's set of bundles, and that each site's tables and hashes came from the same run at that site, then merges each table by the project's rules. It writes one merged dataset file for each site that receives the merged dataset, locked so that only that site can open it:</p>
+<ul>
+$merged_out
+</ul>
+<p>Each file holds every table, as one CSV file:</p>
 <ul>
 $merged_tables
 </ul>
 <p>The column $id holds each person's new id, the same in every table: a random number, drawn anew each time, that no site's ids can be traced from.</p>
 
 <h2><span class="step">$step_send.</span> Send the merged dataset</h2>
-<p>Send exactly the files in your workspace's $merged_out folder, as they are, to the host, $contact_host, over a secure channel. This is planned for around $time_merge. Never send anything else from your workspace, and above all never send the sites' tables or the linkage file on.</p>
+<p>Send each file in step $step_merge, as it is, to its site's participant, over a secure channel. This is planned for around $time_merge. Never send anything else from your workspace, and above all never send the sites' tables or the linkage file on.</p>
 
 <h2><span class="step">$step_end.</span> At the end of the project</h2>
 <p><strong>Do not run $destroy until $contact_name tells you that the project's transfers are complete.</strong> This is planned for shortly before $time_destroy. Then delete any copy you shared of the merged dataset, and every other copy of the files you received, wherever they were shared, such as in your downloads folder. Then, in your workspace, run:</p>

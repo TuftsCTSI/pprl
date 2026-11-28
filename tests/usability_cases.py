@@ -2157,9 +2157,9 @@ MERGE = [
     Case(
         "merge",
         "output-exists",
-        "already has an outbox/host/merged/ folder",
-        (msg.OUTPUT_EXISTS, "outbox/host/merged"),
-        files={"outbox/host/merged/scores.csv": "earlier output\n"},
+        "already has site_a's merged dataset file",
+        (msg.OUTPUT_EXISTS, "outbox/site_a/site_a.merged.pprl"),
+        files={"outbox/site_a/site_a.merged.pprl": "earlier output\n"},
     ),
     Case(
         "merge",
@@ -2311,7 +2311,7 @@ MERGE = [
         "merged the scores table",
         MERGED,
         accepted=True,
-        creates="outbox/host/merged/scores.csv",
+        creates="outbox/site_a/site_a.merged.pprl",
     ),
 ]
 
@@ -2572,8 +2572,7 @@ COLUMN_NAME_CASES = [
 
 GUIDES_WROTE = (
     "Wrote outbox/site_a/site_a.guide.html, outbox/site_b/site_b.guide.html, "
-    "outbox/linkage/linkage.guide.html, outbox/merge/merge.guide.html, "
-    "outbox/host/host.guide.html"
+    "outbox/linkage/linkage.guide.html, outbox/merge/merge.guide.html"
 )
 TIMES = cast("dict[str, str]", DEFAULT_CONFIGS["guides"]["times"])
 CONTACTS = cast("dict[str, dict]", DEFAULT_CONFIGS["guides"]["contacts"])

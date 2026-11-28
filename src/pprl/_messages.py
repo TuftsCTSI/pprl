@@ -169,7 +169,10 @@ MERGE_CHECKS = {
         "what decided {column} does not add up to its rows where the sites differed"
     ),
 }
-WROTE_MERGED = Message("Wrote {count:merged table(s)} to the folder {output}.")
+WROTE_MERGED = Message(
+    "Wrote {count:merged table(s)}, locked to each recipient site's public key, "
+    "to {names}."
+)
 WROTE_DATASET = Message(
     "Wrote the dataset to the folder {output}: {individuals:individual(s)} at "
     "{sites:site(s)}.",
@@ -357,14 +360,17 @@ RECIPIENTS_NOT_LIST = Message(
     "`recipients` should list the sites that receive the merged dataset, but "
     "is {value}.",
     "Write 1 or more of the sites as a list, such as `recipients: [site_a]`.",
+    kind=SETTINGS,
 )
 RECIPIENTS_REPEATED = Message(
     "`recipients` lists {sites} more than once.",
     "List each site once.",
+    kind=SETTINGS,
 )
 RECIPIENTS_NOT_SITES = Message(
     "`recipients` lists {names}, which `sites` does not.",
     "List only sites that `sites` lists.",
+    kind=SETTINGS,
 )
 # What pprl says about a file or folder it would otherwise overwrite.
 _EXISTS = "{name} already exists, and pprl never replaces a file or folder."
@@ -1702,6 +1708,7 @@ STEP_WRITING_LINKAGE = "Writing linkage file"
 STEP_READING_SITES = "Reading site files"
 STEP_SCANNING = "Scanning tables"
 STEP_MERGING = "Merging tables"
+STEP_WRITING_MERGED = "Writing merged files"
 STEP_PREPARING = "Preparing records"
 STEP_LINKING = "Linking records"
 STEP_GENERATING = "Generating individuals"
@@ -1801,6 +1808,7 @@ HELP_WRITES = {
     "folder": Message("{name}, a CSV file per table"),
     "kept": Message("{names}, kept in this workspace"),
     "sent": Message("{names}, for {recipient}"),
+    "each recipient": Message("{names}, for each recipient site"),
 }
 # The files that the other commands read and write.
 HELP_FILES = {

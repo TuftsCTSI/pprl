@@ -326,6 +326,9 @@ def _files_help(command: Command, site: str) -> tuple[str, str]:
         name = file.written(site)
         if file.folder:
             name = msg.HELP_WRITES["folder"](name=name)
+        if file.recipients_only:
+            name = file.written(msg.HELP_SOME_SITE)
+            return msg.HELP_WRITES["each recipient"](names=name)
         recipient = msg.RECIPIENTS[file.recipient or ""]
         return msg.HELP_WRITES["sent"](names=name, recipient=recipient)
 

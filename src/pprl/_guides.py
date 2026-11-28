@@ -26,10 +26,9 @@ deployment.yml, next to project.yml:
 
 ``pprl guides`` writes a guide for each recipient into its outbox folder,
 next to its bundle: outbox/site_a/site_a.guide.html and one for each other
-site, outbox/linkage/linkage.guide.html, outbox/merge/merge.guide.html and
-outbox/host/host.guide.html. The coordinator's
-own guide, coordinator.guide.html, is never sent, so it goes in the
-workspace itself. Every guide names the installed pprl release, as the
+site, outbox/linkage/linkage.guide.html and outbox/merge/merge.guide.html.
+The coordinator's own guide, coordinator.guide.html, is never sent, so it
+goes in the workspace itself. Every guide names the installed pprl release, as the
 bundles do. A guide holds nothing from another role's bundle unless its own
 recipient needs it.
 
@@ -49,7 +48,7 @@ from anyascii import anyascii
 from . import _messages as msg
 from . import _wording
 from ._bundle import bundle_name
-from ._commands import FILES, LINKAGE_REPORT, MERGED, ROLE_FILES, SITE
+from ._commands import FILES, LINKAGE_REPORT, ROLE_FILES, SITE
 from ._config import load_config
 from ._dates import as_datetime
 from ._destroy import RECEIPTS, receipt_name
@@ -79,14 +78,14 @@ DEPLOYMENT_KEYS = ("contacts", "times", "wheel")
 # The project's planned times, in the order the project runs, for scheduling.
 # Each is named for a command. No command reads these times.
 TIMES = ("bundles", "secrets", "hash", "link", "review", "pack", "merge", "destroy")
-# Every role other than the sites that gets a guide: the agents (who each
-# have a bundle), the host, and the coordinator, last.
-GUIDE_ROLES = (*AGENTS, "host", Role.COORDINATOR)
+# Every role other than the sites that gets a guide: the agents, and the
+# coordinator, last.
+GUIDE_ROLES = (*AGENTS, Role.COORDINATOR)
 # The roles other than the sites that each name a contact in deployment.yml.
 CONTACT_ROLES = (Role.COORDINATOR, *AGENTS, "host")
 # Each role's steps, in the order its guide shows them. A template refers to
 # a step only as $step_<name>, which is the step's number.
-GUIDE_STEPS = {
+GUIDE_STEPS: dict[str, tuple[str, ...]] = {
     Role.SITE: (
         "install",
         "workspace",
@@ -103,7 +102,6 @@ GUIDE_STEPS = {
     ),
     Role.LINKAGE: ("install", "workspace", "link", "send", "delete_hashes"),
     Role.MERGE: ("install", "workspace", "merge", "send", "end"),
-    "host": ("receive", "confirm"),
     Role.COORDINATOR: (
         "install",
         "workspace",
@@ -136,8 +134,8 @@ _FIELD_FORMATS = {
 def guide_name(role: str, site: str | None = None) -> str:
     """Return the file name of a role's guide.
 
-    >>> guide_name(Role.SITE, "site_a"), guide_name("host")
-    ('site_a.guide.html', 'host.guide.html')
+    >>> guide_name(Role.SITE, "site_a"), guide_name(Role.LINKAGE)
+    ('site_a.guide.html', 'linkage.guide.html')
     """
     return f"{site or role}.guide.html"
 
@@ -364,24 +362,27 @@ def _site_tables(tables: dict) -> str:
     return "\n".join(items)
 
 
-def _merged_tables(rules: dict, folder: str) -> str:
+def _merged_tables(rules: dict, folder: str | None = None) -> str:
+    """List each merged table, with its columns and its primary key.
+
+    Each table is named as its CSV file in ``folder``, or by its name alone
+    if it is in no folder the reader has.
+    """
     items = []
     for name, table in rules.items():
         columns = merged_columns(table["primary_key"], column_rules(table))
         listed = _listed(code(c) for c in columns)
         key = _listed(code(c) for c in table["primary_key"])
-        items.append(
-            f"<li>{code(f'{folder}/{name}.csv', 'file')}: the columns {listed}; "
-            f"one row for each {key}.</li>"
-        )
+        shown = code(name) if folder is None else code(f"{folder}/{name}.csv", "file")
+        items.append(f"<li>{shown}: the columns {listed}; one row for each {key}.</li>")
     return "\n".join(items)
 
 
 def step_numbers(role: str) -> dict[str, int]:
     """Return the number of each of a role's steps, from 1, keyed by its placeholder.
 
-    >>> step_numbers("host")
-    {'step_receive': 1, 'step_confirm': 2}
+    >>> step_numbers(Role.MERGE)["step_merge"], step_numbers(Role.MERGE)["step_end"]
+    (3, 5)
     """
     return {f"step_{name}": n for n, name in enumerate(GUIDE_STEPS[role], 1)}
 
@@ -434,7 +435,7 @@ def _values(
     if role in (Role.SITE, *AGENTS):
         values["bundle"] = code(bundle_name(role, site), "file")
     if role in ROLE_FILES:
-        values |= _file_values(role, site, sites)
+        values |= _file_values(role, site, project)
     if role == Role.SITE:
         values |= {
             "site": _e(site),
@@ -446,14 +447,7 @@ def _values(
             ),
         }
     if role == Role.MERGE:
-        values["merged_tables"] = _merged_tables(
-            project["tables"], outbox("host", MERGED)
-        )
-    if role == "host":
-        values |= {
-            "merged": code(FILES["merged"].named(), "file"),
-            "merged_tables": _merged_tables(project["tables"], MERGED),
-        }
+        values["merged_tables"] = _merged_tables(project["tables"])
     if role == Role.COORDINATOR:
         values |= _coordinator_values(sites, contacts)
         values |= {
@@ -468,12 +462,13 @@ def _values(
     return values
 
 
-def _file_values(role: str, site: str | None, sites: list[str]) -> dict:
+def _file_values(role: str, site: str | None, project: dict) -> dict:
     """List a role's files, keyed by what they are (the keys of FILES).
 
     - A file the role reads or writes is listed by its name.
     - A file the role uploads is listed by its name in the outbox, under the
-      key with ``_out`` added.
+      key with ``_out`` added. An agent's file with a copy for each site it
+      is sent to is listed as each copy together with its site.
     - A file the role downloads is listed by its name, or as a list of each
       site's copy together with its site, under the key with ``_received``
       added.
@@ -483,12 +478,20 @@ def _file_values(role: str, site: str | None, sites: list[str]) -> dict:
     for key in (*files.reads, *files.writes):
         values[key] = code(FILES[key].named(site), "file")
     for key in files.uploads:
-        values[f"{key}_out"] = code(FILES[key].written(site), "file")
+        file = FILES[key]
+        if file.recipient == SITE and site is None:
+            values[f"{key}_out"] = "\n".join(
+                f"<li>{code(file.written(s), 'file')}, for {_e(s)}</li>"
+                for s in file.sites(project)
+            )
+        else:
+            values[f"{key}_out"] = code(file.written(site), "file")
     for key in files.downloads:
         file = FILES[key]
         if file.of_site and file.recipient != SITE:
             values[f"{key}_received"] = "\n".join(
-                f"<li>{code(file.named(s), 'file')}, from {_e(s)}</li>" for s in sites
+                f"<li>{code(file.named(s), 'file')}, from {_e(s)}</li>"
+                for s in file.sites(project)
             )
         else:
             values[key] = code(file.named(site), "file")
@@ -504,10 +507,8 @@ def _coordinator_values(sites: list[str], contacts: dict) -> dict:
         return f"<tr><td>{_e(who)}</td><td>{person}</td><td>{names}</td></tr>"
 
     rows = []
-    for role, site in roles_sent_to(sites, (*AGENTS, "host")):
-        files = [guide_name(role, site)]
-        if role != "host":  # The host is the only role with no bundle.
-            files.insert(0, bundle_name(role, site))
+    for role, site in roles_sent_to(sites):
+        files = [bundle_name(role, site), guide_name(role, site)]
         rows.append(
             row(
                 msg.owner(role, site) if site else msg.RECIPIENTS[role],

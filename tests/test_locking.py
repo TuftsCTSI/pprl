@@ -692,13 +692,34 @@ SMALL_CHUNK = 64
 SEALED_CHUNK = SMALL_CHUNK + 16
 
 
+def _tables_file(folder: Path, public: PprlFile, site: str = "site_a") -> PprlFile:
+    """Write ``site``'s tables file in ``folder``, holding only the key in ``public``.
+
+    Return it as a PprlFile. Merge reads a site's public key from there.
+    """
+    path = folder / f"{site}.tables.pprl"
+    _pprl_file.write(
+        path,
+        "tables",
+        {Member.PUBLIC_KEY: public.members[Member.KEY]},
+        provenance=provenance(site),
+    )
+    return _pprl_file.read(path)
+
+
 def _merged(folder: Path, site: str = "site_a", miscount: int = 0) -> Path:
     """Write a merged dataset file of MERGED_TABLES for ``site`` in ``folder``.
 
-    Lock it to a new key pair of ``site``'s. ``miscount`` is added to the
-    rows that the file seals for its first table. Return the file's path.
+    Lock it to ``site``'s public key, as its tables file holds it, from the
+    key pair already in ``folder``. ``miscount`` is added to the rows that
+    the file seals for its first table. Return the file's path.
     """
-    public = _pprl_file.read(folder / f"{site}.public_key.pprl")
+    tables_path = folder / f"{site}.tables.pprl"
+    if tables_path.exists():
+        tables_file = _pprl_file.read(tables_path)
+    else:
+        public = _pprl_file.read(folder / f"{site}.public_key.pprl")
+        tables_file = _tables_file(folder, public, site)
     compressed = {}
     for place, (name, frame) in enumerate(MERGED_TABLES.items()):
         table = folder / f"{name}.csv"
@@ -711,7 +732,7 @@ def _merged(folder: Path, site: str = "site_a", miscount: int = 0) -> Path:
     _locking.write_merged(
         path,
         compressed,
-        public,
+        tables_file,
         provenance=provenance(site),
         inputs=[TABLES_INPUT],
     )
@@ -967,9 +988,10 @@ class TestMerged:
         self._refused(_merged(tmp_path, miscount=1), private)
 
     def test_unusable_public_key(self, tmp_path: Path) -> None:
-        """A public key file that holds no usable key counts as damaged."""
+        """A tables file whose public key is not usable counts as damaged."""
         _, public = _key_pair(tmp_path)
-        public.members[Member.KEY] = {"public": "00" * 32}
+        tables_file = _tables_file(tmp_path, public)
+        tables_file.members[Member.PUBLIC_KEY] = {"public": "00" * 32}
         table = tmp_path / "t.csv"
         write_text(table, "a\n")
         compressed = _locking.compress(Spooled(table, 0, ["a"]), tmp_path / "t.z")
@@ -977,7 +999,7 @@ class TestMerged:
             _locking.write_merged(
                 tmp_path / "site_a.merged.pprl",
                 {"t": compressed},
-                public,
+                tables_file,
                 provenance=provenance("site_a"),
                 inputs=[],
             )

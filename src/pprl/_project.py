@@ -51,6 +51,7 @@ from ._inputs import (
     check_number_in_range,
     check_pprl_input,
     check_project_salt,
+    check_recipients,
     check_record_salt,
     check_sites,
     check_xor_folds,
@@ -61,7 +62,7 @@ from ._merge import check_tables, table_columns
 from ._messages import Label
 from ._pprl_file import PprlFileError, file_name
 from ._rules import check_site_tables
-from ._shared import RELEASE, Member, Role, is_text, outbox, repeated
+from ._shared import RELEASE, Member, Role, is_text, outbox
 from ._ui import ValidationContext, add_work, advance, finish_progress, ok_user
 
 if TYPE_CHECKING:
@@ -111,29 +112,6 @@ def _check_secret_check(ctx: ValidationContext, value: object) -> None:
         ctx.fail(
             Label.SECRET_CHECK,
             msg.SECRET_CHECK_INVALID(value=_wording.shown(value)),
-        )
-
-
-def _check_recipients(
-    ctx: ValidationContext, value: object, sites: list[str] | None
-) -> None:
-    """Check `recipients`, the sites that receive the merged dataset.
-
-    It must list one or more sites, each once. ``sites`` is the project's
-    list of sites, or None if that list is unusable, in which case the
-    names are not checked against it.
-    """
-    if not (isinstance(value, list) and value and all(is_text(name) for name in value)):
-        ctx.fail(Label.RECIPIENTS, msg.RECIPIENTS_NOT_LIST(value=_wording.shown(value)))
-        return
-    if twice := repeated(value):
-        ctx.fail(
-            Label.RECIPIENTS, msg.RECIPIENTS_REPEATED(sites=_wording.listed(twice))
-        )
-    if sites is not None and (other := [n for n in value if n not in sites]):
-        ctx.fail(
-            Label.RECIPIENTS,
-            msg.RECIPIENTS_NOT_SITES(names=_wording.listed(dict.fromkeys(other))),
         )
 
 
@@ -223,7 +201,7 @@ def check_project(ctx: ValidationContext, project: dict) -> bool:
     sites_ok = check_sites(
         ctx, project.get("sites"), msg.SITES_NOT_LIST, 2, RESERVED_SITES
     )
-    _check_recipients(
+    check_recipients(
         ctx, project.get("recipients"), project["sites"] if sites_ok else None
     )
     check_fields(ctx, project.get("fields"))

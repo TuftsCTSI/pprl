@@ -311,7 +311,7 @@ class TestLinkageFile:
         with _ui.run_log(tmp_path / "merge.log", "merge agent", "pprl merge"):
             rc = case.run({"scores": by_person(rules)})
         assert rc == 0
-        assert "similarity" not in read_text(tmp_path / "output" / "scores.csv")
+        assert "similarity" not in read_text(case.unlocked() / "scores.csv")
 
 
 class TestFalsePairs:

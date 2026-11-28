@@ -6,10 +6,10 @@ each role's guide can name them exactly. These rules hold for every file:
 
 1. Generated files never change names. A file is saved under the same name
    by the role that writes it and by every role that receives it.
-2. Everything a role must send is written to outbox/<recipient>/, where the
-   recipient is a role (coordinator, linkage, merge or host) or a site. A log
-   file may be shared if required for troubleshooting. All other files must
-   never be shared.
+2. Everything a role must send is written to outbox/<role>/, where the role
+   that receives it is the coordinator, an agent (linkage or merge) or a
+   site. A log file may be shared if required for troubleshooting. All other
+   files must never be shared.
 3. No generated file or folder name has a space. Names use underscores and
    dots.
 4. Commands take no file argument. They read fixed names in the workspace.
@@ -33,10 +33,11 @@ folder itself. For site_a:
                         -> outbox/merge/linkages.pprl,
                            outbox/coordinator/linkage_report.pprl
     merge    merge  linkages.pprl, site_X.tables.pprl for every site
-                        -> outbox/host/merged/
+                        -> outbox/site_X/site_X.merged.pprl for each
+                           recipient site
 
-The coordinator writes the rest: each recipient's bundle and guide, in
-outbox/<recipient>/, and each site's secret, in outbox/<site>/. It saves the
+The coordinator writes the rest: each role's bundle and guide, in
+outbox/<role>/, and each site's secret, in outbox/<site>/. It saves the
 linkage report in its workspace, where pprl review reads it.
 
 ``FILES`` names each file once, along with the role it is sent to. Each
@@ -77,8 +78,6 @@ LINKAGES = file_name("linkages")
 # The file the linkage agent writes and the coordinator receives, for pprl
 # review.
 LINKAGE_REPORT = file_name("linkage_report")
-# The folder the merge agent writes for the host.
-MERGED = "merged"
 # The placeholder for the site's name in the file names in FILES, and for
 # the site as a file's recipient.
 SITE = "{site}"
@@ -91,14 +90,16 @@ class File:
     It records the file's name in a workspace, with SITE where the name
     contains a site. It also records the role it is sent to, if any (SITE
     for the site the file is for), and whether it is a folder holding one
-    CSV file per table. The role that writes a file to be sent writes it to
-    outbox/<recipient>/. The recipient keeps it in its own workspace folder,
-    under the same name.
+    CSV file per table. A file with a copy for each site has one only for
+    each recipient site if ``recipients_only``. The role that writes a file
+    to be sent writes it to outbox/<recipient>/. The recipient keeps it in
+    its own workspace folder, under the same name.
     """
 
     name: str
     recipient: str | None = None
     folder: bool = False
+    recipients_only: bool = False
 
     @property
     def recipient_role(self) -> str | None:
@@ -113,8 +114,8 @@ class File:
     def named(self, site: str | None = None) -> str:
         """Return the file's name, for ``site`` if it is per site. Folders end in "/".
 
-        >>> FILES["hashes"].named("site_a"), FILES["merged"].named()
-        ('site_a.hashes.pprl', 'merged/')
+        >>> FILES["hashes"].named("site_a"), FILES["tables_folder"].named()
+        ('site_a.hashes.pprl', 'tables/')
         """
         return self.name.replace(SITE, str(site)) + ("/" if self.folder else "")
 
@@ -139,6 +140,20 @@ class File:
             return [self.named(s) for s in sites]
         return [self.named(site)]
 
+    def sites(self, settings: dict) -> list:
+        """Return the sites with a copy of the file, from a bundle's ``settings``.
+
+        These are the recipients for a file that only they have a copy of,
+        and every site for any other.
+
+        >>> settings = {"sites": ["site_a", "site_b"], "recipients": ["site_a"]}
+        >>> FILES["merged"].sites(settings), FILES["tables"].sites(settings)
+        (['site_a'], ['site_a', 'site_b'])
+        """
+        return list(
+            settings.get("recipients" if self.recipients_only else "sites") or ()
+        )
+
 
 # Every file the roles' commands read and write, keyed by what it is.
 FILES = {
@@ -154,7 +169,7 @@ FILES = {
     "tables": File(file_name("tables", SITE), Role.MERGE),
     "linkages": File(LINKAGES, Role.MERGE),
     "linkage_report": File(LINKAGE_REPORT, Role.COORDINATOR),
-    "merged": File(MERGED, "host", folder=True),
+    "merged": File(file_name("merged", SITE), SITE, recipients_only=True),
 }
 
 
@@ -336,7 +351,9 @@ COMMANDS = {
             "sites": bundle["sites"],
             "id_column": bundle["id"],
             "tables": bundle["tables"],
-            "output": outbox("host", MERGED),
+            "outputs": {
+                site: FILES["merged"].written(site) for site in bundle["recipients"]
+            },
         },
         _merge.STEPS,
     ),

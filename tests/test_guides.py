@@ -16,9 +16,9 @@ import pytest
 from pprl import _commands
 from pprl._bundle import bundle_name
 from pprl._commands import (
+    FILES,
     LINKAGE_REPORT,
     LINKAGES,
-    MERGED,
     PATIENTS,
     TABLES,
     site_files,
@@ -104,7 +104,7 @@ def _example() -> tuple[dict, dict]:
         guide_name("site", site): ("site", site),
         **{
             guide_name(role): (role, None)
-            for role in ("linkage", "merge", "host", "coordinator")
+            for role in ("linkage", "merge", "coordinator")
         },
     }
     return project, roles
@@ -144,15 +144,12 @@ def _known_files(project: dict, role: str, site: str) -> set[str]:
             bundle_name(role),
             LINKAGES,
             *(site_files(s)["tables"] for s in sites),
-            outbox("host", MERGED) + "/",
-            *(f"{outbox('host', MERGED)}/{t}.csv" for t in tables),
+            *(FILES["merged"].written(s) for s in project["recipients"]),
         }
-    if role == "host":
-        return {f"{MERGED}/", *(f"{MERGED}/{t}.csv" for t in tables)}
     sent = [outbox(s, bundle_name("site", s)) for s in sites]
     sent += [outbox(s, guide_name("site", s)) for s in sites]
     sent += [outbox(r, bundle_name(r)) for r in ("linkage", "merge")]
-    sent += [outbox(r, guide_name(r)) for r in ("linkage", "merge", "host")]
+    sent += [outbox(r, guide_name(r)) for r in ("linkage", "merge")]
     return common | {
         PROJECT_FILE,
         DEPLOYMENT_FILE,
@@ -187,8 +184,6 @@ def _pprl_problem(words: list[str], role: str) -> str | None:
 def _command_problems(command: str, role: str) -> str | None:
     """Find what is wrong with a command a guide shows, or None."""
     words = command.split()
-    if role == "host":
-        return "the host runs nothing"
     if words[0] == "pprl":
         return _pprl_problem(words, role)
     if words[:3] == ["uv", "tool", "install"] and len(words) == 4:

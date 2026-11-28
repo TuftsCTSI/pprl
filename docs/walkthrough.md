@@ -160,7 +160,7 @@ pprl guides
 ```
 
 - `bundles` writes each role's bundle: `coordinator/outbox/site_a/site_a.pprl`, `coordinator/outbox/site_b/site_b.pprl`, `coordinator/outbox/linkage/linkage.pprl` and `coordinator/outbox/merge/merge.pprl`. None of them contains the secret.
-- `guides` writes a guide for each recipient next to its bundle, such as `coordinator/outbox/site_a/site_a.guide.html`. The host, who receives the merged tables, gets a guide and no bundle. The coordinator's own guide, `coordinator/coordinator.guide.html`, is never sent. Open the guides in a browser: each one lists exactly the files and commands that its role uses in the steps below.
+- `guides` writes a guide for each recipient next to its bundle, such as `coordinator/outbox/site_a/site_a.guide.html`. The coordinator's own guide, `coordinator/coordinator.guide.html`, is never sent. Open the guides in a browser: each one lists exactly the files and commands that its role uses in the steps below.
 
 A workspace's `outbox/` folder only ever holds files that its role sends to another role, in one folder per recipient.
 
@@ -169,8 +169,6 @@ A workspace's `outbox/` folder only ever holds files that its role sends to anot
 > **Guide:** coordinator guide, step 4.
 
 The coordinator sends each role exactly the files in the role's outbox folder: the bundle and the guide. Each role saves them in a new, empty folder: the workspace-to-be.
-
-The host's guide stays in `coordinator/outbox/host/`. The host isn't a pprl workspace, so this walkthrough has no folder for it. Open the host guide there to read along.
 
 From `build/walkthrough`, run:
 
@@ -505,7 +503,7 @@ In `merge`, run:
 pprl merge
 ```
 
-First, `merge` checks that each site's tables and the linkage file came from the same run of `clean`. Then it writes `outbox/host/merged/observation_period.csv`, with one row per person:
+First, `merge` checks that each site's tables and the linkage file came from the same run of `clean`. Then it writes `outbox/site_a/site_a.merged.pprl`, the merged dataset for site_a, the project's one recipient, locked to site_a's public key. Its table, `observation_period`, has one row per person:
 
 - Each person gets a new `person_id`, a random shuffle of 1 to the number of people, so neither the sites' ids nor the `study_id`s remain.
 - The 100 linked people each get a single row, combining their two sites' periods.
@@ -519,23 +517,27 @@ Now open `merge/merge.log`. It holds every run in this workspace since `init`, l
 - the folder's name, and anything else you typed, are written as `<withheld>`
 - technical details, marked `[INFO]`, help the coordinator find what went wrong if there's a problem
 
-## Step 28. Transfer: merge → host
+## Step 28. Transfer: merge → site_a
 
 > **Guide:** merge guide, step 4.
 
-The merge agent sends the merged tables, the folder `merge/outbox/host/merged/`, to the host, who keeps them for the study's analysts. The host has no folder in this walkthrough, so there's nothing to copy.
+The merge agent sends site_a its merged dataset file. From `build/walkthrough`, run:
 
-## Step 29. Host: confirms the merged dataset
+```text
+cp merge/outbox/site_a/site_a.merged.pprl site_a/
+```
 
-> **Guide:** host guide, step 2.
+## Step 29. Coordinator: waits for the merged dataset to arrive
 
-The host checks that every table in the host guide has arrived, then tells the coordinator. There's nothing to run. The coordinator waits for this before the next step.
+> **Guide:** coordinator guide, step 8.
+
+The site_a participant tells the coordinator that the merged dataset file has arrived. There's nothing to run. The coordinator waits for this before the next step.
 
 ## Step 30. Coordinator: tells the roles to destroy the workspaces
 
 > **Guide:** coordinator guide, step 8.
 
-Once the host confirms receipt of the merged dataset, the coordinator tells each site participant and the merge agent that the project's transfers are complete, and that the workspaces may be destroyed. No role destroys a workspace before this. There is no command for this; in a real project, it's a message.
+Once site_a confirms receipt of the merged dataset, the coordinator tells each site participant and the merge agent that the project's transfers are complete, and that the workspaces may be destroyed. No role destroys a workspace before this. There is no command for this; in a real project, it's a message.
 
 ## Step 31. site_a participant: destroys the workspace and sends the receipt
 
