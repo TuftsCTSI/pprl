@@ -17,11 +17,18 @@ from typing import TYPE_CHECKING
 import pandas as pd
 import pytest
 
+from pprl import _locking, _pprl_file
 from pprl import _messages as msg
-from pprl import _pprl_file
 from pprl._io import BLOCK, write_text
-from pprl._pprl_file import FIRST_LINE, KINDS, MAX_HEADER, MAX_LINEAGE, PprlFileError
-from pprl._shared import Member
+from pprl._pprl_file import (
+    FIRST_LINE,
+    KINDS,
+    MAX_HEADER,
+    MAX_LINEAGE,
+    PprlFileError,
+    Spooled,
+)
+from pprl._shared import LINKAGE_COLUMNS, Member
 from tests.helpers import (
     SITE_TABLES,
     SITES,
@@ -394,7 +401,10 @@ NEEDED = {
     "clean": (Member.PATIENTS, "csv"),
     "hashes": (Member.HASHES, "csv"),
     "linkages": (Member.LINKAGES, "csv"),
+    "merged": (Member.KEY, "json"),
 }
+KEY = {"name": Member.KEY, "type": "json"}
+LOCKED = {"name": "scores", "type": "locked"}
 
 
 def _csv(name: str, columns: Sequence[str] = ("a",)) -> dict:
@@ -415,6 +425,31 @@ class TestMembersOfEachKind:
             header["role"] = "site"
         parts = [b"a\n" if m["type"] == "csv" else b"{}" for m in members]
         return _framed(folder / "file.pprl", header, parts)
+
+    def test_locked_only_in_merged(self, tmp_path: Path) -> None:
+        """A locked member in any other kind of file counts as damaged."""
+        members = [_csv(Member.LINKAGES, LINKAGE_COLUMNS), LOCKED]
+        _assert_damaged(self._written(tmp_path, "linkages", members))
+
+    def test_merged_tables_are_locked(self, tmp_path: Path) -> None:
+        """Every table of a merged dataset file is a locked member."""
+        _assert_damaged(self._written(tmp_path, "merged", [KEY, _csv("scores")]))
+
+    def test_locked_described_by_name(self, tmp_path: Path) -> None:
+        """A locked member's description gives no rows or columns."""
+        locked = LOCKED | {"rows": 0}
+        _assert_damaged(self._written(tmp_path, "merged", [KEY, locked]))
+
+    def test_locked_never_loaded(self, tmp_path: Path) -> None:
+        """Reading a merged dataset file loads only its key.
+
+        Its locked members are read only as bytes, a block at a time.
+        """
+        path = self._written(tmp_path, "merged", [KEY, LOCKED])
+        _assert_reads(path)
+        pprl_file = _pprl_file.read(path)
+        assert list(pprl_file.members) == [Member.KEY]
+        assert list(pprl_file.blocks(LOCKED["name"], 1)) == [b"{", b"}"]
 
     @pytest.mark.parametrize("kind", NEEDED)
     def test_without_its_member(self, tmp_path: Path, kind: str) -> None:
@@ -562,7 +597,11 @@ def _site_workspace(folder: Path, site: str) -> None:
 
 @pytest.fixture(scope="module")
 def written(tmp_path_factory: pytest.TempPathFactory) -> list[Path]:
-    """Return every pprl file that a project's roles write, made by the commands."""
+    """Return every pprl file that a project's roles write.
+
+    The commands make them all, but for a merged dataset file for site_a,
+    made from the linkage file and every site's tables file.
+    """
     root = tmp_path_factory.mktemp("project")
     coordinator_workspace(root / "coordinator")
     agent = root / "linkage"
@@ -576,7 +615,39 @@ def written(tmp_path_factory: pytest.TempPathFactory) -> list[Path]:
         shutil.copy(folder / "outbox" / "linkage" / f"{site}.hashes.pprl", agent)
     rc, output = run_in(agent, ["link"])
     assert rc == 0, output
+    _write_merged(
+        root,
+        [
+            _pprl_file.read(agent / "outbox" / "merge" / "linkages.pprl"),
+            *(
+                _pprl_file.read(
+                    root / site / "outbox" / "merge" / f"{site}.tables.pprl"
+                )
+                for site in SITES
+            ),
+        ],
+    )
     return sorted(root.rglob("*.pprl"))
+
+
+def _write_merged(root: Path, inputs: list) -> None:
+    """Write a merged dataset file for site_a, made from ``inputs``, in root/merge."""
+    folder = root / "merge"
+    folder.mkdir()
+    table = folder / "scores.csv"
+    write_text(table, "person_id,score\n1,1\n")
+    compressed = _locking.compress(
+        Spooled(table, 1, ["person_id", "score"]), folder / "scores.csv.z"
+    )
+    public = root / "site_a" / "outbox" / "coordinator" / "site_a.public_key.pprl"
+    key_file = _pprl_file.read(public)
+    _locking.write_merged(
+        folder / "site_a.merged.pprl",
+        {"scores": compressed},
+        key_file,
+        provenance={key: key_file.header[key] for key in ("project", "set", "site")},
+        inputs=inputs,
+    )
 
 
 class TestRoundTrip:
@@ -591,9 +662,9 @@ class TestRoundTrip:
         assert kinds == set(KINDS)
 
     def test_lineage_within_the_limit(self, written: list[Path]) -> None:
-        """The longest real chain of files is 4 long, ending in a linkage file.
+        """The longest real chain of files is 5 long, ending in a merged dataset file.
 
-        The linkage file's ``inputs`` are 3 deep, well within the limit.
+        The merged dataset file's ``inputs`` are 4 deep, well within the limit.
         """
         depths = [_depth(_pprl_file.read_header(p)["inputs"]) for p in written]
-        assert max(depths) == 3 < MAX_LINEAGE
+        assert max(depths) == 4 < MAX_LINEAGE

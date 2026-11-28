@@ -91,8 +91,9 @@ def run_inspect(file_name: str) -> int:
     set and release, when it was written, and each member's rows and
     columns. Also show a hash file's bits, a bundle's settings, and what a
     linkage report found, as pprl review shows it. A key or a locked secret
-    is never shown. For a CSV file, show its rows and
-    columns. There is no way to turn a pprl file back into CSV.
+    is never shown, and an encrypted table shows only its name. For a CSV
+    file, show its rows and columns. There is no way to turn a pprl file
+    back into CSV.
 
     The file's name is text the user supplied, and every message marks it
     that way, so that the log withholds it.
@@ -179,6 +180,9 @@ def _described(name: str, pprl_file: PprlFile) -> list[tuple[str, str]]:
         (labels["created"], _wording.when(header["created"])),
     ]
     for member in header["members"]:
+        if member["type"] == "locked":
+            lines.append((labels["member"], msg.INSPECT_LOCKED(name=member["name"])))
+            continue
         if member["type"] != "csv":
             below = header["kind"] in {"bundle", "linkage_report"}
             shown = (

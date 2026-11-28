@@ -1,4 +1,4 @@
-"""Lock the project's secret to each site's public key, and unlock it.
+"""Lock the project's secret, and the merged dataset, to a site's public key.
 
 ``pprl init`` makes a key pair for a site. ``pprl secrets`` holds no key: it
 locks the secret to each site's public key and keeps no copy. ``pprl hash``
@@ -15,32 +15,65 @@ bytes written in hexadecimal:
     private_key   site_a.private_key.pprl   {"private": "..."}
     public_key    site_a.public_key.pprl    {"public": "..."}
     secret        site_a.secret.pprl        {"locked": "..."}
+
+A merged dataset file, ``site_a.merged.pprl``, is too large to lock the same
+way. Its ``key`` member, {"locked": "..."}, holds an HPKE seal, with the same
+suite, of a random file key and each table's rows and columns. The ``info``
+binds the seal to the project, bundle set, site, inputs and table names in
+the file's header. Each table follows as a locked member: its CSV,
+compressed with zlib, then encrypted with AES-256-GCM under the file key,
+CHUNK bytes at a time. Each chunk's nonce is the member's place in the file
+(4 bytes), the chunk's place in the member (7 bytes) and whether it is the
+last chunk (1 byte). So a chunk that is changed, moved, dropped or added,
+or a member that is cut short or moved, does not decrypt.
 """
 
+import contextlib
 import json
+import zlib
+from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING
 
+import pandas as pd
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.asymmetric.x25519 import (
     X25519PrivateKey,
     X25519PublicKey,
 )
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.hpke import AEAD, KDF, KEM, Suite
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 from . import _messages as msg
 from . import _pprl_file
-from ._io import display_name, for_writing_together
-from ._pprl_file import PprlFileError
+from ._io import (
+    BLOCK,
+    CHUNK_ROWS,
+    PLAIN_NAME,
+    display_name,
+    for_writing_folder,
+    for_writing_together,
+    read_strings_csv,
+)
+from ._pprl_file import PprlFileError, Streamed
 from ._shared import Member
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    from collections.abc import Iterable, Iterator
 
-    from ._pprl_file import PprlFile
+    from ._pprl_file import PprlFile, Spooled
 
 _SUITE = Suite(KEM.X25519, KDF.HKDF_SHA256, AEAD.AES_256_GCM)
 _INFO = b"pprl secret 1 "
+_MERGED_INFO = b"pprl merged 1 "
+# How many bytes of a compressed table each chunk encrypts. Every chunk but
+# a member's last is this long.
+CHUNK = BLOCK
+# The bytes that AES-256-GCM adds to each chunk.
+_TAG = 16
+# The length of an AES-256 key, in bytes.
+_KEY_LENGTH = 32
 
 
 def write_key_pair(
@@ -133,3 +166,259 @@ def unlock(secret_file: PprlFile, private_file: PprlFile) -> str:
                 site=secret_file.header["site"],
             )
         ) from None
+
+
+# ---------------------------------------------------------------------------
+# Merged dataset files
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class Compressed:
+    """A table's CSV, compressed with zlib into a file of its own.
+
+    It records the file, and the table's rows and columns. One compressed
+    table can be encrypted for any number of sites.
+    """
+
+    path: Path
+    rows: int
+    columns: list
+
+
+def compress(table: Spooled, path: Path | str) -> Compressed:
+    """Compress the CSV file of ``table`` into a new file at ``path``.
+
+    The file is read and written a block at a time.
+    """
+    path = Path(path)
+    compressor = zlib.compressobj(6)
+    with Path(table.path).open("rb") as source, path.open("xb") as out:
+        while block := source.read(BLOCK):
+            out.write(compressor.compress(block))
+        out.write(compressor.flush())
+    return Compressed(path, table.rows, list(table.columns))
+
+
+def write_merged(
+    path: Path | str,
+    tables: dict[str, Compressed],
+    key_file: PprlFile,
+    *,
+    provenance: dict,
+    inputs: Iterable[PprlFile | dict],
+) -> dict:
+    """Write a merged dataset file at ``path``, locked to a site's public key.
+
+    ``tables`` are the compressed tables, by name, in order. ``key_file`` is
+    the site's public key file. ``provenance`` is
+    the project, bundle set and site the file is for, as ``_pprl_file.write``
+    takes it, and ``inputs`` are the files it was made from. Each table is
+    encrypted from its compressed file a chunk at a time. Return the file's
+    header. Raise PprlFileError if ``key_file`` holds no usable public key.
+    """
+    lineage = [f.lineage if isinstance(f, _pprl_file.PprlFile) else f for f in inputs]
+    bound = {
+        "project": provenance["project"],
+        "set": provenance["set"],
+        "site": provenance.get("site"),
+        "inputs": lineage,
+    }
+    file_key = AESGCM.generate_key(bit_length=8 * _KEY_LENGTH)
+    sealed = {
+        "key": file_key.hex(),
+        "tables": [
+            {"name": name, "rows": table.rows, "columns": list(table.columns)}
+            for name, table in tables.items()
+        ],
+    }
+    try:
+        public_key = X25519PublicKey.from_public_bytes(_value(key_file, "public"))
+        locked = _SUITE.encrypt(
+            json.dumps(sealed).encode("utf-8"),
+            public_key,
+            info=_merged_info(bound, list(tables)),
+        )
+    except ValueError:
+        raise _damaged(key_file) from None
+    aead = AESGCM(file_key)
+    members: dict = {Member.KEY: {"locked": locked.hex()}}
+    # The key member comes first, so the tables' places count from 1.
+    for place, (name, table) in enumerate(tables.items(), start=1):
+        size = table.path.stat().st_size
+        chunks = max(1, -(-size // CHUNK))
+        members[name] = Streamed(
+            size + _TAG * chunks, _encrypted(aead, table.path, place), table.rows
+        )
+    return _pprl_file.write(
+        path, "merged", members, provenance=provenance, inputs=lineage
+    )
+
+
+def unlock_merged(
+    merged_file: PprlFile, private_file: PprlFile, folder: Path | str
+) -> dict[str, int]:
+    """Decrypt ``merged_file`` with the private key in ``private_file``.
+
+    Write each table as a CSV file in the new folder ``folder``, named after
+    the table. The folder appears only once every chunk has decrypted and
+    every table's rows and columns match those sealed in the file, so a
+    failure leaves nothing. Return each table's rows, by name.
+
+    Raise PprlFileError if the file was locked to another key, or was
+    changed, or if either file is unusable.
+    """
+    try:
+        private_key = X25519PrivateKey.from_private_bytes(
+            _value(private_file, "private")
+        )
+    except ValueError:
+        raise _damaged(private_file) from None
+    header = merged_file.header
+    places = {
+        described["name"]: place
+        for place, described in enumerate(header["members"])
+        if described["type"] == "locked"
+    }
+    locked = _value(merged_file, "locked")
+    try:
+        opened = _SUITE.decrypt(
+            locked, private_key, info=_merged_info(header, list(places))
+        )
+    except InvalidTag, ValueError:
+        raise PprlFileError(
+            msg.MERGED_OTHER_KEY(name=display_name(merged_file.path))
+        ) from None
+    file_key, tables = _opened(opened, list(places), merged_file)
+    aead = AESGCM(file_key)
+    with for_writing_folder(Path(folder)) as staged:
+        staged.mkdir()
+        for name, (rows, columns) in tables.items():
+            csv_path = staged / f"{name}.csv"
+            _decrypt(merged_file, aead, name, places[name], csv_path)
+            _check_counts(merged_file, csv_path, rows, columns)
+    return {name: rows for name, (rows, _columns) in tables.items()}
+
+
+def _merged_info(header: dict, tables: list[str]) -> bytes:
+    """Return the HPKE ``info`` bytes that a merged dataset file's key is bound to.
+
+    They hold pprl's own label, and the project, bundle set, site and inputs
+    from the file's header with the names of its ``tables``, in order.
+    """
+    fields = {key: header[key] for key in ("project", "set", "site", "inputs")}
+    fields["tables"] = tables
+    text = json.dumps(fields, sort_keys=True, separators=(",", ":"))
+    return _MERGED_INFO + text.encode("utf-8")
+
+
+def _nonce(place: int, counter: int, *, last: bool) -> bytes:
+    """Return the nonce of a chunk of the member at ``place`` in its file.
+
+    >>> _nonce(1, 2, last=True).hex()
+    '000000010000000000000201'
+    """
+    return place.to_bytes(4, "big") + counter.to_bytes(7, "big") + bytes([last])
+
+
+def _encrypted(aead: AESGCM, path: Path, place: int) -> Iterator[bytes]:
+    """Encrypt the file at ``path`` as the member at ``place``, a chunk at a time.
+
+    An empty file is one empty chunk, so every member has a last chunk.
+    """
+    with path.open("rb") as fh:
+        block, counter = fh.read(CHUNK), 0
+        while True:
+            following = fh.read(CHUNK)
+            last = not following
+            yield aead.encrypt(_nonce(place, counter, last=last), block, None)
+            if last:
+                return
+            block, counter = following, counter + 1
+
+
+def _opened(
+    opened: bytes, names: list[str], merged_file: PprlFile
+) -> tuple[bytes, dict[str, tuple[int, list]]]:
+    """Read the file key, and each table's rows and columns, from the opened seal.
+
+    The tables must be those the header names, in its order, each with a
+    name that can be a file's. Raise PprlFileError if they are not.
+    """
+    damaged = _damaged(merged_file)
+    try:
+        sealed = json.loads(opened.decode("utf-8"))
+        file_key = bytes.fromhex(sealed["key"])
+        tables = {
+            entry["name"]: (entry["rows"], entry["columns"])
+            for entry in sealed["tables"]
+        }
+        listed = [entry["name"] for entry in sealed["tables"]]
+    except KeyError, TypeError, ValueError, AttributeError:
+        raise damaged from None
+    if len(file_key) != _KEY_LENGTH or listed != names:
+        raise damaged
+    for name, (rows, columns) in tables.items():
+        if not (
+            PLAIN_NAME.fullmatch(name)
+            and type(rows) is int
+            and rows >= 0
+            and isinstance(columns, list)
+            and all(isinstance(column, str) for column in columns)
+        ):
+            raise damaged
+    return file_key, tables
+
+
+def _decrypt(
+    merged_file: PprlFile, aead: AESGCM, name: str, place: int, path: Path
+) -> None:
+    """Decrypt and decompress the locked member ``name`` into a new file at ``path``.
+
+    ``place`` is the member's place in the file. A chunk is known to be the
+    last only once the member ends after it. Raise PprlFileError if any
+    chunk fails, or the compressed table is not whole.
+    """
+    damaged = _damaged(merged_file)
+    decompressor = zlib.decompressobj()
+    with (
+        contextlib.closing(merged_file.blocks(name, CHUNK + _TAG)) as pieces,
+        path.open("xb") as out,
+    ):
+        piece, counter = next(pieces, None), 0
+        if piece is None:
+            raise damaged
+        try:
+            while piece is not None:
+                following = next(pieces, None)
+                nonce = _nonce(place, counter, last=following is None)
+                data = aead.decrypt(nonce, piece, None)
+                while data:
+                    out.write(decompressor.decompress(data, BLOCK))
+                    data = decompressor.unconsumed_tail
+                piece, counter = following, counter + 1
+            out.write(decompressor.flush())
+        except InvalidTag, zlib.error:
+            raise damaged from None
+    if not decompressor.eof or decompressor.unused_data:
+        raise damaged
+
+
+def _check_counts(merged_file: PprlFile, path: Path, rows: int, columns: list) -> None:
+    """Check that the CSV file at ``path`` has the ``rows`` and ``columns`` sealed.
+
+    The file is read a chunk of rows at a time. Raise PprlFileError if it
+    differs.
+    """
+    damaged = _damaged(merged_file)
+    found, frames = 0, 0
+    try:
+        # A file with only a header row still reads as one empty chunk.
+        for frame in read_strings_csv(path, chunksize=CHUNK_ROWS):
+            if list(frame.columns) != columns:
+                raise damaged
+            found, frames = found + len(frame), frames + 1
+    except ValueError, UnicodeDecodeError, pd.errors.ParserError:
+        raise damaged from None
+    if found != rows or not frames:
+        raise damaged

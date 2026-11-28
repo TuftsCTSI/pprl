@@ -2,12 +2,18 @@
 
 These tests cover what pprl init, secrets and hash do with the keys. The
 secret never sits unencrypted in a file, the coordinator keeps no copy, and
-a site's secret file unlocks only with that site's private key.
+a site's secret file unlocks only with that site's private key. They also
+cover the merged dataset file, which opens only with the private key of the
+site it is for, and only as it was written.
 """
 
+import json
 import shutil
+import struct
+import zlib
 from typing import TYPE_CHECKING
 
+import pandas as pd
 import pytest
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 from cryptography.hazmat.primitives.hpke import AEAD, KDF, KEM, Suite
@@ -15,8 +21,8 @@ from cryptography.hazmat.primitives.hpke import AEAD, KDF, KEM, Suite
 from pprl import _locking, _pprl_file, _workspace
 from pprl import _messages as msg
 from pprl._inputs import SECRET_LENGTH
-from pprl._io import read_text, write_text
-from pprl._pprl_file import PprlFileError
+from pprl._io import read_strings_csv, read_text, write_csv_frame, write_text
+from pprl._pprl_file import PprlFileError, Spooled
 from pprl._shared import Member
 from tests.commands import DESTROY_YES
 from tests.helpers import (
@@ -35,6 +41,7 @@ from tests.helpers import (
 from tests.test_usability import style_problems
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
     from pprl._pprl_file import PprlFile
@@ -569,3 +576,335 @@ class TestHash:
         assert rc == 1, output
         assert shows(msg.SECRET_OTHER_KEY, output), output
         assert not (new / "outbox" / "linkage" / "site_a.hashes.pprl").exists()
+
+
+# The tables of a test's merged dataset file, in order. Each is long enough to
+# take several chunks once chunks are small (see TestMerged).
+MERGED_TABLES = {
+    "person": pd.DataFrame(
+        {
+            "person_id": [str(i) for i in range(37)],
+            "note": [f"{i * 2654435761 % 2**32:08x}, b\nc" for i in range(37)],
+        }
+    ),
+    "visit": pd.DataFrame(
+        {
+            "person_id": [str(i % 37) for i in range(53)],
+            "visit_date": [f"2026-01-{1 + i % 28:02}" for i in range(53)],
+        }
+    ),
+    "empty": pd.DataFrame({"person_id": []}, dtype=str),
+}
+# What the merged dataset file is made from, as its header records it.
+TABLES_INPUT = {"kind": "tables", "id": OTHER_ID, "site": "site_b", "inputs": []}
+_LENGTH = struct.Struct(">Q")
+# How long each chunk is, in the tests of a merged dataset file, before and
+# after it is encrypted.
+SMALL_CHUNK = 64
+SEALED_CHUNK = SMALL_CHUNK + 16
+
+
+def _merged(folder: Path, site: str = "site_a", miscount: int = 0) -> Path:
+    """Write a merged dataset file of MERGED_TABLES for ``site`` in ``folder``.
+
+    Lock it to a new key pair of ``site``'s. ``miscount`` is added to the
+    rows that the file seals for its first table. Return the file's path.
+    """
+    public = _pprl_file.read(folder / f"{site}.public_key.pprl")
+    compressed = {}
+    for place, (name, frame) in enumerate(MERGED_TABLES.items()):
+        table = folder / f"{name}.csv"
+        write_csv_frame(frame, table)
+        rows = len(frame) + (miscount if place == 0 else 0)
+        compressed[name] = _locking.compress(
+            Spooled(table, rows, list(frame.columns)), folder / f"{name}.csv.z"
+        )
+    path = folder / f"{site}.merged.pprl"
+    _locking.write_merged(
+        path,
+        compressed,
+        public,
+        provenance=provenance(site),
+        inputs=[TABLES_INPUT],
+    )
+    return path
+
+
+def _parts(path: Path) -> tuple[bytes, dict, list[bytes]]:
+    """Split the pprl file at ``path`` into its first line, header and members."""
+    first, _newline, compressed = path.read_bytes().partition(b"\n")
+    data = zlib.decompress(compressed)
+    parts = []
+    while data:
+        (length,) = _LENGTH.unpack(data[: _LENGTH.size])
+        parts.append(data[_LENGTH.size : _LENGTH.size + length])
+        data = data[_LENGTH.size + length :]
+    return first + b"\n", json.loads(parts[0]), parts[1:]
+
+
+def _reframed(
+    path: Path,
+    header: Callable[[dict], None] | None = None,
+    parts: Callable[[list[bytes]], object] | None = None,
+) -> None:
+    """Rewrite the pprl file at ``path``, changing its header or its members' bytes.
+
+    ``header`` changes the header, and ``parts`` the list of each member's
+    bytes, in place. Only a deliberate edit could do this.
+    """
+    first, described, members = _parts(path)
+    if header is not None:
+        header(described)
+    if parts is not None:
+        parts(members)
+    data = json.dumps(described).encode("utf-8")
+    body = b"".join(_LENGTH.pack(len(part)) + part for part in (data, *members))
+    path.write_bytes(first + zlib.compress(body))
+
+
+def _chunks(part: bytes) -> list[bytes]:
+    """Split a locked member's bytes into its encrypted chunks."""
+    return [part[i : i + SEALED_CHUNK] for i in range(0, len(part), SEALED_CHUNK)]
+
+
+def _in_chunks(
+    change: Callable[[list[bytes]], object],
+) -> Callable[[list[bytes]], None]:
+    """Make a change to the chunks of the first table, for ``_reframed``.
+
+    The members are the key, then each table, so the first table is the
+    second member.
+    """
+
+    def changed(parts: list[bytes]) -> None:
+        chunks = _chunks(parts[1])
+        change(chunks)
+        parts[1] = b"".join(chunks)
+
+    return changed
+
+
+def _swapped(first: int, second: int) -> Callable[[list], None]:
+    def change(items: list) -> None:
+        items[first], items[second] = items[second], items[first]
+
+    return change
+
+
+def _one_byte_changed(chunks: list[bytes]) -> None:
+    chunk = bytearray(chunks[1])
+    chunk[5] ^= 1
+    chunks[1] = bytes(chunk)
+
+
+def _locked_names(header: dict) -> list[dict]:
+    """Return the header's descriptions of a merged dataset file's tables."""
+    return [m for m in header["members"] if m["type"] == "locked"]
+
+
+def _renamed(header: dict) -> None:
+    _locked_names(header)[0]["name"] = "people"
+
+
+def _tables_swapped(header: dict) -> None:
+    _swapped(1, 2)(header["members"])
+
+
+def _input_dropped(header: dict) -> None:
+    header["inputs"] = []
+
+
+def _input_added(header: dict) -> None:
+    header["inputs"].append(TABLES_INPUT | {"site": "site_a"})
+
+
+# Changes to a merged dataset file's header, which its key is bound to.
+BOUND_CHANGES = {
+    "site": lambda h: h.update(site="site_b"),
+    "project": lambda h: h.update(project=OTHER_ID),
+    "set": lambda h: h.update(set=OTHER_ID),
+    "an input dropped": _input_dropped,
+    "an input added": _input_added,
+    "a table renamed": _renamed,
+    "two tables swapped": _tables_swapped,
+}
+# Changes to a merged dataset file's members, each of which the encryption
+# catches.
+MEMBER_CHANGES = {
+    "chunks reordered": _in_chunks(_swapped(0, 1)),
+    "the last chunk dropped": _in_chunks(lambda c: c.pop()),
+    "a chunk dropped in the middle": _in_chunks(lambda c: c.pop(1)),
+    "a chunk added after the last": _in_chunks(lambda c: c.append(c[-1])),
+    "a table cut short": lambda parts: parts.__setitem__(1, parts[1][:-5]),
+    "a table emptied": lambda parts: parts.__setitem__(1, b""),
+    "one byte changed": _in_chunks(_one_byte_changed),
+    "two tables' bytes swapped": _swapped(1, 2),
+}
+
+
+class TestMerged:
+    """Locking a merged dataset file to a site's public key, and unlocking it."""
+
+    @pytest.fixture(autouse=True)
+    def small_chunks(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Encrypt in small chunks, so that every test table takes several."""
+        monkeypatch.setattr(_locking, "CHUNK", SMALL_CHUNK)
+
+    def _refused(
+        self, merged: Path, private: PprlFile, says: Message = msg.FILE_DAMAGED
+    ) -> None:
+        """Check that the merged dataset file ``merged`` does not unlock.
+
+        It fails with ``says``, and leaves nothing in its output folder's
+        place, not even a staging folder.
+        """
+        output = merged.parent / "merged"
+        with pytest.raises(PprlFileError) as problem:
+            _locking.unlock_merged(_pprl_file.read(merged), private, output)
+        assert shows(says, str(problem.value)), str(problem.value)
+        assert not output.exists()
+        assert not list(merged.parent.glob(".tmp.*"))
+
+    def test_unlocks(self, tmp_path: Path) -> None:
+        """A merged dataset file unlocks with its site's private key.
+
+        Each table is written as a CSV file, as it was before it was locked.
+        """
+        private, _ = _key_pair(tmp_path)
+        merged = _merged(tmp_path)
+        output = tmp_path / "merged"
+        rows = _locking.unlock_merged(_pprl_file.read(merged), private, output)
+        assert rows == {name: len(frame) for name, frame in MERGED_TABLES.items()}
+        assert sorted(p.name for p in output.iterdir()) == sorted(
+            f"{name}.csv" for name in MERGED_TABLES
+        )
+        for name, frame in MERGED_TABLES.items():
+            table = output / f"{name}.csv"
+            assert table.read_bytes() == (tmp_path / f"{name}.csv").read_bytes()
+            assert read_strings_csv(table).equals(frame), name
+
+    def test_header_names_no_counts(self, tmp_path: Path) -> None:
+        """The header names each table, and gives none of its rows or columns."""
+        _key_pair(tmp_path)
+        header = _pprl_file.read_header(_merged(tmp_path))
+        assert header["kind"] == "merged"
+        assert header["site"] == "site_a"
+        assert header["inputs"] == [TABLES_INPUT]
+        assert header["members"] == [
+            {"name": Member.KEY, "type": "json"},
+            *({"name": name, "type": "locked"} for name in MERGED_TABLES),
+        ]
+
+    def test_never_in_the_clear(self, tmp_path: Path) -> None:
+        """No table's values, compressed or not, appear in the file.
+
+        Two files of the same tables differ, since each has a file key of
+        its own.
+        """
+        _key_pair(tmp_path)
+        first = _merged(tmp_path).read_bytes()
+        _first_line, _header, parts = _parts(tmp_path / "site_a.merged.pprl")
+        for name in MERGED_TABLES:
+            text = (tmp_path / f"{name}.csv").read_bytes()
+            assert text[:40] not in first
+            assert text[:40] not in b"".join(parts)
+            packed = (tmp_path / f"{name}.csv.z").read_bytes()
+            assert packed[:40] not in b"".join(parts)
+        for name in MERGED_TABLES:
+            (tmp_path / f"{name}.csv").unlink()
+            (tmp_path / f"{name}.csv.z").unlink()
+        (tmp_path / "site_a.merged.pprl").unlink()
+        _merged(tmp_path)
+        assert _parts(tmp_path / "site_a.merged.pprl")[2] != parts
+
+    def test_other_key(self, tmp_path: Path) -> None:
+        """Another site's private key does not unlock the file."""
+        _key_pair(tmp_path)
+        merged = _merged(tmp_path)
+        other, _ = _key_pair(tmp_path, "site_b")
+        self._refused(merged, other, msg.MERGED_OTHER_KEY)
+
+    @pytest.mark.parametrize("change", BOUND_CHANGES.values(), ids=BOUND_CHANGES.keys())
+    def test_header_authenticated(
+        self, tmp_path: Path, change: Callable[[dict], None]
+    ) -> None:
+        """A file whose header was changed does not unlock.
+
+        This covers a file passed off as another site's, project's or bundle
+        set's, or as made from other files, or with other tables.
+        """
+        private, _ = _key_pair(tmp_path)
+        merged = _merged(tmp_path)
+        _reframed(merged, header=change)
+        self._refused(merged, private, msg.MERGED_OTHER_KEY)
+
+    @pytest.mark.parametrize(
+        "change", MEMBER_CHANGES.values(), ids=MEMBER_CHANGES.keys()
+    )
+    def test_members_authenticated(
+        self, tmp_path: Path, change: Callable[[list[bytes]], object]
+    ) -> None:
+        """A file whose tables were changed in any way counts as damaged."""
+        private, _ = _key_pair(tmp_path)
+        merged = _merged(tmp_path)
+        _reframed(merged, parts=change)
+        self._refused(merged, private)
+
+    def test_unchanged_reframing_unlocks(self, tmp_path: Path) -> None:
+        """A file framed again with no change still unlocks.
+
+        This way each changed file fails only because of what was changed.
+        """
+        private, _ = _key_pair(tmp_path)
+        merged = _merged(tmp_path)
+        _reframed(merged)
+        _locking.unlock_merged(_pprl_file.read(merged), private, tmp_path / "out")
+        assert len(_chunks(_parts(merged)[2][1])) > 2, "Several chunks to change"
+
+    def test_cut_short(self, tmp_path: Path) -> None:
+        """A merged dataset file cut short counts as damaged when it is read."""
+        _key_pair(tmp_path)
+        merged = _merged(tmp_path)
+        merged.write_bytes(merged.read_bytes()[:-20])
+        with pytest.raises(PprlFileError) as problem:
+            _pprl_file.read(merged)
+        assert shows(msg.FILE_DAMAGED, str(problem.value))
+
+    def test_rows_not_as_sealed(self, tmp_path: Path) -> None:
+        """A table with other rows than the file seals counts as damaged.
+
+        No table is written, even those that were whole.
+        """
+        private, _ = _key_pair(tmp_path)
+        self._refused(_merged(tmp_path, miscount=1), private)
+
+    def test_unusable_public_key(self, tmp_path: Path) -> None:
+        """A public key file that holds no usable key counts as damaged."""
+        _, public = _key_pair(tmp_path)
+        public.members[Member.KEY] = {"public": "00" * 32}
+        table = tmp_path / "t.csv"
+        write_text(table, "a\n")
+        compressed = _locking.compress(Spooled(table, 0, ["a"]), tmp_path / "t.z")
+        with pytest.raises(PprlFileError) as problem:
+            _locking.write_merged(
+                tmp_path / "site_a.merged.pprl",
+                {"t": compressed},
+                public,
+                provenance=provenance("site_a"),
+                inputs=[],
+            )
+        assert shows(msg.FILE_DAMAGED, str(problem.value))
+        assert not (tmp_path / "site_a.merged.pprl").exists()
+
+    def test_inspect_shows_no_counts(self, tmp_path: Path) -> None:
+        """Pprl inspect names each encrypted table, and shows no rows or columns."""
+        make_workspace(tmp_path, role="merge")
+        _key_pair(tmp_path)
+        _merged(tmp_path)
+        rc, output = run_in(tmp_path, ["inspect", "site_a.merged.pprl"])
+        assert rc == 0, output
+        assert msg.FILE_KINDS["merged"] in output, output
+        for name in MERGED_TABLES:
+            assert shows(msg.INSPECT_LOCKED(name=name), output), output
+        assert "row" not in output, output
+        assert "visit_date" not in output, output

@@ -21,6 +21,10 @@ hashes themselves. zlib's own check, together with the row and column
 counts the header gives for each member, catches a damaged file. The
 random ids in ``inputs`` trace which files it was made from.
 
+A merged dataset file also has members of the type ``locked``: bytes that
+pprl encrypted (see _locking), described by their name only. The header
+gives no rows or columns for them, and reading a file never loads them.
+
 ``read`` checks everything the header allows it to check, and raises
 PprlFileError with a message for the user. ``write`` writes a file all at
 once.
@@ -55,7 +59,7 @@ from ._shared import (
 from ._ui import add_work, advance
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Iterator
+    from collections.abc import Generator, Iterable, Iterator
     from typing import BinaryIO
 
     from _typeshed import WriteableBuffer
@@ -78,6 +82,7 @@ KINDS = (
     "tables",
     "linkages",
     "linkage_report",
+    "merged",
 )
 _LENGTH = struct.Struct(">Q")
 _REQUIRED_MEMBERS = {
@@ -91,15 +96,20 @@ _REQUIRED_MEMBERS = {
     "tables": {},
     "linkages": {Member.LINKAGES: LINKAGE_COLUMNS},
     "linkage_report": {Member.QUALITY: ()},
+    "merged": {Member.KEY: ()},
 }
-# The members written as JSON. All other members are CSV.
+# The members written as JSON.
 _JSON_MEMBERS = {
     "bundle": {Member.SETTINGS},
     "private_key": {Member.KEY},
     "public_key": {Member.KEY},
     "secret": {Member.KEY},
     "linkage_report": {Member.QUALITY},
+    "merged": {Member.KEY},
 }
+# The kinds whose members other than the JSON ones are locked. All other
+# kinds' members are CSV.
+_LOCKED_KINDS = {"merged"}
 # How many rows of a DataFrame member are written as CSV at a time.
 RENDER_ROWS = 50_000
 # The header keys every file has. Only a bundle also has "role".
@@ -111,8 +121,8 @@ _HEADER_KEYS = frozenset(
 # writes, but short enough that a file declaring a huge header can't fill the
 # memory.
 MAX_HEADER = 1 << 20
-# How deeply a header's ``inputs`` may nest. The longest real chain is 4
-# (selected, clean, hashes, linkages).
+# How deeply a header's ``inputs`` may nest. The longest real chain is 5
+# (selected, clean, hashes, linkages, merged).
 MAX_LINEAGE = 8
 # The longest allowed site name, since the name becomes part of file names.
 MAX_SITE = 100
@@ -155,7 +165,7 @@ class PprlFile:
         described = self.member(name)
         name = display_name(self.path)
         damaged = PprlFileError(msg.FILE_DAMAGED(name=name))
-        if described is None:
+        if described is None or described["type"] != "csv":
             raise damaged
         with Path(self.path).open("rb") as fh:
             try:
@@ -181,6 +191,33 @@ class PprlFile:
             raise damaged
         if not yielded:
             yield pd.DataFrame(columns=described["columns"], dtype=str)
+
+    def blocks(self, name: str, size: int = BLOCK) -> Generator[bytes]:
+        """Read the member ``name``'s bytes, ``size`` bytes at a time.
+
+        The bytes are as they are stored. Every block but the last is
+        ``size`` bytes long. This is how a locked
+        member is read, since reading the file never loads one. Raise
+        PprlFileError if the file has no such member, or is damaged.
+        """
+        described = self.member(name)
+        damaged = PprlFileError(msg.FILE_DAMAGED(name=display_name(self.path)))
+        if described is None:
+            raise damaged
+        with Path(self.path).open("rb") as fh:
+            try:
+                payload = _payload(fh, display_name(self.path))
+                for entry in [None, *self.header["members"]]:
+                    length = payload.length()
+                    if entry is described:
+                        break
+                    payload.skip(length)
+                while length:
+                    block = payload.read(min(size, length))
+                    length -= len(block)
+                    yield block
+            except ValueError, zlib.error, EOFError:
+                raise damaged from None
 
     def member(self, name: str) -> dict | None:
         """Return the header's description of the member ``name``.
@@ -217,6 +254,20 @@ class Spooled:
     columns: list
 
 
+@dataclass
+class Streamed:
+    """A locked member, written from a stream of blocks of bytes.
+
+    ``length`` is the total length of the blocks, which a member's bytes
+    need before them. ``rows`` are the rows the member holds, for the
+    progress bar only.
+    """
+
+    length: int
+    blocks: Iterable[bytes]
+    rows: int = 0
+
+
 # ---------------------------------------------------------------------------
 # Writing
 # ---------------------------------------------------------------------------
@@ -235,26 +286,17 @@ def write(
 
     Never overwrite an existing file. The header is a dict.
 
-    ``members`` maps each member's name to a DataFrame (written as CSV) or a
-    dict (written as JSON), in order. ``provenance`` is the project, bundle
+    ``members`` maps each member's name to a DataFrame or a Spooled (written
+    as CSV), a Streamed (written as a locked member) or a dict (written as
+    JSON), in order. ``provenance`` is the project, bundle
     set and site the file is for, under the keys project, set and site.
     The site is missing or None for a file that belongs to no single site.
     ``inputs`` are the PprlFiles this file was made from, or their lineage
     as a header's ``inputs`` gives it. ``extra`` adds header keys, such as a
-    bundle's ``role``.
+    bundle's ``role``. A file with locked members is stored without
+    compression, since encrypted bytes don't compress.
     """
-    described = []
-    for name, member in members.items():
-        if isinstance(member, pd.DataFrame):
-            rows, columns = len(member), [str(c) for c in member.columns]
-        elif isinstance(member, Spooled):
-            rows, columns = member.rows, list(member.columns)
-        else:
-            described.append({"name": name, "type": "json"})
-            continue
-        described.append(
-            {"name": name, "type": "csv", "rows": rows, "columns": columns}
-        )
+    described = [_description(name, member) for name, member in members.items()]
     header = {
         "format": FORMAT,
         "kind": kind,
@@ -270,35 +312,64 @@ def write(
     }
     add_work(sum(_work(member) for member in members.values()))
     first = FIRST_LINE.format(kind=kind, release=header["release"]).encode("ascii")
-    compressor = zlib.compressobj(6)
+    compressor = zlib.compressobj(0 if kind in _LOCKED_KINDS else 6)
     with for_writing(path, binary=True) as handle:
         handle.write(first)
 
         def part(length: int, blocks: Iterable[bytes]) -> None:
             handle.write(compressor.compress(_LENGTH.pack(length)))
+            written = 0
             for block in blocks:
+                written += len(block)
                 handle.write(compressor.compress(block))
+            if written != length:  # Never: the file would not read back.
+                raise AssertionError
 
         data = json.dumps(header).encode("utf-8")
         part(len(data), [data])
         for member in members.values():  # One at a time, never all at once
-            if isinstance(member, Spooled):
-                size = member.path.stat().st_size
-                part(size, _counted(_blocks(member.path), member.rows / max(size, 1)))
-                continue
-            if isinstance(member, pd.DataFrame):
-                # A member's length comes before its bytes, so the whole
-                # member is turned into CSV before any of it is compressed.
-                blocks = _csv_blocks(member)
-                size = sum(map(len, blocks))
-                part(size, _counted(blocks, len(member) / max(size, 1)))
-                del blocks
-                continue
-            data = json.dumps(member).encode("utf-8")
-            part(len(data), [data])
-            del data
+            size, blocks = _bytes(member)
+            part(size, blocks)
+            del blocks
         handle.write(compressor.flush())
     return header
+
+
+def _description(name: str, member: object) -> dict:
+    """Describe a member as the header does, by its name and type.
+
+    A CSV member is also described by its rows and columns.
+    """
+    if isinstance(member, pd.DataFrame):
+        rows, columns = len(member), [str(c) for c in member.columns]
+    elif isinstance(member, Spooled):
+        rows, columns = member.rows, list(member.columns)
+    elif isinstance(member, Streamed):
+        return {"name": name, "type": "locked"}
+    else:
+        return {"name": name, "type": "json"}
+    return {"name": name, "type": "csv", "rows": rows, "columns": columns}
+
+
+def _bytes(member: object) -> tuple[int, Iterable[bytes]]:
+    """Return a member's length, and its bytes in blocks, ready to write.
+
+    The blocks advance the progress bar by the rows they hold.
+    """
+    if isinstance(member, Spooled):
+        size = member.path.stat().st_size
+        return size, _counted(_blocks(member.path), member.rows / max(size, 1))
+    if isinstance(member, Streamed):
+        rows_per_byte = member.rows / max(member.length, 1)
+        return member.length, _counted(member.blocks, rows_per_byte)
+    if isinstance(member, pd.DataFrame):
+        # A member's length comes before its bytes, so the whole member is
+        # turned into CSV before any of it is compressed.
+        blocks = _csv_blocks(member)
+        size = sum(map(len, blocks))
+        return size, _counted(blocks, len(member) / max(size, 1))
+    data = json.dumps(member).encode("utf-8")
+    return len(data), [data]
 
 
 def _work(member: object) -> int:
@@ -307,7 +378,7 @@ def _work(member: object) -> int:
     Each row of a CSV member counts once as it is compressed. A DataFrame's
     rows also count once before that, as they are turned into CSV.
     """
-    if isinstance(member, Spooled):
+    if isinstance(member, Spooled | Streamed):
         return member.rows
     return 2 * len(member) if isinstance(member, pd.DataFrame) else 0
 
@@ -420,7 +491,8 @@ def read(
 def _unpack(path: Path | str, name: str, *, lazy: bool = False) -> PprlFile:
     """Read the header and members of a pprl file, checking that it is complete.
 
-    If ``lazy``, read only the header. The file is read a block at a time.
+    If ``lazy``, read only the header. Locked members are never read. The
+    file is read a block at a time.
     ``name`` is the file's name, for messages.
     """
     damaged = PprlFileError(msg.FILE_DAMAGED(name=name))
@@ -436,7 +508,7 @@ def _unpack(path: Path | str, name: str, *, lazy: bool = False) -> PprlFile:
             pprl_file = PprlFile(header, path=Path(path))
             for described in header["members"]:
                 length = payload.length()
-                if lazy:
+                if lazy or described["type"] == "locked":
                     payload.skip(length)
                     continue
                 part = payload.read(length)
@@ -644,7 +716,7 @@ def _is_member(member: object) -> bool:
     """
     if not isinstance(member, dict) or not _is_shown_text(member.get("name")):
         return False
-    if member.get("type") == "json":
+    if member.get("type") in ("json", "locked"):
         return set(member) == {"name", "type"}
     return (
         member.get("type") == "csv"
@@ -661,12 +733,15 @@ def _has_its_members(kind: str, members: list[dict]) -> bool:
     """Tell whether ``members`` have the types that a file of ``kind`` needs.
 
     Each member must be well formed, and the file must have the members and
-    columns it can't be used without.
+    columns it can't be used without. Only a kind in _LOCKED_KINDS has locked
+    members, and then every member that isn't JSON is locked.
     """
     described = {member["name"]: member for member in members}
     as_json = _JSON_MEMBERS.get(kind, ())
+    other = "locked" if kind in _LOCKED_KINDS else "csv"
     return all(
-        (member["type"] == "json") == (member["name"] in as_json) for member in members
+        member["type"] == ("json" if member["name"] in as_json else other)
+        for member in members
     ) and all(
         name in described and set(columns) <= set(described[name].get("columns", ()))
         for name, columns in _REQUIRED_MEMBERS[kind].items()

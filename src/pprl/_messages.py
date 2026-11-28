@@ -737,6 +737,7 @@ FILE_KINDS = {
     "tables": "packed tables file",
     "linkages": "linkage file",
     "linkage_report": "linkage report",
+    "merged": "merged dataset file",
 }
 _SEND_AGAIN = (
     "If you received it, download it again, and use it without opening it. If pprl "
@@ -863,6 +864,11 @@ SECRET_OTHER_KEY = Message(
     "{name} was not locked to this workspace's public key.",
     "Send outbox/coordinator/{site}.public_key.pprl to the coordinator over a "
     "secure channel, and ask for a new secret file.",
+)
+MERGED_OTHER_KEY = Message(
+    "{name} was not locked to this workspace's public key.",
+    "Ask the merge agent for your site's own merged dataset file, sent over a "
+    "secure channel.",
 )
 FIELDS_MISSING = Message(
     "The config file has no `fields`.", _COPY_FIELDS, kind=SETTINGS
@@ -1714,6 +1720,7 @@ INSPECT_LABELS = {
 INSPECT_CSV = "a CSV file"
 INSPECT_MEMBER = Message("{name}: {rows:row(s)}; columns {columns}")
 INSPECT_SETTINGS = Message("{name}, below")
+INSPECT_LOCKED = Message("{name}: encrypted")
 INSPECT_INPUT = Message("{kind}{site}")
 
 # ---------------------------------------------------------------------------
