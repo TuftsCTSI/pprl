@@ -14,8 +14,8 @@ from clkhash.schema import from_json_dict
 from clkhash.serialization import serialize_bitarray
 from clkhash.validate_data import validate_header
 
-from . import _locking, _pprl_file, _system
 from . import _messages as msg
+from . import _pprl_file, _system
 from ._inputs import (
     check_fill_ratio,
     check_hash_length,
@@ -26,10 +26,10 @@ from ._inputs import (
     check_record_salt,
     check_site,
     check_xor_folds,
+    unlocked_secret,
 )
 from ._io import display_name
 from ._messages import Label
-from ._pprl_file import PprlFileError
 from ._schema import expand_schema, record_salt_values
 from ._shared import HASH_COLUMNS, RECORD_COLUMNS, Member
 from ._ui import ValidationContext, advance, finish_progress, ok_user, step, stoppable
@@ -151,43 +151,6 @@ def _collected(results: Iterable) -> list:
     return hashed
 
 
-def _unlocked(
-    ctx: ValidationContext,
-    secret_file: str,
-    private_key: str,
-    folder: Path | str,
-    provenance: dict,
-) -> str | None:
-    """Unlock the secret in the site's secret file with the site's private key.
-
-    Return None if that fails. ``ctx`` records the problem.
-    """
-    site = provenance["site"]
-    locked = check_pprl_input(
-        ctx,
-        Label.SECRET,
-        secret_file,
-        folder,
-        "secret",
-        provenance=provenance,
-        site=site,
-    )
-    private = check_pprl_input(
-        ctx,
-        Label.PRIVATE_KEY,
-        private_key,
-        folder,
-        "private_key",
-        provenance=provenance,
-        site=site,
-    )
-    if not (locked and private):
-        return None
-    with ctx.attempt(Label.SECRET, PprlFileError):
-        return _locking.unlock(locked, private)
-    return None
-
-
 def hash_with_key(
     secret_file: str,
     private_key: str,
@@ -211,7 +174,7 @@ def hash_with_key(
     ``hash_records``.
     """
     ctx = ValidationContext()
-    secret = _unlocked(ctx, secret_file, private_key, data_folder, provenance)
+    secret, _ = unlocked_secret(ctx, secret_file, private_key, data_folder, provenance)
     return hash_records(
         patients,
         secret,

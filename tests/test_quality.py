@@ -32,6 +32,8 @@ from tests.helpers import (
     SYNTH_SECRET,
     call_kwargs,
     hash_both_sites,
+    linkage_names,
+    linked_groups,
     members,
     provenance,
     synthesize_sites,
@@ -265,12 +267,12 @@ class TestQuality:
             rc = _link.link(
                 hashes=HASH_FILES,
                 threshold=t,
-                output="linkages.pprl",
+                outputs=linkage_names(),
                 provenance=provenance(),
                 **call_kwargs(link_dir),
             )
             assert rc == 0, f"link at threshold={t} failed"
-            linkages = members(link_dir / "linkages.pprl", "linkages")
+            linkages = linked_groups(link_dir)
             pr = precision_recall(linkages, n_true)
             pr["threshold"] = t
             results.append(pr)
@@ -338,11 +340,11 @@ class TestQuality:
         rc = _link.link(
             hashes=HASH_FILES,
             threshold=threshold,
-            output="linkages.pprl",
+            outputs=linkage_names(),
             provenance=provenance(),
             **call_kwargs(tmp_path, output_folder=link_dir),
         )
         assert rc == 0, f"link failed with exit code {rc}"
 
-        linkages = members(link_dir / "linkages.pprl", "linkages")
+        linkages = linked_groups(link_dir)
         return precision_recall(linkages, n_true)

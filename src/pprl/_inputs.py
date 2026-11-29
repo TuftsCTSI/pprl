@@ -14,8 +14,8 @@ from typing import TYPE_CHECKING
 import pandas as pd
 from clkhash.serialization import deserialize_bitarray
 
+from . import _locking, _pprl_file, _system, _wording
 from . import _messages as msg
-from . import _pprl_file, _system, _wording
 from ._io import (
     display_name,
     read_csv_converting,
@@ -782,6 +782,44 @@ def check_pprl_input(
         return None
     log_pprl_file(path, pprl_file)
     return pprl_file
+
+
+def unlocked_secret(
+    ctx: ValidationContext,
+    secret_file: object,
+    private_key: object,
+    folder: Path | str,
+    provenance: dict,
+) -> tuple[str | None, PprlFile | None]:
+    """Unlock the secret in the site's secret file with the site's private key.
+
+    Return the secret and the private key file. Either is None if it fails;
+    ``ctx`` records the problem.
+    """
+    site = provenance["site"]
+    locked = check_pprl_input(
+        ctx,
+        Label.SECRET,
+        secret_file,
+        folder,
+        "secret",
+        provenance=provenance,
+        site=site,
+    )
+    private = check_pprl_input(
+        ctx,
+        Label.PRIVATE_KEY,
+        private_key,
+        folder,
+        "private_key",
+        provenance=provenance,
+        site=site,
+    )
+    if not (locked and private):
+        return None, private
+    with ctx.attempt(Label.SECRET, _pprl_file.PprlFileError):
+        return _locking.unlock(locked, private), private
+    return None, private
 
 
 # ---------------------------------------------------------------------------

@@ -234,11 +234,12 @@ def demo(size: str, *, messy: bool, keep: bool = False) -> None:
     1. The coordinator makes test data and the bundles.
     2. Each role creates its workspace from its bundle.
     3. The coordinator locks the secret to each site's public key.
-    4. site_a and site_b select, clean, hash and pack.
-    5. The linkage agent links.
-    6. The merge agent merges the sites' score tables.
-    7. site_a, the recipient site, unpacks the merged dataset.
-    8. Each role destroys its workspace (unless ``keep``), leaving its
+    4. site_a and site_b select, clean and hash.
+    5. The linkage agent links, and sends each site its linkage file.
+    6. site_a and site_b pack their tables.
+    7. The merge agent merges the sites' score tables.
+    8. site_a, the recipient site, unpacks the merged dataset.
+    9. Each role destroys its workspace (unless ``keep``), leaving its
        receipt.
     """
     reset()
@@ -250,7 +251,8 @@ def demo(size: str, *, messy: bool, keep: bool = False) -> None:
     _demo_sites(sites)
     print("\n== The linkage agent links the hash files")
     _pprl("linkage", "link")
-    _pprl("linkage", "inspect", f"{OUTBOX}/merge/linkages.pprl")
+    _pprl("linkage", "inspect", f"{OUTBOX}/site_a/site_a.linkage.pprl")
+    _demo_packs(sites)
     print("\n== The coordinator reads the linkage report")
     for name in ("linkage_report.pprl", "linkage_report.svg"):
         shutil.copy(
@@ -259,10 +261,6 @@ def demo(size: str, *, messy: bool, keep: bool = False) -> None:
         )
     _pprl("coordinator", "inspect", "linkage_report.pprl")
     print("\n== The merge agent merges the sites' tables")
-    shutil.copy(
-        PLAYGROUND / "linkage" / OUTBOX / "merge" / "linkages.pprl",
-        PLAYGROUND / "merge",
-    )
     _pprl("merge", "merge")
     print("\n== site_a, the recipient site, unpacks the merged dataset")
     shutil.copy(
@@ -385,16 +383,25 @@ def _demo_site_data(sites: list[str], *, messy: bool) -> None:
 
 
 def _demo_sites(sites: list[str]) -> None:
-    """Run each site's select, clean, hash and pack, and send its files on."""
+    """Run each site's select, clean and hash, and send its hashes on."""
     for site in sites:
         print(f"\n== {site} selects the study's rows of its tables")
         _pprl(site, "select")
-        print(f"\n== {site} cleans and hashes its patient file, and packs its tables")
+        print(f"\n== {site} cleans and hashes its patient file")
         _pprl(site, "clean")
         _pprl(site, "hash")
-        _pprl(site, "pack")
         outbox = PLAYGROUND / site / OUTBOX
         shutil.copy(outbox / "linkage" / f"{site}.hashes.pprl", PLAYGROUND / "linkage")
+
+
+def _demo_packs(sites: list[str]) -> None:
+    """Send each site its linkage file, then pack its tables and send them on."""
+    for site in sites:
+        print(f"\n== {site} receives its linkage file, and packs its tables")
+        name = f"{site}.linkage.pprl"
+        shutil.copy(PLAYGROUND / "linkage" / OUTBOX / site / name, PLAYGROUND / site)
+        _pprl(site, "pack")
+        outbox = PLAYGROUND / site / OUTBOX
         shutil.copy(outbox / "merge" / f"{site}.tables.pprl", PLAYGROUND / "merge")
 
 

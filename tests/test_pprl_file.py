@@ -85,7 +85,7 @@ ALLOWED = {
 }
 
 
-def _valid(folder: Path, kind: str = "linkages") -> tuple[dict, list[bytes]]:
+def _valid(folder: Path, kind: str = "linkage") -> tuple[dict, list[bytes]]:
     """Make the header and member bytes of a valid file of ``kind``.
 
     The file is as pprl writes it, with an input: a linkage file, with a CSV
@@ -106,9 +106,7 @@ def _valid(folder: Path, kind: str = "linkages") -> tuple[dict, list[bytes]]:
         members = {Member.QUALITY: {"a": 1}}
     else:
         members = {
-            Member.LINKAGES: pd.DataFrame(
-                {"group_id": ["1"], "site": ["a"], "study_id": ["1"]}
-            ),
+            Member.LINKAGE: pd.DataFrame({"study_id": ["1"], "group_id": ["1"]}),
         }
     _pprl_file.write(
         path, kind, members, provenance=provenance("site_a"), inputs=[source], **extra
@@ -293,7 +291,7 @@ class TestBrokenHeaders:
         change(header)
         _assert_damaged(_framed(tmp_path / "broken.pprl", header, parts))
 
-    @pytest.mark.parametrize("kind", ["linkages", "linkage_report", "bundle"])
+    @pytest.mark.parametrize("kind", ["linkage", "linkage_report", "bundle"])
     def test_valid_is_read(self, tmp_path: Path, kind: str) -> None:
         """These tests frame files the way pprl does: a valid header reads back.
 
@@ -400,7 +398,7 @@ NEEDED = {
     "clean": (Member.PATIENTS, "csv"),
     "tables": (Member.PUBLIC_KEY, "json"),
     "hashes": (Member.HASHES, "csv"),
-    "linkages": (Member.LINKAGES, "csv"),
+    "linkage": (Member.LINKAGE, "csv"),
     "merged": (Member.KEY, "json"),
 }
 KEY = {"name": Member.KEY, "type": "json"}
@@ -428,8 +426,8 @@ class TestMembersOfEachKind:
 
     def test_locked_only_in_merged(self, tmp_path: Path) -> None:
         """A locked member in any other kind of file counts as damaged."""
-        members = [_csv(Member.LINKAGES, LINKAGE_COLUMNS), LOCKED]
-        _assert_damaged(self._written(tmp_path, "linkages", members))
+        members = [_csv(Member.LINKAGE, LINKAGE_COLUMNS), LOCKED]
+        _assert_damaged(self._written(tmp_path, "linkage", members))
 
     def test_merged_tables_are_locked(self, tmp_path: Path) -> None:
         """Every table of a merged dataset file is a locked member."""
@@ -473,7 +471,7 @@ class TestMembersOfEachKind:
         ("kind", "name", "columns"),
         [
             ("hashes", Member.HASHES, ["study_id", "other"]),
-            ("linkages", Member.LINKAGES, ["group_id", "study_id"]),
+            ("linkage", Member.LINKAGE, ["group_id", "other"]),
         ],
     )
     def test_without_its_columns(
@@ -606,14 +604,18 @@ def written(tmp_path_factory: pytest.TempPathFactory) -> list[Path]:
     for site in SITES:
         folder = root / site
         _site_workspace(folder, site)
-        for command in ("select", "clean", "hash", "pack"):
+        for command in ("select", "clean", "hash"):
             rc, output = run_in(folder, [command])
             assert rc == 0, output
         shutil.copy(folder / "outbox" / "linkage" / f"{site}.hashes.pprl", agent)
-        shutil.copy(folder / "outbox" / "merge" / f"{site}.tables.pprl", merge)
     rc, output = run_in(agent, ["link"])
     assert rc == 0, output
-    shutil.copy(agent / "outbox" / "merge" / "linkages.pprl", merge)
+    for site in SITES:
+        folder = root / site
+        shutil.copy(agent / "outbox" / site / f"{site}.linkage.pprl", folder)
+        rc, output = run_in(folder, ["pack"])
+        assert rc == 0, output
+        shutil.copy(folder / "outbox" / "merge" / f"{site}.tables.pprl", merge)
     rc, output = run_in(merge, ["merge"])
     assert rc == 0, output
     return sorted(root.rglob("*.pprl"))
@@ -631,9 +633,10 @@ class TestRoundTrip:
         assert kinds == set(KINDS)
 
     def test_lineage_within_the_limit(self, written: list[Path]) -> None:
-        """The longest real chain of files is 5 long, ending in a merged dataset file.
+        """The longest real chain of files is 6 long, ending in a merged dataset file.
 
-        The merged dataset file's ``inputs`` are 4 deep, well within the limit.
+        The chain is selected, clean, hashes, linkage, tables and merged, so
+        the merged dataset file's ``inputs`` are 5 deep, within the limit.
         """
         depths = [_depth(_pprl_file.read_header(p)["inputs"]) for p in written]
-        assert max(depths) == 4 < MAX_LINEAGE
+        assert max(depths) == 5 < MAX_LINEAGE

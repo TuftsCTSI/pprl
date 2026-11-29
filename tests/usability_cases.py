@@ -33,6 +33,7 @@ from tests.helpers import (
     TEST_SET,
     THRESHOLD,
     provenance,
+    write_again,
     write_selected,
 )
 from tests.helpers import SYNTH_FIELDS as FIELDS
@@ -208,7 +209,7 @@ PPRL = [
         "pprl",
         "valid",
         "ran pprl pack --help, in a workspace (the private key among its files)",
-        "site_a.clean.pprl and site_a.private_key.pprl",
+        "site_a.clean.pprl, site_a.private_key.pprl, site_a.secret.pprl",
         argv=("pack", "--help"),
         accepted=True,
     ),
@@ -875,6 +876,8 @@ def setting_case(command: str) -> Case:
 
 OTHER_PROJECT = "11111111-1111-4111-8111-111111111111"
 OTHER_SET = "22222222-2222-4222-8222-222222222222"
+# The id of a hash file that another run of pprl hash wrote.
+OTHER_HASHES = "33333333-3333-4333-8333-333333333333"
 
 # ---------------------------------------------------------------------------
 # pprl files, for every command that reads one
@@ -1546,9 +1549,11 @@ HASH = [
 # ---------------------------------------------------------------------------
 
 PACKED = (
-    "Wrote 1 table to outbox/merge/site_a.tables.pprl, with study_ids in place of "
+    "Wrote 1 table to outbox/merge/site_a.tables.pprl, with person keys in place of "
     "person_id."
 )
+LINKAGE_FILE = "site_a.linkage.pprl"
+SENT_HASHES = "outbox/linkage/site_a.hashes.pprl"
 
 
 def _selected_file(text: str) -> Callable[[Path], bytes]:
@@ -1571,17 +1576,18 @@ def _selected_file(text: str) -> Callable[[Path], bytes]:
 def _recleaned(folder: Path) -> bytes:
     """Make file bytes for site_a's cleaned file, from the workspace's selected file.
 
-    The file is written as clean writes it.
+    The file is written as clean writes it, but keeps the cleaned file's id,
+    so that the linkage file still names it.
     """
     original = _pprl_file.read(Path(folder) / CLEANED_FILE)
     selected_file = _pprl_file.read(Path(folder) / SELECTED_FILE, lazy=True)
     staged = Path(folder) / ".cleaned.pprl"
-    _pprl_file.write(
+    kept = ("kind", "project", "set", "site", "id")
+    write_again(
         staged,
-        "clean",
         original.members,
-        provenance=provenance("site_a"),
-        inputs=[selected_file],
+        {key: original.header[key] for key in kept}
+        | {"inputs": [selected_file.lineage]},
     )
     result = staged.read_bytes()
     staged.unlink()
@@ -1619,6 +1625,27 @@ PACK = [
         "has no private key (it was deleted)",
         (msg.FILE_NOT_FOUND, "site_a.private_key.pprl"),
         files={"site_a.private_key.pprl": DROP},
+    ),
+    Case(
+        "pack",
+        "input-missing",
+        "has no linkage file (the linkage agent has not sent it)",
+        (msg.FILE_NOT_FOUND, LINKAGE_FILE),
+        files={LINKAGE_FILE: DROP},
+    ),
+    Case(
+        "pack",
+        "input-missing",
+        "has no hash file in its outbox (it was moved after it was sent)",
+        (msg.FILE_NOT_FOUND, SENT_HASHES),
+        files={SENT_HASHES: DROP},
+    ),
+    Case(
+        "pack",
+        "input-missing",
+        "has no secret file (the coordinator has not sent it)",
+        (msg.FILE_NOT_FOUND, "site_a.secret.pprl"),
+        files={"site_a.secret.pprl": DROP},
     ),
     Case(
         "pack",
@@ -1697,6 +1724,59 @@ PACK = [
         "ran select again after clean",
         (msg.PACK_OTHER_SELECTION, "site_a.clean.pprl was not made from"),
         files={CLEANED_FILE: repacked(CLEANED_FILE, inputs=[])},
+    ),
+    Case(
+        "pack",
+        "other-linkage",
+        "gave site_b's linkage file under its name",
+        msg.FILE_OF_OTHER_SITE,
+        files={LINKAGE_FILE: copied("site_b.linkage.pprl")},
+    ),
+    Case(
+        "pack",
+        "other-linkage",
+        "gave a linkage file of another project",
+        msg.FILE_OTHER_PROJECT,
+        files={LINKAGE_FILE: repacked(LINKAGE_FILE, project=OTHER_PROJECT)},
+    ),
+    Case(
+        "pack",
+        "other-linkage",
+        "gave a linkage file made with an earlier set of bundles",
+        msg.FILE_OTHER_SET,
+        files={LINKAGE_FILE: repacked(LINKAGE_FILE, set=OTHER_SET)},
+    ),
+    Case(
+        "pack",
+        "other-linkage",
+        "ran pprl hash again after the hashes were sent",
+        (msg.PACK_OTHER_HASHES, "site_a.linkage.pprl was not linked from"),
+        files={SENT_HASHES: repacked("site_a.hashes.pprl")},
+    ),
+    Case(
+        "pack",
+        "other-linkage",
+        "ran pprl clean again after the hashes were sent",
+        (msg.FILE_OTHER_RUN, "site_a.clean.pprl and site_a.linkage.pprl"),
+        files={CLEANED_FILE: repacked(CLEANED_FILE)},
+    ),
+    Case(
+        "pack",
+        "other-linkage",
+        "gave a linkage file that leaves out a study_id",
+        msg.PACK_LINKAGE_STUDY_IDS,
+        files={LINKAGE_FILE: repacked(LINKAGE_FILE, lambda df: df.iloc[1:])},
+    ),
+    Case(
+        "pack",
+        "other-linkage",
+        "gave a linkage file that repeats a study_id",
+        msg.PACK_LINKAGE_STUDY_IDS,
+        files={
+            LINKAGE_FILE: repacked(
+                LINKAGE_FILE, lambda df: pd.concat([df, df.iloc[:1]], ignore_index=True)
+            )
+        },
     ),
     Case(
         "pack",
@@ -1786,7 +1866,7 @@ def hash_file(name: str, data: object) -> dict:
     return {"files": {name: data}, "config": {"hashes": [name, "site_b.hashes.pprl"]}}
 
 
-LINKED = "Wrote outbox/merge/linkages.pprl."
+LINKED = "Wrote each site's linkage file: outbox/site_a/site_a.linkage.pprl"
 SITE_B_HASHES = "site_b.hashes.pprl"
 
 
@@ -1829,9 +1909,9 @@ LINK = [
     Case(
         "link",
         "output-exists",
-        "already has the linkage file",
-        (msg.OUTPUT_EXISTS, "outbox/merge/linkages.pprl"),
-        files={"outbox/merge/linkages.pprl": "earlier output\n"},
+        "already has site_b's linkage file",
+        (msg.OUTPUT_EXISTS, "outbox/site_b/site_b.linkage.pprl"),
+        files={"outbox/site_b/site_b.linkage.pprl": "earlier output\n"},
     ),
     Case(
         "link",
@@ -1846,10 +1926,10 @@ LINK = [
     Case(
         "link",
         "valid",
-        "linked two sites (one file, for the merge agent)",
+        "linked two sites (a linkage file for each site)",
         LINKED,
         accepted=True,
-        creates="outbox/merge/linkages.pprl",
+        creates="outbox/site_b/site_b.linkage.pprl",
     ),
 ]
 
@@ -2136,20 +2216,26 @@ def _tables_without_scores(folder: Path) -> bytes:
     return data
 
 
-def _tables_after_recleaning(folder: Path) -> bytes:
-    """Make file bytes for site_a's packed tables, after site_a ran clean again.
+def _tables_of_another_link(folder: Path) -> bytes:
+    """Make file bytes for site_b's packed tables, as packed after another link.
 
-    They are written as pack writes them, but from a different cleaned file
-    than the one the linked hashes came from.
+    They are written as pack writes them, with a linkage file from a run of
+    pprl link on another hash file of site_a's.
     """
-    original = _pprl_file.read(Path(folder) / "site_a.tables.pprl")
-    staged = Path(folder) / ".recleaned.pprl"
-    written = {"provenance": provenance("site_a")}
-    rows = pd.DataFrame({"study_id": ["1"], "name": ["x"]})
-    _pprl_file.write(staged, "clean", {"patients": rows}, **written)
-    again = _pprl_file.read(staged)
-    staged.unlink()
-    _pprl_file.write(staged, "tables", original.members, inputs=[again], **written)
+    original = _pprl_file.read(Path(folder) / "site_b.tables.pprl")
+    [linkage] = original.header["inputs"]
+    hashes = [
+        entry | {"id": OTHER_HASHES} if entry["site"] == "site_a" else entry
+        for entry in linkage["inputs"]
+    ]
+    staged = Path(folder) / ".relinked.pprl"
+    _pprl_file.write(
+        staged,
+        "tables",
+        original.members,
+        provenance=provenance("site_b"),
+        inputs=[linkage | {"inputs": hashes}],
+    )
     data = staged.read_bytes()
     staged.unlink()
     return data
@@ -2160,9 +2246,9 @@ MERGE = [
     Case(
         "merge",
         "other-run",
-        "gave site_a's tables, packed after site_a ran clean again",
-        (msg.FILE_OTHER_RUN, "site_a.tables.pprl and the linkage file"),
-        files={"site_a.tables.pprl": _tables_after_recleaning},
+        "gave site_b's tables, packed with a linkage file of another run of link",
+        (msg.MERGE_OTHER_LINKAGE, "The tables of site_b were packed"),
+        files={"site_b.tables.pprl": _tables_of_another_link},
     ),
     Case(
         "merge",
@@ -2231,13 +2317,6 @@ MERGE = [
     Case(
         "merge",
         "input-missing",
-        "has not received the linkage file",
-        (msg.FILE_NOT_FOUND, "linkages.pprl"),
-        files={"linkages.pprl": DROP},
-    ),
-    Case(
-        "merge",
-        "input-missing",
         "has not received site_b's tables",
         (msg.FILE_NOT_FOUND, "site_b.tables.pprl"),
         files={"site_b.tables.pprl": DROP},
@@ -2245,16 +2324,16 @@ MERGE = [
     Case(
         "merge",
         "input-empty",
-        "gave an empty linkage file",
+        "gave an empty tables file",
         msg.NOT_A_PPRL_FILE,
-        files={"linkages.pprl": ""},
+        files={"site_b.tables.pprl": ""},
     ),
     Case(
         "merge",
         "header-only",
-        "gave a linkage file that links nobody",
-        "Kept 20 records not in the linkage file",
-        files={"linkages.pprl": repacked("linkages.pprl", lambda df: df.iloc[0:0])},
+        "gave site_b's table without rows",
+        "merged into 10 rows",
+        files=site_table("site_b", lambda df: df.iloc[0:0]),
         accepted=True,
     ),
     Case(
@@ -2267,9 +2346,9 @@ MERGE = [
     Case(
         "merge",
         "missing-column",
-        "gave one site's table without study_id",
-        (msg.MISSING_COLUMNS, "scores is missing the column study_id"),
-        files=site_table("site_a", lambda df: df.drop(columns="study_id")),
+        "gave one site's table without person_key",
+        (msg.MISSING_COLUMNS, "scores is missing the column person_key"),
+        files=site_table("site_a", lambda df: df.drop(columns="person_key")),
     ),
     Case(
         "merge",
@@ -2521,7 +2600,7 @@ INSPECT = [
         "valid",
         "described a linkage file",
         described("Type:", "linkage file"),
-        argv=("inspect", "linkages.pprl"),
+        argv=("inspect", "site_a.linkage.pprl"),
         accepted=True,
     ),
     Case(

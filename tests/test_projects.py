@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 import pandas as pd
 import pytest
 
-from pprl import _bundle, _locking, _pprl_file
+from pprl import _bundle, _link, _locking, _pprl_file
 from pprl import _messages as msg
 from pprl._commands import COMMANDS as ROLE_COMMANDS
 from pprl._config import read_config
@@ -236,23 +236,39 @@ def _sites(project: Project, coordinator: Path) -> set:
         project.run(workspace, ["select"])
         project.run(workspace, ["clean"])
         project.run(workspace, ["hash"])
-        project.run(workspace, ["pack"])
         project.upload(
             site, workspace / "outbox" / "linkage" / f"{site}.hashes.pprl", "linkage"
         )
+    return names
+
+
+def _pack(project: Project, linkage: Path) -> None:
+    """Send each site its linkage file, and have the site pack its tables and send them.
+
+    Each site packs only once its own linkage file is in.
+    """
+    for site in SITES:
+        name = f"{site}.linkage.pprl"
+        workspace = project.folder / site
+        project.upload("linkage", linkage / "outbox" / site / name, site)
+        project.download(site, name, workspace)
+        project.run(workspace, ["pack"])
         project.upload(
             site, workspace / "outbox" / "merge" / f"{site}.tables.pprl", "merge"
         )
-    return names
 
 
 def _linked_truly(project: Project, linkage: Path) -> None:
     """Check that link grouped each shared person's records, and nothing else.
 
     Clean numbers each site's patients 1 to N. Each group holds one record
-    from every site, all of one person.
+    from every site, all of one person. Each site's linkage file gives every
+    one of its study_ids a group id, and the others' group ids are distinct.
     """
-    linkages = _pprl_file.read(linkage / "outbox" / "merge" / "linkages.pprl")
+    files = {
+        site: _pprl_file.read(linkage / "outbox" / site / f"{site}.linkage.pprl")
+        for site in SITES
+    }
     person_of = {}
     for site in SITES:
         clean = _pprl_file.read(project.folder / site / f"{site}.clean.pprl")
@@ -263,12 +279,17 @@ def _linked_truly(project: Project, linkage: Path) -> None:
         person_of[site] = dict(
             zip(study_ids["study_id"], study_ids["person_id"], strict=True)
         )
+        rows = files[site].members[Member.LINKAGE]
+        assert list(rows["study_id"]) == sorted(person_of[site], key=int), (
+            f"{site}'s linkage file gives each study_id once, in order"
+        )
+        assert rows["group_id"].is_unique, f"{site}'s group ids are distinct"
     groups = [
         [
             person_of[site][study_id]
             for site, study_id in zip(group["site"], group["study_id"], strict=True)
         ]
-        for _, group in linkages.members[Member.LINKAGES].groupby("group_id")
+        for _, group in _link.linked_records(list(files.values())).groupby("group_id")
     ]
     assert len(groups) == 12, "The 12 people at every site, and only they, link"
     assert all(len(group) == len(SITES) for group in groups), "One record a site"
@@ -342,9 +363,7 @@ class TestProjects:
             project.download("linkage", f"{site}.hashes.pprl", linkage)
         project.run(linkage, ["link"])
         _linked_truly(project, linkage)
-        project.upload(
-            "linkage", linkage / "outbox" / "merge" / "linkages.pprl", "merge"
-        )
+        _pack(project, linkage)
         for name in ("linkage_report.pprl", "linkage_report.svg"):
             project.upload(
                 "linkage", linkage / "outbox" / "coordinator" / name, "coordinator"
@@ -357,7 +376,6 @@ class TestProjects:
         assert shows(msg.UNKNOWN_COMMAND, output), output
 
         merge = project.create("merge", "merge.pprl")
-        project.download("merge", "linkages.pprl", merge)
         for site in SITES:
             project.download("merge", f"{site}.tables.pprl", merge)
         project.run(merge, ["merge"])
@@ -398,8 +416,8 @@ class TestProjects:
             *((f"{site}.public_key.pprl", site, "coordinator") for site in SITES),
             *((f"{site}.secret.pprl", "coordinator", site) for site in SITES),
             *((f"{site}.hashes.pprl", site, "linkage") for site in SITES),
+            *((f"{site}.linkage.pprl", "linkage", site) for site in SITES),
             *((f"{site}.tables.pprl", site, "merge") for site in SITES),
-            ("linkages.pprl", "linkage", "merge"),
             ("linkage_report.pprl", "linkage", "coordinator"),
             ("linkage_report.svg", "linkage", "coordinator"),
             *((f"{site}.merged.pprl", "merge", site) for site in RECIPIENTS),

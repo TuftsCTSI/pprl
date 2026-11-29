@@ -247,7 +247,7 @@ pprl init
 
 > **Guide:** merge guide, step 2.
 
-The merge agent does the same. The merge agent runs nothing else until the go-ahead (step 25).
+The merge agent does the same. The merge agent runs nothing else until the go-ahead (step 26).
 
 In `merge`, run:
 
@@ -292,9 +292,9 @@ mkdir site_a/tables
 cp coordinator/synth/site_a/OMOP/observation_period.csv site_a/tables/
 ```
 
-## Step 14. site_a participant: selects, cleans, hashes and packs
+## Step 14. site_a participant: selects, cleans and hashes
 
-> **Guide:** site guide, steps 5, 7, 8 and 9.
+> **Guide:** site guide, steps 5, 7 and 8.
 
 In `site_a`, run:
 
@@ -302,7 +302,6 @@ In `site_a`, run:
 pprl select
 pprl clean
 pprl hash
-pprl pack
 ```
 
 What each command did:
@@ -320,17 +319,13 @@ What each command did:
   - It writes `site_a.clean.pprl`, holding the cleaned rows ready to hash and the table pairing each `person_id` with its `study_id`. This file never leaves the workspace.
   - It also writes `site_a.set_aside.csv`, listing rows it couldn't use (here, none). It's the one file in the workspace to open.
 - **`hash`** unlocks the secret with the site's private key, and writes `outbox/linkage/site_a.hashes.pprl`: each of the 1,000 records' `study_id` and its hash, and nothing else.
-- **`pack`** re-checks the rows `select` kept against the project's rules, and writes them to `outbox/merge/site_a.tables.pprl`, with each `person_id` replaced by its `study_id` from `clean`. This way, no site's own ids ever leave the site.
-
-The site participant packs now, before anything leaves the site, so that any problem with the site's patients or tables comes to light first.
-
 All of these files are pprl files. To see what one holds, run `pprl inspect` on it.
 
 ## Step 15. Transfer: site_a participant → linkage
 
-> **Guide:** site guide, step 10.
+> **Guide:** site guide, step 9.
 
-The site_a participant sends the hashes to the linkage agent, and **holds back the site's tables until the go-ahead** (step 25), though they are already packed.
+The site_a participant sends the hashes to the linkage agent. The site's tables are packed only once its linkage file arrives (step 21), and **held back until the go-ahead** (step 26).
 
 From `build/walkthrough`, run:
 
@@ -350,9 +345,9 @@ mkdir site_b/tables
 cp coordinator/synth/site_b/OMOP/observation_period.csv site_b/tables/
 ```
 
-## Step 17. site_b participant: selects, cleans, hashes and packs
+## Step 17. site_b participant: selects, cleans and hashes
 
-> **Guide:** site guide, steps 5, 7, 8 and 9.
+> **Guide:** site guide, steps 5, 7 and 8.
 
 In `site_b`, run:
 
@@ -360,14 +355,13 @@ In `site_b`, run:
 pprl select
 pprl clean
 pprl hash
-pprl pack
 ```
 
-As at site_a, `select` keeps all 1,000 rows, `clean` sets none aside, `hash` writes 1,000 hashes, and `pack` writes the tables.
+As at site_a, `select` keeps all 1,000 rows, `clean` sets none aside, and `hash` writes 1,000 hashes.
 
 ## Step 18. Transfer: site_b participant → linkage
 
-> **Guide:** site guide, step 10.
+> **Guide:** site guide, step 9.
 
 From `build/walkthrough`, run:
 
@@ -383,30 +377,51 @@ In `linkage`, run:
 
 ```text
 pprl link
-pprl inspect outbox/merge/linkages.pprl
+pprl inspect outbox/site_a/site_a.linkage.pprl
 ```
 
-`link` compares the two sites' hashes and writes `outbox/merge/linkages.pprl`: one row per linked record, giving its group, its site and its `study_id`. It links 100 pairs, one record from each site, so the file has 200 rows: every one of the 100 people at both sites.
+`link` compares the two sites' hashes and writes a linkage file for each site, `outbox/site_a/site_a.linkage.pprl` and `outbox/site_b/site_b.linkage.pprl`. Each gives every one of its site's 1,000 `study_id`s a random group id. It links 100 pairs, one record from each site: the two records of a pair share a group id, and every other record has one of its own.
 
-`inspect` shows what the linkage file holds, and which hash files it was made from.
+`inspect` shows what site_a's linkage file holds, and which hash files it was made from.
 
 `link` also writes `outbox/coordinator/linkage_report.pprl`, the linkage report: the same-secret check, the count of linked records for each pair of sites, the estimate of false pairs, the histogram of best scores, the expected overlap, and any findings, such as a pair of sites that linked no records. It holds counts only, never a record or a hash. Run `pprl inspect` on it to see what it holds. Beside it, `link` draws the histogram of best scores as `outbox/coordinator/linkage_report.svg`.
 
-## Step 20. Transfer: linkage → merge and coordinator
+## Step 20. Transfer: linkage → site participants and coordinator
 
 > **Guide:** linkage guide, step 4.
 
-The linkage agent sends the linkage file to the merge agent, and the linkage report and its histogram to the coordinator. The merge agent keeps the linkage file unopened until the go-ahead.
+The linkage agent sends each site participant the site's linkage file, and the linkage report and its histogram to the coordinator.
 
 From `build/walkthrough`, run:
 
 ```text
-cp linkage/outbox/merge/linkages.pprl merge/
+cp linkage/outbox/site_a/site_a.linkage.pprl site_a/
+cp linkage/outbox/site_b/site_b.linkage.pprl site_b/
 cp linkage/outbox/coordinator/linkage_report.pprl coordinator/
 cp linkage/outbox/coordinator/linkage_report.svg coordinator/
 ```
 
-## Step 21. Coordinator: reads the linkage report
+## Step 21. Site participants: pack
+
+> **Guide:** site guide, step 10.
+
+Each site participant packs the site's tables once its linkage file is in.
+
+In `site_a`, run:
+
+```text
+pprl pack
+```
+
+In `site_b`, run:
+
+```text
+pprl pack
+```
+
+`pack` checks that the linkage file was linked from the hashes the site sent, still in `outbox/linkage/`. It re-checks the rows `select` kept against the project's rules, and writes them to `outbox/merge/site_a.tables.pprl` (or site_b's), with each `person_id` replaced by a person key. The person key is made with the project's secret from the group id that the linkage file gives the patient's `study_id`, so a linked person's rows have the same person key at both sites. Neither the site's own ids nor its `study_id`s leave the site.
+
+## Step 22. Coordinator: reads the linkage report
 
 > **Guide:** coordinator guide, step 6.
 
@@ -443,11 +458,11 @@ The split of scores above the threshold may differ a little from run to run, sin
 
 `inspect` checks that the report belongs to this project. The coordinator's workspace still holds `outbox/linkage/linkage.pprl`, so `inspect` also checks the bundle set.
 
-## Step 22. Linkage agent: destroys the workspace
+## Step 23. Linkage agent: destroys the workspace
 
 > **Guide:** linkage guide, step 5.
 
-Once the coordinator says the linkage is plausible, the linkage agent's job is done. The linkage file has already gone to the merge agent, so the linkage agent destroys the workspace, hashes and all.
+Once the coordinator says the linkage is plausible, the linkage agent's job is done. Each site's linkage file has already gone to its site participant, so the linkage agent destroys the workspace, hashes and all.
 
 In `linkage`, run:
 
@@ -457,7 +472,7 @@ pprl destroy
 
 `destroy` lists every file in the workspace, and asks you to type `yes`. It then deletes every file, leaving only a receipt in its outbox, `linkage/outbox/coordinator/linkage.receipt_<date>.txt`. The receipt lists what was deleted, and holds the workspace's log.
 
-## Step 23. Transfer: linkage → coordinator
+## Step 24. Transfer: linkage → coordinator
 
 > **Guide:** linkage guide, step 5.
 
@@ -469,15 +484,15 @@ From `build/walkthrough`, run:
 cp linkage/outbox/coordinator/linkage.receipt_*.txt coordinator/
 ```
 
-## Step 24. Coordinator: reads the receipt
+## Step 25. Coordinator: reads the receipt
 
 > **Guide:** coordinator guide, step 6.
 
 The coordinator saves the receipt in the coordinator workspace, like every file received, and reads it: does anything in it, such as its log, suggest a usability problem or a pprl bug worth reporting?
 
-The coordinator doesn't keep the receipts after the project: the coordinator's own `pprl destroy`, in step 34, deletes them with everything else.
+The coordinator doesn't keep the receipts after the project: the coordinator's own `pprl destroy`, in step 35, deletes them with everything else.
 
-## Step 25. Coordinator: gives the go-ahead
+## Step 26. Coordinator: gives the go-ahead
 
 > **Guide:** coordinator guide, step 7.
 
@@ -485,7 +500,7 @@ With the linkage reviewed and the linkage agent's receipt read, the coordinator 
 
 Site participants keep everything else in the site workspaces, the secret and the hashes included, until the end of the project.
 
-## Step 26. Transfer: site participants → merge
+## Step 27. Transfer: site participants → merge
 
 > **Guide:** site guide, step 11.
 
@@ -496,7 +511,7 @@ cp site_a/outbox/merge/site_a.tables.pprl merge/
 cp site_b/outbox/merge/site_b.tables.pprl merge/
 ```
 
-## Step 27. Merge agent: merges
+## Step 28. Merge agent: merges
 
 > **Guide:** merge guide, step 3.
 
@@ -506,11 +521,11 @@ In `merge`, run:
 pprl merge
 ```
 
-First, `merge` checks that each site's tables and the linkage file came from the same run of `clean`. Then it writes `outbox/site_a/site_a.merged.pprl`, the merged dataset for site_a, the project's one recipient, locked to site_a's public key. Its table, `observation_period`, has one row per person:
+First, `merge` checks that every site's tables were packed with linkage files from the same run of `link`. Then it writes `outbox/site_a/site_a.merged.pprl`, the merged dataset for site_a, the project's one recipient, locked to site_a's public key. Its table, `observation_period`, has one row per person:
 
-- Each person gets a new `person_id`, a random shuffle of 1 to the number of people, so neither the sites' ids nor the `study_id`s remain.
+- Each person gets a new `person_id`, a random shuffle of 1 to the number of people, so neither the sites' ids nor the person keys remain.
 - The 100 linked people each get a single row, combining their two sites' periods.
-- The 1,800 records not in the linkage file (each site's 900 unshared people) each become a person of their own.
+- The 1,800 records that linked to no other (each site's 900 unshared people) each have a person key of their own, and become a person of their own.
 - In all, 2,000 site rows become 1,900 merged rows.
 
 `merge` also reports, for each column, how many merged rows had different values at the two sites. Here, there are none. With no clinical events, `synth` gives each person a single one-day period, on their date of birth, at both sites. So the earliest-start and latest-end rules have nothing to choose between. It's a useful check, though: every linked pair agreeing on a date of birth is more evidence that the links are true matches.
@@ -520,7 +535,7 @@ Now open `merge/merge.log`. It holds every run in this workspace since `init`, l
 - the folder's name, and anything else you typed, are written as `<withheld>`
 - technical details, marked `[INFO]`, help the coordinator find what went wrong if there's a problem
 
-## Step 28. Transfer: merge → site_a
+## Step 29. Transfer: merge → site_a
 
 > **Guide:** merge guide, step 4.
 
@@ -530,7 +545,7 @@ The merge agent sends site_a its merged dataset file. From `build/walkthrough`, 
 cp merge/outbox/site_a/site_a.merged.pprl site_a/
 ```
 
-## Step 29. site_a participant: unpacks and stores the merged dataset
+## Step 30. site_a participant: unpacks and stores the merged dataset
 
 > **Guide:** site guide, steps 12 and 13.
 
@@ -542,15 +557,15 @@ pprl unpack
 
 `unpack` checks that the merged file was made from the tables that site_a sent, `site_a/outbox/merge/site_a.tables.pprl`, and unlocks it with site_a's private key. It writes the folder `site_a/merged/`, with one CSV file for each table: here, `merged/observation_period.csv`, with the 1,900 merged rows.
 
-In a real project, the site_a participant now moves `merged/` to the storage the organization has approved for the merged dataset, before opening any file in it, and tells the coordinator that the dataset is stored. Here, the data is made up, so open `merged/observation_period.csv` where it is. site_a's `pprl destroy`, in step 31, deletes it.
+In a real project, the site_a participant now moves `merged/` to the storage the organization has approved for the merged dataset, before opening any file in it, and tells the coordinator that the dataset is stored. Here, the data is made up, so open `merged/observation_period.csv` where it is. site_a's `pprl destroy`, in step 32, deletes it.
 
-## Step 30. Coordinator: tells the roles to destroy the workspaces
+## Step 31. Coordinator: tells the roles to destroy the workspaces
 
 > **Guide:** coordinator guide, step 8.
 
 Once site_a says that the merged dataset is stored, the coordinator tells each site participant and the merge agent that the project's transfers are complete, and that the workspaces may be destroyed. No role destroys a workspace before this. There is no command for this; in a real project, it's a message.
 
-## Step 31. site_a participant: destroys the workspace and sends the receipt
+## Step 32. site_a participant: destroys the workspace and sends the receipt
 
 > **Guide:** site_a guide, step 14.
 
@@ -568,9 +583,9 @@ From `build/walkthrough`, run:
 cp site_a/outbox/coordinator/site_a.receipt_*.txt coordinator/
 ```
 
-The coordinator reads the receipt, as in step 24.
+The coordinator reads the receipt, as in step 25.
 
-## Step 32. site_b participant: destroys the workspace and sends the receipt
+## Step 33. site_b participant: destroys the workspace and sends the receipt
 
 > **Guide:** site_b guide, step 12.
 
@@ -586,9 +601,9 @@ From `build/walkthrough`, run:
 cp site_b/outbox/coordinator/site_b.receipt_*.txt coordinator/
 ```
 
-The coordinator reads the receipt, as in step 24.
+The coordinator reads the receipt, as in step 25.
 
-## Step 33. Merge agent: destroys the workspace and sends the receipt
+## Step 34. Merge agent: destroys the workspace and sends the receipt
 
 > **Guide:** merge guide, step 5.
 
@@ -604,9 +619,9 @@ From `build/walkthrough`, run:
 cp merge/outbox/coordinator/merge.receipt_*.txt coordinator/
 ```
 
-The coordinator reads the receipt, as in step 24.
+The coordinator reads the receipt, as in step 25.
 
-## Step 34. Coordinator: destroys the workspace
+## Step 35. Coordinator: destroys the workspace
 
 > **Guide:** coordinator guide, step 8.
 

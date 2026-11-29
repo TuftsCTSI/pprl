@@ -33,8 +33,8 @@ STEPS = {
     "select": ("site", ["select"]),
     "clean": ("site", ["clean"]),
     "hash": ("site", ["hash"]),
-    "pack": ("site", ["pack"]),
     "link": ("linkage", ["link"]),
+    "pack": ("site", ["pack"]),
     "merge": ("merge", ["merge"]),
 }
 _PEAK = re.compile(r"peak memory (.+)$")
@@ -112,12 +112,15 @@ class Project:
         )
         if step == "link":
             self._receive("linkage", [file_name("hashes", s) for s in SITES])
+        if step == "pack":
+            for site in SITES:
+                name = file_name("linkage", site)
+                shutil.copy(
+                    self.folder / "linkage" / "outbox" / site / name,
+                    self.folder / site / name,
+                )
         if step == "merge":
             self._receive("merge", [file_name("tables", s) for s in SITES])
-            linkages = (
-                self.folder / "linkage" / "outbox" / "merge" / file_name("linkages")
-            )
-            shutil.copy(linkages, self.folder / "merge" / linkages.name)
         self.done[step] = max(
             (self._timed(folder, argv) for folder in folders),
             key=lambda m: m.seconds,

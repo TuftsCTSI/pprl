@@ -201,13 +201,13 @@ def _sweep_thresholds(
     """
     results = []
     for t in sorted(thresholds):
-        linkage_output = f"linkages_{t:.6f}.pprl"
+        outputs = [f"linkage_{i}_{t:.6f}.pprl" for i in range(len(hashes))]
         step(msg.STEP_LINKING)
         with silenced(), progress("link", _link.STEPS):
             rc = _link.link(
                 hashes=list(hashes),
                 threshold=t,
-                output=linkage_output,
+                outputs=outputs,
                 workers=workers,
                 data_folder=data_folder or tmp,
                 output_folder=tmp,
@@ -216,7 +216,7 @@ def _sweep_thresholds(
             reason = f"Linkage failed at threshold {t}"
             raise RuntimeError(reason)
 
-        linkages = _pprl_file.read(tmp / linkage_output).members[Member.LINKAGES]
+        linkages = _link.linked_records([_pprl_file.read(tmp / o) for o in outputs])
         match_count = linkages["group_id"].nunique()
         row = {
             "threshold": t,

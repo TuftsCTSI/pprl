@@ -93,8 +93,8 @@ GUIDE_STEPS: dict[str, tuple[str, ...]] = {
         "export_patients",
         "clean",
         "hash",
-        "pack",
         "send_hashes",
+        "pack",
         "send_tables",
         "unpack",
         "store",
@@ -465,9 +465,11 @@ def _values(
             ),
         }
         values |= _recipient_values(values, recipient=recipient)
+    if role == Role.LINKAGE:
+        values["linkage_sends"] = _sends("linkage", sites, contacts)
     if role == Role.MERGE:
         values["merged_tables"] = _merged_tables(project["tables"])
-        values["merged_sends"] = _merged_sends(project["recipients"], contacts)
+        values["merged_sends"] = _sends("merged", project["recipients"], contacts)
     if role == Role.COORDINATOR:
         values |= _coordinator_values(sites, contacts)
         values |= {
@@ -544,12 +546,12 @@ def _file_values(role: str, site: str | None, project: dict) -> dict:
     return values
 
 
-def _merged_sends(recipients: list[str], contacts: dict) -> str:
-    """List whom the merge agent's guide sends each merged dataset file to."""
+def _sends(key: str, sites: list[str], contacts: dict) -> str:
+    """List whom an agent's guide sends each of ``sites``' copies of FILES[key] to."""
     return "\n".join(
         f"<tr><td>{_e(msg.owner(Role.SITE, s))}</td><td>{_person(contacts[s])}</td>"
-        f"<td>{code(FILES['merged'].written(s), 'file')}</td></tr>"
-        for s in recipients
+        f"<td>{code(FILES[key].written(s), 'file')}</td></tr>"
+        for s in sites
     )
 
 

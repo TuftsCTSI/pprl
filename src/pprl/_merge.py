@@ -1,10 +1,13 @@
 """Run ``pprl merge``: combine linked records from several sites, one row per person.
 
-``merge`` checks the config, the linkage file and every site's tables,
-then merges each table. It writes the merged tables into one merged dataset
-file for each recipient site, locked to that site's public key, which is in
-the site's tables file. When several sites' records belong to the same
-person, strategies resolve the conflicts. A column's ``rank_by`` lists
+``merge`` checks the config and every site's tables, then merges each
+table. Each row carries the person key that pprl pack gave it, and rows
+with the same person key, at any site, belong to the same person. Every
+site's tables must have been packed with linkage files from the same run of
+pprl link. merge writes the merged tables into one merged dataset file for
+each recipient site, locked to that site's public key, which is in the
+site's tables file. When several sites' records belong to the same person,
+strategies resolve the conflicts. A column's ``rank_by`` lists
 strategies in order, each comparing a column it names. A tie under one
 strategy goes to the next. Tethered columns take their values from the same
 row as their lead column. Partitioned tables apply different rules for each
@@ -37,7 +40,7 @@ from ._inputs import (
 from ._io import CHUNK_ROWS, PLAIN_NAME, Buckets, for_writing_together, scratch
 from ._messages import Label
 from ._pprl_file import PprlFileError, Spooled, file_name, lineage_ids
-from ._shared import LINKAGE_COLUMNS, SEPARATOR, STUDY_ID, Member
+from ._shared import PERSON_KEY
 from ._ui import (
     ValidationContext,
     advance,
@@ -59,8 +62,6 @@ if TYPE_CHECKING:
     from ._pprl_file import PprlFile
     from ._wording import Message
 
-# The linkage file's columns: each record's group, and the record itself.
-GROUP, SITE, _ = LINKAGE_COLUMNS
 # Columns that merge adds to every site's rows while it works: the site each
 # row came from and, once rows are in buckets, the person each row belongs to.
 SITE_COLUMN = "__site__"
@@ -85,7 +86,6 @@ STEPS = (
 
 
 def merge(
-    linkages: str | None = None,
     sites: list[str] | None = None,
     id_column: str | None = None,
     tables: dict | None = None,
@@ -97,21 +97,20 @@ def merge(
 ) -> int:
     """Merge linked records from multiple sites into one dataset.
 
-    Read a linkage file and each site's packed tables. Resolve conflicts with
-    the declared strategies, and write the merged tables, one per table,
-    into a merged dataset file for each recipient site. Either every
-    recipient's file is written, or none is.
+    Read each site's packed tables. Resolve conflicts with the declared
+    strategies, and write the merged tables, one per table, into a merged
+    dataset file for each recipient site. Either every recipient's file is
+    written, or none is.
 
     Parameters
     ----------
-    linkages : str
-        Filename of the linkage file (in data_folder).
     sites : list of str
         The sites, in tie-breaking order. Each site's tables are in the pprl
         file site_X.tables.pprl (in data_folder).
     id_column : str
         The project's `id`. The merged tables use this name for each
-        person's new id, which replaces the study_id from the sites' tables.
+        person's new id, which replaces the person key from the sites'
+        tables.
     tables : dict
         Per-table merge configuration (primary keys, strategies, tethers).
     outputs : dict
@@ -131,42 +130,29 @@ def merge(
     id_ok = check_id_column(ctx, id_column)
     check_tables(ctx, tables, id_column if id_ok else None)
     out_paths = _check_outputs(ctx, outputs, sites if sites_ok else None, output_folder)
-    linkage_file = check_pprl_input(
-        ctx,
-        Label.LINKAGES_FILE,
-        linkages,
-        data_folder,
-        "linkages",
-        provenance=provenance,
-    )
-    site_files = _site_files(ctx, sites, linkage_file, data_folder, provenance)
+    site_files = _site_files(ctx, sites, data_folder, provenance)
+    _check_same_linkage(ctx, site_files)
     _check_public_keys(ctx, site_files, out_paths or {})
     if ctx.conclude():
         return 1
     # These are None only after a failure, which conclude has reported.
-    if id_column is None or tables is None or sites is None or linkage_file is None:
+    if id_column is None or tables is None or sites is None:
         raise AssertionError
     if outputs is None or out_paths is None:
         raise AssertionError
     site_files = _present(site_files)
-    linkage_df = linkage_file.members[Member.LINKAGES]
-    linked = _linked_people(linkage_df)
     stoppable("merge", _rows_to_merge(site_files, tables))
 
     with scratch(output_folder) as working:
-        # Find every person. Each linked group is one person, and each record
-        # not in the linkage file is another.
-        sources = _Sources(site_files, id_column, linked)
-        people = set(linked.unique())
+        # Find every person: each person key is one.
+        sources = _Sources(site_files, id_column)
+        people: set[str] = set()
         scanned = _scanned_tables(tables, sources, people)
         if scanned is None:
             return 1
 
         # Give each person one new id, the same in every table.
         sources.person_ids = _merged_person_ids(people)
-        n_unlinked = len(sources.person_ids) - linkage_df[GROUP].nunique()
-        if n_unlinked:
-            note_user(msg.MERGE_UNLINKED(count=n_unlinked))
 
         note_user(msg.MERGE_SITE_ORDER(sites=_wording.listed(sites)))
         try:
@@ -182,7 +168,7 @@ def merge(
             compressed,
             site_files,
             provenance=provenance,
-            inputs=[linkage_file, *site_files.values()],
+            inputs=list(site_files.values()),
         )
     finish_progress()
     _report_merged(reports, list(outputs.values()))
@@ -253,23 +239,47 @@ def _write_merged(
 def _site_files(
     ctx: ValidationContext,
     sites: object,
-    linkage_file: PprlFile | None,
     data_folder: Path | str,
     provenance: dict,
 ) -> dict[str, PprlFile | None]:
     """Read and check each site's packed tables, keyed by site.
 
-    Each file is checked (see _check_site_file) against the run of clean
-    that produced the site's hashes in the linkage file. Return the
-    PprlFile, or None, for each site.
+    Return the PprlFile, or None, for each site (see _check_site_file).
     """
     if not isinstance(sites, list):
         return {}
-    runs = lineage_ids(linkage_file.header["inputs"], "clean") if linkage_file else {}
     return {
-        site: _check_site_file(ctx, site, data_folder, provenance, runs.get(site))
-        for site in sites
+        site: _check_site_file(ctx, site, data_folder, provenance) for site in sites
     }
+
+
+def _check_same_linkage(
+    ctx: ValidationContext, site_files: dict[str, PprlFile | None]
+) -> None:
+    """Check that every site packed with linkage files from one run of pprl link.
+
+    Each tables file's lineage holds its site's linkage file, and that file's
+    lineage every site's hash file. The hash files must be the same in every
+    tables file, and must be those of every site.
+    """
+    linked = {
+        site: lineage_ids(site_file.header["inputs"], "hashes")
+        for site, site_file in site_files.items()
+        if site_file is not None
+    }
+    if not linked:
+        return
+    first, expected = next(iter(linked.items()))
+    other = [
+        site
+        for site, hashes in linked.items()
+        if hashes != expected or set(hashes) != set(site_files)
+    ]
+    if other:
+        ctx.fail(
+            Label.SITES,
+            msg.MERGE_OTHER_LINKAGE(sites=_wording.listed(other), first=first),
+        )
 
 
 def _present(site_files: dict[str, PprlFile | None]) -> dict[str, PprlFile]:
@@ -386,28 +396,26 @@ class _Scanned:
 class _Sources:
     """Where merge reads every site's rows, and which person each row belongs to.
 
-    It maps each linked record to its person (see _linked_people). Once
-    every table is scanned, it also holds each person's new id (see
-    _merged_person_ids).
+    Each row belongs to the person its person key names. Once every table is
+    scanned, it also holds each person's new id (see _merged_person_ids).
     """
 
     site_files: dict
     id_column: str
-    linked: pd.Series
     person_ids: dict = field(default_factory=dict)
 
     def people(self, rows: pd.DataFrame) -> pd.Series:
-        """Name the person each of a table's ``rows`` belongs to (see _people)."""
-        return _people(rows, self.linked, self.id_column)
+        """Name the person each of a table's ``rows`` belongs to: its person key."""
+        return rows[self.id_column]
 
     def chunks(self, table_name: str) -> Iterator[pd.DataFrame]:
         """Read every site's rows of a table, one chunk at a time, site by site.
 
-        Each chunk gets SITE_COLUMN, and its study_id becomes the id column.
+        Each chunk gets SITE_COLUMN, and its person key becomes the id column.
         """
         for site, site_file in self.site_files.items():
             for chunk in site_file.chunks(table_name, CHUNK_ROWS):
-                yield chunk.rename(columns={STUDY_ID: self.id_column}).assign(
+                yield chunk.rename(columns={PERSON_KEY: self.id_column}).assign(
                     **{SITE_COLUMN: site}
                 )
 
@@ -417,7 +425,7 @@ def _site_columns(
 ) -> list[str] | None:
     """Return a table's columns, combined from every site's copy.
 
-    The study_id column becomes the id column. Return None if a site's table
+    The person key column becomes the id column. Return None if a site's table
     is missing or not as pack wrote it.
     """
     id_column = sources.id_column
@@ -437,13 +445,13 @@ def _site_columns(
             ctx,
             Label.TABLE_SITE_COLUMNS(**names),
             header,
-            (STUDY_ID,),
+            (PERSON_KEY,),
             table_name,
         ):
             ok = False
             continue
         for name in header.columns:
-            column = id_column if name == STUDY_ID else name
+            column = id_column if name == PERSON_KEY else name
             if column not in columns:
                 columns.append(column)
     return columns if ok else None
@@ -751,66 +759,30 @@ def _check_site_file(
     site: str,
     data_folder: Path | str,
     provenance: dict,
-    run: str | None,
 ) -> PprlFile | None:
     """Check a site's packed tables. Return the PprlFile, or None.
 
     The file must be complete, belong to this project and bundle set, and be
-    the site's. It must be packed with the study_ids of ``run``, the cleaned
-    patient file that the site's linked hashes came from.
+    the site's.
     """
-    name = file_name("tables", site)
-    label = Label.SITE_FILE(site=site)
-    site_file = check_pprl_input(
+    return check_pprl_input(
         ctx,
-        label,
-        name,
+        Label.SITE_FILE(site=site),
+        file_name("tables", site),
         data_folder,
         "tables",
         provenance=provenance,
         site=site,
         lazy=True,
     )
-    if (
-        site_file is not None
-        and run is not None
-        and lineage_ids(site_file.header["inputs"], "clean") != {site: run}
-    ):
-        ctx.fail(label, msg.FILE_OTHER_RUN(name=name, site=site))
-        return None
-    return site_file
-
-
-def _linked_person(group_id: pd.Series) -> pd.Series:
-    """Name the person that a linked group represents."""
-    return "linked" + SEPARATOR + group_id
-
-
-def _linked_people(linkage_df: pd.DataFrame) -> pd.Series:
-    """Map each linked record, keyed by its site and study_id, to its person."""
-    return pd.Series(
-        _linked_person(linkage_df[GROUP]).to_numpy(),
-        index=(linkage_df[SITE] + SEPARATOR + linkage_df[STUDY_ID]).to_numpy(),
-    )
-
-
-def _people(rows: pd.DataFrame, linked: pd.Series, id_column: str) -> pd.Series:
-    """Name the person each of a table's ``rows`` belongs to.
-
-    That is the row's linked group (see _linked_people), or, for a record not
-    in the linkage file, the record itself.
-    """
-    record = rows[SITE_COLUMN] + SEPARATOR + rows[id_column]
-    return record.map(linked).fillna("record" + SEPARATOR + record)
 
 
 def _merged_person_ids(people: set[str]) -> dict[str, str]:
     """Map each person to the id they have in every merged table.
 
-    The people are every linked group and every unlinked record, as
-    ``_people`` names them. The ids are a random shuffle of 1 to M, drawn
-    from the operating system's randomness, so they reveal nothing about the
-    sites or their study_ids.
+    The people are every person key in the sites' tables. The ids are a
+    random shuffle of 1 to M, drawn from the operating system's randomness,
+    so they reveal nothing about the sites or their person keys.
     """
     ordered = sorted(people)
     ids = secrets.SystemRandom().sample(range(1, len(ordered) + 1), len(ordered))

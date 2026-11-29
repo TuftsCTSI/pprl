@@ -36,7 +36,7 @@ from . import (
 )
 from . import _messages as msg
 from ._commands import COMMANDS as ROLE_COMMANDS
-from ._commands import FILES
+from ._commands import FILES, SITE
 from ._commands import run as run_role_command
 from ._inputs import check_input_csv
 from ._io import display_name, validated_file_path, workspace
@@ -367,9 +367,10 @@ def _files_help(command: Command, site: str) -> tuple[str, str]:
         name = file.written(site)
         if file.folder:
             name = msg.HELP_WRITES["folder"](name=name)
-        if file.recipients_only:
+        if file.sent_to == SITE:
             name = file.written(msg.HELP_SOME_SITE)
-            return msg.HELP_WRITES["each recipient"](names=name)
+            each = "each recipient" if file.recipients_only else "each site"
+            return msg.HELP_WRITES[each](names=name)
         role = msg.SENT_TO[file.sent_to or ""]
         return msg.HELP_WRITES["sent"](names=name, role=role)
 

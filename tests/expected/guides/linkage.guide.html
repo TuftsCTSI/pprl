@@ -50,14 +50,14 @@
 <h1>Example project: guide for the linkage agent</h1>
 <p>pprl 3.0.0, generated at 2026-11-16 08:30:00. Questions: Jo Example (<a href="mailto:jo@example.org">jo@example.org</a>).</p>
 </header>
-<p>You are <strong>the linkage agent</strong> of Example project. Each site participant (site_a and site_b) sends you the site's hashes: codes made from patients' identifying details with a secret you never receive. You find the hashes that belong to the same person, and send the groups you find to the merge agent. You never see a name, a site's own id, or a clinical table.</p>
+<p>You are <strong>the linkage agent</strong> of Example project. Each site participant (site_a and site_b) sends you the site's hashes: codes made from patients' identifying details with a secret you never receive. You find the hashes that belong to the same person, and send each site participant the groups that the site's records are in. You never see a name, a site's own id, or a clinical table.</p>
 
 <p>The project's times:</p>
 <table>
 <tr><th>Planned</th><th>What happens</th></tr>
 <tr><td>09:00 on Monday 16 November 2026</td><td>bundle and this guide received</td></tr>
 <tr><td>12:00 on Monday 16 November 2026</td><td>every site's hashes received</td></tr>
-<tr><td>14:00 on Monday 16 November 2026</td><td>linkage file and linkage report sent (steps 1 to 4)</td></tr>
+<tr><td>14:00 on Monday 16 November 2026</td><td>linkage files and linkage report sent (steps 1 to 4)</td></tr>
 <tr><td>14:30 on Monday 16 November 2026</td><td>hashes deleted, workspace destroyed, receipt sent (step 5)</td></tr>
 </table>
 <p>All times are Eastern time.</p>
@@ -82,19 +82,26 @@
 </ul>
 <p>Never open or rename them: pprl refuses a file that was opened and saved. Then run:</p>
 <pre><code class="command">pprl link</code></pre>
-<p>pprl checks that it has every site's file, from this project's set of bundles, and links them. It writes <code class="file">outbox/merge/linkages.pprl</code>, and says how many records it linked between each pair of sites. Read its warnings, and do what each says.</p>
+<p>pprl checks that it has every site's file, from this project's set of bundles, and links them. It writes a linkage file for each site, which gives each of the site's study ids a random group id, shared only by the records it linked to at other sites:</p>
+<ul>
+<li><code class="file">outbox/site_a/site_a.linkage.pprl</code>, for site_a</li>
+<li><code class="file">outbox/site_b/site_b.linkage.pprl</code>, for site_b</li>
+</ul>
+<p>It says how many records it linked between each pair of sites.</p>
 <p>It also writes <code class="file">outbox/coordinator/linkage_report.pprl</code>, the linkage report: what pprl found about the linkage's quality, as counts only, with no record and no hash. To see what it holds, run <code class="command">pprl inspect</code> on it. Beside it, it writes <code class="file">outbox/coordinator/linkage_report.svg</code>, a histogram of the report's best scores.</p>
 
-<h2><span class="step">4.</span> Send the linkage file and the linkage report</h2>
-<p>Send each file in your workspace's <code class="file">outbox/</code> folder, as it is, over a secure channel. This is planned for around 14:00 on Monday 16 November 2026:</p>
-<ul>
-<li><code class="file">outbox/merge/linkages.pprl</code>, to the merge agent, Max Example (<a href="mailto:max@example.org">max@example.org</a>);</li>
-<li><code class="file">outbox/coordinator/linkage_report.pprl</code> and <code class="file">outbox/coordinator/linkage_report.svg</code>, to the coordinator, Jo Example (<a href="mailto:jo@example.org">jo@example.org</a>).</li>
-</ul>
+<h2><span class="step">4.</span> Send the linkage files and the linkage report</h2>
+<p>Send each file in your workspace's <code class="file">outbox/</code> folder, as it is, over a secure channel. This is planned for around 14:00 on Monday 16 November 2026. Send each site's linkage file to its site's participant:</p>
+<table>
+<tr><th>To</th><th>Contact</th><th>File</th></tr>
+<tr><td>the site_a participant</td><td>Ana Example (<a href="mailto:ana@example.org">ana@example.org</a>)</td><td><code class="file">outbox/site_a/site_a.linkage.pprl</code></td></tr>
+<tr><td>the site_b participant</td><td>Ben Example (<a href="mailto:ben@example.org">ben@example.org</a>)</td><td><code class="file">outbox/site_b/site_b.linkage.pprl</code></td></tr>
+</table>
+<p>Send <code class="file">outbox/coordinator/linkage_report.pprl</code> and <code class="file">outbox/coordinator/linkage_report.svg</code> to the coordinator, Jo Example (<a href="mailto:jo@example.org">jo@example.org</a>).</p>
 <p>Never send anything else from your workspace, and above all never send the hashes on. Then wait: Jo Example judges from the report whether the linkage is plausible, and tells you what to do next. Keep your workspace until then.</p>
 
 <h2><span class="step">5.</span> Delete the hashes and destroy your workspace</h2>
-<p><strong>Do not run <code class="command">pprl destroy</code> until Jo Example tells you the linkage is plausible.</strong> You should hear soon after you send the report: the other roles' go-ahead waits for your receipt, and is planned for around 14:30 on Monday 16 November 2026. Then, before any table arrives, first check that the merge agent has the linkage file, at the same size as <code class="file">outbox/merge/linkages.pprl</code>, as what you run below deletes your only other copy. Then delete every copy of the files you received, the hashes above all, wherever they were shared, such as in your downloads folder or in messages you sent or received, emptying deleted items, and any copy of the linkage file and the linkage report you shared. Then, in your workspace, run:</p>
+<p><strong>Do not run <code class="command">pprl destroy</code> until Jo Example tells you the linkage is plausible.</strong> You should hear soon after you send the report: the other roles' go-ahead waits for your receipt, and is planned for around 14:30 on Monday 16 November 2026. Then, before any table arrives, first check that each site participant has the site's linkage file, at the same size as yours, as what you run below deletes your only other copy. Then delete every copy of the files you received, the hashes above all, wherever they were shared, such as in your downloads folder or in messages you sent or received, emptying deleted items, and any copy of the linkage files and the linkage report you shared. Then, in your workspace, run:</p>
 <pre><code class="command">pprl destroy</code></pre>
 <p>pprl lists every file in your workspace, asks you to type "yes", and deletes them permanently. It leaves the folder, with only your receipt, <code class="file">outbox/coordinator/linkage.receipt_&lt;date&gt;.txt</code>: send it to Jo Example over a secure channel. Jo Example gives the site participants and the merge agent the go-ahead only after receiving it. The receipt holds your workspace's <code class="file">linkage.log</code>, and no patient details or secret. You may then delete the folder.</p>
 <p>pprl destroy cannot delete copies kept by your storage (recycle bins, version history, retention policies and backups; OneDrive keeps deleted files for up to 93 days), so follow these up. Nor can it delete files you sent on, such as hashes at the linkage agent: each role that receives a file destroys its copy, and confirms that. Your drive&#x27;s encryption protects data left on the drive after deletion.</p>

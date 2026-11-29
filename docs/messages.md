@@ -12,7 +12,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | --- | --- |
 | Nothing was written. |  |
 | Wrote {count:hash(es)} from {site} to {output}. |  |
-| Found {groups:group(s)} of linked records. Wrote {output}. |  |
+| Found {groups:group(s)} of linked records. Wrote each site's linkage file: {names}. |  |
 | Wrote {output}, the linkage report for the coordinator. It holds counts only. |  |
 | Wrote {output}, the report's histogram of best scores, for the coordinator. |  |
 | {first} and {second}: {count:record(s)} linked |  |
@@ -29,7 +29,6 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | Wrote {count:table(s)} to {output}, for {people:patient(s)}. |  |
 | Left out {count:row(s)} of {name}, whose {id} is in none of the selected tables. |  |
 | Wrote {kept:row(s)} to {output}, each with a new study_id in place of its {id}, and {flagged:set-aside row(s)} to {flagged_name}. |  |
-| Kept {count:record(s)} not in the linkage file, each as a person of their own. |  |
 | Where the sites' values tie, the first site's is kept, in this order: {sites}. |  |
 | {table}: {rows_in:row(s)} from the sites, merged into {rows_out:row(s)}. |  |
 | {column}: {conflicts:merged row(s)} where the sites differed{how}; {changed:site value(s)} not kept; {empty:merged row(s)} with no value. |  |
@@ -205,7 +204,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | {name} is from another project. | Use the file sent for this project. |
 | {name} was made with other bundles than this workspace's: an earlier set, or another project's. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
 | {name} holds the records of {found}, not {site}. | Use {site}'s own file, saved under the name your guide gives. |
-| {name} and the linkage file come from different runs of pprl clean at {site}: the study_ids would join the wrong patients' records. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
+| {name} and {linkage} come from different runs of pprl clean at {site}: the study_ids would join the wrong patients' records. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
 
 ## File contents
 
@@ -241,6 +240,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | Message | To fix |
 | --- | --- |
 | `hashes` should list 2 or more hash files, but is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (In a command on the project: List every site's hash file, such as `hashes: [site_a.hashes.pprl, site_b.hashes.pprl]`.) |
+| `outputs` should list one linkage file for each hash file, but is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (In a command on the project: List each site's linkage file, in the order of `hashes`, such as `outputs: [site_a.linkage.pprl, site_b.linkage.pprl]`.) |
 | `threshold` should be a number from 0.0 to 1.0, but is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (In a command on the project: Give a number such as `threshold: 0.80`.) |
 | `expected_overlap` should be a positive number ≤1, but it is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (In a command on the project: Give your guess at the share of the smaller site's records that link, such as `expected_overlap: 0.20`.) |
 | `hash_length` should be a whole number of bits, a multiple of 8, from {lo} to {hi} and at least 8 for each field, but is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (In a command on the project: Give the number of bits the project chose with pprl sweep, such as `hash_length: 1024`.) |
@@ -297,13 +297,16 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | --- | --- |
 | Left out {count:row(s)} of the table {table}, whose patients have no study_id: pprl clean set them aside, or they are not in {patients}. | {flagged} lists the patients set aside and why. Correct them in {patients} and run pprl clean again, or leave them out. |
 | {cleaned} was not made from {selected}: pprl select ran again after pprl clean. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
+| {linkage} was not linked from {hashes}, the hashes this site sent: it is from another run of pprl link, or pprl hash ran again after the hashes were sent. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
+| {linkage} does not give each study_id in {cleaned} exactly one group id, as pprl link writes it. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
 | {count:row(s)} of the table {table} in {name} do not meet the project's rules for it, so pprl select did not write them. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
-| Wrote {count:table(s)} to {output}, with study_ids in place of {id}. |  |
+| Wrote {count:table(s)} to {output}, with person keys in place of {id}. |  |
 
 ## Merging
 
 | Message | To fix |
 | --- | --- |
+| The tables of {sites} were packed with linkage files from another run of pprl link than {first}'s: their person keys would join the wrong records. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
 | `sites` should list the sites to merge, such as [site_a, site_b], but is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (In a command on the project: List each site's folder name, in the order that breaks ties.) |
 | `tables` should describe each table to merge, but is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (In a command on the project: Give each table its `primary_key`, and under `column` a rule for each other column: `rank_by`, a `tether` or `drop: true`, such as `score: {{rank_by: [{{take_highest: {{column: score}}}}]}}`.) |
 | Table names may contain only letters, digits and underscores: {names}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (In a command on the project: Use each table's file name without .csv.) |

@@ -85,8 +85,8 @@ class Member(StrEnum):
     STUDY_IDS = "study_ids"
     # The hashes in a hash file.
     HASHES = "hashes"
-    # A linkage file's rows.
-    LINKAGES = "linkages"
+    # A site's linkage file's rows: each of its study_ids, with its group id.
+    LINKAGE = "linkage"
     # The only member of a linkage report: what link found about the
     # linkage's quality, for each pair of sites. It holds only counts.
     QUALITY = "quality"
@@ -102,11 +102,15 @@ RECORD_COLUMNS = (STUDY_ID,)
 # The columns of a hash file, written by pprl hash: each record's study_id and
 # its hash. The file's header says which site the hashes belong to.
 HASH_COLUMNS = (STUDY_ID, "hash")
-# The columns of a linkage file's rows, written by pprl link.
-LINKAGE_COLUMNS = ("group_id", "site", STUDY_ID)
-# The linkage file's last column. It gives each group's strength, which is
-# the score of its weakest pair.
-SIMILARITY = "similarity"
+# The random id that pprl link gives each group of linked records, and each
+# record that links to no other.
+GROUP_ID = "group_id"
+# The columns of a site's linkage file, written by pprl link. The file's
+# header says which site it is for.
+LINKAGE_COLUMNS = (STUDY_ID, GROUP_ID)
+# The column that pprl pack puts in place of a site's id in each table: the
+# person key it makes from the row's group id (see _locking.person_key).
+PERSON_KEY = "person_key"
 # The character that joins the parts of a compound key, such as a record's
 # site and study_id. It is ASCII's unit separator, which never appears in a
 # name, id or seed.
@@ -124,8 +128,8 @@ def outbox(role: str, name: str = "") -> str:
     The role is the coordinator, the linkage agent, the merge agent or a site.
     Without ``name``, return the role's folder.
 
-    >>> outbox("merge", "linkages.pprl"), outbox("site_a")
-    ('outbox/merge/linkages.pprl', 'outbox/site_a')
+    >>> outbox("merge", "site_a.tables.pprl"), outbox("site_a")
+    ('outbox/merge/site_a.tables.pprl', 'outbox/site_a')
     """
     return "/".join(filter(None, (OUTBOX, role, name)))
 

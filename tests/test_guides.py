@@ -19,7 +19,6 @@ from pprl._commands import (
     FILES,
     HISTOGRAM,
     LINKAGE_REPORT,
-    LINKAGES,
     PATIENTS,
     TABLES,
     site_files,
@@ -150,6 +149,7 @@ def _known_files(project: dict, role: str, site: str) -> set[str]:
                 files["selected"],
                 files["cleaned"],
                 files["set_aside"],
+                files["linkage"],
                 outbox("linkage", files["hashes"]),
                 outbox("merge", files["tables"]),
             }
@@ -158,14 +158,13 @@ def _known_files(project: dict, role: str, site: str) -> set[str]:
         return common | {
             bundle_name(role),
             *(site_files(s)["hashes"] for s in sites),
-            outbox("merge", LINKAGES),
+            *(FILES["linkage"].written(s) for s in sites),
             outbox("coordinator", LINKAGE_REPORT),
             outbox("coordinator", HISTOGRAM),
         }
     if role == "merge":
         return common | {
             bundle_name(role),
-            LINKAGES,
             *(site_files(s)["tables"] for s in sites),
             *(FILES["merged"].written(s) for s in project["recipients"]),
         }

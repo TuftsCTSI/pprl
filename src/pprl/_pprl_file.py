@@ -80,7 +80,7 @@ KINDS = (
     "clean",
     "hashes",
     "tables",
-    "linkages",
+    "linkage",
     "linkage_report",
     "merged",
 )
@@ -94,7 +94,7 @@ _REQUIRED_MEMBERS = {
     "clean": {Member.PATIENTS: ()},
     "hashes": {Member.HASHES: HASH_COLUMNS},
     "tables": {Member.PUBLIC_KEY: ()},
-    "linkages": {Member.LINKAGES: LINKAGE_COLUMNS},
+    "linkage": {Member.LINKAGE: LINKAGE_COLUMNS},
     "linkage_report": {Member.QUALITY: ()},
     "merged": {Member.KEY: ()},
 }
@@ -122,8 +122,8 @@ _HEADER_KEYS = frozenset(
 # writes, but short enough that a file declaring a huge header can't fill the
 # memory.
 MAX_HEADER = 1 << 20
-# How deeply a header's ``inputs`` may nest. The longest real chain is 5
-# (selected, clean, hashes, linkages, merged).
+# How deeply a header's ``inputs`` may nest. The longest real chain is 6
+# (selected, clean, hashes, linkage, tables, merged).
 MAX_LINEAGE = 8
 # The longest allowed site name, since the name becomes part of file names.
 MAX_SITE = 100
@@ -133,8 +133,8 @@ _RELEASE = re.compile(r"[0-9A-Za-z.+!-]{1,64}")
 def file_name(kind: str, site: str | None = None) -> str:
     """Return the name of a pprl file of ``kind``, including ``site`` if it is per site.
 
-    >>> file_name("hashes", "site_a"), file_name("linkages")
-    ('site_a.hashes.pprl', 'linkages.pprl')
+    >>> file_name("hashes", "site_a"), file_name("linkage_report")
+    ('site_a.hashes.pprl', 'linkage_report.pprl')
     """
     return f"{site}.{kind}.pprl" if site else f"{kind}.pprl"
 

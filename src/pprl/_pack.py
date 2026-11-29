@@ -2,32 +2,42 @@
 
 pack reads the rows that pprl select kept from each table the project
 merges. It writes them all into one pprl file. Each row's site id is
-replaced with the study_id that pprl clean gave the patient, so no site id
-leaves the site.
+replaced with a person key, so no site id leaves the site. pack gives each
+patient the study_id that pprl clean gave them, and the group id that the
+site's linkage file gives that study_id. The person key is a keyed hash of
+the group id, under a key made from the project's secret (see
+``_locking.person_key``). Linked patients at different sites share a group
+id, so their rows get the same person key, which only a holder of the
+secret can make.
 
-- If a selected file or cleaned patient file is missing, damaged, or from
-  another run, pack stops and writes nothing. (Clean must have read the
-  same selected file that pack reads.)
+- If a selected file, cleaned patient file, linkage file, secret file or
+  private key file is missing, damaged, or from another run, pack stops and
+  writes nothing. (Clean must have read the same selected file that pack
+  reads.)
+- The linkage file must have been linked from the hash file that this site
+  sent, which pprl hash left in its outbox, and from the cleaned patient
+  file that pack reads. It must give each of the cleaned file's study_ids
+  exactly one group id.
 - pack also stops if a row breaks one of the project's rules, which means
   select should not have written it. pack checks
   every rule again.
 - A row whose id has no study_id is left out, with a warning that gives the
   count. This happens for a patient that clean set aside, or one that is
   not in the patient file at all.
-- Rows are written in study_id order, so their order reveals nothing about
-  the order of the site's export.
+- Rows are written in person key order, so their order reveals nothing
+  about the order of the site's export, or of its study_ids.
 
 A table can be far larger than memory (tens of millions of rows), so pack
 never holds a whole table in memory. It reads each table in chunks and
 writes the rows into buckets on disk, inside the workspace. Each bucket
-covers the same range of study_ids in every table. pack then checks the
+covers the same range of person keys in every table. pack then checks the
 rules one bucket at a time. Once every table has passed, it sorts each
 bucket in turn and writes the buckets in order (see ``_bucketed`` and
 ``_sorted``).
 
-The packed file names the cleaned patient file it took the study_ids from
-as its input. This lets merge confirm that the study_ids match the ones in
-the site's hashes.
+The packed file names the linkage file it took the group ids from as its
+input. Its lineage holds every site's hash file, which lets merge confirm
+that every site packed with linkage files from the same run of pprl link.
 
 The packed file also holds the site's public key, in its ``public key``
 member, so that the merge agent can lock the merged dataset to it. pack
@@ -48,12 +58,13 @@ from ._inputs import (
     check_id_column,
     check_output,
     check_pprl_input,
+    unlocked_secret,
 )
 from ._io import CHUNK_ROWS, Buckets, display_name, scratch
 from ._messages import Label
 from ._pprl_file import PprlFileError, lineage_ids
 from ._rules import bucket_keys, check_site_tables, violations
-from ._shared import STUDY_ID, Member
+from ._shared import GROUP_ID, PERSON_KEY, STUDY_ID, Member
 from ._ui import (
     ValidationContext,
     advance,
@@ -72,6 +83,8 @@ if TYPE_CHECKING:
 # A bucket holds about this many rows of the largest table. That is a few
 # hundred MB once read, whatever the table's size.
 BUCKET_ROWS = 1_000_000
+# How many hexadecimal digits at the start of a person key choose its bucket.
+_BUCKET_DIGITS = 8
 # The steps of pack's progress bar, with each step's share of the bar.
 STEPS = (
     (msg.STEP_READING_SELECTED, 2),
@@ -114,6 +127,9 @@ def pack(
     cleaned: str | None = None,
     patients: str | None = None,
     *,
+    linkage: str | None = None,
+    hashes: str | None = None,
+    secret_file: str | None = None,
     private_key: str | None = None,
     flagged: str | None = None,
     output: str | None = None,
@@ -121,7 +137,7 @@ def pack(
     data_folder: Path | str,
     output_folder: Path | str,
 ) -> int:
-    """Write each of a site's selected tables with study_ids in place of its ids.
+    """Write each of a site's selected tables with person keys in place of its ids.
 
     Parameters
     ----------
@@ -138,9 +154,17 @@ def pack(
         The names of the patient file that clean read, and of the file of
         rows clean set aside. They are used in the warning about rows left
         out.
+    linkage : str
+        Filename of the site's linkage file, which pprl link wrote. It gives
+        each study_id its group id.
+    hashes : str
+        Filename of the hash file that the site sent, as pprl hash left it
+        in the outbox. The linkage file must have been linked from it.
+    secret_file : str
+        Filename of the site's secret file. The secret makes the person keys.
     private_key : str
-        Filename of the site's private key file. The tables file holds its
-        public key.
+        Filename of the site's private key file. It unlocks the secret, and
+        the tables file holds its public key.
     output : str
         Filename of the pprl file to write the tables to (in output_folder).
     provenance : dict
@@ -175,7 +199,13 @@ def pack(
         provenance=provenance,
         site=site,
     )
-    public_key = _public_key(ctx, private_key, data_folder, provenance)
+    linkage_file = _linkage(
+        ctx, (linkage, hashes, cleaned), clean_file, data_folder, provenance
+    )
+    secret, private = unlocked_secret(
+        ctx, secret_file, private_key, data_folder, provenance
+    )
+    public_key = _public_key(ctx, private)
     if (
         selected_file
         and clean_file
@@ -188,21 +218,26 @@ def pack(
         )
         selected_file = None
     mapping = _study_ids(ctx, clean_file, cleaned, id_column if id_ok else None)
+    group_of = _group_ids(ctx, linkage_file, mapping, (linkage, cleaned))
     with scratch(output_folder) as working:
         packed = {}
         if tables_ok and selected_file and not ctx.has_failures:
             # These are None only after a failure.
-            if tables is None or mapping is None or id_column is None:
+            if (
+                tables is None
+                or mapping is None
+                or id_column is None
+                or group_of is None
+                or secret is None
+            ):
                 raise AssertionError
             described = selected_file.header["members"]
             size = sum(m["rows"] for m in described if m["name"] in tables)
             stoppable("pack", size)
             step(msg.STEP_REPLACING_IDS, size)
-            study_id_of = pd.Series(
-                mapping[STUDY_ID].astype(int).to_numpy(), index=mapping[id_column]
-            )
+            key_of = _person_keys(mapping, id_column, group_of, secret, provenance)
             packed = _bucketed(
-                ctx, tables, selected_file, study_id_of, id_column, working=working
+                ctx, tables, selected_file, key_of, id_column, working=working
             )
             step(msg.STEP_CHECKING_TABLES, sum(len(t.buckets) for t in packed.values()))
             for name in packed:
@@ -213,7 +248,7 @@ def pack(
         if (
             id_column is None
             or out_path is None
-            or clean_file is None
+            or linkage_file is None
             or public_key is None
         ):
             raise AssertionError
@@ -239,7 +274,7 @@ def pack(
             "tables",
             {Member.PUBLIC_KEY: public_key, **spooled},
             provenance=provenance,
-            inputs=[clean_file],
+            inputs=[linkage_file],
         )
     finish_progress()
     ok_user(
@@ -250,26 +285,114 @@ def pack(
     return 0
 
 
-def _public_key(
+def _linkage(
     ctx: ValidationContext,
-    private_key: str | None,
+    names: tuple[str | None, str | None, str | None],
+    clean_file: PprlFile | None,
     data_folder: Path | str,
     provenance: dict,
-) -> dict | None:
-    """Return the site's public key, derived from its private key file.
+) -> PprlFile | None:
+    """Return the site's linkage file, once it is checked against its other files.
+
+    ``names`` are the linkage file's, the sent hash file's and the cleaned
+    patient file's. The linkage file must have been linked from the hash
+    file that the site sent, and from ``clean_file``. Return None if it
+    fails; ``ctx`` records the problem.
+    """
+    linkage, hashes, cleaned = names
+    site = provenance["site"]
+    linkage_file = check_pprl_input(
+        ctx,
+        Label.LINKAGE_FILE,
+        linkage,
+        data_folder,
+        "linkage",
+        provenance=provenance,
+        site=site,
+    )
+    hashes_file = check_pprl_input(
+        ctx,
+        Label.SENT_HASHES,
+        hashes,
+        data_folder,
+        "hashes",
+        provenance=provenance,
+        site=site,
+        lazy=True,
+    )
+    if linkage_file is None:
+        return None
+    lineage = linkage_file.header["inputs"]
+    if hashes_file and lineage_ids(lineage, "hashes").get(site) != hashes_file.id:
+        ctx.fail(
+            Label.LINKAGE_FILE,
+            msg.PACK_OTHER_HASHES(linkage=linkage, hashes=hashes),
+        )
+        return None
+    if clean_file and lineage_ids(lineage, "clean").get(site) != clean_file.id:
+        ctx.fail(
+            Label.LINKAGE_FILE,
+            msg.FILE_OTHER_RUN(name=cleaned, linkage=linkage, site=site),
+        )
+        return None
+    return linkage_file
+
+
+def _group_ids(
+    ctx: ValidationContext,
+    linkage_file: PprlFile | None,
+    mapping: pd.DataFrame | None,
+    names: tuple[str | None, str | None],
+) -> pd.Series | None:
+    """Return each study_id's group id, from the site's linkage file.
+
+    ``mapping`` is the cleaned patient file's study_ids member. The linkage
+    file must give each of its study_ids exactly one group id, and no other
+    study_id any. ``names`` are the linkage file's and the cleaned patient
+    file's. Return None if it does not; ``ctx`` records the problem.
+    """
+    if linkage_file is None or mapping is None or STUDY_ID not in mapping:
+        return None
+    rows = linkage_file.members[Member.LINKAGE]
+    study_ids = rows[STUDY_ID]
+    if study_ids.duplicated().any() or set(study_ids) != set(mapping[STUDY_ID]):
+        linkage, cleaned = names
+        ctx.fail(
+            Label.LINKAGE_FILE,
+            msg.PACK_LINKAGE_STUDY_IDS(linkage=linkage, cleaned=cleaned),
+        )
+        return None
+    return pd.Series(rows[GROUP_ID].to_numpy(), index=study_ids.to_numpy())
+
+
+def _person_keys(
+    mapping: pd.DataFrame,
+    id_column: str,
+    group_of: pd.Series,
+    secret: str,
+    provenance: dict,
+) -> pd.Series:
+    """Map each of the site's ids to its person key.
+
+    ``mapping`` gives each id its study_id, and ``group_of`` each study_id
+    its group id. The key comes from ``secret``, for the project and bundle
+    set in ``provenance``.
+    """
+    key = _locking.rekeying_key(secret, provenance)
+    groups = mapping[STUDY_ID].map(group_of)
+    return pd.Series(
+        [_locking.person_key(key, group) for group in groups],
+        index=mapping[id_column].to_numpy(),
+        dtype=object,
+    )
+
+
+def _public_key(ctx: ValidationContext, private: PprlFile | None) -> dict | None:
+    """Return the site's public key, derived from its private key file ``private``.
 
     Return None if the file is missing or unusable; ``ctx`` records the
     problem.
     """
-    private = check_pprl_input(
-        ctx,
-        Label.PRIVATE_KEY,
-        private_key,
-        data_folder,
-        "private_key",
-        provenance=provenance,
-        site=provenance["site"],
-    )
     if private is None:
         return None
     with ctx.attempt(Label.PRIVATE_KEY, PprlFileError):
@@ -281,7 +404,7 @@ def _public_key(
 class _Table:
     """A selected table's settings, and its rows in buckets on disk.
 
-    Each row has its study_id in place of its id (see ``_bucketed``). The
+    Each row has its person key in place of its id (see ``_bucketed``). The
     object also counts the rows left out because their ids have no study_id.
     """
 
@@ -294,17 +417,17 @@ def _bucketed(
     ctx: ValidationContext,
     tables: dict,
     selected_file: PprlFile,
-    study_id_of: pd.Series,
+    key_of: pd.Series,
     id_column: str,
     *,
     working: Path,
 ) -> dict[str, _Table]:
     """Write each table of the selected file into buckets in ``working``.
 
-    Read one chunk at a time, and keep only rows that have a study_id. Rows
-    go into buckets by study_id range, using the same ranges for every table.
-    Return the _Tables by name. Return None if the file does not hold the
-    tables in ``tables`` the way select writes them.
+    Read one chunk at a time, and keep only rows whose id has a person key
+    in ``key_of``. Rows go into buckets by person key range, using the same
+    ranges for every table. Return the _Tables by name. Return None if the
+    file does not hold the tables in ``tables`` the way select writes them.
     """
     found = {name: selected_file.member(name) for name in tables}
     described = {name: member for name, member in found.items() if member is not None}
@@ -319,23 +442,34 @@ def _bucketed(
         return {}
     largest = max(described[name]["rows"] for name in tables)
     count = max(1, math.ceil(largest / BUCKET_ROWS))
-    total = max(len(study_id_of), 1)
     packed = {}
     with ctx.attempt(Label.SELECTED_FILE, PprlFileError):
         for name, settings in tables.items():
             table = _Table(settings, Buckets(working, name, count, settings["columns"]))
             for chunk in selected_file.chunks(name, CHUNK_ROWS):
-                study_ids = chunk[id_column].map(study_id_of)
-                known = study_ids.notna()
+                keys = chunk[id_column].map(key_of)
+                known = keys.notna()
                 table.unknown += int((~known).sum())
                 rows = chunk[known].copy()
-                study_ids = study_ids[known].astype(int)
-                rows[id_column] = study_ids.astype(str)
-                table.buckets.append(rows, (study_ids - 1) * count // total)
+                rows[id_column] = keys[known]
+                table.buckets.append(rows, _bucket_of(rows[id_column], count))
                 advance(len(chunk))
             packed[name] = table
         return packed
     return {}
+
+
+def _bucket_of(keys: pd.Series, count: int) -> pd.Series:
+    """Return the bucket, of ``count``, that each of the person ``keys`` goes in.
+
+    Each bucket covers an equal range of keys, so the buckets in order hold
+    the keys in order.
+
+    >>> list(_bucket_of(pd.Series(["00" * 32, "80" * 32, "ff" * 32]), 4))
+    [0, 2, 3]
+    """
+    prefixes = keys.str.slice(0, _BUCKET_DIGITS).map(lambda digits: int(digits, 16))
+    return prefixes.astype("int64") * count // (1 << (4 * _BUCKET_DIGITS))
 
 
 def _check_rules(
@@ -366,17 +500,17 @@ def _check_rules(
 
 
 def _sorted(table: _Table, spool: Path, id_column: str) -> Spooled:
-    """Write a table's rows to ``spool`` in study_id order, as the packed member.
+    """Write a table's rows to ``spool`` in person key order, as the packed member.
 
     Work from the table's buckets, one bucket at a time. Rows with the same
-    study_id keep the order select wrote them in. The study_id replaces the
-    id column.
+    person key keep the order select wrote them in. The person key replaces
+    the id column.
     """
-    columns = [STUDY_ID if c == id_column else c for c in table.settings["columns"]]
+    columns = [PERSON_KEY if c == id_column else c for c in table.settings["columns"]]
 
     def in_order(part: pd.DataFrame) -> pd.DataFrame:
         advance(len(part))
-        order = part[id_column].astype(int).sort_values(kind="stable").index
+        order = part[id_column].sort_values(kind="stable").index
         return part.loc[order].set_axis(columns, axis="columns")
 
     rows = table.buckets.spool(spool, columns, in_order)

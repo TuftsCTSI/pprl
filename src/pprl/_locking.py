@@ -28,10 +28,22 @@ CHUNK bytes at a time. Each chunk's nonce is the member's place in the file
 (4 bytes), the chunk's place in the member (7 bytes) and whether it is the
 last chunk (1 byte). So a chunk that is changed, moved, dropped or added,
 or a member that is cut short or moved, does not decrypt.
+
+``pprl link`` gives each group of linked records a random group id, and
+each record it leaves unlinked one of its own (see ``group_ids``).
+``pprl pack`` turns each group id into a person key (see ``person_key``):
+an HMAC-SHA256 of the group id, under a key derived from the secret with
+HKDF-SHA256 (see ``rekeying_key``). The key's label is pprl's own, distinct
+from every other use of the secret, and the key is bound to the project and
+bundle set. Linked records at different sites share a group id, so they get
+the same person key. A role without the secret can't make a person key from
+a group id.
 """
 
 import contextlib
+import hmac
 import json
+import secrets
 import zlib
 from dataclasses import dataclass
 from pathlib import Path
@@ -44,7 +56,9 @@ from cryptography.hazmat.primitives.asymmetric.x25519 import (
     X25519PublicKey,
 )
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.hashes import SHA256
 from cryptography.hazmat.primitives.hpke import AEAD, KDF, KEM, Suite
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 from . import _messages as msg
@@ -70,6 +84,9 @@ if TYPE_CHECKING:
 _SUITE = Suite(KEM.X25519, KDF.HKDF_SHA256, AEAD.AES_256_GCM)
 _INFO = b"pprl secret 1 "
 _MERGED_INFO = b"pprl merged 1 "
+_REKEY_INFO = b"pprl rekey 1 "
+# The length of a group id, in bytes: 128 random bits.
+_GROUP_ID_BYTES = 16
 # How many bytes of a compressed table each chunk encrypts. Every chunk but
 # a member's last is this long.
 CHUNK = BLOCK
@@ -186,6 +203,51 @@ def unlock(secret_file: PprlFile, private_file: PprlFile) -> str:
                 site=secret_file.header["site"],
             )
         ) from None
+
+
+# ---------------------------------------------------------------------------
+# Group ids and person keys
+# ---------------------------------------------------------------------------
+
+
+def group_ids(count: int) -> list[str]:
+    """Draw ``count`` distinct group ids, each 128 random bits in hexadecimal.
+
+    Each is drawn anew from the operating system's randomness, so the ids
+    reveal nothing about the groups or their order.
+
+    >>> ids = group_ids(3)
+    >>> len(set(ids)), len(ids[0])
+    (3, 32)
+    """
+    drawn: dict[str, None] = {}
+    while len(drawn) < count:
+        drawn[secrets.token_hex(_GROUP_ID_BYTES)] = None
+    return list(drawn)
+
+
+def rekeying_key(secret: str, provenance: dict) -> bytes:
+    """Derive the key that turns group ids into person keys, from ``secret``.
+
+    ``provenance`` gives the project and bundle set, under the keys project
+    and set, which the key is bound to.
+    """
+    fields = {key: provenance[key] for key in ("project", "set")}
+    info = _REKEY_INFO + json.dumps(fields, sort_keys=True).encode("utf-8")
+    return HKDF(algorithm=SHA256(), length=_KEY_LENGTH, salt=None, info=info).derive(
+        secret.encode("ascii")
+    )
+
+
+def person_key(key: bytes, group_id: str) -> str:
+    """Return the person key of ``group_id`` under ``key``, in hexadecimal.
+
+    ``key`` is from ``rekeying_key``.
+
+    >>> len(person_key(bytes(32), "00" * 16))
+    64
+    """
+    return hmac.digest(key, group_id.encode("ascii"), "sha256").hex()
 
 
 # ---------------------------------------------------------------------------

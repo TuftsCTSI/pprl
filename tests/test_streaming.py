@@ -20,11 +20,13 @@ from tests.helpers import (
     SITE_TABLES,
     files_in,
     make_workspace,
+    person_keyed,
     provenance,
     public_key_member,
     run_in,
     shows,
     write_bundle,
+    write_linkage,
 )
 
 if TYPE_CHECKING:
@@ -182,7 +184,8 @@ def _site_with_tables(
     """Make a site's workspace with a table of ``rows_each`` rows per patient.
 
     The rows are in their own order, with a few rows for patients not in the
-    patient file. If ``prepared``, the table is selected and cleaned too.
+    patient file. If ``prepared``, the table is selected, cleaned and
+    hashed too, and the site's linkage file is written (see write_linkage).
     Each row's key is its patient and score.
     """
     make_workspace(folder)
@@ -199,8 +202,9 @@ def _site_with_tables(
     ]
     write_text(folder / "tables" / "scores.csv", "person_id,score\n" + "".join(rows))
     if prepared:
-        assert run_in(folder, ["select"])[0] == 0
-        assert run_in(folder, ["clean"])[0] == 0
+        for command in ("select", "clean", "hash"):
+            assert run_in(folder, [command])[0] == 0
+        write_linkage(folder)
 
 
 class TestSelectInBuckets:
@@ -309,8 +313,8 @@ class TestPackInBuckets:
     def test_same_file(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """Packing in many small buckets gives the same table as one bucket.
 
-        Rows are in study_id order, and rows with the same study_id stay in
-        the order select wrote them. No working file is left behind.
+        Rows are in person key order, and rows with the same person key stay
+        in the order select wrote them. No working file is left behind.
         """
         _site_with_tables(tmp_path)
         packed_file = tmp_path / "outbox" / "merge" / "site_a.tables.pprl"
@@ -324,9 +328,12 @@ class TestPackInBuckets:
             packed_file.unlink()  # Ready for the next run, from the same clean
             assert not [n for n in files_in(tmp_path) if ".tmp." in n]
         pd.testing.assert_frame_equal(packed["one"], packed["many"])
-        study_ids = packed["many"]["study_id"].astype(int)
-        assert study_ids.is_monotonic_increasing
+        assert packed["many"]["person_key"].is_monotonic_increasing
         assert len(packed["many"]) == 1200
+        scores = packed["many"].groupby("person_key", sort=False)["score"]
+        assert all(s.astype(int).is_monotonic_increasing for _, s in scores), (
+            "Each person's rows in the order select wrote them"
+        )
 
     def test_problem_writes_nothing(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -339,7 +346,10 @@ class TestPackInBuckets:
         study_ids = _pprl_file.read(tmp_path / "site_a.clean.pprl").members[
             Member.STUDY_IDS
         ]
-        last = study_ids.loc[study_ids["study_id"].astype(int).idxmax(), "person_id"]
+        keyed = person_keyed(
+            study_ids, _pprl_file.read(tmp_path / "site_a.linkage.pprl")
+        )
+        last = keyed.loc[keyed["person_key"].idxmax(), "person_id"]
         scores = read_csv_frame(tmp_path / "tables" / "scores.csv")
         broken = scores.loc[scores["person_id"] == last, "score"].iloc[-1]
         allowed = sorted(set(scores["score"]) - {broken})

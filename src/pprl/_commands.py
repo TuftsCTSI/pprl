@@ -27,16 +27,17 @@ folder itself. For site_a:
                     site_a.secret.pprl
                         -> outbox/linkage/site_a.hashes.pprl
              pack   site_a.selected.pprl, site_a.clean.pprl,
-                    site_a.private_key.pprl
+                    site_a.private_key.pprl, site_a.secret.pprl,
+                    site_a.linkage.pprl, outbox/linkage/site_a.hashes.pprl
                         -> outbox/merge/site_a.tables.pprl
              unpack site_a.merged.pprl, site_a.private_key.pprl,
                     outbox/merge/site_a.tables.pprl
                         -> merged/<table>.csv
     linkage  link   site_X.hashes.pprl for every site
-                        -> outbox/merge/linkages.pprl,
+                        -> outbox/site_X/site_X.linkage.pprl for each site,
                            outbox/coordinator/linkage_report.pprl,
                            outbox/coordinator/linkage_report.svg
-    merge    merge  linkages.pprl, site_X.tables.pprl for every site
+    merge    merge  site_X.tables.pprl for every site
                         -> outbox/site_X/site_X.merged.pprl for each
                            recipient site
 
@@ -88,8 +89,6 @@ if TYPE_CHECKING:
 # file, and a folder holding the tables the project merges.
 PATIENTS = "patients.csv"
 TABLES = "tables"
-# The file the linkage agent writes and the merge agent receives.
-LINKAGES = file_name("linkages")
 # The files the linkage agent writes and the coordinator receives: the
 # linkage report, for pprl inspect, and its histogram of best scores, beside
 # it.
@@ -184,8 +183,8 @@ FILES = {
     "cleaned": File(file_name("clean", SITE)),
     "set_aside": File(f"{SITE}.set_aside.csv"),
     "hashes": File(file_name("hashes", SITE), Role.LINKAGE),
+    "linkage": File(file_name("linkage", SITE), SITE),
     "tables": File(file_name("tables", SITE), Role.MERGE),
-    "linkages": File(LINKAGES, Role.MERGE),
     "linkage_report": File(LINKAGE_REPORT, Role.COORDINATOR),
     "histogram": File(HISTOGRAM, Role.COORDINATOR),
     "merged": File(file_name("merged", SITE), SITE, recipients_only=True),
@@ -332,7 +331,7 @@ COMMANDS = {
     "pack": Command(
         Role.SITE,
         _pack.pack,
-        ("selected", "cleaned", "private_key"),
+        ("selected", "cleaned", "private_key", "secret", "linkage", "hashes"),
         ("tables",),
         lambda bundle: {
             "tables": bundle["tables"],
@@ -340,6 +339,9 @@ COMMANDS = {
             "selected": _files(bundle)["selected"],
             "cleaned": _files(bundle)["cleaned"],
             "private_key": _files(bundle)["private_key"],
+            "secret_file": _files(bundle)["secret"],
+            "linkage": _files(bundle)["linkage"],
+            "hashes": _written("hashes", bundle),
             "patients": PATIENTS,
             "flagged": _files(bundle)["set_aside"],
             "output": _written("tables", bundle),
@@ -364,13 +366,13 @@ COMMANDS = {
         Role.LINKAGE,
         _link.link,
         ("hashes",),
-        ("linkages", "linkage_report", "histogram"),
+        ("linkage", "linkage_report", "histogram"),
         lambda bundle: {
             "hashes": FILES["hashes"].each(sites=bundle["sites"]),
             "threshold": bundle["threshold"],
             "secret_check": bundle["secret_check"],
             "expected_overlap": bundle["expected_overlap"],
-            "output": _written("linkages", bundle),
+            "outputs": [FILES["linkage"].written(site) for site in bundle["sites"]],
             "report": _written("linkage_report", bundle),
             "histogram": _written("histogram", bundle),
             "sites": bundle["sites"],
@@ -380,10 +382,9 @@ COMMANDS = {
     "merge": Command(
         Role.MERGE,
         _merge.merge,
-        ("linkages", "tables"),
+        ("tables",),
         ("merged",),
         lambda bundle: {
-            "linkages": LINKAGES,
             "sites": bundle["sites"],
             "id_column": bundle["id"],
             "tables": bundle["tables"],

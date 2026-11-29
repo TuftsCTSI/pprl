@@ -16,28 +16,35 @@ from typing import TYPE_CHECKING
 import pandas as pd
 import pytest
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+from cryptography.hazmat.primitives.hashes import SHA256
 from cryptography.hazmat.primitives.hpke import AEAD, KDF, KEM, Suite
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 from pprl import _locking, _pprl_file, _workspace
 from pprl import _messages as msg
 from pprl._inputs import SECRET_LENGTH
 from pprl._io import read_strings_csv, read_text, write_csv_frame, write_text
 from pprl._pprl_file import PprlFileError, Spooled
-from pprl._shared import Member
+from pprl._shared import PERSON_KEY, Member
 from tests.commands import DESTROY_YES
 from tests.helpers import (
     SITE_TABLES,
     SITES,
     SYNTH_SECRET,
+    TEST_PROJECT,
+    TEST_SET,
     coordinator_workspace,
     log_of,
     make_workspace,
+    members,
     provenance,
     rewrite_header,
     run_in,
+    sent_hashes,
     shows,
     synthesize_patients,
     write_again,
+    write_linkage,
 )
 from tests.test_usability import style_problems
 
@@ -482,9 +489,13 @@ class TestSecrets:
         _secrets_refused(tmp_path)
 
 
-def _ready_to_pack(folder: Path) -> None:
-    """Make site_a's workspace ``folder``, and run select and clean there."""
-    make_workspace(folder, tables=SITE_TABLES)
+def _ready_to_pack(folder: Path, site: str = "site_a") -> None:
+    """Make ``site``'s workspace ``folder``, ready for pprl pack.
+
+    Select, clean and hash run there, and the site's linkage file is written
+    as if no other site's records were linked (see write_linkage).
+    """
+    make_workspace(folder, site=site, tables=SITE_TABLES)
     write_text(
         folder / "patients.csv",
         "person_id,name,city,state,zip,dob\n"
@@ -494,9 +505,10 @@ def _ready_to_pack(folder: Path) -> None:
         folder / "tables" / "scores.csv",
         "person_id,score\n" + "".join(f"{i},{i}\n" for i in range(1, 6)),
     )
-    for command in ("select", "clean"):
+    for command in ("select", "clean", "hash"):
         rc, output = run_in(folder, [command])
         assert rc == 0, output
+    write_linkage(folder)
 
 
 def _pack_refused(folder: Path, says: Message) -> str:
@@ -535,6 +547,44 @@ class TestPack:
         assert private.members[Member.KEY]["private"] not in str(tables.members)
         assert set(tables.members) == {Member.PUBLIC_KEY, "scores"}
 
+    def test_person_keys(self, tmp_path: Path) -> None:
+        """A linked person's rows get the same person key at each site.
+
+        Every other person's rows get a key of their own, which matches no
+        other person's, at either site. No row keeps its study_id.
+        """
+        folders = {site: tmp_path / site for site in SITES}
+        for site, folder in folders.items():
+            _ready_to_pack(folder, site)
+        hashes = [sent_hashes(folder) for folder in folders.values()]
+        shared = _locking.group_ids(1)[0]
+        for folder in folders.values():
+            site = folder.name
+            study_ids = members(folder / f"{site}.clean.pprl", "study_ids")
+            of_person = dict(
+                zip(study_ids["person_id"], study_ids["study_id"], strict=True)
+            )
+            (folder / f"{site}.linkage.pprl").unlink()  # Linked with the other site
+            write_linkage(folder, {of_person["1"]: shared}, hashes)
+            rc, output = run_in(folder, ["pack"])
+            assert rc == 0, output
+        keys = {}
+        for site, folder in folders.items():
+            scores = members(
+                folder / "outbox" / "merge" / f"{site}.tables.pprl", "scores"
+            )
+            assert list(scores.columns) == [PERSON_KEY, "score"]
+            assert list(scores[PERSON_KEY]) == sorted(scores[PERSON_KEY]), (
+                "In key order"
+            )
+            keys[site] = dict(zip(scores["score"], scores[PERSON_KEY], strict=True))
+        assert keys["site_a"]["1"] == keys["site_b"]["1"], "The linked person"
+        others = [
+            k for found in keys.values() for score, k in found.items() if score != "1"
+        ]
+        assert len(set(others)) == len(others) == 8, "Everyone else apart"
+        assert keys["site_a"]["1"] not in others
+
     def test_key_without_public_key_file(self, tmp_path: Path) -> None:
         """Pack derives the key from the private key, so the public key file may go."""
         _ready_to_pack(tmp_path)
@@ -567,6 +617,67 @@ class TestPack:
         path = tmp_path / "site_a.private_key.pprl"
         path.write_bytes(path.read_bytes()[:-8])
         _pack_refused(tmp_path, msg.FILE_DAMAGED)
+
+
+# The project and bundle set that a person key's key is bound to.
+_OF = {"project": TEST_PROJECT, "set": TEST_SET}
+
+
+class TestPersonKeys:
+    """Group ids, and the person keys made from them with the secret."""
+
+    def test_same_key(self) -> None:
+        """The same secret, project and bundle set give the same key."""
+        first = _locking.rekeying_key(SYNTH_SECRET, _OF)
+        assert first == _locking.rekeying_key(SYNTH_SECRET, dict(_OF))
+        assert len(first) == 32
+
+    @pytest.mark.parametrize(
+        "changes",
+        [{"secret": "f" * 64}, {"project": OTHER_ID}, {"set": OTHER_ID}],
+        ids=["secret", "project", "set"],
+    )
+    def test_other_key(self, changes: dict) -> None:
+        """Another secret, project or bundle set gives another key."""
+        of = _OF | {k: v for k, v in changes.items() if k != "secret"}
+        secret = changes.get("secret", SYNTH_SECRET)
+        assert _locking.rekeying_key(secret, of) != _locking.rekeying_key(
+            SYNTH_SECRET, _OF
+        )
+
+    def test_own_label(self) -> None:
+        """The key's label keeps it apart from any other key made from the secret.
+
+        The same derivation without the label, or with the label of the
+        locked secret, gives another key.
+        """
+        key = _locking.rekeying_key(SYNTH_SECRET, _OF)
+        fields = json.dumps(_OF, sort_keys=True).encode("utf-8")
+        for label in (b"", b"pprl secret 1 ", b"pprl merged 1 "):
+            other = HKDF(
+                algorithm=SHA256(), length=32, salt=None, info=label + fields
+            ).derive(SYNTH_SECRET.encode("ascii"))
+            assert other != key, label
+        assert key.hex() not in SYNTH_SECRET
+        assert SYNTH_SECRET not in key.hex()
+
+    def test_person_key(self) -> None:
+        """A group id has one person key under a key, and other ids have others."""
+        key = _locking.rekeying_key(SYNTH_SECRET, _OF)
+        other = _locking.rekeying_key("f" * 64, _OF)
+        ids = _locking.group_ids(3)
+        keys = [_locking.person_key(key, group) for group in ids]
+        assert keys == [_locking.person_key(key, group) for group in ids]
+        assert len(set(keys)) == 3
+        assert _locking.person_key(other, ids[0]) != keys[0]
+        assert all(group not in found for group, found in zip(ids, keys, strict=True))
+
+    def test_group_ids_distinct(self) -> None:
+        """Group ids are distinct, 128 random bits each, and differ on every draw."""
+        ids = _locking.group_ids(10_000)
+        assert len(set(ids)) == len(ids)
+        assert all(len(bytes.fromhex(group)) == 16 for group in ids)
+        assert set(ids).isdisjoint(_locking.group_ids(10_000))
 
 
 class TestHash:

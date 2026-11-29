@@ -60,8 +60,8 @@ class BundleError(UserFacingError):
 
 # Names that no site may use. A site is named in its bundle, its guide and
 # its outbox folder, so it cannot share a name with another role
-# (coordinator, linkage, merge) or with link's output, linkages.pprl.
-RESERVED_SITES = (Role.COORDINATOR, Role.LINKAGE, Role.MERGE, "linkages")
+# (coordinator, linkage, merge).
+RESERVED_SITES = (Role.COORDINATOR, Role.LINKAGE, Role.MERGE)
 
 
 def bundle_name(role: str, site: str | None = None) -> str:
@@ -76,15 +76,13 @@ def bundle_name(role: str, site: str | None = None) -> str:
 def is_bundle_name(name: str) -> bool:
     """Tell whether ``name`` is the name of a bundle for some site or agent.
 
-    A bundle's name has only one dot. The one other file named that way,
-    linkages.pprl, is not a bundle.
+    A bundle's name has only one dot.
 
-    >>> names = ("site_b.pprl", "site_b.hashes.pprl", "linkages.pprl")
-    >>> [is_bundle_name(n) for n in names]
-    [True, False, False]
+    >>> [is_bundle_name(n) for n in ("site_b.pprl", "site_b.hashes.pprl")]
+    [True, False]
     """
     stem, _dot, extension = name.rpartition(".")
-    return extension == "pprl" and bool(stem) and "." not in stem and stem != "linkages"
+    return extension == "pprl" and bool(stem) and "." not in stem
 
 
 def write(path: Path, contents: dict) -> None:

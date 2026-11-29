@@ -59,7 +59,10 @@ NOTHING_WRITTEN = Message(
     "Nothing was written.",
 )
 WROTE_HASHES = Message("Wrote {count:hash(es)} from {site} to {output}.")
-WROTE_LINKAGES = Message("Found {groups:group(s)} of linked records. Wrote {output}.")
+WROTE_LINKAGES = Message(
+    "Found {groups:group(s)} of linked records. Wrote each site's linkage file: "
+    "{names}."
+)
 WROTE_LINKAGE_REPORT = Message(
     "Wrote {output}, the linkage report for the coordinator. It holds counts only."
 )
@@ -115,9 +118,6 @@ CLEAN_NOT_SELECTED = Message(
 WROTE_CLEANED = Message(
     "Wrote {kept:row(s)} to {output}, each with a new study_id in place of its "
     "{id}, and {flagged:set-aside row(s)} to {flagged_name}.",
-)
-MERGE_UNLINKED = Message(
-    "Kept {count:record(s)} not in the linkage file, each as a person of their own.",
 )
 # What merge decided, by table and then by column.
 MERGE_SITE_ORDER = Message(
@@ -741,7 +741,7 @@ FILE_KINDS = {
     "clean": "cleaned patient file",
     "hashes": "hash file",
     "tables": "packed tables file",
-    "linkages": "linkage file",
+    "linkage": "linkage file",
     "linkage_report": "linkage report",
     "merged": "merged dataset file",
 }
@@ -784,8 +784,8 @@ FILE_OF_OTHER_SITE = Message(
     "Use {site}'s own file, saved under the name your guide gives.",
 )
 FILE_OTHER_RUN = Message(
-    "{name} and the linkage file come from different runs of pprl clean at "
-    "{site}: the study_ids would join the wrong patients' records.",
+    "{name} and {linkage} come from different runs of pprl clean at {site}: the "
+    "study_ids would join the wrong patients' records.",
     kind=ESCALATES,
 )
 
@@ -936,6 +936,12 @@ HASHES_NOT_LIST = Message(
     "`hashes` should list 2 or more hash files, but is {value}.",
     "List every site's hash file, such as "
     "`hashes: [site_a.hashes.pprl, site_b.hashes.pprl]`.",
+    kind=SETTINGS,
+)
+LINK_OUTPUTS_NOT_LIST = Message(
+    "`outputs` should list one linkage file for each hash file, but is {value}.",
+    "List each site's linkage file, in the order of `hashes`, such as "
+    "`outputs: [site_a.linkage.pprl, site_b.linkage.pprl]`.",
     kind=SETTINGS,
 )
 THRESHOLD_INVALID = Message(
@@ -1180,13 +1186,24 @@ PACK_OTHER_SELECTION = Message(
     "{cleaned} was not made from {selected}: pprl select ran again after pprl clean.",
     kind=ESCALATES,
 )
+PACK_OTHER_HASHES = Message(
+    "{linkage} was not linked from {hashes}, the hashes this site sent: it is "
+    "from another run of pprl link, or pprl hash ran again after the hashes were "
+    "sent.",
+    kind=ESCALATES,
+)
+PACK_LINKAGE_STUDY_IDS = Message(
+    "{linkage} does not give each study_id in {cleaned} exactly one group id, as "
+    "pprl link writes it.",
+    kind=ESCALATES,
+)
 PACK_NOT_SELECTED = Message(
     "{count:row(s)} of the table {table} in {name} do not meet the project's "
     "rules for it, so pprl select did not write them.",
     kind=ESCALATES,
 )
 WROTE_TABLES = Message(
-    "Wrote {count:table(s)} to {output}, with study_ids in place of {id}."
+    "Wrote {count:table(s)} to {output}, with person keys in place of {id}."
 )
 
 # ---------------------------------------------------------------------------
@@ -1199,6 +1216,11 @@ _MERGE_RULES = (
     "`score: {{rank_by: [{{take_highest: {{column: score}}}}]}}`."
 )
 
+MERGE_OTHER_LINKAGE = Message(
+    "The tables of {sites} were packed with linkage files from another run of "
+    "pprl link than {first}'s: their person keys would join the wrong records.",
+    kind=ESCALATES,
+)
 MERGE_SITES_NOT_LIST = Message(
     "`sites` should list the sites to merge, such as [site_a, site_b], but is {value}.",
     "List each site's folder name, in the order that breaks ties.",
@@ -1664,7 +1686,8 @@ class Label:
     HASH_VALUES = Message("hash file {n} hashes")
     SITE_PAIRING = "site pairing"
     HASH_LENGTH = "hash length"
-    LINKAGES_FILE = "linkages file"
+    LINKAGE_FILE = "linkage file"
+    SENT_HASHES = "sent hash file"
     MERGED_FILE = "merged dataset file"
     TABLES_FILE = "tables file"
     TABLES = "tables"
@@ -1822,6 +1845,7 @@ HELP_WRITES = {
     "folder": Message("{name}, a CSV file per table"),
     "kept": Message("{names}, kept in this workspace"),
     "sent": Message("{names}, for {role}"),
+    "each site": Message("{names}, for each site"),
     "each recipient": Message("{names}, for each recipient site"),
 }
 # The files that the other commands read and write.

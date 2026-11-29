@@ -58,9 +58,9 @@
 <tr><th>Planned</th><th>What happens</th></tr>
 <tr><td>09:00 on Monday 16 November 2026</td><td>bundle and this guide received</td></tr>
 <tr><td>09:30 on Monday 16 November 2026</td><td>public key sent, secret file received (steps 1 to 3)</td></tr>
-<tr><td>12:00 on Monday 16 November 2026</td><td>hashes sent to the linkage agent (steps 4 to 10)</td></tr>
+<tr><td>12:00 on Monday 16 November 2026</td><td>hashes sent to the linkage agent (steps 4 to 9)</td></tr>
 <tr><td>14:30 on Monday 16 November 2026</td><td>go-ahead received from Jo Example</td></tr>
-<tr><td>15:00 on Monday 16 November 2026</td><td>tables sent to the merge agent (step 11)</td></tr>
+<tr><td>15:00 on Monday 16 November 2026</td><td>tables sent to the merge agent (steps 10 to 11)</td></tr>
 <tr><td>16:30 on Monday 16 November 2026</td><td>merged dataset received and stored (steps 12 and 13)</td></tr>
 <tr><td>17:00 on Monday 16 November 2026</td><td>workspace destroyed, receipt sent (step 14)</td></tr>
 </table>
@@ -121,19 +121,19 @@
 <p>pprl unlocks the secret, turns each patient's identifying details in <code class="file">site_a.clean.pprl</code> into a hash with it, and writes <code class="file">outbox/linkage/site_a.hashes.pprl</code>: each patient's study id and hash, and nothing else.</p>
 <p>Read its summary: it hashes every patient <code class="command">pprl clean</code> kept, and no others. If it shows a warning, do what the warning says.</p>
 
-<h2><span class="step">9.</span> Pack your tables</h2>
-<pre><code class="command">pprl pack</code></pre>
-<p>pprl checks the rows <code class="command">pprl select</code> kept against the project's rules again, and writes <code class="file">outbox/merge/site_a.tables.pprl</code>: those rows, with each of your ids replaced by its study id. It stays in your workspace until the go-ahead (step 11). You pack now, before your hashes leave, so that any problem with your patients or tables comes to light first. It leaves out, with a warning, the rows of a patient it has no study id for: one <code class="command">pprl clean</code> set aside, or one not in your patient file.</p>
-<p>Read its warnings, and do what each says.</p>
+<h2><span class="step">9.</span> Send your hashes</h2>
+<p>Send <code class="file">outbox/linkage/site_a.hashes.pprl</code>, from your workspace's <code class="file">outbox/</code> folder, as it is, to the linkage agent, Lee Example (<a href="mailto:lee@example.org">lee@example.org</a>), over a secure channel. This is planned for around 12:00 on Monday 16 November 2026. Send nothing else yet, and above all not your tables: no table moves until the linkage agent has deleted every copy of the hashes. Never open this file: pprl refuses a file that was opened and saved. Leave it in your <code class="file">outbox/</code> folder: pprl pack checks it (step 10).</p>
+<p>Do not run <code class="command">pprl clean</code> again once your hashes are sent: the study ids would no longer match your linkage file.</p>
 
-<h2><span class="step">10.</span> Send your hashes</h2>
-<p>Send <code class="file">outbox/linkage/site_a.hashes.pprl</code>, from your workspace's <code class="file">outbox/</code> folder, as it is, to the linkage agent, Lee Example (<a href="mailto:lee@example.org">lee@example.org</a>), over a secure channel. This is planned for around 12:00 on Monday 16 November 2026. Send nothing else yet, and above all not your tables: no table moves until the linkage agent has deleted every copy of the hashes. Never open this file: pprl refuses a file that was opened and saved.</p>
-<p>Now wait for the go-ahead from Jo Example.</p>
+<h2><span class="step">10.</span> Pack your tables</h2>
+<p>The linkage agent sends you your linkage file, <code class="file">site_a.linkage.pprl</code>, over a secure channel, around 14:00 on Monday 16 November 2026. Save it in your workspace folder, under the name it has. Never open or rename it: pprl refuses a file that was opened and saved. Then run:</p>
+<pre><code class="command">pprl pack</code></pre>
+<p>pprl checks that the linkage file was linked from the hashes you sent, checks the rows <code class="command">pprl select</code> kept against the project's rules again, and writes <code class="file">outbox/merge/site_a.tables.pprl</code>: those rows, with each of your ids replaced by a person key. A person key is made with the project's secret from the group your linkage file gives the patient, so that the same person's rows at every site get the same key. It stays in your workspace until the go-ahead (step 11). It leaves out, with a warning, the rows of a patient it has no study id for: one <code class="command">pprl clean</code> set aside, or one not in your patient file.</p>
+<p>Read its warnings, and do what each says. Then wait for the go-ahead from Jo Example.</p>
 
 <h2><span class="step">11.</span> Wait for the go-ahead, then send your tables</h2>
 <p>Do not send your tables until Jo Example gives the go-ahead, which you should receive around 14:30 on Monday 16 November 2026. Then send <code class="file">outbox/merge/site_a.tables.pprl</code>, from your workspace's <code class="file">outbox/</code> folder, as it is, to the merge agent, Max Example (<a href="mailto:max@example.org">max@example.org</a>), over a secure channel. Never send anything else from your workspace.</p>
 <p>Leave every other file in your workspace as it is: <code class="command">pprl destroy</code> deletes them all at the end of the project (step 14).</p>
-<p>Do not run <code class="command">pprl clean</code> again after the go-ahead: the study ids would no longer match the linkage.</p>
 
 <h2><span class="step">12.</span> Unpack the merged dataset</h2>
 <p>site_a is a recipient site: it receives the merged dataset, which holds every site's data. The merge agent, Max Example (<a href="mailto:max@example.org">max@example.org</a>), sends you <code class="file">site_a.merged.pprl</code> over a secure channel, expected around 16:30 on Monday 16 November 2026. It is locked to your workspace's public key, so that only your workspace can open it. Save it in your workspace as <code class="file">site_a.merged.pprl</code>, without opening it, and run:</p>

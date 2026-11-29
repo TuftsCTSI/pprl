@@ -20,6 +20,7 @@ These tests provide cryptographic assurances about the PPRL system:
 import base64
 import io
 import math
+import uuid
 from typing import TYPE_CHECKING, Any, Never, cast
 
 import anonlink
@@ -33,6 +34,7 @@ from pprl._io import read_strings_csv, read_text, write_text
 from pprl.synth import synthesize
 from tests.helpers import (
     HASH_SIZES,
+    SITES,
     SYNTH_FIELDS,
     SYNTH_ID,
     SYNTH_SECRET,
@@ -250,12 +252,15 @@ class TestSecurity:
         rc = _link.link(
             hashes=[hashes_x.name, hashes_y.name],
             threshold=0.95,
-            output="linkages_sens.pprl",
+            outputs=["x.linkage.pprl", "y.linkage.pprl"],
             report="linkage_report_sens.pprl",
             **call_kwargs(tmp_path),
         )
         assert rc == 0
-        assert len(members(tmp_path / "linkages_sens.pprl", "linkages")) == 0
+        linked = _link.linked_records(
+            [_pprl_file.read(tmp_path / f"{s}.linkage.pprl") for s in ("x", "y")]
+        )
+        assert len(linked) == 0
         assert shows(msg.LINKED_PAIR, capsys.readouterr().out)
         [finding] = members(tmp_path / "linkage_report_sens.pprl", "quality")[
             "findings"
@@ -405,7 +410,8 @@ class TestSecurity:
 
             The bundle gets ``settings``. Each file is given as a CSV file's
             text, or, for a pprl file, as its kind, its members as CSV texts,
-            and its site.
+            and its site. A tables file names a linkage file of one run of
+            link as its input.
             """
             folder = tmp_path / f"workspace_{next(counter)}"
             make_workspace(folder, role=role, **cast("dict[str, Any]", settings))
@@ -419,13 +425,31 @@ class TestSecurity:
                     member: read_strings_csv(io.StringIO(csv))
                     for member, csv in texts.items()
                 }
+                inputs = []
                 if kind == "tables":
                     frames = public_key_member(tmp_path / "keys", site) | frames
+                    inputs = [
+                        {
+                            "kind": "linkage",
+                            "id": str(uuid.UUID(int=0)),
+                            "site": site,
+                            "inputs": [
+                                {
+                                    "kind": "hashes",
+                                    "id": str(uuid.UUID(int=n)),
+                                    "site": other,
+                                    "inputs": [],
+                                }
+                                for n, other in enumerate(SITES, start=1)
+                            ],
+                        }
+                    ]
                 _pprl_file.write(
                     folder / name,
                     kind,
                     frames,
                     provenance=provenance(site),
+                    inputs=inputs,
                 )
             return folder
 
@@ -473,17 +497,10 @@ class TestSecurity:
         tables = {
             f"site_{s}.tables.pprl": (
                 "tables",
-                {"scores": f"study_id,score,date\n1,{hidden},{hidden}\n"},
+                {"scores": f"person_key,score,date\n1,{hidden},{hidden}\n"},
                 f"site_{s}",
             )
             for s in ("a", "b")
-        }
-        linked = {
-            "linkages.pprl": (
-                "linkages",
-                {"linkages": "group_id,site,study_id\n1,site_a,1\n1,site_b,1\n"},
-                None,
-            )
         }
         for strategy, settings in (
             ("take_highest", {"column": "score"}),
@@ -498,7 +515,7 @@ class TestSecurity:
             if settings["column"] == "date":
                 rules["date"] = {"tether": "score"}
             folder = workspace(
-                tables | linked,
+                tables,
                 role="merge",
                 tables={"scores": {"primary_key": ["person_id"], "column": rules}},
             )

@@ -25,7 +25,7 @@ import pandas as pd
 import pytest
 import yaml
 
-from pprl import _bundle, _hash, _locking, _pprl_file, _wording
+from pprl import _bundle, _hash, _link, _locking, _pprl_file, _wording
 from pprl import _messages as msg
 from pprl._io import (
     for_writing,
@@ -35,7 +35,7 @@ from pprl._io import (
     write_text,
 )
 from pprl._pprl_file import file_name
-from pprl._shared import STUDY_ID, Member
+from pprl._shared import GROUP_ID, PERSON_KEY, STUDY_ID, Member
 from pprl._ui import ANSI, logged_runs
 from pprl._workspace import MARKER_NAME, WorkspaceError, is_workspace
 from pprl._workspace import _write as write_marker
@@ -263,6 +263,123 @@ def public_key_member(folder: Path, site: str) -> dict:
             folder / file_name("private_key", site), public, provenance(site)
         )
     return {Member.PUBLIC_KEY: _pprl_file.read(public).members[Member.KEY]}
+
+
+def linkage_names(sites: Sequence[str] = SITES) -> list[str]:
+    """Name each of ``sites``' linkage files, as pprl link names them."""
+    return [file_name("linkage", site) for site in sites]
+
+
+def linked_groups(folder: Path, sites: Sequence[str] = SITES) -> pd.DataFrame:
+    """Read the records that link, from each of ``sites``' linkage files in ``folder``.
+
+    There is a row for each record whose group holds records at two or more
+    sites, with the columns group_id, site and study_id (see
+    _link.linked_records).
+    """
+    files = [_pprl_file.read(Path(folder) / name) for name in linkage_names(sites)]
+    return _link.linked_records(files)
+
+
+def groups_of(folder: Path, sites: Sequence[str] = SITES) -> list:
+    """List the groups in ``sites``' linkage files in ``folder``, as (site, study_id).
+
+    Each group is sorted, and so is the list, so that it doesn't depend on
+    the random group ids.
+    """
+    linked = linked_groups(folder, sites)
+    return sorted(
+        sorted(zip(group["site"], group[STUDY_ID], strict=True))
+        for _, group in linked.groupby(GROUP_ID)
+    )
+
+
+def sent_hashes(folder: Path) -> PprlFile:
+    """Read the hash file in a site workspace's outbox, which the site sent."""
+    site = read_workspace(folder).site
+    return _pprl_file.read(
+        Path(folder) / "outbox" / "linkage" / file_name("hashes", site)
+    )
+
+
+def write_linkage(
+    folder: Path,
+    groups: dict[str, str] | None = None,
+    inputs: Sequence[PprlFile] | None = None,
+) -> PprlFile:
+    """Write a site workspace's linkage file, as pprl link writes it.
+
+    Each study_id in the hash file in the site's outbox gets its group id
+    from ``groups``, or else a group id of its own. The file names
+    ``inputs`` as its hash files: by default the site's own alone, as if no
+    other site's records were linked. Return the file, as read.
+    """
+    marker = read_workspace(folder)
+    site = marker.site
+    of_site = {"project": marker.project, "set": marker.bundle_set, "site": site}
+    hashes = sent_hashes(folder)
+    study_ids = sorted(hashes.members[Member.HASHES][STUDY_ID], key=int)
+    drawn = _locking.group_ids(len(study_ids))
+    rows = pd.DataFrame(
+        {
+            STUDY_ID: study_ids,
+            GROUP_ID: [
+                (groups or {}).get(s, own)
+                for s, own in zip(study_ids, drawn, strict=True)
+            ],
+        }
+    )
+    path = Path(folder) / file_name("linkage", site)
+    _pprl_file.write(
+        path,
+        "linkage",
+        {Member.LINKAGE: rows},
+        provenance=of_site,
+        inputs=list(inputs or [hashes]),
+    )
+    return _pprl_file.read(path)
+
+
+def person_keyed(
+    rows: pd.DataFrame, linkage_file: PprlFile, secret: str = SYNTH_SECRET
+) -> pd.DataFrame:
+    """Return ``rows``, keyed by study_id, with person keys as pprl pack makes them.
+
+    The group ids come from the site's ``linkage_file``, and the key from
+    ``secret``, for the file's project and bundle set.
+    """
+    group_of = linkage_file.members[Member.LINKAGE].set_index(STUDY_ID)[GROUP_ID]
+    key = _locking.rekeying_key(secret, linkage_file.header)
+    keys = [_locking.person_key(key, group_of[s]) for s in rows[STUDY_ID]]
+    return rows.assign(**{STUDY_ID: keys}).rename(columns={STUDY_ID: PERSON_KEY})
+
+
+def write_packed(
+    path: Path,
+    tables: dict[str, pd.DataFrame],
+    linkage_file: PprlFile,
+    keys: Path,
+    secret: str = SYNTH_SECRET,
+) -> None:
+    """Write ``tables``, keyed by study_id, as the tables file pprl pack writes.
+
+    The file is for ``linkage_file``'s site, keyed by person keys (see
+    ``person_keyed``), and names the linkage file as its input. It holds the
+    public key of a key pair made for the site in the folder ``keys`` (see
+    ``public_key_member``).
+    """
+    site = linkage_file.header["site"]
+    _pprl_file.write(
+        path,
+        "tables",
+        public_key_member(keys, site)
+        | {
+            name: person_keyed(rows, linkage_file, secret)
+            for name, rows in tables.items()
+        },
+        provenance=provenance(site),
+        inputs=[linkage_file],
+    )
 
 
 def make_workspace(

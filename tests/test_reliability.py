@@ -38,7 +38,7 @@ from pprl._io import (
 from pprl._link import _candidate_pairs, _comparing
 from pprl._metrics import count_true_pairs, precision_recall
 from pprl._rules import in_order
-from pprl._shared import STUDY_ID, Member
+from pprl._shared import PERSON_KEY, STUDY_ID, Member
 from pprl._workers import worker_pool
 from pprl.synth import synthesize
 from pprl.synth.clinical_modules import MODULE_CONCEPTS, MODULES
@@ -54,11 +54,15 @@ from tests.helpers import (
     SYNTH_SECRET,
     assert_folder_matches,
     assert_output_matches,
+    assert_text_matches,
     call_kwargs,
     files_in,
+    groups_of,
+    linkage_names,
     log_of,
     make_workspace,
     members,
+    person_keyed,
     provenance,
     run_in,
     run_scenario,
@@ -68,6 +72,7 @@ from tests.helpers import (
     two_site_scenario,
     write_bundle,
     write_cleaned,
+    write_linkage,
     write_selected,
     write_yaml,
 )
@@ -126,7 +131,7 @@ EVENT_TABLES = [
 ]
 
 
-def _run_case(folder: Path, case: str) -> tuple[Path, list[str], Path]:
+def _run_case(folder: Path, case: str) -> tuple[Path, list[str], pd.DataFrame]:
     """Run a test case through synth, hash and link in ``folder``.
 
     Each site's patient file is hashed in the form clean writes, but with
@@ -134,7 +139,8 @@ def _run_case(folder: Path, case: str) -> tuple[Path, list[str], Path]:
     hashes and linkage the same every time, and the person_ids give the
     ground truth.
 
-    Return the dataset folder, the hash file names and the linkage file.
+    Return the dataset folder, the hash file names and the records that link
+    (see _link.linked_records).
     """
     shutil.copy(CONFIG_DIR / f"synth_{case}.yml", folder)
     rc = synthesize(f"synth_{case}.yml", **call_kwargs(folder))
@@ -157,32 +163,49 @@ def _run_case(folder: Path, case: str) -> tuple[Path, list[str], Path]:
         assert rc == 0, f"{case}: hash {site} returned {rc}"
         hashes.append(output)
 
-    linkages = f"{case}_linkages.pprl"
+    outputs = [f"{case}_{site}.linkage.pprl" for site in SITES]
     rc = _link.link(
         hashes=hashes,
         threshold=CASES[case],
-        output=linkages,
+        outputs=outputs,
         sites=list(SITES),
         provenance=provenance(),
         **call_kwargs(folder),
     )
     assert rc == 0, f"{case}: link returned {rc}"
-    return folder / f"synth_{case}", hashes, folder / linkages
+    linked = _link.linked_records([_pprl_file.read(folder / o) for o in outputs])
+    return folder / f"synth_{case}", hashes, linked
+
+
+def _numbered(linked: pd.DataFrame) -> str:
+    """Write the records that link as CSV text, with their groups numbered from 1.
+
+    Group ids are drawn at random, so the groups are numbered in the order
+    of their records, by site and then study_id, so that the text is the
+    same on every run.
+    """
+    order = linked.assign(
+        place=linked["site"].map(SITES.index), number=linked[STUDY_ID].astype(int)
+    ).sort_values(["place", "number"])
+    numbers = {group: str(n) for n, group in enumerate(order["group_id"].unique(), 1)}
+    rows = order.assign(group_id=order["group_id"].map(numbers))
+    rows = rows.sort_values(["group_id", "place"], key=lambda c: c.astype(int))
+    return rows[["group_id", "site", STUDY_ID]].to_csv(index=False, lineterminator="\n")
 
 
 @pytest.fixture(scope="module")
 def pipeline(
     tmp_path_factory: pytest.TempPathFactory,
-) -> Callable[[str], tuple[Path, list[Path], Path]]:
+) -> Callable[[str], tuple[Path, list[Path], pd.DataFrame]]:
     """Run each test case through synth, hash and link once per test module.
 
     Return a function that takes a case name and returns the case's dataset
-    folder, hash file paths and linkage file.
+    folder, hash file paths and the records that link.
     """
     folder = tmp_path_factory.mktemp("cases")
     runs = {}
 
-    def run(case: str) -> tuple[Path, list[Path], Path]:
+    def run(case: str) -> tuple[Path, list[Path], pd.DataFrame]:
         if case not in runs:
             dataset, hashes, linkages = _run_case(folder, case)
             runs[case] = dataset, [folder / h for h in hashes], linkages
@@ -239,7 +262,9 @@ class TestReliability:
 
     @pytest.mark.parametrize("case", CASES)
     def test_synth(
-        self, pipeline: Callable[[str], tuple[Path, list[Path], Path]], case: str
+        self,
+        pipeline: Callable[[str], tuple[Path, list[Path], pd.DataFrame]],
+        case: str,
     ) -> None:
         """Each test-case scenario produces the same patient files every time."""
         dataset, _, _ = pipeline(case)
@@ -302,7 +327,9 @@ class TestReliability:
 
     @pytest.mark.parametrize("case", CASES)
     def test_hash(
-        self, pipeline: Callable[[str], tuple[Path, list[Path], Path]], case: str
+        self,
+        pipeline: Callable[[str], tuple[Path, list[Path], pd.DataFrame]],
+        case: str,
     ) -> None:
         """Each site's patient file hashes into one hash per record."""
         dataset, hashes, _ = pipeline(case)
@@ -319,22 +346,12 @@ class TestReliability:
 
     @pytest.mark.parametrize("case", CASES)
     def test_link(
-        self, pipeline: Callable[[str], tuple[Path, list[Path], Path]], case: str
+        self,
+        pipeline: Callable[[str], tuple[Path, list[Path], pd.DataFrame]],
+        case: str,
     ) -> None:
         """Linkage finds the true pairs, judged by the scenario's ground truth."""
-        _, hashes, linkage_path = pipeline(case)
-        linkages = members(linkage_path, "linkages")
-        assert list(linkages.columns) == [
-            "group_id",
-            "site",
-            "study_id",
-            "similarity",
-        ], f"{case}: unexpected linkage columns {list(linkages.columns)}"
-        strengths = linkages.groupby("group_id")["similarity"]
-        assert (strengths.nunique() <= 1).all(), "One strength for each group"  # noqa: PD101 (per group)
-        assert (linkages["similarity"].astype(float) >= CASES[case] - 0.0005).all(), (
-            "Each group's weakest pair is at or above the threshold"
-        )
+        _, hashes, linkages = pipeline(case)
         n_true = count_true_pairs([members(h, "hashes") for h in hashes])
         if case == "disjoint":
             assert n_true == 0, "disjoint: sites should share no individual"
@@ -363,11 +380,13 @@ class TestReliability:
                 )
         for group_id, group in linkages.groupby("group_id"):
             assert group["site"].is_unique, f"{case}: group {group_id} repeats a site"
-        assert_output_matches(linkage_path, EXPECTED_DIR / f"link_{case}.csv")
+        assert_text_matches(
+            _numbered(linkages), EXPECTED_DIR / f"link_{case}.csv", "output"
+        )
 
     def test_long_steps_say_how_to_stop(
         self,
-        pipeline: Callable[[str], tuple[Path, list[Path], Path]],
+        pipeline: Callable[[str], tuple[Path, list[Path], pd.DataFrame]],
         tmp_path: Path,
         capsys: pytest.CaptureFixture[str],
         monkeypatch: pytest.MonkeyPatch,
@@ -383,7 +402,7 @@ class TestReliability:
             rc = _link.link(
                 hashes=[h.name for h in hashes],
                 threshold=CASES["exact"],
-                output=output,
+                outputs=[f"{site}.{output}" for site in SITES],
                 sites=list(SITES),
                 provenance=provenance(),
                 **call_kwargs(hashes[0].parent, output_folder=tmp_path),
@@ -400,7 +419,7 @@ class TestReliability:
         assert shows(msg.STOPPABLE, long), long
 
     def test_parallel_linkage(
-        self, pipeline: Callable[[str], tuple[Path, list[Path], Path]]
+        self, pipeline: Callable[[str], tuple[Path, list[Path], pd.DataFrame]]
     ) -> None:
         """Linkage split across processes finds the same pairs, in the same order."""
         _, hashes, _ = pipeline("typo_heavy")
@@ -945,16 +964,18 @@ class TestSelection:
         assert "for 1 patient " in output
         study_ids = members(tmp_path / "site_a.clean.pprl", "study_ids")
         assert sorted(study_ids["person_id"]) == ["1", "3"], "Only the study's"
+        assert run_in(tmp_path, ["hash"])[0] == 0
+        keyed = person_keyed(study_ids, write_linkage(tmp_path))
         rc, output = run_in(tmp_path, ["pack"])
         assert rc == 0, output
         assert "Left out 1 row of the table residence" in output, "Patient 9"
         packed = _pprl_file.read(
             tmp_path / "outbox" / "merge" / "site_a.tables.pprl"
         ).members
-        person = dict(zip(study_ids["study_id"], study_ids["person_id"], strict=True))
+        person = dict(zip(keyed[PERSON_KEY], keyed["person_id"], strict=True))
         rows = {
             name: sorted(
-                (person[r[STUDY_ID]], *r.drop(STUDY_ID)) for _, r in df.iterrows()
+                (person[r[PERSON_KEY]], *r.drop(PERSON_KEY)) for _, r in df.iterrows()
             )
             for name, df in packed.items()
             if name != Member.PUBLIC_KEY
@@ -999,6 +1020,8 @@ class TestSelection:
             provenance=clean.header,
             inputs=[_pprl_file.read(path, lazy=True)],
         )
+        assert run_in(tmp_path, ["hash"])[0] == 0
+        write_linkage(tmp_path)
         rc, output = run_in(tmp_path, ["pack"])
         assert rc == 1, output
         assert shows(msg.PACK_NOT_SELECTED, output), output
@@ -1044,21 +1067,28 @@ def _hash_file(
     return name
 
 
-def _groups(folder: Path, hashes: list[str], threshold: float) -> list:
-    """List the groups pprl link finds, as sets of (site, study_id)."""
+def _groups(
+    folder: Path, hashes: list[str], threshold: float, *, keep: bool = False
+) -> list:
+    """List the groups pprl link finds, as sets of (site, study_id).
+
+    Unless ``keep``, the linkage files are deleted once read, so that link
+    can run again.
+    """
+    sites = [_pprl_file.read_header(folder / h)["site"] for h in hashes]
     rc = _link.link(
         hashes=hashes,
         threshold=threshold,
-        output="linkages.pprl",
+        outputs=linkage_names(sites),
         provenance=provenance(),
         **call_kwargs(folder),
     )
     assert rc == 0
-    linkages = members(folder / "linkages.pprl", "linkages")
-    return sorted(
-        sorted(zip(group["site"], group["study_id"], strict=True))
-        for _, group in linkages.groupby("group_id")
-    )
+    found = groups_of(folder, sites)
+    if not keep:
+        for name in linkage_names(sites):
+            (folder / name).unlink()
+    return found
 
 
 class TestLinkageRules:
@@ -1076,6 +1106,22 @@ class TestLinkageRules:
         ]
         assert _groups(tmp_path, hashes, 0.85) == [[("site_a", "1"), ("site_b", "1")]]
 
+    def test_same_hashes_at_one_site(self, tmp_path: Path) -> None:
+        """Two records of one site never share a group id, even with the same hash.
+
+        Only one of them links to the other site's matching record, and each
+        record in the site's linkage file has a group id of its own.
+        """
+        hashes = [
+            _hash_file(tmp_path, "site_a", [(0, 99), (0, 99)]),
+            _hash_file(tmp_path, "site_b", [(0, 99)]),
+        ]
+        [group] = _groups(tmp_path, hashes, 0.85, keep=True)
+        assert [site for site, _ in group] == ["site_a", "site_b"], group
+        rows = _pprl_file.read(tmp_path / "site_a.linkage.pprl").members["linkage"]
+        assert list(rows["study_id"]) == ["1", "2"]
+        assert rows["group_id"].is_unique
+
     def test_chains(self, tmp_path: Path) -> None:
         """With three sites, a chain of two matches is grouped, but not one of three.
 
@@ -1089,7 +1135,6 @@ class TestLinkageRules:
         chain = [("site_a", "1"), ("site_b", "1"), ("site_c", "1")]
         assert _groups(tmp_path, hashes, 0.7) == [chain]
 
-        (tmp_path / "linkages.pprl").unlink()
         hashes.append(_hash_file(tmp_path, "site_d", [(60, 159)]))
         assert _groups(tmp_path, hashes, 0.7) == [chain], "site_d stays apart"
 

@@ -1,6 +1,8 @@
 """Test merge: conflict resolution, tethers, partitions and person ids."""
 
+import hashlib
 import random
+import uuid
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
 
@@ -20,7 +22,7 @@ from pprl._merge import (
     merge_table,
 )
 from pprl._pprl_file import PprlFileError, file_name
-from pprl._shared import Member
+from pprl._shared import PERSON_KEY, STUDY_ID, Member
 from tests import merge_reference
 from tests.helpers import (
     SITES,
@@ -53,12 +55,13 @@ class MergeCase:
     the first site is the one recipient, and its merged dataset file is
     written in the folder output.
 
-    When the merge runs, the linkages are written into linkages.pprl, as
-    pprl link writes them. Each site's tables are written into
-    site_X.tables.pprl, as pprl pack writes them, with the public key of a
-    key pair made for the site in keys/; a site with no tables gets a file
-    with only its key. A file that already exists is kept. The linkage file
-    names no inputs, so merge has no clean run to compare.
+    Tables are given with study_ids. When the merge runs, each site's
+    tables are written into site_X.tables.pprl, as pprl pack writes them,
+    with the public key of a key pair made for the site in keys/; a site
+    with no tables gets a file with only its key. Each study_id becomes a
+    person key (see ``person_key``), and each file names, as its input, a
+    linkage file of the case's one run of link (see ``lineage``). A file
+    that already exists is kept.
     """
 
     def __init__(self, folder: Path, sites: Iterable[str] = SITES) -> None:
@@ -66,6 +69,7 @@ class MergeCase:
         self.sites = list(sites)
         self.linked = []
         self.tables = {site: {} for site in self.sites}
+        self.hashes = {site: str(uuid.uuid4()) for site in self.sites}
 
     def link(self, *records: tuple[str, str, str]) -> MergeCase:
         """Add the records that link joined, each as (group_id, site, study_id)."""
@@ -91,10 +95,39 @@ class MergeCase:
         self.tables[site][name] = rows.astype(str)
         return self
 
-    @property
-    def linkage_rows(self) -> pd.DataFrame:
-        """Return the linkages as pprl link writes them: group_id, site, study_id."""
-        return pd.DataFrame(self.linked, columns=["group_id", "site", "study_id"])
+    def person_key(self, site: str, study_id: str) -> str:
+        """Return the person key that pack would give ``site``'s ``study_id``.
+
+        Linked records share their group's key, and every other record has a
+        key of its own.
+        """
+        groups = {(s, i): group for group, s, i in self.linked}
+        found = (site, study_id) in groups
+        named = f"group {groups[site, study_id]}" if found else f"{site} {study_id}"
+        return hashlib.sha256(named.encode()).hexdigest()
+
+    def lineage(self, site: str, hashes: dict | None = None) -> dict:
+        """Describe ``site``'s linkage file, as a tables file's input records it.
+
+        It was linked from every site's hash file, by the ids in ``hashes``
+        (the case's own by default).
+        """
+        return {
+            "kind": "linkage",
+            "id": str(uuid.uuid4()),
+            "site": site,
+            "inputs": [
+                {"kind": "hashes", "id": found, "site": other, "inputs": []}
+                for other, found in (hashes or self.hashes).items()
+            ],
+        }
+
+    def keyed(self, site: str, rows: pd.DataFrame) -> pd.DataFrame:
+        """Return ``site``'s ``rows`` with each study_id replaced by its person key."""
+        if STUDY_ID not in rows:
+            return rows
+        keys = [self.person_key(site, study_id) for study_id in rows[STUDY_ID]]
+        return rows.assign(**{STUDY_ID: keys}).rename(columns={STUDY_ID: PERSON_KEY})
 
     def run(
         self,
@@ -110,22 +143,19 @@ class MergeCase:
         Each of ``recipients`` (the case's first site by default) gets its
         own merged dataset file in the folder. Return the exit code.
         """
-        linkage_file = self.folder / file_name("linkages")
-        if not linkage_file.exists():
-            members = {"linkages": self.linkage_rows}
-            _pprl_file.write(linkage_file, "linkages", members, provenance=provenance())
         for site, members in self.tables.items():
             tables_file = self.folder / file_name("tables", site)
             if not tables_file.exists():
                 key = public_key_member(self.folder / "keys", site)
+                keyed = {name: self.keyed(site, rows) for name, rows in members.items()}
                 _pprl_file.write(
                     tables_file,
                     "tables",
-                    key | members,
+                    key | keyed,
                     provenance=provenance(site),
+                    inputs=[self.lineage(site)],
                 )
         return _merge.merge(
-            linkages=file_name("linkages"),
             sites=self.sites if sites is None else sites,
             id_column="person_id",
             tables=tables,
@@ -1006,14 +1036,11 @@ class TestRecipients:
         assert not list(tmp_path.rglob(".tmp.*"))
 
     def test_made_from_every_file(self, tmp_path: Path) -> None:
-        """Each file is made from the linkage file and every site's tables file."""
+        """Each file is made from every site's tables file, and nothing else."""
         assert self._run(self._case(tmp_path)) == 0
         expected = [
-            _pprl_file.read_header(tmp_path / file_name("linkages"))["id"],
-            *(
-                _pprl_file.read_header(tmp_path / file_name("tables", site))["id"]
-                for site in self.SITES
-            ),
+            _pprl_file.read_header(tmp_path / file_name("tables", site))["id"]
+            for site in self.SITES
         ]
         for site in self.RECIPIENTS:
             path = tmp_path / "output" / file_name("merged", site)
@@ -1072,110 +1099,63 @@ class TestRecipients:
 
 @pytest.mark.reliability
 class TestRuns:
-    """Merge joins a site's tables to the linkage only if both come from one clean run.
+    """Merge merges the sites' tables only if they come from one run of pprl link.
 
-    The tables and the hashes must come from the same run of pprl clean at
-    that site, so that they share study_ids.
+    Each tables file names its site's linkage file as its input, and that
+    file names every site's hash file. Tables packed with linkage files from
+    different runs of link have person keys that don't join.
     """
 
-    def _files(self, tmp_path: Path, clean_of_tables: dict | None) -> None:
-        """Make a linkage file of site_a's and site_b's hashes, and their tables.
-
-        Each hash file is made from its site's cleaned file. Each site's tables
-        are packed from the cleaned file that ``clean_of_tables`` gives, which
-        is the site's own by default.
-        """
-        cleaned, hashes = {}, []
-        for site in SITES:
-            cleaned[site] = _pprl_file.read(
-                tmp_path / file_name("clean", site)
-                if (tmp_path / file_name("clean", site)).exists()
-                else self._clean(tmp_path, site, file_name("clean", site))
-            )
-            hashes.append(
-                _pprl_file.read(
-                    self._write(
-                        tmp_path / file_name("hashes", site),
-                        "hashes",
-                        {"hashes": pd.DataFrame({"study_id": ["1"], "hash": ["AA=="]})},
-                        provenance=provenance(site),
-                        inputs=[cleaned[site]],
-                    )
-                )
-            )
-        self._write(
-            tmp_path / file_name("linkages"),
-            "linkages",
-            {
-                "linkages": pd.DataFrame(
-                    {
-                        "group_id": ["1", "1"],
-                        "site": list(SITES),
-                        "study_id": ["1", "1"],
-                    }
-                )
-            },
-            provenance=provenance(),
-            inputs=hashes,
-        )
-        for site in SITES:
-            source = (clean_of_tables or {}).get(site, cleaned[site])
-            self._write(
-                tmp_path / file_name("tables", site),
-                "tables",
-                public_key_member(tmp_path / "keys", site)
-                | {"scores": pd.DataFrame({"study_id": ["1"], "score": ["5"]})},
-                provenance=provenance(site),
-                inputs=[source],
-            )
-
-    @staticmethod
-    def _write(
-        path: Path,
-        kind: str,
-        members: dict,
-        *,
-        provenance: dict,
-        inputs: Iterable[PprlFile | dict] = (),
-    ) -> Path:
-        _pprl_file.write(path, kind, members, provenance=provenance, inputs=inputs)
-        return path
-
-    def _clean(self, tmp_path: Path, site: str, name: str) -> Path:
-        rows = pd.DataFrame({"study_id": ["1"], "name": ["x"]})
-        return self._write(
-            tmp_path / name,
-            "clean",
-            {"patients": rows},
-            provenance=provenance(site),
-        )
-
-    def _merge(self, tmp_path: Path) -> int:
-        """Merge the files that ``_files`` wrote, which the case keeps."""
+    def _merge(self, case: MergeCase) -> int:
         rules = {"score": ranked("take_highest", column="score")}
-        return MergeCase(tmp_path).run({"scores": by_person(rules)})
+        for site in SITES:
+            case.table("scores", site, study_id="1", score="5")
+        return case.run({"scores": by_person(rules)})
 
     def test_same_run(self, tmp_path: Path) -> None:
-        """Tables packed from the cleaned file the hashes came from are merged."""
-        self._files(tmp_path, {})
-        assert self._merge(tmp_path) == 0
+        """Tables packed with linkage files from one run of link are merged."""
+        assert self._merge(MergeCase(tmp_path)) == 0
 
     def test_other_run(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """Tables packed after a different run of clean are refused.
-
-        Their study_ids don't match the linked hashes' study_ids.
-        """
-        rerun = _pprl_file.read(self._clean(tmp_path, "site_a", "rerun.clean.pprl"))
-        self._files(tmp_path, {"site_a": rerun})
-        assert self._merge(tmp_path) == 1
+        """Tables packed with a linkage file from another run of link are refused."""
+        case = MergeCase(tmp_path)
+        other = {**case.hashes, "site_b": str(uuid.uuid4())}
+        _pprl_file.write(
+            tmp_path / file_name("tables", "site_b"),
+            "tables",
+            public_key_member(tmp_path / "keys", "site_b")
+            | {"scores": case.keyed("site_b", pd.DataFrame({STUDY_ID: ["1"]}))},
+            provenance=provenance("site_b"),
+            inputs=[case.lineage("site_b", other)],
+        )
+        assert self._merge(case) == 1
         output = capsys.readouterr().err
-        assert shows(msg.FILE_OTHER_RUN, output), output
+        assert shows(msg.MERGE_OTHER_LINKAGE, output), output
         [failed] = [
             line for line in strip_ansi(output).splitlines() if "[FAIL]" in line
         ]
-        assert "site_a tables" in failed, failed
+        assert "site_b" in failed, failed
+        assert not (tmp_path / "output").exists()
+
+    def test_not_every_site(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Tables from a run of link without every site's hashes are refused."""
+        case = MergeCase(tmp_path)
+        only = {"site_a": case.hashes["site_a"]}
+        for site in SITES:
+            _pprl_file.write(
+                tmp_path / file_name("tables", site),
+                "tables",
+                public_key_member(tmp_path / "keys", site)
+                | {"scores": case.keyed(site, pd.DataFrame({STUDY_ID: ["1"]}))},
+                provenance=provenance(site),
+                inputs=[case.lineage(site, only)],
+            )
+        assert self._merge(case) == 1
+        assert shows(msg.MERGE_OTHER_LINKAGE, capsys.readouterr().err)
         assert not (tmp_path / "output").exists()
 
 

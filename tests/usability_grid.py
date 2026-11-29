@@ -50,17 +50,18 @@ from tests.helpers import (
     as_cleaned,
     call_kwargs,
     cli_in,
+    linkage_names,
     make_workspace,
     markdown_cell,
     markdown_page,
     provenance,
-    public_key_member,
     run_scenario,
     strip_ansi,
     two_site_scenario,
     write_again,
     write_bundle,
     write_cleaned,
+    write_packed,
     write_selected,
     write_yaml,
 )
@@ -249,6 +250,9 @@ ROLES = {
 }
 FIXED_INPUTS = {
     "clean": {"patients.csv": "patients_a.csv"},
+    # The hash file as the site keeps it once sent, which its linkage file
+    # was linked from.
+    "pack": {"outbox/linkage/site_a.hashes.pprl": file_name("hashes", "site_a")},
     # The private key that site_a.tables.pprl holds the public key of, and
     # the tables file as the site keeps it once sent.
     "unpack": {
@@ -432,6 +436,13 @@ INPUTS = {
             "pack",
         ),
         Input(
+            "other-linkage",
+            "Command-specific",
+            "Linkage file of another site, project, set or run, or not as link "
+            "wrote it",
+            "pack",
+        ),
+        Input(
             "not-recipient",
             "Command-specific",
             "A site that does not receive the merged dataset",
@@ -447,7 +458,7 @@ INPUTS = {
         Input(
             "other-run",
             "Command-specific",
-            "Tables and hashes from different runs of clean",
+            "Tables packed with linkage files from different runs of link",
             "merge",
         ),
         Input("merge-data", "Command-specific", "Site data mistakes", "merge"),
@@ -640,7 +651,8 @@ def build_inputs(folder: Path) -> None:
     site_a.hashes.pprl, site_b...   their hashes
     512.hashes.pprl                 site_b's hashes with 512 bits, not 1024
     other_secret.hashes.pprl        site_b's hashes, made with another secret
-    linkages.pprl                   the two sites linked
+    site_a.linkage.pprl, site_b...  each site's linkage file, the two sites
+                                    linked
     site_a.tables.pprl, site_b...   each site's table as pack writes it
     site_a.merged.pprl              the merged dataset, as merge writes it
                                     for site_a
@@ -651,7 +663,7 @@ def build_inputs(folder: Path) -> None:
     rc = run_scenario(staging, two_site_scenario(shared=8, only_a=2, only_b=2))
     assert rc == 0, "Could not build the usability inputs"
     folder.mkdir(parents=True, exist_ok=True)
-    cleaned = {}
+    scored = {}
     for site, suffix in (("site_a", "a"), ("site_b", "b")):
         patients = read_csv_frame(staging / "scenario" / site / "patients.csv")
         write_csv_frame(patients, folder / f"patients_{suffix}.csv")
@@ -661,17 +673,10 @@ def build_inputs(folder: Path) -> None:
             folder / file_name("selected", site), site, {"scores": scores}
         )
         write_cleaned(patients, folder / file_name("clean", site), site, selected)
-        cleaned[site] = _pprl_file.read(folder / file_name("clean", site))
+        scored[site] = as_cleaned(scores)
         if site == "site_a":
             (folder / "tables").mkdir()
             write_csv_frame(scores, folder / "tables" / "scores.csv")
-        _pprl_file.write(
-            folder / file_name("tables", site),
-            "tables",
-            public_key_member(staging / "keys", site) | {"scores": as_cleaned(scores)},
-            provenance=provenance(site),
-            inputs=[cleaned[site]],
-        )
     for site, output, secret in (
         ("site_a", file_name("hashes", "site_a"), SYNTH_SECRET),
         ("site_b", file_name("hashes", "site_b"), SYNTH_SECRET),
@@ -705,14 +710,20 @@ def build_inputs(folder: Path) -> None:
     rc = _link.link(
         hashes=[file_name("hashes", site) for site in ("site_a", "site_b")],
         threshold=0.95,
-        output=file_name("linkages"),
+        outputs=linkage_names(),
         sites=["site_a", "site_b"],
         provenance=provenance(),
         **call_kwargs(folder),
     )
     assert rc == 0, "Could not link the inputs"
+    for site, rows in scored.items():
+        write_packed(
+            folder / file_name("tables", site),
+            {"scores": rows},
+            _pprl_file.read(folder / file_name("linkage", site)),
+            staging / "keys",
+        )
     rc = _merge.merge(
-        linkages=file_name("linkages"),
         sites=["site_a", "site_b"],
         id_column=SYNTH_ID,
         tables=MERGE_TABLES,

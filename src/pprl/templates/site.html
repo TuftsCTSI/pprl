@@ -8,7 +8,7 @@
 <tr><td>$time_secrets</td><td>public key sent, secret file received (steps $step_install to $step_keys)</td></tr>
 <tr><td>$time_hash</td><td>hashes sent to the linkage agent (steps $step_export_tables to $step_send_hashes)</td></tr>
 <tr><td>$time_review</td><td>go-ahead received from $contact_name</td></tr>
-<tr><td>$time_pack</td><td>tables sent to the merge agent (step $step_send_tables)</td></tr>$recipient_time
+<tr><td>$time_pack</td><td>tables sent to the merge agent (steps $step_pack to $step_send_tables)</td></tr>$recipient_time
 <tr><td>$time_destroy</td><td>workspace destroyed, receipt sent (step $step_end)</td></tr>
 </table>
 <p>All times are Eastern time.</p>
@@ -63,19 +63,19 @@ $patient_columns
 <p>pprl unlocks the secret, turns each patient's identifying details in $cleaned into a hash with it, and writes $hashes_out: each patient's study id and hash, and nothing else.</p>
 <p>Read its summary: it hashes every patient <code class="command">pprl clean</code> kept, and no others. If it shows a warning, do what the warning says.</p>
 
-<h2><span class="step">$step_pack.</span> Pack your tables</h2>
-<pre><code class="command">pprl pack</code></pre>
-<p>pprl checks the rows <code class="command">pprl select</code> kept against the project's rules again, and writes $tables_out: those rows, with each of your ids replaced by its study id. It stays in your workspace until the go-ahead (step $step_send_tables). You pack now, before your hashes leave, so that any problem with your patients or tables comes to light first. It leaves out, with a warning, the rows of a patient it has no study id for: one <code class="command">pprl clean</code> set aside, or one not in your patient file.</p>
-<p>Read its warnings, and do what each says.</p>
-
 <h2><span class="step">$step_send_hashes.</span> Send your hashes</h2>
-<p>Send $hashes_out, from your workspace's $outbox folder, as it is, to the linkage agent, $contact_linkage, over a secure channel. This is planned for around $time_hash. Send nothing else yet, and above all not your tables: no table moves until the linkage agent has deleted every copy of the hashes. Never open this file: pprl refuses a file that was opened and saved.</p>
-<p>Now wait for the go-ahead from $contact_name.</p>
+<p>Send $hashes_out, from your workspace's $outbox folder, as it is, to the linkage agent, $contact_linkage, over a secure channel. This is planned for around $time_hash. Send nothing else yet, and above all not your tables: no table moves until the linkage agent has deleted every copy of the hashes. Never open this file: pprl refuses a file that was opened and saved. Leave it in your $outbox folder: pprl pack checks it (step $step_pack).</p>
+<p>Do not run <code class="command">pprl clean</code> again once your hashes are sent: the study ids would no longer match your linkage file.</p>
+
+<h2><span class="step">$step_pack.</span> Pack your tables</h2>
+<p>The linkage agent sends you your linkage file, $linkage, over a secure channel, around $time_link. Save it in your workspace folder, under the name it has. Never open or rename it: pprl refuses a file that was opened and saved. Then run:</p>
+<pre><code class="command">pprl pack</code></pre>
+<p>pprl checks that the linkage file was linked from the hashes you sent, checks the rows <code class="command">pprl select</code> kept against the project's rules again, and writes $tables_out: those rows, with each of your ids replaced by a person key. A person key is made with the project's secret from the group your linkage file gives the patient, so that the same person's rows at every site get the same key. It stays in your workspace until the go-ahead (step $step_send_tables). It leaves out, with a warning, the rows of a patient it has no study id for: one <code class="command">pprl clean</code> set aside, or one not in your patient file.</p>
+<p>Read its warnings, and do what each says. Then wait for the go-ahead from $contact_name.</p>
 
 <h2><span class="step">$step_send_tables.</span> Wait for the go-ahead, then send your tables</h2>
 <p>Do not send your tables until $contact_name gives the go-ahead, which you should receive around $time_review. Then send $tables_out, from your workspace's $outbox folder, as it is, to the merge agent, $contact_merge, over a secure channel. Never send anything else from your workspace.</p>
 <p>Leave every other file in your workspace as it is: $destroy deletes them all at the end of the project (step $step_end).</p>
-<p>Do not run <code class="command">pprl clean</code> again after the go-ahead: the study ids would no longer match the linkage.</p>
 
 $recipient_steps<h2><span class="step">$step_end.</span> At the end of the project</h2>
 <p><strong>Do not run $destroy until $contact_name tells you that the project's transfers are complete.</strong> This is planned for shortly before $time_destroy. Then delete every copy of a file you sent or received outside your workspace, wherever it was shared, such as in your downloads folder or in messages you sent or received, emptying deleted items: your hash file above all, and your tables, your secret file and your bundle. Then, in your workspace, run:</p>

@@ -1,5 +1,9 @@
 """Run ``pprl link``: link every site's hashes into groups, one group per patient.
 
+Each group gets a random group id, and so does each record that links to
+no other. Link writes a linkage file for each site, which gives each of the
+site's study_ids its group id (see ``_write_linkages``).
+
 The command checks all of its inputs before it writes any output. It reads
 input files from ``data_folder`` and writes output to ``output_folder``.
 The CLI passes the workspace for both.
@@ -21,7 +25,7 @@ from anonlink.concurrency import split_to_chunks
 from anonlink.similarities import _dice as _dice_c
 from anonlink.solving import probabilistic_greedy_solve
 
-from . import _histogram, _pprl_file, _quality
+from . import _histogram, _locking, _pprl_file, _quality, _wording
 from . import _messages as msg
 from ._inputs import (
     check_hash_files,
@@ -32,7 +36,7 @@ from ._inputs import (
 )
 from ._io import display_name, for_writing, for_writing_together
 from ._messages import Label
-from ._shared import LINKAGE_COLUMNS, SIMILARITY, STUDY_ID, Member
+from ._shared import GROUP_ID, LINKAGE_COLUMNS, STUDY_ID, Member
 from ._ui import (
     ValidationContext,
     advance,
@@ -334,7 +338,7 @@ CHAIN_AGREEMENT = 0.5
 def link(
     hashes: list[str] | None = None,
     threshold: float | None = None,
-    output: str | None = None,
+    outputs: list[str] | None = None,
     workers: int | None = None,
     sites: list[str] | None = None,
     *,
@@ -350,9 +354,8 @@ def link(
 
     Read two or more hash files and compute the similarities between records
     at different sites. Resolve groups with probabilistic greedy solving.
-    Write the matched groups to a linkage file, which names each hash file
-    as an input. With ``report``, also write a linkage report for the
-    coordinator.
+    Write a linkage file for each site, which names every hash file as an
+    input. With ``report``, also write a linkage report for the coordinator.
 
     Parameters
     ----------
@@ -360,8 +363,9 @@ def link(
         List of 2 or more hash file names (in data_folder).
     threshold : float
         Minimum Dice similarity for a match (0.0 to 1.0).
-    output : str
-        Output filename for linkage results.
+    outputs : list of str
+        The filename of each site's linkage file, one for each hash file, in
+        the same order.
     workers : int, optional
         The number of processes to compare records in. Defaults to all CPU
         cores. Large linkages are split across them, with the same result.
@@ -385,9 +389,9 @@ def link(
         that link. A reporting link writes it into the report.
     provenance : dict, optional
         The ``project`` and bundle ``set`` that every hash file must belong
-        to, and that the linkage file is written for. Without it (as in a
+        to, and that the linkage files are written for. Without it (as in a
         sweep on its own hash files), any files are linked, and the linkage
-        file is written for the first hash file's provenance.
+        files are written for the first hash file's provenance.
 
     Returns
     -------
@@ -396,12 +400,12 @@ def link(
 
     Output schema
     -------------
-    The linkage file's ``linkages`` member has the columns group_id, site,
-    study_id, and similarity. The similarity is the group's strength, which
-    is the score of its weakest pair. There is one row per record in each
-    matched group. group_id counts up from 1, with groups ordered by their
-    first (dataset, record) index, so the output is deterministic. Groups of
-    a single record are left out.
+    Each site's linkage file is for that site, and its ``linkage`` member
+    has the columns study_id and group_id. It has one row for each of the
+    site's hashes, in study_id order. A group id is 128 random bits, drawn
+    anew for each group of linked records and for each record that links to
+    no other, so linked records at different sites share a group id and no
+    other records do.
 
     A group holds at most one record from each site, because each row of a
     site's file is a different patient. When two records from one site both
@@ -411,15 +415,13 @@ def link(
     ctx = ValidationContext()
     check_number_in_range(ctx, Label.THRESHOLD, msg.THRESHOLD_INVALID, threshold)
     workers = check_workers(ctx, workers)
-    linkages_file_path = check_output(
-        ctx, Label.OUTPUT_FILE, "output", output, output_folder
-    )
+    linkage_paths = _linkage_outputs(ctx, outputs, hashes, output_folder)
     report_path, histogram_path = _report_outputs(ctx, report, histogram, output_folder)
     hash_files = check_hash_files(ctx, hashes, data_folder, sites, provenance)
     if ctx.conclude():
         return 1
     # These are None only after a failure, which conclude has reported.
-    if threshold is None or linkages_file_path is None:
+    if threshold is None or linkage_paths is None:
         raise AssertionError
     hash_files = checked_hash_files(hash_files)
     files = [hash_file.file for hash_file in hash_files]
@@ -439,7 +441,7 @@ def link(
             return 1
     plan_steps(work(sizes, report=report_path is not None))
     stoppable("link", comparisons(sizes))
-    candidate_pairs, groups, linkages, best = _grouped(
+    candidate_pairs, groups, best = _grouped(
         hash_files, threshold, workers, sample=report_path is not None
     )
     linked = [_quality.datasets_in(group) for group in groups]
@@ -459,23 +461,21 @@ def link(
         )
     step(msg.STEP_WRITING_LINKAGE)
     written = [
-        p for p in (linkages_file_path, report_path, histogram_path) if p is not None
+        *linkage_paths,
+        *(p for p in (report_path, histogram_path) if p is not None),
     ]
     with for_writing_together(*written):
-        _pprl_file.write(
-            linkages_file_path,
-            "linkages",
-            {Member.LINKAGES: linkages},
-            provenance=provenance,
-            inputs=files,
-        )
+        _write_linkages(linkage_paths, hash_files, groups, provenance)
         if quality is not None:
             _write_report(
                 (report_path, histogram_path), quality, provenance, inputs=files
             )
     finish_progress()
     ok_user(
-        msg.WROTE_LINKAGES(groups=len(groups), output=display_name(linkages_file_path))
+        msg.WROTE_LINKAGES(
+            groups=len(groups),
+            names=_wording.listed([display_name(p) for p in linkage_paths]),
+        )
     )
     for path, wrote in (
         (report_path, msg.WROTE_LINKAGE_REPORT),
@@ -487,6 +487,30 @@ def link(
     if quality is not None:
         _log_quality(quality)
     return 0
+
+
+def _linkage_outputs(
+    ctx: ValidationContext,
+    outputs: object,
+    hashes: object,
+    output_folder: Path | str,
+) -> list[Path] | None:
+    """Check where each site's linkage file goes: one for each of ``hashes``.
+
+    None of the files may exist yet. Return their paths, in order, or None.
+    """
+    count = len(hashes) if isinstance(hashes, list) else None
+    if not isinstance(outputs, list) or (count is not None and len(outputs) != count):
+        ctx.fail(
+            Label.OUTPUT_FILE, msg.LINK_OUTPUTS_NOT_LIST(value=_wording.shown(outputs))
+        )
+        return None
+    paths = [
+        check_output(ctx, Label.OUTPUT_FILE, "outputs", name, output_folder)
+        for name in outputs
+    ]
+    found = [path for path in paths if path is not None]
+    return found if len(found) == len(paths) else None
 
 
 def _report_outputs(
@@ -554,11 +578,10 @@ def _grouped(
 ) -> tuple:
     """Compare each file's hashes and link them into groups.
 
-    Return the candidate pairs (see _candidate_pairs), the groups of two or
-    more records, and the linkage file's table of them (see _linkages). If
-    ``sample`` is set, also return the sample for near misses (see
-    _sampled_best); otherwise None. Any worker processes start once and serve
-    both comparisons.
+    Return the candidate pairs (see _candidate_pairs) and the groups of two
+    or more records. If ``sample`` is set, also return the sample for near
+    misses (see _sampled_best); otherwise None. Any worker processes start
+    once and serve both comparisons.
     """
     hashes = [hash_file.hashes for hash_file in hash_files]
     sizes = [len(h) for h in hashes]
@@ -572,41 +595,89 @@ def _grouped(
         )
         # anonlink's compiled solver returns groups in an order that
         # depends on memory addresses, so it varies between runs. Sort
-        # records within each group, then the groups themselves, so
-        # group_ids are stable.
+        # records within each group, then the groups themselves, so that
+        # the report's figures are the same on every run.
         groups = sorted(tuple(sorted(group)) for group in groups if len(group) > 1)
-        linkages = _linkages(hash_files, candidate_pairs, groups)
 
         best = None
         if sample:
             step(msg.STEP_BEST_SCORES, _sampled_pairs(sizes))
             best = _sampled_best(compare, sizes, groups, workers)
-    return candidate_pairs, groups, linkages, best
+    return candidate_pairs, groups, best
 
 
-def _linkages(
-    hash_files: list[HashFile], candidate_pairs: tuple, groups: list
-) -> pd.DataFrame:
-    """Build the linkage file's ``linkages`` member.
+def _group_ids(hash_files: list[HashFile], groups: list) -> list[np.ndarray]:
+    """Give every record of every file its group id, file by file.
 
-    There is one row for each record of each group. Groups are numbered from
-    1 in order, and each row has its group's strength.
+    The records of a group share one random group id. Each record in no
+    group gets one of its own. Return each file's group ids, in its order.
     """
-    sizes = [len(hash_file.hashes) for hash_file in hash_files]
-    strengths, _ = _quality.group_strengths(candidate_pairs, groups, sizes)
-    rows = [
-        (
-            group_id,
-            hash_files[dataset_idx].site,
-            hash_files[dataset_idx].rows[STUDY_ID].iloc[record_idx],
-            f"{strength:.3f}",
+    sizes = [len(hash_file.rows) for hash_file in hash_files]
+    places = [np.full(size, -1, np.int64) for size in sizes]
+    for place, group in enumerate(groups):
+        for dataset, record in group:
+            places[dataset][record] = place
+    count = len(groups)
+    for found in places:
+        unlinked = found < 0
+        found[unlinked] = np.arange(count, count + int(unlinked.sum()))
+        count += int(unlinked.sum())
+    ids = np.array(_locking.group_ids(count), dtype=object)
+    return [ids[found] for found in places]
+
+
+def _study_id_order(study_ids: pd.Series) -> pd.Series:
+    """Return the sort key of ``study_ids``: as numbers, if every one is a number.
+
+    >>> list(_study_id_order(pd.Series(["10", "9"])))
+    [10, 9]
+    """
+    numbers = pd.to_numeric(study_ids, errors="coerce")
+    return study_ids if numbers.isna().any() else numbers
+
+
+def _write_linkages(
+    paths: list[Path],
+    hash_files: list[HashFile],
+    groups: list,
+    provenance: dict,
+) -> None:
+    """Write each site's linkage file, at its place in ``paths``.
+
+    Each file is for its hash file's site. Its ``linkage`` member gives each
+    of the site's study_ids its group id (see _group_ids), in study_id
+    order. Every file names every hash file as an input.
+    """
+    files = [hash_file.file for hash_file in hash_files]
+    for path, hash_file, ids in zip(
+        paths, hash_files, _group_ids(hash_files, groups), strict=True
+    ):
+        rows = pd.DataFrame(
+            {STUDY_ID: hash_file.rows[STUDY_ID].to_numpy(), GROUP_ID: ids},
+            columns=list(LINKAGE_COLUMNS),
+        ).sort_values(STUDY_ID, key=_study_id_order, kind="stable")
+        _pprl_file.write(
+            path,
+            "linkage",
+            {Member.LINKAGE: rows},
+            provenance={**provenance, "site": hash_file.site},
+            inputs=files,
         )
-        for group_id, (group, strength) in enumerate(
-            zip(groups, strengths, strict=True), start=1
-        )
-        for dataset_idx, record_idx in group
+
+
+def linked_records(linkage_files: list[_pprl_file.PprlFile]) -> pd.DataFrame:
+    """Join the sites' linkage files into the records that link, by group.
+
+    Return one row for each record whose group holds records at two or more
+    of the files' sites, with the columns group_id, site and study_id. A
+    sweep judges a linkage by these rows, as does a test.
+    """
+    frames = [
+        linkage_file.members[Member.LINKAGE].assign(site=linkage_file.header["site"])
+        for linkage_file in linkage_files
     ]
-    return pd.DataFrame(rows, columns=[*LINKAGE_COLUMNS, SIMILARITY])
+    rows = pd.concat(frames, ignore_index=True)[[GROUP_ID, "site", STUDY_ID]]
+    return rows[rows.duplicated(GROUP_ID, keep=False)].reset_index(drop=True)
 
 
 def _sampled_best(

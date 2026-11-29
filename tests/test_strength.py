@@ -15,7 +15,7 @@ import pytest
 from bitarray import bitarray
 from clkhash.serialization import deserialize_bitarray
 
-from pprl import _hash, _histogram, _link, _pprl_file, _quality, _ui
+from pprl import _hash, _histogram, _link, _pprl_file, _quality
 from pprl import _messages as msg
 from pprl._bundle import bundle_name
 from pprl._commands import HISTOGRAM
@@ -31,6 +31,8 @@ from tests.helpers import (
     THRESHOLD,
     call_kwargs,
     hash_both_sites,
+    linkage_names,
+    linked_groups,
     make_workspace,
     provenance,
     run_in,
@@ -38,7 +40,6 @@ from tests.helpers import (
     synthesize_sites,
     two_site_scenario,
 )
-from tests.test_merge import ONE_PERSON, MergeCase, by_person, ranked
 from tests.test_usability import style_problems
 
 if TYPE_CHECKING:
@@ -224,8 +225,8 @@ class TestBestScores:
 REPORT = file_name("linkage_report")
 
 
-def _linked(tmp_path: Path, *, report: bool, shared: int = 490) -> PprlFile:
-    """Link two synthetic sites' hashes, and return the linkage file.
+def _linked(tmp_path: Path, *, report: bool, shared: int = 490) -> list[PprlFile]:
+    """Link two synthetic sites' hashes, and return each site's linkage file.
 
     Each site has ``shared`` patients in common, and 10 of its own. With
     ``report``, link also writes its linkage report (see ``_reported``) and
@@ -236,7 +237,7 @@ def _linked(tmp_path: Path, *, report: bool, shared: int = 490) -> PprlFile:
     rc = _link.link(
         hashes=[file_name("hashes", s) for s in SITES],
         threshold=0.95,
-        output=file_name("linkages"),
+        outputs=linkage_names(),
         sites=list(SITES),
         report=REPORT if report else None,
         histogram=HISTOGRAM if report else None,
@@ -245,7 +246,7 @@ def _linked(tmp_path: Path, *, report: bool, shared: int = 490) -> PprlFile:
         **call_kwargs(tmp_path),
     )
     assert rc == 0
-    return _pprl_file.read(tmp_path / file_name("linkages"))
+    return [_pprl_file.read(tmp_path / name) for name in linkage_names()]
 
 
 def _reported(folder: Path) -> dict:
@@ -268,30 +269,31 @@ def _save_report(folder: Path, quality: dict | None = None) -> None:
 
 
 class TestLinkageFile:
-    """The strength the linkage file keeps, and the quality the report keeps."""
+    """The groups each site's linkage file keeps, and the quality the report keeps."""
 
-    def test_strength_and_quality(
+    def test_groups_and_quality(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """The linkage file gives each group's strength; the report, what link found.
+        """Each linkage file gives its study_ids' groups; the report, what link found.
 
-        The linkage file holds no quality, and the report no record. Link
-        links nearly every record of each site here, which is a finding in
-        the report, never a warning at link.
+        No linkage file holds a strength or a quality, and the report no
+        record. Link links nearly every record of each site here, which is a
+        finding in the report, never a warning at link.
         """
-        linkage = _linked(tmp_path, report=True)
-        rows = linkage.members["linkages"]
-        assert list(rows.columns) == ["group_id", "site", "study_id", "similarity"]
-        assert (rows["similarity"].astype(float) >= 0.95).all()
-        assert list(linkage.members) == ["linkages"]
+        files = _linked(tmp_path, report=True)
+        for linkage in files:
+            assert list(linkage.members) == ["linkage"]
+            rows = linkage.members["linkage"]
+            assert list(rows.columns) == ["study_id", "group_id"], "No strength"
         report = _pprl_file.read(tmp_path / REPORT, "linkage_report")
         assert list(report.members) == ["quality"], "Counts only"
-        assert report.header["project"] == linkage.header["project"]
-        assert report.header["set"] == linkage.header["set"]
+        for linkage in files:
+            assert report.header["project"] == linkage.header["project"]
+            assert report.header["set"] == linkage.header["set"]
         quality = _reported(tmp_path)
         assert quality["review_band"] == [0.9, 1.0]
         [pair] = quality["pairs"]
-        assert pair["linked"] == rows["group_id"].nunique()
+        assert pair["linked"] == linked_groups(tmp_path)["group_id"].nunique()
         assert pair["near"]["site_a"]["sample"] == 500, "every record of a small site"
         assert quality["expected_overlap"] == 0.2
         [finding] = quality["findings"]
@@ -326,31 +328,13 @@ class TestLinkageFile:
     def test_without_report(self, tmp_path: Path) -> None:
         """Without a report (as in a sweep), link writes no linkage report.
 
-        Nor does it write a histogram. The linkage file still gives each
-        group's strength.
+        Nor does it write a histogram. It still writes each site's linkage
+        file.
         """
-        linkage = _linked(tmp_path, report=False)
+        files = _linked(tmp_path, report=False)
         assert not (tmp_path / REPORT).exists()
         assert not (tmp_path / HISTOGRAM).exists()
-        assert "similarity" in linkage.members["linkages"].columns
-
-    def test_merge(self, tmp_path: Path) -> None:
-        """Merge never writes a group's strength."""
-        case = MergeCase(tmp_path).link(*ONE_PERSON)
-        rows = case.linkage_rows
-        _pprl_file.write(
-            tmp_path / file_name("linkages"),
-            "linkages",
-            {"linkages": rows.assign(similarity="0.991")},
-            provenance=provenance(),
-        )
-        for site, study_id in (("site_a", "p1"), ("site_b", "p2")):
-            case.table("scores", site, study_id=study_id, score="5")
-        rules = {"score": ranked("take_highest", column="score")}
-        with _ui.run_log(tmp_path / "merge.log", "merge agent", "pprl merge"):
-            rc = case.run({"scores": by_person(rules)})
-        assert rc == 0
-        assert "similarity" not in read_text(case.unlocked() / "scores.csv")
+        assert [linkage.header["site"] for linkage in files] == list(SITES)
 
 
 class TestFalsePairs:
@@ -545,7 +529,7 @@ class TestSameSecret:
         rc = _link.link(
             hashes=[file_name("hashes", s) for s in SITES],
             threshold=0.95,
-            output=file_name("linkages"),
+            outputs=linkage_names(),
             sites=list(SITES),
             report=REPORT,
             histogram=HISTOGRAM,
@@ -557,7 +541,7 @@ class TestSameSecret:
         assert shows(msg.LINK_OTHER_SECRET, captured.err), captured.err
         assert shows(msg.NOTHING_WRITTEN, captured.err), captured.err
         assert not shows(msg.LINKED_PAIR, captured.out), "Nothing was compared"
-        assert not (cleaned / file_name("linkages")).exists()
+        assert not any((cleaned / name).exists() for name in linkage_names())
         assert not (cleaned / REPORT).exists()
         assert not (cleaned / HISTOGRAM).exists()
         for site in SITES:
@@ -591,7 +575,7 @@ class TestSameSecret:
             rc = _link.link(
                 hashes=[file_name("hashes", s) for s in SITES],
                 threshold=0.95,
-                output=file_name("linkages"),
+                outputs=linkage_names(),
                 sites=list(SITES),
                 report=REPORT,
                 secret_check=secret_check,
@@ -605,7 +589,7 @@ class TestSameSecret:
         assert quality["secret_check"] is False
         assert quality["pairs"][0]["bit_correlation"] is None
         for name in (
-            file_name("linkages"),
+            *linkage_names(),
             REPORT,
             *(file_name("hashes", s) for s in SITES),
         ):
