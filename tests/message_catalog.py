@@ -200,7 +200,9 @@ def render_markdown() -> str:
         (
             "Every message a user can see is defined in src/pprl/_messages.py; this "
             "page lists them for review. A problem's fix is shown on the line "
-            "after it, after [IDEA]. Words in {braces} are "
+            "after it, after [IDEA]. In a table of problems, the fixes follow "
+            "the line that ends it, each after the label of its problem. Words "
+            "in {braces} are "
             "filled in with the details of each case: names of files, columns and "
             "settings, counts and row numbers, but never a value from a patient "
             "file, an id of any kind, or the secret. A count is shown with "

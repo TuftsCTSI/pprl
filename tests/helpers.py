@@ -805,16 +805,24 @@ def strip_ansi(text: str) -> str:
 def shows(message: Message | str, output: str) -> bool:
     """Tell whether ``output`` shows ``message``, however its lines are laid out.
 
-    ``message`` is a Message, with any details, or plain text.
+    ``message`` is a Message, with any details, or plain text. Its fix may
+    come straight after its text, or, in a table, after the summary and the
+    labels of its problems.
     """
     output = " ".join(strip_ansi(output).split())
     if not isinstance(message, _wording.Message):
         return " ".join(message.split()) in output
+
+    def pattern(template: str) -> str:
+        return _wording.template_pattern(" ".join(template.split()))
+
     # A problem with the settings shows the coordinator's fix in the commands
     # on the project, and the user's fix in the others (see Message).
     for fix in dict.fromkeys((message.user_fix, message.fix)):
-        template = message.text + (" " + _wording.FIX_PREFIX + fix if fix else "")
-        if re.search(_wording.template_pattern(" ".join(template.split())), output):
+        later = re.escape(_wording.FIX_PREFIX) + "(?:.*?: )?" + pattern(fix)
+        if re.search(
+            pattern(message.text) + (f"(?: .*?)? {later}" if fix else ""), output
+        ):
             return True
     return False
 

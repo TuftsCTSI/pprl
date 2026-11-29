@@ -126,10 +126,11 @@ def style_problems(
 
     * no full path, except one the user gave (``shows_paths``)
     * no Python or library internals, such as "NoneType" or "['"
-    * every problem that halts a command (FAIL, STOP) is followed straight
-      away by its fix, an [IDEA] line, except the summary that ends a
-      rejected run
-    * a rejected run ends with a [STOP] message, and its fix if it has one
+    * every [STOP] is followed immediately by its fix, an [IDEA] line,
+      except the summary that ends a table of problems
+    * in a table, each [FAIL] is followed by another [FAIL] or the summary,
+      and its label is named by an [IDEA] line after the summary
+    * a rejected run ends with a [STOP] message, and its fixes if it has any
     """
     problems = [f"shows {fragment!r}" for fragment in _INTERNALS if fragment in output]
     problems.extend(
@@ -139,14 +140,46 @@ def style_problems(
     )
     messages = _messages(output)
     summary = msg.NOTHING_WRITTEN()
+    labels: list[str] = []  # The labels of the table's [FAIL] lines so far
     for i, (tag, text) in enumerate(messages):
-        following = messages[i + 1][0] if i + 1 < len(messages) else None
-        if tag in ("FAIL", "STOP") and summary not in text and following != "IDEA":
+        following, after = messages[i + 1] if i + 1 < len(messages) else (None, "")
+        if tag == "FAIL":
+            labels.append(text.removeprefix("[FAIL] ").partition(": ")[0])
+            if following != "FAIL" and summary not in after:
+                problems.append(f"is not followed by the table's end: {text!r}")
+        elif tag == "STOP" and summary in text:
+            fixes = [
+                fix.removeprefix("[IDEA] ").partition(": ")[0]
+                for _, fix in _following_ideas(messages, i)
+            ]
+            problems.extend(
+                f"has no fix after the summary: {label!r}"
+                for label in labels
+                if not any(_names(fix, label) for fix in fixes)
+            )
+            labels = []
+        elif tag == "STOP" and following != "IDEA":
             problems.append(f"has no fix: {text!r}")
     problems_shown = [tag for tag, _ in messages if tag != "IDEA"]
     if rejected and (not problems_shown or problems_shown[-1] != "STOP"):
         problems.append("a rejected run does not end with a [STOP] message")
     return problems
+
+
+def _following_ideas(messages: list[tuple[str, str]], i: int) -> list[tuple[str, str]]:
+    """Return the [IDEA] messages that immediately follow ``messages[i]``."""
+    ideas = []
+    for message in messages[i + 1 :]:
+        if message[0] != "IDEA":
+            break
+        ideas.append(message)
+    return ideas
+
+
+def _names(labels: str, label: str) -> bool:
+    """Tell whether ``labels``, as a table's [IDEA] line joins them, has ``label``."""
+    joint = "(, | and )"
+    return bool(re.fullmatch(f"(.+{joint})?{re.escape(label)}({joint}.+)?", labels))
 
 
 class TestUsability:
@@ -219,7 +252,10 @@ class TestUsability:
             (msg.UNEXPECTED_COLUMNS, "Extra columns"),
         ):
             assert shows(message, errors), f"{what} should be reported"
-        assert errors.rstrip().endswith(msg.NOTHING_WRITTEN()), (
+        problems = [
+            text for tag, text in _messages(strip_ansi(errors)) if tag != "IDEA"
+        ]
+        assert problems[-1].endswith(msg.NOTHING_WRITTEN()), (
             "The table should end by saying that nothing was written"
         )
 
@@ -303,25 +339,26 @@ class TestLayout:
     def test_fixes_in_table(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """In a table, each fix follows its problem, and lines up with its detail.
+        """In a table, the fixes follow the summary, in the order of the problems.
 
-        This holds after a long label, which has a line of its own. The log
-        holds the same lines, with no colour codes.
+        Each line's text starts at the text column, whatever the length of its
+        label. A fix that two problems share is shown once, after both of
+        their labels. The log holds the same lines, with no colour codes.
         """
-        long_label = "a label longer than the label column"
+        long_label = "a label longer than twenty-two characters"
         ctx = _ui.ValidationContext()
         with _ui.run_log(tmp_path / "site.log", "site participant", "pprl hash"):
             ctx.fail("output file", _wording.Message("It exists.", "Move it.")())
             ctx.fail(long_label, _wording.Message("It is missing.", "Put it here.")())
+            ctx.fail("patients file", _wording.Message("It is empty.", "Move it.")())
             ctx.conclude()
-        detail = " " * (_ui.TEXT_COLUMN + _ui._LABEL_WIDTH + 1)
         expected = [
-            "[FAIL] output file" + " " * (_ui._LABEL_WIDTH - 11) + " It exists.",
-            "[IDEA]" + detail[6:] + "Move it.",
-            f"[FAIL] {long_label}",
-            detail + "It is missing.",
-            "[IDEA]" + detail[6:] + "Put it here.",
+            "[FAIL] output file: It exists.",
+            f"[FAIL] {long_label}: It is missing.",
+            "[FAIL] patients file: It is empty.",
             f"[STOP] {msg.NOTHING_WRITTEN()}",
+            "[IDEA] output file and patients file: Move it.",
+            f"[IDEA] {long_label}: Put it here.",
         ]
         assert strip_ansi(capsys.readouterr().err).splitlines() == expected
         logged = read_text(tmp_path / "site.log").splitlines()
@@ -389,25 +426,42 @@ class TestLayout:
         """In a terminal, a long message is wrapped at the terminal's width.
 
         Each wrapped line starts at the text column, and the fix starts with
-        its tag. The log keeps the message as one line.
+        its tag. This holds for a row of a table too. The log keeps each
+        message as one line.
         """
         terminal = _Terminal()
         monkeypatch.setattr(sys, "stdout", terminal)
+        monkeypatch.setattr(sys, "stderr", terminal)
         monkeypatch.setattr(
             shutil, "get_terminal_size", lambda *_: os.terminal_size((60, 24))
         )
-        text = "word " * 40
+        text = ("word " * 40).strip()
+        ctx = _ui.ValidationContext()
         with _ui.run_log(
             tmp_path / "integration.log", "integration agent", "pprl link"
         ):
-            _ui.warn_user(_wording.Message(text.strip(), "Do this.")())
+            _ui.warn_user(_wording.Message(text, "Do this.")())
+            ctx.fail("output file", _wording.Message(text, "Move it.")())
+            ctx.conclude()
         shown = strip_ansi(terminal.getvalue()).splitlines()
-        assert len(shown) > 2, shown
         assert all(len(line) <= 60 for line in shown), shown
-        assert all(line.startswith(" " * _ui.TEXT_COLUMN) for line in shown[1:-1])
-        assert shown[-1] == "[IDEA] Do this.", shown
+        tagged = [i for i, line in enumerate(shown) if line.startswith("[")]
+        assert [shown[i][:6] for i in tagged] == [
+            "[WARN]",
+            "[IDEA]",
+            "[FAIL]",
+            "[STOP]",
+            "[IDEA]",
+        ], shown
+        assert tagged[1] > 1, shown  # The [WARN] wraps.
+        assert tagged[3] > tagged[2] + 1, shown  # So does the [FAIL].
+        wrapped = [*range(1, tagged[1]), *range(tagged[2] + 1, tagged[3])]
+        assert all(shown[i].startswith(" " * _ui.TEXT_COLUMN) for i in wrapped), shown
+        assert shown[tagged[1]] == "[IDEA] Do this.", shown
+        assert shown[-1] == "[IDEA] output file: Move it.", shown
         logged = read_text(tmp_path / "integration.log").splitlines()
-        assert f"[WARN] {text.strip()}" in logged, logged
+        assert f"[WARN] {text}" in logged, logged
+        assert f"[FAIL] output file: {text}" in logged, logged
 
     def test_not_wrapped_elsewhere(self, capsys: pytest.CaptureFixture[str]) -> None:
         """Output that is not a terminal keeps one line per line of the message.

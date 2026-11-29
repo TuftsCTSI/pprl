@@ -19,9 +19,9 @@ column, called the text column:
     [IDEA] What may fix the problem above it           bright cyan
 
 [FAIL] and [STOP] are problems that halt a command, and each is followed by
-an [IDEA] line, except the [STOP] that ends a table of problems, whose fixes
-are on the [FAIL] lines above it. A [WARN] may have an [IDEA] line. [OK],
-[DONE], [NOTE] and [Y/N?] have none.
+an [IDEA] line, except the [STOP] that ends a table of problems, which is
+followed by the fixes of the [FAIL] lines above it. A [WARN] may have an
+[IDEA] line. [OK], [DONE], [NOTE] and [Y/N?] have none.
 
 A message's fix is the line of its text that starts with the [IDEA] tag
 (see _wording.FIX_PREFIX). It is shown with its tag at the tag column:
@@ -29,21 +29,28 @@ A message's fix is the line of its text that starts with the [IDEA] tag
     [STOP] Cannot find the cleaned patient file x.clean.pprl in this workspace.
     [IDEA] Put it in this workspace, with exactly that name.
 
-When a command's checks find problems, they are shown in a table, using the
-same tag column. Each fix's text lines up with its problem's detail. The
-table ends with a [STOP] line saying that nothing was written. Checks that
-pass show nothing:
+When a command's checks find problems, they are shown in a table. Each
+[FAIL] line is a problem's label, a colon, and its detail. The table ends
+with a [STOP] line saying that nothing was written, and then the fixes, in
+the order of the [FAIL] lines, each after the label of its problem. A fix
+that several problems share is shown once, after all of their labels.
+Checks that pass show nothing. In a terminal 80 columns wide:
 
-    [FAIL] fields                 The config file has no `fields`.
-    [IDEA]                        Write `fields` as ...
+    [FAIL] output file: site_a.hashes.pprl already exists, and pprl never replaces a
+           file or folder.
+    [FAIL] patients file: Cannot find the cleaned patient file
+           nonexistent.clean.pprl in this workspace.
     [STOP] Nothing was written.
+    [IDEA] output file: Move or delete the earlier site_a.hashes.pprl.
+    [IDEA] patients file: Put it in this workspace, with exactly that name.
 
-Every other line of a message, and every untagged line (such as inspect's
-block), starts at the text column. Only a tag ever appears left of the text
-column. In a terminal, a line too long for the terminal is wrapped at its
-width (at most WRAP_AT_MOST), and each wrapped line is indented to line up
-with the text above it. The log, and output that is not a terminal, keep one
-line per line of the message.
+Every line's text starts at the text column, after its tag, and so does
+every other line of a message, and every untagged line (such as inspect's
+block). Only a tag ever appears left of the text column. In a terminal, a
+line too long for the terminal is wrapped at its width (at most
+WRAP_AT_MOST), and each wrapped line is indented to line up with the text
+above it. The log, and output that is not a terminal, keep one line per
+line of the message.
 
 ``with silenced():`` hides all output. Commands that run other commands as
 steps of their own (sweep, check) use it.
@@ -101,7 +108,6 @@ if TYPE_CHECKING:
 
 _TAG_WIDTH = 6  # Every tag: [XXXX]
 TEXT_COLUMN = _TAG_WIDTH + 1  # Where the text of every line starts
-_LABEL_WIDTH = 22  # Width of the label column in check tables
 WRAP_AT_MOST = 100  # Wrap at the terminal's width, but never wider than this
 # Each tag's (color, style).
 _TAGS = {
@@ -769,42 +775,49 @@ class ValidationContext:
         """Return the detail of the first problem, or None."""
         return self.rows[0][1] if self.rows else None
 
-    def report(self) -> None:
-        """Show the rows that have not been shown yet, on stderr."""
+    def report(self) -> list[str]:
+        """Show the rows that have not been shown yet, on stderr, without their fixes.
+
+        Return the fixes, each as its problems' labels and the fix, for
+        ``conclude`` to show after the summary. A fix that several rows share
+        is returned once, after their labels.
+        """
         rows = self.rows[self._reported :]
         self._reported = len(self.rows)
         if _state.silent or not rows:
-            return
+            return []
         _stop_bar()
-        indent = TEXT_COLUMN + _LABEL_WIDTH + 1
+        fixes: dict[str, list[str]] = {}
         for label, detail in rows:
-            prefix = _tag("FAIL")
-            width = len(_wording.shown_text(label))
-            if width > _LABEL_WIDTH:
-                # A long label gets a line of its own.
-                _emit(prefix + label, error=True)
-                prefix, shown, width = " " * TEXT_COLUMN, "", 0
-            else:
-                shown = label
-            padding = " " * (_LABEL_WIDTH - width)
-            _emit(
-                f"{prefix}{shown}{padding} {_indented(detail, indent)}",
-                error=True,
-                hang=indent,
-            )
+            lines, fix = [], None
+            for line in detail.split("\n"):
+                if fix is None and line.startswith(_wording.FIX_PREFIX):
+                    fix = line.removeprefix(_wording.FIX_PREFIX)
+                else:
+                    lines.append(line)
+            _tagged("FAIL", f"{label}: " + "\n".join(lines), error=True)
+            if fix is not None:
+                labels = fixes.setdefault(fix, [])
+                if label not in labels:
+                    labels.append(label)
+        return [
+            f"{_wording.listed_and(labels)}: {fix}" for fix, labels in fixes.items()
+        ]
 
     def conclude(self) -> bool:
-        """Print the table, ending with the summary if anything failed.
+        """Print the table, ending with the summary and the fixes if anything failed.
 
         Return whether anything failed.
 
         A command checks all of its inputs, then runs
         ``if ctx.conclude(): return 1`` before it writes anything.
         """
-        self.report()
+        fixes = self.report()
         if not self.has_failures:
             return False
         error_user(msg.NOTHING_WRITTEN())
+        for fix in fixes:
+            _tagged("IDEA", fix, error=True)
         return True
 
 
