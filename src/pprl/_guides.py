@@ -442,7 +442,7 @@ def _values(
         "contact": _person(contact),
         # Whom each role sends files to
         **{f"contact_{r}": _person(contacts[r]) for r in CONTACT_ROLES},
-        "install": code(f"uv tool install {wheel}", "command"),
+        "install": code(f"uv tool install --compile-bytecode {wheel}", "command"),
         "folder": code(workspace_name(project["name"], role, site), "file"),
         "init": code("pprl init", "command"),
         "destroy": code("pprl destroy", "command"),

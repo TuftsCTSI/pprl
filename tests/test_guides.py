@@ -201,7 +201,7 @@ def _command_problems(command: str, role: str) -> str | None:
     words = command.split()
     if words[0] == "pprl":
         return _pprl_problem(words, role)
-    if words[:3] == ["uv", "tool", "install"] and len(words) == 4:
+    if words[:4] == ["uv", "tool", "install", "--compile-bytecode"] and len(words) == 5:
         return None
     return "not a command"
 
