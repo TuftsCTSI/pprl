@@ -185,6 +185,13 @@ PPRL = [
     ),
     Case(
         "pprl",
+        "unknown-command",
+        "ran pprl help",
+        (msg.UNKNOWN_COMMAND, "help"),
+        argv=("help",),
+    ),
+    Case(
+        "pprl",
         "version",
         "ran pprl --version",
         f"pprl {version('pprl')}",

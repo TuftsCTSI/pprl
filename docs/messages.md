@@ -47,7 +47,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 
 | Message | [IDEA] |
 | --- | --- |
-| {program} has no command {command}. | Use one of: {commands}. |
+| {program} {command} is not a command. | Run {program} on its own to see every command. |
 | {command} needs {missing} on the command line. | Write it as {example}. |
 | {command} was given more than it reads: {extra}. | Write it as {example}. |
 | pprl could not read the command line ({detail}). | Run pprl alone to see the commands. |

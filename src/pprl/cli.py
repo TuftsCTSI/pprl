@@ -574,11 +574,7 @@ def _parse_and_run(
     """Parse the command line, run its command (see ``main``), return the exit code."""
     if argv and not argv[0].startswith("-") and argv[0] not in _COMMANDS:
         return fail(
-            msg.UNKNOWN_COMMAND(
-                program=parser.prog,
-                command=_wording.supplied(argv[0]),
-                commands=_wording.listed(_COMMANDS),
-            )
+            msg.UNKNOWN_COMMAND(program=parser.prog, command=_wording.supplied(argv[0]))
         )
     try:
         args = parser.parse(argv)

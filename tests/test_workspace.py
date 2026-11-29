@@ -126,11 +126,13 @@ class TestWorkspaceChecks:
     def test_unknown_command_outside(self, tmp_path: Path) -> None:
         """A command pprl does not have is refused as unknown.
 
-        This holds outside a workspace too, and nothing is written.
+        This holds outside a workspace too, and nothing is written. The
+        refusal points to pprl on its own, and lists no command.
         """
         rc, output = run_in(tmp_path, ["nonexistent"])
         assert rc == 1, output
         assert shows(msg.UNKNOWN_COMMAND, output), output
+        assert "select, clean" not in output, output
         assert not shows(msg.NOT_A_WORKSPACE, output), output
         assert files_in(tmp_path) == [], "Nothing is written, not even a log"
 

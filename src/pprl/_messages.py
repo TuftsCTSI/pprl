@@ -171,8 +171,8 @@ begin_section("Command line")
 # ---------------------------------------------------------------------------
 
 UNKNOWN_COMMAND = Message(
-    "{program} has no command {command}.",
-    "Use one of: {commands}.",
+    "{program} {command} is not a command.",
+    "Run {program} on its own to see every command.",
 )
 MISSING_ARGUMENTS = Message(
     "{command} needs {missing} on the command line.",
