@@ -583,4 +583,4 @@ Every workspace now holds only its receipt. In a real project, the only copy of 
 
 ## Next steps
 
-`make demo` (or `uv run python -m tests.playground demo`) runs a project like this one automatically, and `make try` (or `uv run python -m tests.playground list`) lists individual usability scenarios to run. The README lists various commands you can run. [roles.md](roles.md) sets out who receives what in a project, which roles one person may hold together, and what pprl's encryption protects.
+`uv run python -m tests.playground demo` runs a project like this one automatically, and `uv run python -m tests.playground list` lists individual usability scenarios to run. The README lists various commands you can run. [roles.md](roles.md) sets out who receives what in a project, which roles one person may hold together, and what pprl's encryption protects.

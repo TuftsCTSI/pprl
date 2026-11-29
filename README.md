@@ -18,9 +18,9 @@ This software is used to perform privacy-preserving record linkage (PPRL) to det
 **If you want to test out the software:**
 
 1. Clone the repository and install it (see [Developing](#developing) below).
-2. Run `make` to list the demonstrations and how to run them. Without make, run the equivalent commands listed under [Commands](#commands).
-   - `make demo` simulates a complete project, playing out each role.
-   - `make try` lists smaller scenarios, many containing deliberate mistakes that pprl must catch.
+2. Run a demonstration from the root of your clone (see [Commands](#commands) for more options):
+   - `uv run python -m tests.playground demo` simulates a complete project, playing out each role.
+   - `uv run python -m tests.playground list` lists smaller scenarios, many containing deliberate mistakes that pprl must catch.
 3. After a demonstration runs, you can look at its input and output files as examples.
 4. For a guided tour, follow [docs/walkthrough.md](docs/walkthrough.md). You play every role in a small project on made-up data, in less than half an hour.
 
@@ -84,29 +84,44 @@ If you have [pipx](https://pipx.pypa.io/), it does all of this in one command: `
    uv sync
    ```
 
-3. Run `make` to list the demonstrations, and how to configure and run them.
-4. Run `make test` to run the test suite.
+3. Run `uv run pytest` to run the test suite.
 
 ### Commands
 
-Each `make` target runs a command that you can also run directly, from the root of your clone, on any system:
+Run each command from the root of your clone, on any system.
 
-| make | Direct command |
+To demonstrate the software (each demo runs in `build/playground`, and removes its files at the end unless given `--keep`):
+
+| Task | Command |
 | --- | --- |
-| `make test` | `uv run pytest` |
-| `make test-all` | `uv run pytest -m "extended or not extended"` |
-| `make demo` | `uv run python -m tests.playground demo` |
-| `make demo SIZE=medium MESSY=1 KEEP=1` | `uv run python -m tests.playground demo --size medium --messy --keep` |
-| `make try` | `uv run python -m tests.playground list` |
-| `make try COMMAND=hash` | `uv run python -m tests.playground list hash` |
-| `make try CASE=hash/12` | `uv run python -m tests.playground try hash/12` |
-| `make reset` | `uv run python -m tests.playground reset` |
-| `make docs` | `uv run python -m tests.usability_cases` |
-| `make pins` | `uv run --frozen python -m tests.pins` |
-| `make pins-upgrade` | `uv run --frozen python -m tests.pins --upgrade` |
-| `make audit` | `uv audit --preview-features audit-command` |
+| Simulate a full project, on 1,000 records per site | `uv run python -m tests.playground demo` |
+| ... on 25,000 or 125,000 records per site | `uv run python -m tests.playground demo --size medium` (or `--size large`) |
+| ... from messy raw data, which `pprl clean` repairs | `uv run python -m tests.playground demo --messy` |
+| ... keeping its files | `uv run python -m tests.playground demo --keep` |
+| List the example inputs | `uv run python -m tests.playground list` |
+| List the example inputs for one command | `uv run python -m tests.playground list hash` |
+| Run one example, and keep its files | `uv run python -m tests.playground try hash/12` |
+| Delete everything in `build/playground` | `uv run python -m tests.playground reset` |
 
-`make update-fixtures`, `make bench` and `make clean` are available only through make; see the `Makefile` for what each one runs.
+To run the tests:
+
+| Task | Command |
+| --- | --- |
+| Run the basic test suite | `uv run pytest` |
+| Run the regular and exhaustive test suites | `uv run pytest -m "extended or not extended"` |
+| Rewrite the stored outputs, after an intended change; then review the diff | `UPDATE_FIXTURES=1 uv run pytest -m "extended or not extended"` |
+| Measure time and memory at up to 100,000 records per site | See [tests/benchmarks/test_benchmarks.py](tests/benchmarks/test_benchmarks.py) |
+
+For maintenance:
+
+| Task | Command |
+| --- | --- |
+| Write `build/input-handling.md`, an input-handling report | `uv run python -m tests.usability_cases` |
+| Record exact package versions in `pyproject.toml` and `uv.lock`, from `[tool.pprl]` | `uv run --frozen python -m tests.pins` |
+| ... using the newest versions | `uv run --frozen python -m tests.pins --upgrade` |
+| Check the locked packages for known vulnerabilities | `uv audit --preview-features audit-command` |
+
+`UPDATE_FIXTURES=1` is set this way on macOS and Linux. In PowerShell, run `$env:UPDATE_FIXTURES = "1"` first, and then the command without it.
 
 ## Getting help
 
