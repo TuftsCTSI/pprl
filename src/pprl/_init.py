@@ -35,9 +35,8 @@ from . import _bundle, _locking, _pprl_file, _wording, _workspace
 from . import _messages as msg
 from ._commands import FILES, provenance
 from ._io import workspace
-from ._project import PROJECT_FILE
 from ._runs import in_workspace
-from ._shared import Role, log_name
+from ._shared import PROJECT_FILE, Role, log_name
 from ._ui import fail, finish_progress, info_block, note_user, ok_user
 
 if TYPE_CHECKING:

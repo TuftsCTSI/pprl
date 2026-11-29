@@ -65,7 +65,15 @@ from ._merge import check_tables, table_columns
 from ._messages import Label
 from ._pprl_file import PprlFileError, file_name
 from ._rules import check_site_tables
-from ._shared import RELEASE, Member, Role, is_number, is_text, outbox
+from ._shared import (
+    PROJECT_FILE,
+    RELEASE,
+    Member,
+    Role,
+    is_number,
+    is_text,
+    outbox,
+)
 from ._ui import ValidationContext, add_work, advance, finish_progress, ok_user
 
 if TYPE_CHECKING:
@@ -74,7 +82,6 @@ if TYPE_CHECKING:
 
     from ._workspace import Marker
 
-PROJECT_FILE = "project.yml"
 PROJECT_KEYS = (
     "name",
     "id",

@@ -34,14 +34,13 @@ import io
 import json
 import re
 import struct
+import sys
 import uuid
 import zlib
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, override
-
-import pandas as pd
 
 from . import _messages as msg
 from ._io import BLOCK, display_name, for_writing, read_strings_csv, validated_site
@@ -60,8 +59,9 @@ from ._ui import add_work, advance
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Iterable, Iterator
-    from typing import BinaryIO
+    from typing import BinaryIO, TypeIs
 
+    import pandas as pd
     from _typeshed import WriteableBuffer
 
 FORMAT = 1
@@ -186,11 +186,14 @@ class PprlFile:
                         raise damaged
                     rows, yielded = rows + len(frame), yielded + 1
                     yield frame
-            except ValueError, zlib.error, pd.errors.ParserError, EOFError:
+            # pandas' ParserError is a ValueError.
+            except ValueError, zlib.error, EOFError:
                 raise damaged from None
         if rows != described["rows"]:
             raise damaged
         if not yielded:
+            import pandas as pd  # noqa: PLC0415 (slow to load)
+
             yield pd.DataFrame(columns=described["columns"], dtype=str)
 
     def blocks(self, name: str, size: int = BLOCK) -> Generator[bytes]:
@@ -336,12 +339,21 @@ def write(
     return header
 
 
+def _is_frame(member: object) -> TypeIs[pd.DataFrame]:
+    """Tell whether ``member`` is a DataFrame, without loading pandas.
+
+    No member can be a DataFrame unless pandas is already loaded.
+    """
+    pandas = sys.modules.get("pandas")
+    return pandas is not None and isinstance(member, pandas.DataFrame)
+
+
 def _description(name: str, member: object) -> dict:
     """Describe a member as the header does, by its name and type.
 
     A CSV member is also described by its rows and columns.
     """
-    if isinstance(member, pd.DataFrame):
+    if _is_frame(member):
         rows, columns = len(member), [str(c) for c in member.columns]
     elif isinstance(member, Spooled):
         rows, columns = member.rows, list(member.columns)
@@ -363,7 +375,7 @@ def _bytes(member: object) -> tuple[int, Iterable[bytes]]:
     if isinstance(member, Streamed):
         rows_per_byte = member.rows / max(member.length, 1)
         return member.length, _counted(member.blocks, rows_per_byte)
-    if isinstance(member, pd.DataFrame):
+    if _is_frame(member):
         # A member's length comes before its bytes, so the whole member is
         # turned into CSV before any of it is compressed.
         blocks = _csv_blocks(member)
@@ -381,7 +393,7 @@ def _work(member: object) -> int:
     """
     if isinstance(member, Spooled | Streamed):
         return member.rows
-    return 2 * len(member) if isinstance(member, pd.DataFrame) else 0
+    return 2 * len(member) if _is_frame(member) else 0
 
 
 def _csv_blocks(frame: pd.DataFrame) -> list:
@@ -522,8 +534,7 @@ def _unpack(path: Path | str, name: str, *, lazy: bool = False) -> PprlFile:
             ValueError,
             EOFError,
             zlib.error,
-            UnicodeDecodeError,
-            pd.errors.ParserError,
+            UnicodeDecodeError,  # pandas' ParserError is a ValueError
             RecursionError,  # JSON nested too deeply to parse
         ):
             raise damaged from None

@@ -84,14 +84,6 @@ if TYPE_CHECKING:
 BUCKET_ROWS = 1_000_000
 # How many hexadecimal digits at the start of a person key choose its bucket.
 _BUCKET_DIGITS = 8
-# The steps of pack's progress bar, with each step's share of the bar.
-STEPS = (
-    (msg.STEP_READING_SELECTED, 2),
-    (msg.STEP_REPLACING_IDS, 43),
-    (msg.STEP_CHECKING_TABLES, 16),
-    (msg.STEP_SORTING, 23),
-    (msg.STEP_WRITING_PACKED, 16),
-)
 
 
 def _study_ids(

@@ -60,21 +60,12 @@ bundle lacks a setting the command needs, the command stops and names the
 setting.
 """
 
+import importlib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from . import (
-    _bundle,
-    _clean,
-    _hash,
-    _link,
-    _merge,
-    _pack,
-    _select,
-    _unpack,
-    _wording,
-)
+from . import _bundle, _wording
 from . import _messages as msg
 from ._config import run_command
 from ._pprl_file import file_name
@@ -266,15 +257,17 @@ def _written(key: str, bundle: dict) -> str:
 class Command:
     """A role's command and what it needs to run.
 
-    It records the role whose guide lists the command, the function it runs,
-    and the files it reads and writes (keys of FILES). It also records how to
-    build the function's settings from the bundle and the fixed file names,
-    and the steps of its progress bar. ``run`` adds
-    the provenance and the folders.
+    It records the role whose guide lists the command, the module and name of
+    the function it runs, and the files it reads and writes (keys of FILES).
+    It also records how to build the function's settings from the bundle and
+    the fixed file names, and the steps of its progress bar, with each step's
+    share of the bar. ``run`` imports the module, and adds the provenance and
+    the folders.
     """
 
     role: Role
-    function: Callable
+    module: str
+    function: str
     reads: tuple[str, ...]
     writes: tuple[str, ...]
     settings: Callable[[dict], dict]
@@ -285,7 +278,8 @@ class Command:
 COMMANDS = {
     "select": Command(
         Role.SITE,
-        _select.select,
+        "_select",
+        "select",
         ("tables_folder",),
         ("selected",),
         lambda bundle: {
@@ -294,11 +288,18 @@ COMMANDS = {
             "exports": TABLES,
             "output": _files(bundle)["selected"],
         },
-        _select.STEPS,
+        # Writing has two steps: first the working file, then the pprl file.
+        (
+            (msg.STEP_READING_TABLES, 56),
+            (msg.STEP_SELECTING, 31),
+            (msg.STEP_WRITING_SELECTED, 7),
+            (msg.STEP_WRITING_SELECTED, 6),
+        ),
     ),
     "clean": Command(
         Role.SITE,
-        _clean.clean,
+        "_clean",
+        "clean",
         ("patients", "selected"),
         ("cleaned", "set_aside"),
         lambda bundle: {
@@ -309,11 +310,16 @@ COMMANDS = {
             "output": _files(bundle)["cleaned"],
             "flagged": _files(bundle)["set_aside"],
         },
-        _clean.STEPS,
+        (
+            (msg.STEP_READING_PATIENTS, 35),
+            (msg.STEP_CLEANING, 37),
+            (msg.STEP_WRITING_CLEANED, 28),
+        ),
     ),
     "hash": Command(
         Role.SITE,
-        _hash.hash_with_key,
+        "_hash",
+        "hash_with_key",
         ("cleaned", "private_key", "secret"),
         ("hashes",),
         lambda bundle: {
@@ -328,11 +334,16 @@ COMMANDS = {
             "record_salt": bundle["record_salt"],
             "output": _written("hashes", bundle),
         },
-        _hash.STEPS,
+        (
+            (msg.STEP_READING_CLEANED, 15),
+            (msg.STEP_HASHING, 63),
+            (msg.STEP_WRITING_HASHES, 22),
+        ),
     ),
     "pack": Command(
         Role.SITE,
-        _pack.pack,
+        "_pack",
+        "pack",
         ("selected", "cleaned", "private_key", "secret", "linkage", "hashes"),
         ("tables",),
         lambda bundle: {
@@ -346,11 +357,18 @@ COMMANDS = {
             "hashes": _written("hashes", bundle),
             "output": _written("tables", bundle),
         },
-        _pack.STEPS,
+        (
+            (msg.STEP_READING_SELECTED, 2),
+            (msg.STEP_REPLACING_IDS, 43),
+            (msg.STEP_CHECKING_TABLES, 16),
+            (msg.STEP_SORTING, 23),
+            (msg.STEP_WRITING_PACKED, 16),
+        ),
     ),
     "unpack": Command(
         Role.SITE,
-        _unpack.unpack,
+        "_unpack",
+        "unpack",
         ("merged", "private_key", "tables"),
         ("merged_folder",),
         lambda bundle: {
@@ -360,11 +378,12 @@ COMMANDS = {
             "tables": _written("tables", bundle),
             "output": FILES["merged_folder"].name,
         },
-        _unpack.STEPS,
+        ((msg.STEP_UNLOCKING, 1),),
     ),
     "link": Command(
         Role.INTEGRATION,
-        _link.link,
+        "_link",
+        "link",
         ("hashes",),
         ("linkage", "linkage_report", "histogram"),
         lambda bundle: {
@@ -378,11 +397,16 @@ COMMANDS = {
             "sites": bundle["sites"],
             "delete_hashes": True,
         },
-        _link.STEPS,
+        # Reading gets a small fixed share. The other steps get their shares
+        # once the file sizes are known (see _link.work). Comparing grows with
+        # the square of the number of records, so it takes up nearly all of a
+        # large linkage.
+        ((msg.STEP_READING_HASHES, 2), (msg.STEP_COMPARING, 98)),
     ),
     "merge": Command(
         Role.INTEGRATION,
-        _merge.merge,
+        "_merge",
+        "merge",
         ("tables",),
         ("merged",),
         lambda bundle: {
@@ -393,7 +417,12 @@ COMMANDS = {
                 site: FILES["merged"].written(site) for site in bundle["recipients"]
             },
         },
-        _merge.STEPS,
+        (
+            (msg.STEP_READING_SITES, 2),
+            (msg.STEP_SCANNING, 30),
+            (msg.STEP_MERGING, 58),
+            (msg.STEP_WRITING_MERGED, 10),
+        ),
     ),
 }
 
@@ -474,8 +503,9 @@ def run(command: str, marker: Marker, bundle: dict | None, folder: Path) -> int:
     if bundle is None:  # Every role command needs a setting from the bundle.
         raise AssertionError
     with progress(command, role_command.steps):
+        module = importlib.import_module(f"{__package__}.{role_command.module}")
         return run_command(
-            role_command.function,
+            getattr(module, role_command.function),
             {
                 **settings,
                 "provenance": provenance(bundle),

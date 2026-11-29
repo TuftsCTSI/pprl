@@ -14,6 +14,7 @@ import pandas as pd
 
 from . import _hash, _link, _pprl_file, _wording
 from . import _messages as msg
+from ._commands import COMMANDS
 from ._config import load_config
 from ._inputs import (
     check_fields,
@@ -69,11 +70,6 @@ SWEEP_PROJECT = "00000000-0000-0000-0000-000000000000"
 WEIGHT = "weight_"
 
 
-# The steps of sweep's progress bar. Sweep prepares first. Then, for each set
-# of weights, it prepares again, hashes each site's records, and links at
-# each threshold (see _planned). Each step's share of the bar is the number of
-# pairs it compares, or the equivalent amount of time.
-STEPS = ((msg.STEP_PREPARING, 1), (msg.STEP_LINKING, 99))
 PREPARING_PAIRS_PER_RECORD = 1_000
 HASHING_PAIRS_PER_RECORD = 11_000
 
@@ -203,7 +199,7 @@ def _sweep_thresholds(
     for t in sorted(thresholds):
         outputs = [f"linkage_{i}_{t:.6f}.pprl" for i in range(len(hashes))]
         step(msg.STEP_LINKING)
-        with silenced(), progress("link", _link.STEPS):
+        with silenced(), progress("link", COMMANDS["link"].steps):
             rc = _link.link(
                 hashes=list(hashes),
                 threshold=t,
@@ -542,7 +538,7 @@ def _hashed(
     for i in range(count):
         hash_output = file_name("hashes", _site(i))
         step(msg.STEP_HASHING)
-        with silenced(), progress("hash", _hash.STEPS):
+        with silenced(), progress("hash", COMMANDS["hash"].steps):
             rc = _hash.hash_records(
                 patients=file_name("clean", _site(i)),
                 secret=secret,

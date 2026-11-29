@@ -72,14 +72,6 @@ if TYPE_CHECKING:
 # A bucket holds the rows from about this many bytes of the largest table's
 # export. That is roughly a million rows, or a few hundred MB once read.
 BUCKET_BYTES = 64 * 1024**2
-# The steps of select's progress bar, with each step's share of the bar.
-# Writing has two steps: first the working file, then the pprl file.
-STEPS = (
-    (msg.STEP_READING_TABLES, 56),
-    (msg.STEP_SELECTING, 31),
-    (msg.STEP_WRITING_SELECTED, 7),
-    (msg.STEP_WRITING_SELECTED, 6),
-)
 # The bucket column that holds each row's row number in the export.
 _ROW = "__row__"
 # The most unlisted values that select counts for a one_of rule. A free-text

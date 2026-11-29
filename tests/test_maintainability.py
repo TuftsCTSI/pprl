@@ -24,6 +24,7 @@ from tests.helpers import (
     SOURCE_ROOT,
     TEST_DIR,
     assert_text_matches,
+    coordinator_workspace,
     python_files,
     run_in,
 )
@@ -768,6 +769,63 @@ class TestMaintainability:
         assert n_run["pprl"] >= 25, "The walkthrough's pprl commands were not found"
         assert n_run[TRANSFER] >= 28, "The walkthrough's copy commands were not found"
         _assert_own_receipts_alone(root)
+
+
+# The libraries that take most of pprl's import time. Only the commands on
+# data and on the project need them.
+HEAVY_LIBRARIES = ("pandas", "numpy", "clkhash", "anonlink", "mimesis")
+# The marker before the list of heavy libraries that _STARTUP_SCRIPT prints.
+_LOADED = "LOADED:"
+# Runs pprl's command line, then prints the heavy libraries it loaded, after
+# _LOADED, on the last line of its output.
+_STARTUP_SCRIPT = """
+import sys
+from pprl import cli
+
+try:
+    cli.main(sys.argv[1:])
+except SystemExit:
+    pass
+loaded = [name for name in {heavy!r} if name in sys.modules]
+print({marker!r} + ",".join(loaded))
+"""
+
+
+def _heavy_loaded(folder: Path, argv: list[str]) -> list[str]:
+    """Run pprl with ``argv`` in a fresh Python process, in ``folder``.
+
+    Return the heavy libraries loaded once it has finished.
+    """
+    script = _STARTUP_SCRIPT.format(heavy=HEAVY_LIBRARIES, marker=_LOADED)
+    result = run_text(
+        [sys.executable, "-c", script, *argv], cwd=folder, capture_output=True
+    )
+    last = result.stdout.splitlines()[-1] if result.stdout else ""
+    assert last.startswith(_LOADED), f"pprl did not finish:\n{result.stderr}"
+    return [name for name in last.removeprefix(_LOADED).split(",") if name]
+
+
+class TestStartup:
+    """Command lines that need none of the heavy libraries load none of them."""
+
+    @pytest.mark.parametrize(
+        "argv",
+        [[], ["--help"], ["--version"], ["hash", "--help"], ["frobnicate"]],
+        ids=["splash", "help", "version", "command help", "unknown command"],
+    )
+    def test_outside_a_workspace(self, tmp_path: Path, argv: list[str]) -> None:
+        """Pprl's help, its version and an unknown command load no heavy library."""
+        assert _heavy_loaded(tmp_path, argv) == []
+
+    def test_init(self, tmp_path: Path) -> None:
+        """Pprl init with a site's bundle loads no heavy library."""
+        coordinator = tmp_path / "coordinator"
+        coordinator_workspace(coordinator)
+        folder = tmp_path / "study"
+        folder.mkdir()
+        shutil.copy(coordinator / "outbox" / "site_a" / "site_a.pprl", folder)
+        assert _heavy_loaded(folder, ["init"]) == []
+        assert (folder / "pprl-workspace.yml").is_file(), "Init made no workspace"
 
 
 @pytest.mark.skipif(shutil.which("uv") is None, reason="needs uv")

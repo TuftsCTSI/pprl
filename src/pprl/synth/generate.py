@@ -111,10 +111,6 @@ def _ctx_scenario_path(
     return path
 
 
-# The steps of synth's progress bar, with each step's share of the bar.
-STEPS = ((msg.STEP_GENERATING, 90), (msg.STEP_WRITING_SITES, 10))
-
-
 def write_dataset(scenario: Scenario, output_dir: Path) -> None:
     """Write every output file for ``scenario`` into ``output_dir``.
 

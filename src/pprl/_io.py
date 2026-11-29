@@ -17,7 +17,6 @@ import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING, cast, overload
 
-import pandas as pd
 import yaml
 
 from . import _messages as msg
@@ -29,6 +28,7 @@ if TYPE_CHECKING:
     from typing import IO, TextIO
 
     import numpy as np
+    import pandas as pd
 
 # ---------------------------------------------------------------------------
 # The workspace
@@ -488,6 +488,8 @@ def read_csv_converting(
     clean then writes it out as UTF-8. If the user ``supplied`` the file's
     name, messages mark it that way (see display_name).
     """
+    import pandas as pd  # noqa: PLC0415 (slow to load)
+
     chunks, converted = csv_chunks(file_path, convert=convert, supplied=supplied)
     return pd.concat(list(chunks)), converted
 
@@ -668,6 +670,8 @@ def _header(reader: Iterator[list[str]], name: str) -> list[str]:
 
 def _frame(rows: list[list[str]], header: list[str], start: int) -> pd.DataFrame:
     """Return a CSV file's rows as a DataFrame of strings, indexed by position."""
+    import pandas as pd  # noqa: PLC0415 (slow to load)
+
     return pd.DataFrame(
         rows, columns=header, dtype=str, index=range(start, start + len(rows))
     )
@@ -753,6 +757,8 @@ class Buckets:
         appended to the bucket.
         """
         if not self.paths[b].exists():
+            import pandas as pd  # noqa: PLC0415 (slow to load)
+
             return pd.DataFrame(columns=self.columns, dtype=str)
         return read_strings_csv(self.paths[b], header=None, names=self.columns)
 
@@ -771,6 +777,8 @@ class Buckets:
         ``on_rows``, if given, is called with each bucket's row count as it
         is written.
         """
+        import pandas as pd  # noqa: PLC0415 (slow to load)
+
         columns = self.columns if columns is None else columns
         written = 0
         with for_appending(path, newline="\n") as handle:
@@ -818,6 +826,8 @@ def read_strings_csv(
     ``header`` and ``names`` are passed to pandas.read_csv. With
     ``chunksize``, the rows are read that many at a time, as DataFrames.
     """
+    import pandas as pd  # noqa: PLC0415 (slow to load)
+
     return pd.read_csv(
         source,
         dtype=str,

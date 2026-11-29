@@ -66,11 +66,6 @@ if TYPE_CHECKING:
 PARALLEL_MIN_COMPARISONS = 300_000_000
 CHUNK_COMPARISONS = 25_000_000
 
-# The steps of link's progress bar. Reading gets a small fixed share. The
-# other steps get their shares once the file sizes are known (see work).
-# Comparing grows with the square of the number of records, so it takes up
-# nearly all of a large linkage.
-STEPS = ((msg.STEP_READING_HASHES, 2), (msg.STEP_COMPARING, 98))
 # The time that grouping and writing take per record, expressed as the
 # number of pairs that could be compared in the same time. Measured at
 # 100,000 records per site on 8 cores.

@@ -47,13 +47,6 @@ if TYPE_CHECKING:
 # result is the same either way.
 HASH_CHUNK_ROWS = 10_000
 
-# The steps of hash's progress bar, with each step's share of the bar.
-STEPS = (
-    (msg.STEP_READING_CLEANED, 15),
-    (msg.STEP_HASHING, 63),
-    (msg.STEP_WRITING_HASHES, 22),
-)
-
 
 def _salted_records(
     rows: pd.DataFrame, schema: Schema, record_salt: dict | None

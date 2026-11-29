@@ -49,7 +49,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import pandas as pd
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.asymmetric.x25519 import (
     X25519PrivateKey,
@@ -522,7 +521,7 @@ def _check_counts(merged_file: PprlFile, path: Path, rows: int, columns: list) -
                 raise damaged
             found, frames = found + len(frame), frames + 1
             advance(len(frame))
-    except ValueError, UnicodeDecodeError, pd.errors.ParserError:
+    except ValueError, UnicodeDecodeError:  # pandas' ParserError is a ValueError
         raise damaged from None
     if found != rows or not frames:
         raise damaged

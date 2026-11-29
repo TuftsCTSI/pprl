@@ -36,8 +36,8 @@ from pprl._guides import (
     workspace_name,
 )
 from pprl._io import read_text
-from pprl._project import PROJECT_FILE, roles_sent_to
-from pprl._shared import OUTBOX, RELEASE, log_name, outbox, owner_name
+from pprl._project import roles_sent_to
+from pprl._shared import OUTBOX, PROJECT_FILE, RELEASE, log_name, outbox, owner_name
 from pprl._workspace import MARKER_NAME
 from pprl.cli import PROJECT_COMMANDS
 from tests.helpers import EXAMPLES, EXPECTED_DIR, SOURCE_ROOT, assert_text_matches

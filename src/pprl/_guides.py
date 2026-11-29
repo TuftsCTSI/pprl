@@ -54,14 +54,23 @@ from ._merge import column_rules, merged_columns, table_columns
 from ._messages import Label
 from ._project import (
     AGENTS,
-    PROJECT_FILE,
     PROJECT_KEYS,
     check_project,
     roles_sent_to,
 )
 from ._rules import rendered
 from ._schema import field_types
-from ._shared import OUTBOX, RELEASE, Role, is_text, log_name, now, outbox, owner_name
+from ._shared import (
+    OUTBOX,
+    PROJECT_FILE,
+    RELEASE,
+    Role,
+    is_text,
+    log_name,
+    now,
+    outbox,
+    owner_name,
+)
 from ._ui import ValidationContext, add_work, advance, finish_progress, ok_user
 from ._workspace import MARKER_NAME
 

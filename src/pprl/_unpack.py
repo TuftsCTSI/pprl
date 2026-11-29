@@ -25,9 +25,6 @@ from ._ui import ValidationContext, finish_progress, ok_user
 if TYPE_CHECKING:
     from pathlib import Path
 
-# The steps of unpack's progress bar, with each step's share of the bar.
-STEPS = ((msg.STEP_UNLOCKING, 1),)
-
 
 def unpack(
     merged: str | None = None,

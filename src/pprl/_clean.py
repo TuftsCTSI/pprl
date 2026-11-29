@@ -82,12 +82,6 @@ if TYPE_CHECKING:
 
     from ._pprl_file import PprlFile
 
-# The steps of clean's progress bar, with each step's share of the bar.
-STEPS = (
-    (msg.STEP_READING_PATIENTS, 35),
-    (msg.STEP_CLEANING, 37),
-    (msg.STEP_WRITING_CLEANED, 28),
-)
 
 # ---------------------------------------------------------------------------
 # Repairing one value

@@ -76,15 +76,6 @@ _COLUMN_KEYS = frozenset({"rank_by", "tether", "drop"})
 # ---------------------------------------------------------------------------
 
 
-# The steps of merge's progress bar, with each step's share of the bar.
-STEPS = (
-    (msg.STEP_READING_SITES, 2),
-    (msg.STEP_SCANNING, 30),
-    (msg.STEP_MERGING, 58),
-    (msg.STEP_WRITING_MERGED, 10),
-)
-
-
 def merge(
     sites: list[str] | None = None,
     id_column: str | None = None,

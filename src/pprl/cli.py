@@ -23,25 +23,13 @@ import argcomplete
 import yaml
 from colorama import Fore, Style
 
-from . import (
-    _bundle,
-    _destroy,
-    _guides,
-    _init,
-    _pprl_file,
-    _project,
-    _quality,
-    _sweep,
-    _wording,
-)
+from . import _bundle, _pprl_file, _wording
 from . import _messages as msg
 from ._commands import COMMANDS as ROLE_COMMANDS
 from ._commands import FILES, SITE
 from ._commands import run as run_role_command
-from ._inputs import check_input_csv
 from ._io import display_name, validated_file_path, workspace
 from ._messages import Kind, Label
-from ._metrics import hash_bits
 from ._runs import guarded, in_workspace, prepare_terminal
 from ._shared import RELEASE, Member, Role, UserFacingError, outbox
 from ._ui import (
@@ -56,8 +44,6 @@ from ._ui import (
 )
 from ._workspace import WorkspaceError, is_workspace
 from ._workspace import read as read_workspace
-from .synth import STEPS as SYNTH_STEPS
-from .synth import synthesize
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
@@ -78,6 +64,13 @@ if TYPE_CHECKING:
 PROJECT_COMMANDS = ("synth", "sweep", "bundles", "secrets", "guides")
 SYNTH_CONFIG = "synth.yml"
 SWEEP_CONFIG = "sweep.yml"
+# The steps of synth's progress bar, with each step's share of the bar.
+SYNTH_STEPS = ((msg.STEP_GENERATING, 90), (msg.STEP_WRITING_SITES, 10))
+# The steps of sweep's progress bar. Sweep prepares first. Then, for each set
+# of weights, it prepares again, hashes each site's records, and links at
+# each threshold (see _sweep._planned). Each step's share of the bar is the
+# number of pairs it compares, or the equivalent amount of time.
+SWEEP_STEPS = ((msg.STEP_PREPARING, 1), (msg.STEP_LINKING, 99))
 # Besides those and the commands on data, there are the
 # commands on the workspace. init makes the current folder a workspace, or
 # lists the files of an existing one.
@@ -102,6 +95,9 @@ def run_inspect(file_name: str, marker: Marker) -> int:
     The file's name is text the user supplied, and every message marks it
     that way, so that the log withholds it.
     """
+    from . import _quality  # noqa: PLC0415 (loads numpy)
+    from ._inputs import check_input_csv  # noqa: PLC0415 (loads pandas)
+
     ctx = ValidationContext()
     try:
         path = validated_file_path(
@@ -232,6 +228,8 @@ def _described(name: str, pprl_file: PprlFile) -> list[tuple[str, str]]:
     hashes = pprl_file.members.get(Member.HASHES)
     if header["kind"] == "hashes" and hashes is not None and len(hashes):
         # If the hash can't be read, the other lines still describe the file.
+        from ._metrics import hash_bits  # noqa: PLC0415 (loads numpy)
+
         with contextlib.suppress(ValueError):
             bits = str(hash_bits(hashes["hash"].iloc[0]))
             lines.append((labels["bits"], _wording.supplied(bits)))
@@ -620,7 +618,11 @@ def _run(
         with progress("inspect", ((msg.STEP_READING_FILE, 1),)):
             return run_inspect(args.file, marker)
     if args.command == "destroy":
+        from . import _destroy  # noqa: PLC0415 (loaded only when it runs)
+
         return _destroy.destroy()
+    from . import _init  # noqa: PLC0415 (loaded only when it runs)
+
     if is_workspace(workspace()):
         with progress("init", ((msg.STEP_READING_WORKSPACE, 1),)):
             return _init.show_files(command_line)
@@ -636,17 +638,27 @@ def _run_project_command(args: argparse.Namespace, marker: Marker, folder: Path)
     """
     if args.command == "synth":
         with progress("synth", SYNTH_STEPS):
+            from .synth import synthesize  # noqa: PLC0415 (loads mimesis)
+
             return synthesize(
                 scenario=SYNTH_CONFIG, data_folder=folder, output_folder=folder
             )
     if args.command == "sweep":
-        with progress("sweep", _sweep.STEPS):
+        with progress("sweep", SWEEP_STEPS):
+            from . import _sweep  # noqa: PLC0415 (loads pandas, clkhash, anonlink)
+
             return _sweep.sweep(SWEEP_CONFIG)
     if args.command == "bundles":
         with progress("bundles", ((msg.STEP_WRITING_BUNDLES, 1),)):
+            from . import _project  # noqa: PLC0415 (loads pandas)
+
             return _project.write_bundles(marker, folder)
     if args.command == "secrets":
         with progress("secrets", ((msg.STEP_LOCKING_SECRETS, 1),)):
+            from . import _project  # noqa: PLC0415 (loads pandas)
+
             return _project.write_secrets(marker, folder)
     with progress("guides", ((msg.STEP_WRITING_GUIDES, 1),)):
+        from . import _guides  # noqa: PLC0415 (loads pandas)
+
         return _guides.write_guides(folder)

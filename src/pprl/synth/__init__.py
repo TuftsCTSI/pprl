@@ -4,6 +4,6 @@ A scenario YAML describes the sites, the individuals, and what each site
 records about them. ``synthesize`` writes the dataset.
 """
 
-from .generate import STEPS, synthesize
+from .generate import synthesize
 
-__all__ = ["STEPS", "synthesize"]
+__all__ = ["synthesize"]
