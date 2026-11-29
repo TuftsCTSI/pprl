@@ -21,9 +21,9 @@ secret can make.
 - pack also stops if a row breaks one of the project's rules, which means
   select should not have written it. pack checks
   every rule again.
-- A row whose id has no study_id is left out, with a warning that gives the
-  count. This happens for a patient that clean set aside, or one that is
-  not in the patient file at all.
+- A row whose id has no study_id is left out. This happens for a patient
+  that clean set aside, or one that is not in the patient file at all.
+  Clean has already reported both.
 - Rows are written in person key order, so their order reveals nothing
   about the order of the site's export, or of its study_ids.
 
@@ -72,7 +72,6 @@ from ._ui import (
     ok_user,
     step,
     stoppable,
-    warn_user,
 )
 
 if TYPE_CHECKING:
@@ -125,13 +124,11 @@ def pack(
     id_column: str | None = None,
     selected: str | None = None,
     cleaned: str | None = None,
-    patients: str | None = None,
     *,
     linkage: str | None = None,
     hashes: str | None = None,
     secret_file: str | None = None,
     private_key: str | None = None,
-    flagged: str | None = None,
     output: str | None = None,
     provenance: dict,
     data_folder: Path | str,
@@ -150,10 +147,6 @@ def pack(
     cleaned : str
         Filename of the cleaned patient file pprl clean wrote. Its
         ``study_ids`` member gives the study_id for each site id.
-    patients, flagged : str
-        The names of the patient file that clean read, and of the file of
-        rows clean set aside. They are used in the warning about rows left
-        out.
     linkage : str
         Filename of the site's linkage file, which pprl link wrote. It gives
         each study_id its group id.
@@ -254,16 +247,6 @@ def pack(
             raise AssertionError
 
         step(msg.STEP_SORTING, sum(t.buckets.rows for t in packed.values()))
-        for name, table in packed.items():
-            if table.unknown:
-                warn_user(
-                    msg.PACK_LEFT_OUT(
-                        count=table.unknown,
-                        table=name,
-                        patients=patients,
-                        flagged=flagged,
-                    )
-                )
         spooled = {
             name: _sorted(table, working / f"{name}.csv", id_column)
             for name, table in packed.items()
@@ -404,13 +387,11 @@ def _public_key(ctx: ValidationContext, private: PprlFile | None) -> dict | None
 class _Table:
     """A selected table's settings, and its rows in buckets on disk.
 
-    Each row has its person key in place of its id (see ``_bucketed``). The
-    object also counts the rows left out because their ids have no study_id.
+    Each row has its person key in place of its id (see ``_bucketed``).
     """
 
     settings: dict
     buckets: Buckets
-    unknown: int = 0
 
 
 def _bucketed(
@@ -449,7 +430,6 @@ def _bucketed(
             for chunk in selected_file.chunks(name, CHUNK_ROWS):
                 keys = chunk[id_column].map(key_of)
                 known = keys.notna()
-                table.unknown += int((~known).sum())
                 rows = chunk[known].copy()
                 rows[id_column] = keys[known]
                 table.buckets.append(rows, _bucket_of(rows[id_column], count))

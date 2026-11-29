@@ -323,7 +323,6 @@ class TestPackInBuckets:
             monkeypatch.setattr(_pack, "BUCKET_ROWS", size)
             rc, output = run_in(tmp_path, ["pack"])
             assert rc == 0, output
-            assert shows(msg.PACK_LEFT_OUT, output), output
             packed[buckets] = _pprl_file.read(packed_file).members["scores"]
             packed_file.unlink()  # Ready for the next run, from the same clean
             assert not [n for n in files_in(tmp_path) if ".tmp." in n]

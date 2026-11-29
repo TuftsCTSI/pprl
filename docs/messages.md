@@ -297,7 +297,6 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 
 | Message | To fix |
 | --- | --- |
-| Left out {count:row(s)} of the table {table}, whose patients have no study_id: pprl clean set them aside, or they are not in {patients}. | {flagged} lists the patients set aside and why. Correct them in {patients} and run pprl clean again, or leave them out. |
 | {cleaned} was not made from {selected}: pprl select ran again after pprl clean. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
 | {linkage} was not linked from {hashes}, the hashes this site sent: it is from another run of pprl link, or pprl hash ran again after the hashes were sent. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
 | {linkage} does not give each study_id in {cleaned} exactly one group id, as pprl link writes it. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |

@@ -1713,8 +1713,8 @@ PACK = [
     Case(
         "pack",
         "unknown-ids",
-        "gave rows whose person_id has no study_id (left out)",
-        (msg.PACK_LEFT_OUT, "Left out 2 rows of the table scores"),
+        "gave rows whose person_id has no study_id (left out, as clean reported)",
+        (msg.WROTE_TABLES, "Wrote 1 table"),
         **selected("person_id,score\n1,5\n999,7\n,3\n"),
         accepted=True,
     ),

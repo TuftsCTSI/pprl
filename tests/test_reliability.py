@@ -968,7 +968,7 @@ class TestSelection:
         keyed = person_keyed(study_ids, write_linkage(tmp_path))
         rc, output = run_in(tmp_path, ["pack"])
         assert rc == 0, output
-        assert "Left out 1 row of the table residence" in output, "Patient 9"
+        assert "Left out" not in output, "Clean has already reported patient 9"
         packed = _pprl_file.read(
             tmp_path / "outbox" / "merge" / "site_a.tables.pprl"
         ).members

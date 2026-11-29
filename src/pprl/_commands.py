@@ -342,8 +342,6 @@ COMMANDS = {
             "secret_file": _files(bundle)["secret"],
             "linkage": _files(bundle)["linkage"],
             "hashes": _written("hashes", bundle),
-            "patients": PATIENTS,
-            "flagged": _files(bundle)["set_aside"],
             "output": _written("tables", bundle),
         },
         _pack.STEPS,

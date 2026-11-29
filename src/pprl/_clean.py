@@ -6,9 +6,9 @@ types of the fields, so every site prepares its data the same way:
 
 * It silently drops every row whose id is not one of the study's patients.
   The study's patients are those in the rows that select kept from the
-  site's tables. Only the study's patients are hashed. It warns about study
-  patients who have no row in the file, because pack will leave their rows
-  out.
+  site's tables. Only the study's patients are hashed. It warns, with a
+  count, of study patients who have no row in the file, because pack will
+  leave their rows out.
 * It rejects the file, writing nothing, if the file is not a well-formed
   table, or if it does not have exactly the
   columns the bundle names: the project's id column and the fields.
