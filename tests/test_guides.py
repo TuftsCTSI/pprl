@@ -26,6 +26,7 @@ from pprl._commands import (
 from pprl._config import read_config
 from pprl._destroy import RECEIPTS, receipt_name
 from pprl._guides import (
+    CHANNEL_TO_RECIPIENT,
     DEPLOYMENT_FILE,
     GUIDE_ROLES,
     TEMPLATES,
@@ -121,6 +122,13 @@ def _example() -> tuple[dict, dict]:
         **{guide_name(role): (role, None) for role in ("integration", "coordinator")},
     }
     return project, roles
+
+
+def _channel_rows(page: str) -> list[str]:
+    """Return the rows of a guide's table of channels, without its header row."""
+    section = re.search(r"<h2>Who sends what</h2>(.*?)(?=<h2>)", page, re.DOTALL)
+    assert section, "The guide has no section Who sends what"
+    return re.findall(r"<tr><td>.*?</tr>", section.group(1))
 
 
 def _known_files(project: dict, role: str, site: str) -> set[str]:
@@ -378,3 +386,27 @@ class TestGuides:
             own.remove("unpack")
         if role != "coordinator":
             assert list(dict.fromkeys(commands)) == own, f"{role} runs {own}, in order"
+
+    @pytest.mark.parametrize("name", list(_example()[1]))
+    def test_channels(self, guides: dict, name: str) -> None:
+        """A guide's table of channels lists every pair its role is in, and no other.
+
+        Each pair is a site participant and the integration agent: a site's
+        guide lists its own, and the integration agent's and the
+        coordinator's list one for each site. The merged dataset goes back
+        through a recipient site's channel only.
+        """
+        project, roles = _example()
+        role, site = roles[name]
+        deployment = read_config(EXAMPLES / DEPLOYMENT_FILE)
+        contacts = deployment["contacts"]
+        rows = _channel_rows(guides[name])
+        pairs = [site] if role == "site" else project["sites"]
+        assert len(rows) == len(pairs), f"{name} lists {len(rows)} channels"
+        for row, pair in zip(rows, pairs, strict=True):
+            other = "integration" if role == "site" else pair
+            assert contacts[other]["email"] in row, f"{name}: {row}"
+            others = set(project["sites"]) - {pair}
+            assert not any(contacts[s]["email"] in row for s in others), row
+            recipient = pair in project["recipients"]
+            assert (CHANNEL_TO_RECIPIENT in row) == recipient, f"{name}: {row}"

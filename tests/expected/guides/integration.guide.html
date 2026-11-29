@@ -65,6 +65,15 @@
 </table>
 <p>All times are Eastern time.</p>
 
+<h2>Who sends what</h2>
+<p>Large files go through a secure channel between each site participant and the integration agent, shared by those two people only. You have one with each site participant:</p>
+<table>
+<tr><th>With</th><th>Contact</th><th>You send</th><th>You receive</th><th>Set up by</th></tr>
+<tr><td>the site_a participant</td><td>Ana Example (<a href="mailto:ana@example.org">ana@example.org</a>)</td><td>Linkage file and merged dataset</td><td>Hashes and tables</td><td>you</td></tr>
+<tr><td>the site_b participant</td><td>Ben Example (<a href="mailto:ben@example.org">ben@example.org</a>)</td><td>Linkage file</td><td>Hashes and tables</td><td>you</td></tr>
+</table>
+<p>Each channel is set up and tested before the project starts with pprl. If one stops working, write to Jo Example (<a href="mailto:jo@example.org">jo@example.org</a>).</p>
+
 <h2><span class="step">1.</span> Install uv</h2>
 <p>uv is a tool that installs pprl and what it needs, without changing your computer's own Python. You install it, and run pprl, in a terminal: a window where you type commands and press Enter to run each one.</p>
 <ul>
@@ -103,7 +112,7 @@
 </ul>
 <p>Once every site's hashes are in, run:</p>
 <pre><code class="command">pprl link</code></pre>
-<p>pprl writes each site's linkage file, the linkage report, <code class="file">outbox/coordinator/linkage_report.pprl</code>, and its histogram, <code class="file">outbox/coordinator/linkage_report.svg</code>. Then it deletes the hash files from your workspace.</p>
+<p>pprl writes each site's linkage file, the linkage report, <code class="file">outbox/coordinator/linkage_report.pprl</code>, and its histogram, <code class="file">outbox/coordinator/linkage_report.svg</code>. Then it deletes the hash files from your workspace. Delete each from its channel too, including the service's own trash and version history.</p>
 
 <h2><span class="step">5.</span> Send the linkage files and the linkage report</h2>
 <p>Send each site's linkage file, as it is, to its site's participant, over a secure channel:</p>
@@ -127,7 +136,7 @@
 <ul>
 <li><code>scores</code>: <code>person_id</code> and <code>score</code>; one row for each <code>person_id</code>.</li>
 </ul>
-<p><code>person_id</code> holds each person's new id, the same in every table.</p>
+<p><code>person_id</code> holds each person's new id, the same in every table. Then delete each site's tables from its channel, including the service's own trash and version history.</p>
 
 <h2><span class="step">7.</span> Send the merged dataset</h2>
 <p>Send each recipient site's merged dataset file, as it is, to its site's participant, over a secure channel:</p>
@@ -148,7 +157,7 @@
 <pre><code class="command">pprl destroy</code></pre>
 <p>pprl lists every file in your workspace, asks you to type "yes", and deletes them permanently. It leaves the folder, with only your receipt, <code class="file">outbox/coordinator/integration.receipt_&lt;date&gt;.txt</code>. The receipt holds your workspace's <code class="file">integration.log</code>, and no patient details or secret.</p>
 <p><code class="command">pprl destroy</code> cannot delete copies kept by your storage (recycle bins, version history, retention policies and backups; OneDrive keeps deleted files for up to 93 days), so follow these up. Nor can it delete files you sent on, such as hashes at the integration agent: each role that receives a file destroys its copy, and confirms that. Your drive's encryption protects data left on the drive after deletion.</p>
-<p>Send your receipt to Jo Example over a secure channel. You may then delete the folder.</p>
+<p>Send your receipt to Jo Example over a secure channel. You may then delete the folder. Delete each channel you set up, including the service's own trash and version history.</p>
 
 <h2><span class="step">9.</span> Uninstall pprl</h2>
 <p>Once your workspace is destroyed, you may uninstall pprl:</p>

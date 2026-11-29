@@ -4,6 +4,11 @@
 
 $part_times
 
+$part_transfers
+
+<h2>Before the project: the channels</h2>
+<p>Ask the integration agent, $contact_integration, to set up secure channels for the project's data. Participants should verify that they have access.</p>
+
 $part_install
 
 <h2><span class="step">$step_workspace.</span> Your workspace and the project's settings</h2>
@@ -22,7 +27,7 @@ $part_workspace
 <p>Read each role's guide, in its folder in $outbox, before you send it.</p>
 
 <h2><span class="step">$step_send_bundles.</span> Send the bundles and guides</h2>
-<p>Send each role exactly the files in its folder in your $outbox, over a secure channel:</p>
+<p>Send the $outbox files to the correct persons using secure channels:</p>
 <table>
 <tr><th>To</th><th>Contact</th><th>Files</th></tr>
 $sends
@@ -53,7 +58,7 @@ $secret_sends
 <p>If something looks wrong, the project is reviewed.</p>
 
 <h2><span class="step">$step_end.</span> At the end of the project</h2>
-<p>When the participant of every recipient site ($recipients) tells you that the merged dataset is stored, around $time_merge, tell every site participant and the integration agent that the project's transfers are complete, and that the workspaces may be destroyed. Each destroys its workspace and sends you its receipt. Save each receipt in your workspace, and read it for any sign of a problem with pprl. Delete any copy of the bundles and guides you shared. Then, in your workspace, run:</p>
+<p>When the participant of every recipient site ($recipients) tells you that the merged dataset is stored, around $time_merge, tell every site participant and the integration agent that the project's transfers are complete, and that the workspaces may be destroyed. Each destroys its workspace and sends you its receipt. Save each receipt in your workspace, and read it for any sign of a problem with pprl. Delete any copy of the bundles and guides you shared. The integration agent deletes each channel. Then, in your workspace, run:</p>
 $part_destroy
 <p>Uninstall pprl (step $step_uninstall) only once both of your workspaces, this one and your site's, are destroyed.</p>
 

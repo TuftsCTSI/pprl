@@ -67,6 +67,18 @@
 </table>
 <p>All times are Eastern time.</p>
 
+<h2>Who sends what</h2>
+<p>Large files go through a secure channel between each site participant and the integration agent, shared by those two people only. The project has one for each site:</p>
+<table>
+<tr><th>Site participant</th><th>Contact</th><th>To the integration agent</th><th>To the site participant</th><th>Set up by</th></tr>
+<tr><td>the site_a participant</td><td>Ana Example (<a href="mailto:ana@example.org">ana@example.org</a>)</td><td>Hashes and tables</td><td>Linkage file and merged dataset</td><td>the integration agent</td></tr>
+<tr><td>the site_b participant</td><td>Ben Example (<a href="mailto:ben@example.org">ben@example.org</a>)</td><td>Hashes and tables</td><td>Linkage file</td><td>the integration agent</td></tr>
+</table>
+<p>Each channel is set up and tested before the project starts with pprl. If one stops working, its pair writes to you.</p>
+
+<h2>Before the project: the channels</h2>
+<p>Ask the integration agent, Lee Example (<a href="mailto:lee@example.org">lee@example.org</a>), to set up secure channels for the project's data. Participants should verify that they have access.</p>
+
 <h2><span class="step">1.</span> Install uv</h2>
 <p>uv is a tool that installs pprl and what it needs, without changing your computer's own Python. You install it, and run pprl, in a terminal: a window where you type commands and press Enter to run each one.</p>
 <ul>
@@ -105,7 +117,7 @@
 <p>Read each role's guide, in its folder in <code class="file">outbox/</code>, before you send it.</p>
 
 <h2><span class="step">5.</span> Send the bundles and guides</h2>
-<p>Send each role exactly the files in its folder in your <code class="file">outbox/</code>, over a secure channel:</p>
+<p>Send the <code class="file">outbox/</code> files to the correct persons using secure channels:</p>
 <table>
 <tr><th>To</th><th>Contact</th><th>Files</th></tr>
 <tr><td>the site_a participant</td><td>Ana Example (<a href="mailto:ana@example.org">ana@example.org</a>)</td><td><code class="file">outbox/site_a/site_a.pprl</code> and <code class="file">outbox/site_a/site_a.guide.html</code></td></tr>
@@ -139,7 +151,7 @@
 <p>If something looks wrong, the project is reviewed.</p>
 
 <h2><span class="step">8.</span> At the end of the project</h2>
-<p>When the participant of every recipient site (site_a) tells you that the merged dataset is stored, around 16:30 on Monday 16 November 2026, tell every site participant and the integration agent that the project's transfers are complete, and that the workspaces may be destroyed. Each destroys its workspace and sends you its receipt. Save each receipt in your workspace, and read it for any sign of a problem with pprl. Delete any copy of the bundles and guides you shared. Then, in your workspace, run:</p>
+<p>When the participant of every recipient site (site_a) tells you that the merged dataset is stored, around 16:30 on Monday 16 November 2026, tell every site participant and the integration agent that the project's transfers are complete, and that the workspaces may be destroyed. Each destroys its workspace and sends you its receipt. Save each receipt in your workspace, and read it for any sign of a problem with pprl. Delete any copy of the bundles and guides you shared. The integration agent deletes each channel. Then, in your workspace, run:</p>
 <pre><code class="command">pprl destroy</code></pre>
 <p>pprl lists every file in your workspace, asks you to type "yes", and deletes them permanently. It leaves the folder, with only your receipt, <code class="file">outbox/coordinator/coordinator.receipt_&lt;date&gt;.txt</code>. The receipt holds your workspace's <code class="file">coordinator.log</code>, and no patient details or secret.</p>
 <p><code class="command">pprl destroy</code> cannot delete copies kept by your storage (recycle bins, version history, retention policies and backups; OneDrive keeps deleted files for up to 93 days), so follow these up. Nor can it delete files you sent on, such as hashes at the integration agent: each role that receives a file destroys its copy, and confirms that. Your drive's encryption protects data left on the drive after deletion.</p>

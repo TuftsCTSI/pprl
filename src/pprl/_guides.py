@@ -143,7 +143,21 @@ RECIPIENT_STEPS = ("unpack", "store")
 TEMPLATES = Path(__file__).parent / "templates"
 # The parts shared by the guides, in templates/parts/. Each renders as the
 # value part_<name>, which a role's template places.
-PARTS = ("install", "times", "workspace", "destroy", "uninstall", "questions")
+PARTS = (
+    "install",
+    "times",
+    "transfers",
+    "workspace",
+    "destroy",
+    "uninstall",
+    "questions",
+)
+# What goes through each site participant's channel with the integration
+# agent: to the agent, and back to the site, whose merged dataset goes back
+# only if it is a recipient.
+CHANNEL_TO_AGENT = "Hashes and tables"
+CHANNEL_TO_SITE = "Linkage file"
+CHANNEL_TO_RECIPIENT = "Linkage file and merged dataset"
 # The commands outside pprl that every guide shows, as uv's documentation
 # gives them: installing uv, checking it, putting its tools on the PATH,
 # uninstalling pprl, then removing uv's data and uv itself.
@@ -516,6 +530,7 @@ def _values(
             f"install, write to {_person(contact)}."
         ),
         "may_open": "",
+        **_channel_values(role, site, project, contacts),
     }
     if role in (Role.SITE, *AGENTS):
         values["bundle"] = code(bundle_name(role, site), "file")
@@ -624,6 +639,68 @@ def _file_values(role: str, site: str | None, project: dict) -> dict:
         else:
             values[key] = code(file.named(site), "file")
     return values
+
+
+def _channel_values(role: str, site: str | None, project: dict, contacts: dict) -> dict:
+    """Return the table of a role's channels, and the lines around it.
+
+    Each channel is between a site participant and the integration agent,
+    who sets it up. A site's guide lists its own channel, and the
+    integration agent's and the coordinator's list every site's.
+    """
+    recipients = project["recipients"]
+    agent = msg.SENT_TO[Role.INTEGRATION]
+
+    def back(s: str | None) -> str:
+        return CHANNEL_TO_RECIPIENT if s in recipients else CHANNEL_TO_SITE
+
+    def row(*cells: str, tag: str = "td") -> str:
+        return "<tr>" + "".join(f"<{tag}>{c}</{tag}>" for c in cells) + "</tr>"
+
+    def site_cells(s: str) -> tuple[str, str]:
+        return _e(msg.owner(Role.SITE, s)), _person(contacts[s])
+
+    help_line = (
+        f" If one stops working, write to {_person(contacts[Role.COORDINATOR])}."
+    )
+    if role == Role.SITE:
+        lead = "Yours is with the integration agent:"
+        header = ("With", "Contact", "You send", "You receive", "Set up by")
+        rows = [
+            row(
+                agent,
+                _person(contacts[Role.INTEGRATION]),
+                CHANNEL_TO_AGENT,
+                back(site),
+                agent,
+            )
+        ]
+    elif role == Role.INTEGRATION:
+        lead = "You have one with each site participant:"
+        header = ("With", "Contact", "You send", "You receive", "Set up by")
+        rows = [
+            row(*site_cells(s), back(s), CHANNEL_TO_AGENT, "you")
+            for s in project["sites"]
+        ]
+    else:
+        lead = "The project has one for each site:"
+        header = (
+            "Site participant",
+            "Contact",
+            "To the integration agent",
+            "To the site participant",
+            "Set up by",
+        )
+        rows = [
+            row(*site_cells(s), CHANNEL_TO_AGENT, back(s), agent)
+            for s in project["sites"]
+        ]
+        help_line = " If one stops working, its pair writes to you."
+    return {
+        "channels_lead": lead,
+        "channels": "\n".join([row(*header, tag="th"), *rows]),
+        "channel_help": help_line,
+    }
 
 
 def _sends(key: str, sites: list[str], contacts: dict) -> str:

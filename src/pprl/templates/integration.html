@@ -3,6 +3,8 @@
 
 $part_times
 
+$part_transfers
+
 $part_install
 
 <h2><span class="step">$step_workspace.</span> Create your workspace</h2>
@@ -20,7 +22,7 @@ $hashes_received
 </ul>
 <p>Once every site's hashes are in, run:</p>
 <pre><code class="command">pprl link</code></pre>
-<p>pprl writes each site's linkage file, the linkage report, $linkage_report_out, and its histogram, $histogram_out. Then it deletes the hash files from your workspace.</p>
+<p>pprl writes each site's linkage file, the linkage report, $linkage_report_out, and its histogram, $histogram_out. Then it deletes the hash files from your workspace. Delete each from its channel too, including the service's own trash and version history.</p>
 
 <h2><span class="step">$step_send_linkage.</span> Send the linkage files and the linkage report</h2>
 <p>Send each site's linkage file, as it is, to its site's participant, over a secure channel:</p>
@@ -42,7 +44,7 @@ $tables_received
 <ul>
 $merged_tables
 </ul>
-<p>$id holds each person's new id, the same in every table.</p>
+<p>$id holds each person's new id, the same in every table. Then delete each site's tables from its channel, including the service's own trash and version history.</p>
 
 <h2><span class="step">$step_send_merged.</span> Send the merged dataset</h2>
 <p>Send each recipient site's merged dataset file, as it is, to its site's participant, over a secure channel:</p>
@@ -61,7 +63,7 @@ $merged_sends
 </ul>
 <p>Then, in your workspace, run:</p>
 $part_destroy
-<p>Send your receipt to $contact_name over a secure channel. You may then delete the folder.</p>
+<p>Send your receipt to $contact_name over a secure channel. You may then delete the folder. Delete each channel you set up, including the service's own trash and version history.</p>
 
 $part_uninstall
 
