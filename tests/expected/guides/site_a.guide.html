@@ -57,29 +57,45 @@
 <table>
 <tr><th>Planned</th><th>What happens</th></tr>
 <tr><td>09:00 on Monday 16 November 2026</td><td>Receive bundle and this guide</td></tr>
-<tr><td>09:30 on Monday 16 November 2026</td><td>Send public key and receive secret file (steps 1 to 3)</td></tr>
-<tr><td>12:00 on Monday 16 November 2026</td><td>Send hashes to integration agent (steps 4 to 9)</td></tr>
-<tr><td>14:00 on Monday 16 November 2026</td><td>Receive linkage file from integration agent (step 10)</td></tr>
-<tr><td>15:00 on Monday 16 November 2026</td><td>Send tables to integration agent (steps 11 to 12)</td></tr>
-<tr><td>16:30 on Monday 16 November 2026</td><td>Receive and store merged dataset (steps 13 and 14)</td></tr>
-<tr><td>17:00 on Monday 16 November 2026</td><td>Destroy workspace and send receipt (step 15)</td></tr>
+<tr><td>09:30 on Monday 16 November 2026</td><td>Send public key and receive secret file (steps 2 to 4)</td></tr>
+<tr><td>12:00 on Monday 16 November 2026</td><td>Send hashes to integration agent (steps 5 to 10)</td></tr>
+<tr><td>14:00 on Monday 16 November 2026</td><td>Receive linkage file from integration agent (step 11)</td></tr>
+<tr><td>15:00 on Monday 16 November 2026</td><td>Send tables to integration agent (steps 12 to 13)</td></tr>
+<tr><td>16:30 on Monday 16 November 2026</td><td>Receive and store merged dataset (steps 14 and 15)</td></tr>
+<tr><td>17:00 on Monday 16 November 2026</td><td>Destroy workspace and send receipt (step 16)</td></tr>
 </table>
 <p>All times are Eastern time.</p>
 
-<h2><span class="step">1.</span> Install pprl</h2>
-<p>Install <a href="https://docs.astral.sh/uv/">uv</a>, then pprl 3.0.0:</p>
-<pre><code class="command">uv tool install --compile-bytecode https://github.com/TuftsCTSI/pprl/releases/download/v3.0.0/pprl-3.0.0-py3-none-any.whl</code></pre>
-<p>Open a new terminal, and run <code class="command">pprl</code>: it lists its commands. If a step fails, or your computer restricts what you can install, write to Jo Example (<a href="mailto:jo@example.org">jo@example.org</a>).</p>
+<h2><span class="step">1.</span> Install uv</h2>
+<p>uv is a tool that installs pprl and what it needs, without changing your computer's own Python. You install it, and run pprl, in a terminal: a window where you type commands and press Enter to run each one.</p>
+<ul>
+<li>On Windows, open PowerShell from the Start menu. Its prompt starts with <code>PS</code>.</li>
+<li>On macOS, open Terminal, in Applications &gt; Utilities.</li>
+<li>On Linux, open your system's terminal.</li>
+</ul>
+<p>Later steps open a terminal in a folder. On Windows, open the folder in File Explorer, type <code>powershell</code> in its address bar, and press Enter. On macOS, right-click the folder in Finder and choose New Terminal at Folder. On Linux, right-click in the folder in your file manager and choose Open in Terminal.</p>
+<p>Check whether uv is installed already:</p>
+<pre><code class="command">uv --version</code></pre>
+<p>If it shows a version, uv is installed: go on to step 2. Otherwise, install it. On Windows, run:</p>
+<pre><code class="command">powershell -ExecutionPolicy ByPass -c &quot;irm https://astral.sh/uv/install.ps1 | iex&quot;</code></pre>
+<p>On macOS or Linux, run:</p>
+<pre><code class="command">curl -LsSf https://astral.sh/uv/install.sh | sh</code></pre>
+<p>Then open a new terminal, and run <code class="command">uv --version</code> again: it shows a version. If a step fails, or your computer restricts what you can install, write to Jo Example (<a href="mailto:jo@example.org">jo@example.org</a>).</p>
 
-<h2><span class="step">2.</span> Create your workspace</h2>
+<h2><span class="step">2.</span> Install pprl</h2>
+<p>Install pprl 3.0.0:</p>
+<pre><code class="command">uv tool install --compile-bytecode https://github.com/TuftsCTSI/pprl/releases/download/v3.0.0/pprl-3.0.0-py3-none-any.whl</code></pre>
+<p>Open a new terminal, and run <code class="command">pprl</code>: it lists its commands. If the terminal says that <code class="command">pprl</code> is not found, run <code class="command">uv tool update-shell</code>, open a new terminal, and try again. If a step fails, or your computer restricts what you can install, write to Jo Example (<a href="mailto:jo@example.org">jo@example.org</a>).</p>
+
+<h2><span class="step">3.</span> Create your workspace</h2>
 <p>You receive your bundle, <code class="file">site_a.pprl</code>, from Jo Example, over a secure channel. It holds your role's settings: never forward it, and never open it.</p>
 <p>Your workspace is a new, empty folder you create, such as <code class="file">example-project-site_a</code>. It must be somewhere your organization has approved for the project's data, on an encrypted drive, where files can be deleted permanently. Keep it out of search indexing, cloud sync and backups.</p>
-<div class="note"><p>Every file in this folder is deleted at the end of the project, so keep nothing else here, such as your notes.</p><p>Open no file in your workspace but <code class="file">site_a.set_aside.csv</code> (step 7), not even to look: an editor, a spreadsheet or your computer itself can leave copies of a file elsewhere on the disk, such as backup and AutoRecover files or a search index, which pprl cannot delete. To see what a file holds, run <code class="command">pprl inspect</code> on it.</p></div>
+<div class="note"><p>Every file in this folder is deleted at the end of the project, so keep nothing else here, such as your notes.</p><p>Open no file in your workspace but <code class="file">site_a.set_aside.csv</code> (step 8), not even to look: an editor, a spreadsheet or your computer itself can leave copies of a file elsewhere on the disk, such as backup and AutoRecover files or a search index, which pprl cannot delete. To see what a file holds, run <code class="command">pprl inspect</code> on it.</p></div>
 <p>Put the bundle in the folder, open a terminal there, and run:</p>
 <pre><code class="command">pprl init</code></pre>
 <p>pprl reads your role and site from the bundle and shows them back, makes the folder your workspace, makes your key pair, and lists the files it created. Open a terminal in your workspace for every step below.</p>
 
-<h2><span class="step">3.</span> Exchange keys for the project's secret</h2>
+<h2><span class="step">4.</span> Exchange keys for the project's secret</h2>
 <p>Every site's hashes use one secret, which reaches you locked, so that only your workspace can open it.</p>
 <ol>
 <li>Send <code class="file">outbox/coordinator/site_a.public_key.pprl</code>, your public key, to Jo Example (<a href="mailto:jo@example.org">jo@example.org</a>) over a secure channel. It is not secret, but the coordinator accepts it only from you.</li>
@@ -87,18 +103,18 @@
 </ol>
 <p>Your private key, <code class="file">site_a.private_key.pprl</code>, is what unlocks it. It never leaves your workspace: never send it to anyone, nor copy it elsewhere. The integration agent must never see your secret file or your private key.</p>
 
-<h2><span class="step">4.</span> Export your tables</h2>
+<h2><span class="step">5.</span> Export your tables</h2>
 <p>Export each of the project's tables, with one row for each record, keyed by your own ids, and save it in your workspace's <code class="file">tables/</code> folder, as CSV: in Excel, choose File &gt; Save As &gt; "CSV UTF-8". Leave a cell empty where the value is unknown (NULL), and close the file once it is saved.</p>
 <ul>
 <li><code class="file">tables/scores.csv</code>: exactly the columns <code>person_id</code> and <code>score</code>, in any order; one row for each <code>person_id</code>. <code class="command">pprl select</code> keeps the rows where <code>score</code> is not empty.</li>
 </ul>
 
-<h2><span class="step">5.</span> Select the study's rows</h2>
+<h2><span class="step">6.</span> Select the study's rows</h2>
 <pre><code class="command">pprl select</code></pre>
 <p>pprl checks each table, keeps only the rows the project's rules keep, and says how many rows each rule left out. It writes <code class="file">site_a.selected.pprl</code>, which stays in your workspace and is never sent. The rows it leaves out are not written anywhere. Its patients are the study's: only they are hashed.</p>
 <p>Read its summary, and do what any warning says.</p>
 
-<h2><span class="step">6.</span> Export your patient file</h2>
+<h2><span class="step">7.</span> Export your patient file</h2>
 <p>Export one row for each of your patients, as your records identify them, keyed by the same ids as your tables, with exactly these columns, named exactly so (names are case-sensitive), and no others. pprl leaves out every patient without a row that <code class="command">pprl select</code> kept, so the file may hold more patients than the study's.</p>
 <table>
 <tr><th>Column</th><th>What it holds</th></tr>
@@ -112,34 +128,34 @@
 <p>Where your records keep apart what a column holds as one, such as first and last names, join them with a space: the order of the words makes no difference.</p>
 <p>Save it in your workspace as <code class="file">patients.csv</code>, as CSV UTF-8, and close it. pprl reads any line endings, and a file saved as Windows text.</p>
 
-<h2><span class="step">7.</span> Clean your patient file</h2>
+<h2><span class="step">8.</span> Clean your patient file</h2>
 <pre><code class="command">pprl clean</code></pre>
 <p>pprl leaves out the patients who are not the study's, checks the rest, repairs what it safely can, and gives each patient a random study id in place of your own id. It writes <code class="file">site_a.clean.pprl</code>, which stays in your workspace and is never sent, and <code class="file">site_a.set_aside.csv</code>, the rows it could not use: each one's row number in <code class="file">patients.csv</code>, your id, and the reason, and none of the patient's details, so that your data team can find and fix the record in your own database. It is the one file in your workspace to open.</p>
 <p>Read its warnings, and do what each says.</p>
 
-<h2><span class="step">8.</span> Hash your patients</h2>
+<h2><span class="step">9.</span> Hash your patients</h2>
 <pre><code class="command">pprl hash</code></pre>
 <p>pprl unlocks the secret, turns each patient's identifying details in <code class="file">site_a.clean.pprl</code> into a hash with it, and writes <code class="file">outbox/integration/site_a.hashes.pprl</code>: each patient's study id and hash, and nothing else.</p>
 <p>Read its summary: it hashes every patient <code class="command">pprl clean</code> kept, and no others. If it shows a warning, do what the warning says.</p>
 
-<h2><span class="step">9.</span> Send your hashes</h2>
-<p>Send <code class="file">outbox/integration/site_a.hashes.pprl</code>, from your workspace's <code class="file">outbox/</code> folder, as it is, to the integration agent, Lee Example (<a href="mailto:lee@example.org">lee@example.org</a>), over a secure channel. This is planned for around 12:00 on Monday 16 November 2026. Send nothing else yet: your tables wait for your linkage file. Never open this file: pprl refuses a file that was opened and saved. Leave it in your <code class="file">outbox/</code> folder: pprl pack checks it (step 11).</p>
+<h2><span class="step">10.</span> Send your hashes</h2>
+<p>Send <code class="file">outbox/integration/site_a.hashes.pprl</code>, from your workspace's <code class="file">outbox/</code> folder, as it is, to the integration agent, Lee Example (<a href="mailto:lee@example.org">lee@example.org</a>), over a secure channel. This is planned for around 12:00 on Monday 16 November 2026. Send nothing else yet: your tables wait for your linkage file. Never open this file: pprl refuses a file that was opened and saved. Leave it in your <code class="file">outbox/</code> folder: pprl pack checks it (step 12).</p>
 <p>Do not run <code class="command">pprl clean</code> again once your hashes are sent: the study ids would no longer match your linkage file.</p>
 
-<h2><span class="step">10.</span> Wait for your linkage file</h2>
+<h2><span class="step">11.</span> Wait for your linkage file</h2>
 <p>Once every site's hashes are in, the integration agent, Lee Example (<a href="mailto:lee@example.org">lee@example.org</a>), links them and sends you your linkage file, <code class="file">site_a.linkage.pprl</code>, over a secure channel, around 14:00 on Monday 16 November 2026. Save it in your workspace folder, under the name it has. Never open or rename it: pprl refuses a file that was opened and saved.</p>
 
-<h2><span class="step">11.</span> Pack your tables</h2>
+<h2><span class="step">12.</span> Pack your tables</h2>
 <p>Once your linkage file is in your workspace, run:</p>
 <pre><code class="command">pprl pack</code></pre>
 <p>pprl checks that the linkage file was linked from the hashes you sent, checks the rows <code class="command">pprl select</code> kept against the project's rules again, and writes <code class="file">outbox/integration/site_a.tables.pprl</code>: those rows, with each of your ids replaced by a person key. A person key is made with the project's secret from the group your linkage file gives the patient, so that the same person's rows at every site get the same key. It leaves out the rows of a patient it has no study id for: one <code class="command">pprl clean</code> set aside, or one not in your patient file, both of which <code class="command">pprl clean</code> has already reported.</p>
 <p>Read its warnings, and do what each says.</p>
 
-<h2><span class="step">12.</span> Send your tables</h2>
+<h2><span class="step">13.</span> Send your tables</h2>
 <p>Send <code class="file">outbox/integration/site_a.tables.pprl</code>, from your workspace's <code class="file">outbox/</code> folder, as it is, to the integration agent, Lee Example (<a href="mailto:lee@example.org">lee@example.org</a>), over a secure channel. This is planned for around 15:00 on Monday 16 November 2026. Never send anything else from your workspace.</p>
-<p>Leave every other file in your workspace as it is: <code class="command">pprl destroy</code> deletes them all at the end of the project (step 15).</p>
+<p>Leave every other file in your workspace as it is: <code class="command">pprl destroy</code> deletes them all at the end of the project (step 16).</p>
 
-<h2><span class="step">13.</span> Unpack the merged dataset</h2>
+<h2><span class="step">14.</span> Unpack the merged dataset</h2>
 <p>site_a is a recipient site: it receives the merged dataset, which holds every site's data. The integration agent, Lee Example (<a href="mailto:lee@example.org">lee@example.org</a>), sends you <code class="file">site_a.merged.pprl</code> over a secure channel, around 16:30 on Monday 16 November 2026. It is locked to your workspace's public key, so that only your workspace can open it. Save it in your workspace as <code class="file">site_a.merged.pprl</code>, without opening it, and run:</p>
 <pre><code class="command">pprl unpack</code></pre>
 <p>pprl checks that the file was made from the tables you sent, <code class="file">outbox/integration/site_a.tables.pprl</code>, which must still be in your workspace's <code class="file">outbox/</code> folder. It unlocks the file with your private key, and writes the folder <code class="file">merged/</code>, with one CSV file for each table:</p>
@@ -148,16 +164,32 @@
 </ul>
 <p>If pprl stops instead, it writes nothing: do what its message says.</p>
 
-<h2><span class="step">14.</span> Store the merged dataset</h2>
+<h2><span class="step">15.</span> Store the merged dataset</h2>
 <p>Move the folder <code class="file">merged/</code>, as it is, out of your workspace to the storage your organization has approved for the merged dataset, before you open any file in it. Opening a file can leave copies of it elsewhere on the disk, such as recent files, AutoRecover files and previews, which <code class="command">pprl destroy</code> cannot delete, so open the dataset only once it is in approved storage. Then tell Jo Example that you have stored it.</p>
 <p>Do this before the end of the project: <code class="command">pprl destroy</code> deletes every file left in your workspace, <code class="file">merged/</code> too.</p>
 
-<h2><span class="step">15.</span> At the end of the project</h2>
+<h2><span class="step">16.</span> At the end of the project</h2>
 <p><strong>Do not run <code class="command">pprl destroy</code> until Jo Example tells you that the project's transfers are complete.</strong> This is planned for shortly before 17:00 on Monday 16 November 2026. Then delete every copy of a file you sent or received outside your workspace, wherever it was shared, such as in your downloads folder or in messages you sent or received, emptying deleted items: your hash file above all, and your tables, your secret file and your bundle. Then, in your workspace, run:</p>
 <pre><code class="command">pprl destroy</code></pre>
 <p>pprl lists every file in your workspace, asks you to type "yes", and deletes them permanently. It leaves the folder, with only your receipt, <code class="file">outbox/coordinator/site_a.receipt_&lt;date&gt;.txt</code>. The receipt holds your workspace's <code class="file">site_a.log</code>, and no patient details or secret.</p>
 <p><code class="command">pprl destroy</code> cannot delete copies kept by your storage (recycle bins, version history, retention policies and backups; OneDrive keeps deleted files for up to 93 days), so follow these up. Nor can it delete files you sent on, such as hashes at the integration agent: each role that receives a file destroys its copy, and confirms that. Your drive's encryption protects data left on the drive after deletion.</p>
 <p>Send your receipt to Jo Example over a secure channel. You may then delete the folder.</p>
+
+<h2><span class="step">17.</span> Uninstall pprl</h2>
+<p>Once your workspace is destroyed, you may uninstall pprl:</p>
+<pre><code class="command">uv tool uninstall pprl</code></pre>
+
+<h2><span class="step">18.</span> Remove uv</h2>
+<p>You may also wish to remove uv. First run:</p>
+<pre><code class="command">uv cache clean</code>
+<code class="command">rm -r &quot;$(uv python dir)&quot;</code>
+<code class="command">rm -r &quot;$(uv tool dir)&quot;</code></pre>
+<p>Then, on Windows, run:</p>
+<pre><code class="command">rm $HOME\.local\bin\uv.exe</code>
+<code class="command">rm $HOME\.local\bin\uvx.exe</code>
+<code class="command">rm $HOME\.local\bin\uvw.exe</code></pre>
+<p>On macOS or Linux, run:</p>
+<pre><code class="command">rm ~/.local/bin/uv ~/.local/bin/uvx</code></pre>
 
 <h2>Questions</h2>
 <p>Write to Jo Example (<a href="mailto:jo@example.org">jo@example.org</a>) about anything unclear, however small: a step in this guide, a message you did not expect, or anything that did not seem right. Each question helps the project. If pprl stops with a problem and its message doesn't settle it, send <code class="file">site_a.log</code>, in your workspace, to Jo Example over a secure channel: it holds what pprl showed you, and no patient details or secret.</p>

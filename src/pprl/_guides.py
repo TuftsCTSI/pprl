@@ -94,6 +94,7 @@ CONTACT_ROLES = (Role.COORDINATOR, *AGENTS)
 # a step only as $step_<name>, which is the step's number.
 GUIDE_STEPS: dict[str, tuple[str, ...]] = {
     Role.SITE: (
+        "install_uv",
         "install",
         "workspace",
         "keys",
@@ -109,8 +110,11 @@ GUIDE_STEPS: dict[str, tuple[str, ...]] = {
         "unpack",
         "store",
         "end",
+        "uninstall",
+        "remove_uv",
     ),
     Role.INTEGRATION: (
+        "install_uv",
         "install",
         "workspace",
         "link",
@@ -118,8 +122,11 @@ GUIDE_STEPS: dict[str, tuple[str, ...]] = {
         "merge",
         "send_merged",
         "end",
+        "uninstall",
+        "remove_uv",
     ),
     Role.COORDINATOR: (
+        "install_uv",
         "install",
         "workspace",
         "bundles",
@@ -127,6 +134,8 @@ GUIDE_STEPS: dict[str, tuple[str, ...]] = {
         "secrets",
         "report",
         "end",
+        "uninstall",
+        "remove_uv",
     ),
 }
 # The steps that only a recipient site's guide has.
@@ -134,7 +143,38 @@ RECIPIENT_STEPS = ("unpack", "store")
 TEMPLATES = Path(__file__).parent / "templates"
 # The parts shared by the guides, in templates/parts/. Each renders as the
 # value part_<name>, which a role's template places.
-PARTS = ("install", "times", "workspace", "destroy", "questions")
+PARTS = ("install", "times", "workspace", "destroy", "uninstall", "questions")
+# The commands outside pprl that every guide shows, as uv's documentation
+# gives them: installing uv, checking it, putting its tools on the PATH,
+# uninstalling pprl, then removing uv's data and uv itself.
+UV_INSTALL_UNIX = "curl -LsSf https://astral.sh/uv/install.sh | sh"
+UV_INSTALL_WINDOWS = (
+    'powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"'
+)
+UV_VERSION = "uv --version"
+UV_UPDATE_SHELL = "uv tool update-shell"
+UNINSTALL_PPRL = "uv tool uninstall pprl"
+UV_REMOVE_DATA = (
+    "uv cache clean",
+    'rm -r "$(uv python dir)"',
+    'rm -r "$(uv tool dir)"',
+)
+UV_REMOVE_UNIX = ("rm ~/.local/bin/uv ~/.local/bin/uvx",)
+UV_REMOVE_WINDOWS = (
+    r"rm $HOME\.local\bin\uv.exe",
+    r"rm $HOME\.local\bin\uvx.exe",
+    r"rm $HOME\.local\bin\uvw.exe",
+)
+UV_COMMANDS = (
+    UV_INSTALL_UNIX,
+    UV_INSTALL_WINDOWS,
+    UV_VERSION,
+    UV_UPDATE_SHELL,
+    UNINSTALL_PPRL,
+    *UV_REMOVE_DATA,
+    *UV_REMOVE_UNIX,
+    *UV_REMOVE_WINDOWS,
+)
 WHEEL_URL = (
     "https://github.com/TuftsCTSI/pprl/releases/download/"
     "v{release}/pprl-{release}-py3-none-any.whl"
@@ -319,6 +359,11 @@ def code(text: str, kind: str | None = None) -> str:
     return f"<code{attribute}>{_e(text)}</code>"
 
 
+def _lines(commands: Iterable[str]) -> str:
+    """Format commands as code, one to a line, for a <pre> block."""
+    return "\n".join(code(c, "command") for c in commands)
+
+
 def _listed(items: Iterable[str]) -> str:
     """Format items as code and join them into a phrase: a, b and c."""
     *rest, last = items
@@ -406,10 +451,10 @@ def step_numbers(role: str, *, recipient: bool = True) -> dict[str, int]:
 
     >>> agent = step_numbers(Role.INTEGRATION)
     >>> agent["step_merge"], agent["step_end"]
-    (5, 7)
+    (6, 8)
     >>> site = step_numbers(Role.SITE)
     >>> site["step_end"], step_numbers(Role.SITE, recipient=False)["step_end"]
-    (15, 13)
+    (16, 14)
     """
     steps = [
         name
@@ -448,6 +493,14 @@ def _values(
         # Whom each role sends files to
         **{f"contact_{r}": _person(contacts[r]) for r in CONTACT_ROLES},
         "install": code(f"uv tool install --compile-bytecode {wheel}", "command"),
+        "uv_install_unix": code(UV_INSTALL_UNIX, "command"),
+        "uv_install_windows": code(UV_INSTALL_WINDOWS, "command"),
+        "uv_version": code(UV_VERSION, "command"),
+        "uv_update_shell": code(UV_UPDATE_SHELL, "command"),
+        "uninstall_pprl": code(UNINSTALL_PPRL, "command"),
+        "uv_remove_data": _lines(UV_REMOVE_DATA),
+        "uv_remove_unix": _lines(UV_REMOVE_UNIX),
+        "uv_remove_windows": _lines(UV_REMOVE_WINDOWS),
         "folder": code(workspace_name(project["name"], role, site), "file"),
         "init": code("pprl init", "command"),
         "destroy": code("pprl destroy", "command"),

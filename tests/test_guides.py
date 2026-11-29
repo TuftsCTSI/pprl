@@ -29,6 +29,13 @@ from pprl._guides import (
     DEPLOYMENT_FILE,
     GUIDE_ROLES,
     TEMPLATES,
+    UNINSTALL_PPRL,
+    UV_COMMANDS,
+    UV_INSTALL_UNIX,
+    UV_INSTALL_WINDOWS,
+    UV_REMOVE_DATA,
+    UV_REMOVE_UNIX,
+    UV_REMOVE_WINDOWS,
     guide_name,
     guides,
     render,
@@ -203,6 +210,8 @@ def _command_problems(command: str, role: str) -> str | None:
         return _pprl_problem(words, role)
     if words[:4] == ["uv", "tool", "install", "--compile-bytecode"] and len(words) == 5:
         return None
+    if command in UV_COMMANDS:
+        return None
     return "not a command"
 
 
@@ -290,6 +299,22 @@ class TestGuides:
         steps = step_numbers(role, recipient=site in project["recipients"])
         expected = [str(n) for n in range(1, len(steps) + 1)]
         assert numbers == expected, f"{name} numbers its steps {numbers}"
+
+    @pytest.mark.parametrize("name", list(_example()[1]))
+    def test_install_and_remove(self, guides: dict, name: str) -> None:
+        """A guide installs uv and then pprl first, and removes them last.
+
+        Its first step shows uv's installers, its second installs pprl, the
+        step before last uninstalls pprl, and the last removes uv.
+        """
+        steps = list(_guide_steps(guides[name]).values())
+        shown = [[t for k, t in _Code(s).found if k == "command"] for s in steps]
+        first, second, before_last, last = shown[0], shown[1], shown[-2], shown[-1]
+        assert {UV_INSTALL_UNIX, UV_INSTALL_WINDOWS} <= set(first), name
+        assert any(c.startswith("uv tool install ") for c in second), name
+        assert UNINSTALL_PPRL in before_last, name
+        removal = {*UV_REMOVE_DATA, *UV_REMOVE_UNIX, *UV_REMOVE_WINDOWS}
+        assert removal <= set(last), name
 
     @pytest.mark.parametrize("name", list(_example()[1]))
     def test_steps_cited(self, guides: dict, name: str) -> None:

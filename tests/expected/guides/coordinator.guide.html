@@ -57,22 +57,38 @@
 <p>The project's times:</p>
 <table>
 <tr><th>Planned</th><th>What happens</th></tr>
-<tr><td>09:00 on Monday 16 November 2026</td><td>Send bundles and guides (step 4)</td></tr>
-<tr><td>09:30 on Monday 16 November 2026</td><td>Receive public keys and send secret file to each site (step 5)</td></tr>
+<tr><td>09:00 on Monday 16 November 2026</td><td>Send bundles and guides (step 5)</td></tr>
+<tr><td>09:30 on Monday 16 November 2026</td><td>Receive public keys and send secret file to each site (step 6)</td></tr>
 <tr><td>12:00 on Monday 16 November 2026</td><td>Each site sends hashes to integration agent</td></tr>
-<tr><td>14:00 on Monday 16 November 2026</td><td>Integration agent sends linkage file to each site and linkage report to you (step 6)</td></tr>
+<tr><td>14:00 on Monday 16 November 2026</td><td>Integration agent sends linkage file to each site and linkage report to you (step 7)</td></tr>
 <tr><td>15:00 on Monday 16 November 2026</td><td>Each site sends tables to integration agent</td></tr>
 <tr><td>16:30 on Monday 16 November 2026</td><td>Integration agent sends merged dataset to each recipient site, which tells you once it is stored</td></tr>
-<tr><td>17:00 on Monday 16 November 2026</td><td>Every role destroys workspace and sends receipt to you (step 7)</td></tr>
+<tr><td>17:00 on Monday 16 November 2026</td><td>Every role destroys workspace and sends receipt to you (step 8)</td></tr>
 </table>
 <p>All times are Eastern time.</p>
 
-<h2><span class="step">1.</span> Install pprl</h2>
-<p>Install <a href="https://docs.astral.sh/uv/">uv</a>, then pprl 3.0.0:</p>
-<pre><code class="command">uv tool install --compile-bytecode https://github.com/TuftsCTSI/pprl/releases/download/v3.0.0/pprl-3.0.0-py3-none-any.whl</code></pre>
-<p>Open a new terminal, and run <code class="command">pprl</code>: it lists its commands.</p>
+<h2><span class="step">1.</span> Install uv</h2>
+<p>uv is a tool that installs pprl and what it needs, without changing your computer's own Python. You install it, and run pprl, in a terminal: a window where you type commands and press Enter to run each one.</p>
+<ul>
+<li>On Windows, open PowerShell from the Start menu. Its prompt starts with <code>PS</code>.</li>
+<li>On macOS, open Terminal, in Applications &gt; Utilities.</li>
+<li>On Linux, open your system's terminal.</li>
+</ul>
+<p>Later steps open a terminal in a folder. On Windows, open the folder in File Explorer, type <code>powershell</code> in its address bar, and press Enter. On macOS, right-click the folder in Finder and choose New Terminal at Folder. On Linux, right-click in the folder in your file manager and choose Open in Terminal.</p>
+<p>Check whether uv is installed already:</p>
+<pre><code class="command">uv --version</code></pre>
+<p>If it shows a version, uv is installed: go on to step 2. Otherwise, install it. On Windows, run:</p>
+<pre><code class="command">powershell -ExecutionPolicy ByPass -c &quot;irm https://astral.sh/uv/install.ps1 | iex&quot;</code></pre>
+<p>On macOS or Linux, run:</p>
+<pre><code class="command">curl -LsSf https://astral.sh/uv/install.sh | sh</code></pre>
+<p>Then open a new terminal, and run <code class="command">uv --version</code> again: it shows a version.</p>
 
-<h2><span class="step">2.</span> Your workspace and the project's settings</h2>
+<h2><span class="step">2.</span> Install pprl</h2>
+<p>Install pprl 3.0.0:</p>
+<pre><code class="command">uv tool install --compile-bytecode https://github.com/TuftsCTSI/pprl/releases/download/v3.0.0/pprl-3.0.0-py3-none-any.whl</code></pre>
+<p>Open a new terminal, and run <code class="command">pprl</code>: it lists its commands. If the terminal says that <code class="command">pprl</code> is not found, run <code class="command">uv tool update-shell</code>, open a new terminal, and try again.</p>
+
+<h2><span class="step">3.</span> Your workspace and the project's settings</h2>
 <p>Your workspace is a new, empty folder you create, such as <code class="file">example-project-coordinator</code>. It must be somewhere your organization has approved for the project's data, on an encrypted drive, where files can be deleted permanently. Keep it out of search indexing, cloud sync and backups.</p>
 <div class="note"><p>Every file in this folder is deleted at the end of the project, so keep nothing else here, such as your notes.</p><p>Open no file in your workspace but <code class="file">project.yml</code>, <code class="file">deployment.yml</code>, the guides and <code class="file">linkage_report.svg</code>, not even to look: an editor, a spreadsheet or your computer itself can leave copies of a file elsewhere on the disk, such as backup and AutoRecover files or a search index, which pprl cannot delete. To see what a file holds, run <code class="command">pprl inspect</code> on it.</p></div>
 <p>In it, write <code class="file">project.yml</code>, the project's settings: its sites, the recipient sites that receive the merged dataset, each site's id column, the fields to hash and their weights, the threshold, and how each table is merged. The order of its sites breaks every tie in the merge: put the definitive site first, the one whose records for the study's tables are the most complete and current (then the enrolling site, then the one with the most patients), and note why beside it.</p>
@@ -81,14 +97,14 @@
 <pre><code class="command">pprl init</code></pre>
 <p>It makes the folder your workspace, for a new project. Open a terminal in your workspace for every step below.</p>
 
-<h2><span class="step">3.</span> The bundles and the guides</h2>
+<h2><span class="step">4.</span> The bundles and the guides</h2>
 <p>Choose the fields' weights, the hash length, the fill ratio and the threshold on synthetic data, with <code class="command">pprl synth</code> and <code class="command">pprl sweep</code>. Then write every bundle:</p>
 <pre><code class="command">pprl bundles</code></pre>
 <p><code class="file">deployment.yml</code>, beside <code class="file">project.yml</code>, holds what the guides tell each role: whom to write to, and the times. Then write every guide:</p>
 <pre><code class="command">pprl guides</code></pre>
 <p>It writes every other role's guide into that role's folder in <code class="file">outbox/</code>, beside the bundle, and this one, <code class="file">coordinator.guide.html</code>. Read each before you send it.</p>
 
-<h2><span class="step">4.</span> Send the bundles and guides</h2>
+<h2><span class="step">5.</span> Send the bundles and guides</h2>
 <p>Send each role exactly the files in its folder in your <code class="file">outbox/</code>, over a secure channel, planned for around 09:00 on Monday 16 November 2026:</p>
 <table>
 <tr><th>To</th><th>Contact</th><th>Files</th></tr>
@@ -98,7 +114,7 @@
 </table>
 <p>A site's bundle holds the fields' weights: it goes to that site's participant only. Your own site's needs no sending: copy it between your two workspaces.</p>
 
-<h2><span class="step">5.</span> Send each site participant the secret</h2>
+<h2><span class="step">6.</span> Send each site participant the secret</h2>
 <p>Once the site workspace exists, each site participant sends you the site's public key over a secure channel. Accept a public key only from the site participant you already know: pprl has no other check of whose it is. Save each in your workspace under its own name: <code class="file">site_a.public_key.pprl</code> and <code class="file">site_b.public_key.pprl</code>. Then run:</p>
 <pre><code class="command">pprl secrets</code></pre>
 <p>It makes the project's one secret, locks it to each site's public key, and keeps no copy: this workspace cannot read it. It writes <code class="file">outbox/site_a/site_a.secret.pprl</code> and <code class="file">outbox/site_b/site_b.secret.pprl</code>. Then send each site participant that site's file over a secure channel, planned for around 09:30 on Monday 16 November 2026:</p>
@@ -109,10 +125,10 @@
 </table>
 <p>Your own site's public key and secret file don't need sending: copy each between your two workspaces.</p>
 
-<h2><span class="step">6.</span> Read the linkage report</h2>
+<h2><span class="step">7.</span> Read the linkage report</h2>
 <p>The site participants send the hashes to the integration agent, who links them, sends each site participant the site's linkage file, and sends you the linkage report, <code class="file">linkage_report.pprl</code>, and its histogram of best scores, <code class="file">linkage_report.svg</code>, around 14:00 on Monday 16 November 2026: what <code class="command">pprl link</code> found, as counts only, with no record and no hash. No one waits on you to read it: each site participant packs and sends the site's tables once the site's linkage file arrives, and the integration agent merges them once every site's tables are in. Save both files in your workspace, under those names, without opening the report, and run:</p>
 <pre><code class="command">pprl inspect linkage_report.pprl</code></pre>
-<p>It shows what the linkage report holds. Open the histogram in a browser. Leave both in your workspace until the end of the project, when <code class="command">pprl destroy</code> deletes them (step 7). Read in them:</p>
+<p>It shows what the linkage report holds. Open the histogram in a browser. Leave both in your workspace until the end of the project, when <code class="command">pprl destroy</code> deletes them (step 8). Read in them:</p>
 <ul>
 <li>each pair of sites: same secret, or not checked, and why (too few records, or <code class="file">project.yml</code> turns the check off);</li>
 <li>each pair's linked records, beside the expected overlap that <code class="file">project.yml</code> gives;</li>
@@ -122,11 +138,28 @@
 </ul>
 <p>If something looks wrong, the project is reviewed.</p>
 
-<h2><span class="step">7.</span> At the end of the project</h2>
+<h2><span class="step">8.</span> At the end of the project</h2>
 <p>When the participant of every recipient site (site_a) tells you that the merged dataset is stored, around 16:30 on Monday 16 November 2026, tell every site participant and the integration agent that the project's transfers are complete, and that the workspaces may be destroyed. No role destroys a workspace before you say so. Each deletes any copy shared outside the workspace, destroys the workspace and sends you the receipt. This is planned for around 17:00 on Monday 16 November 2026. Save each receipt you receive in your workspace, and read it: does anything in it suggest a problem with pprl, such as a step that was hard to follow or a bug worth reporting? Delete any copy of the bundles and guides you shared. Then, in your workspace, run:</p>
 <pre><code class="command">pprl destroy</code></pre>
 <p>pprl lists every file in your workspace, asks you to type "yes", and deletes them permanently. It leaves the folder, with only your receipt, <code class="file">outbox/coordinator/coordinator.receipt_&lt;date&gt;.txt</code>. The receipt holds your workspace's <code class="file">coordinator.log</code>, and no patient details or secret.</p>
 <p><code class="command">pprl destroy</code> cannot delete copies kept by your storage (recycle bins, version history, retention policies and backups; OneDrive keeps deleted files for up to 93 days), so follow these up. Nor can it delete files you sent on, such as hashes at the integration agent: each role that receives a file destroys its copy, and confirms that. Your drive's encryption protects data left on the drive after deletion.</p>
+<p>Uninstall pprl (step 9) only once both of your workspaces, this one and your site's, are destroyed.</p>
+
+<h2><span class="step">9.</span> Uninstall pprl</h2>
+<p>Once your workspace is destroyed, you may uninstall pprl:</p>
+<pre><code class="command">uv tool uninstall pprl</code></pre>
+
+<h2><span class="step">10.</span> Remove uv</h2>
+<p>You may also wish to remove uv. First run:</p>
+<pre><code class="command">uv cache clean</code>
+<code class="command">rm -r &quot;$(uv python dir)&quot;</code>
+<code class="command">rm -r &quot;$(uv tool dir)&quot;</code></pre>
+<p>Then, on Windows, run:</p>
+<pre><code class="command">rm $HOME\.local\bin\uv.exe</code>
+<code class="command">rm $HOME\.local\bin\uvx.exe</code>
+<code class="command">rm $HOME\.local\bin\uvw.exe</code></pre>
+<p>On macOS or Linux, run:</p>
+<pre><code class="command">rm ~/.local/bin/uv ~/.local/bin/uvx</code></pre>
 
 <h2>Questions</h2>
 <p>Every role writes to you with questions: welcome each one, however small, as a step one role found unclear may trouble others too. When pprl's message doesn't settle a problem, the role sends you the workspace's log over a secure channel: it holds what pprl showed, and no patient details or secret.</p>
