@@ -401,16 +401,18 @@ def _command_help(name: str, parser: argparse.ArgumentParser) -> str:
         reads, writes = _files_help(ROLE_COMMANDS[name], site)
     else:
         reads, writes = msg.HELP_FILES[name]
-    return _format_command_help(
-        msg.HELP_COMMAND_TITLE(
-            command=f"pprl {name}", description=msg.HELP_DESCRIPTIONS[name]
-        ),
-        [
-            *((labels["usage"], usage) for usage in usages),
-            (labels["reads"], reads),
-            (labels["writes"], writes),
-        ],
-        _arguments_of(parser),
+    return colored(
+        _format_command_help(
+            msg.HELP_COMMAND_TITLE(
+                command=f"pprl {name}", description=msg.HELP_DESCRIPTIONS[name]
+            ),
+            [
+                *((labels["usage"], usage) for usage in usages),
+                (labels["reads"], reads),
+                (labels["writes"], writes),
+            ],
+            _arguments_of(parser),
+        )
     )
 
 
@@ -428,7 +430,7 @@ def _format_help() -> str:
         for role, commands in groups
     ]
     lines += ["", _dim(msg.HELP_FOOTER), ""]
-    return "\n".join(lines)
+    return colored("\n".join(lines))
 
 
 def _example(command: str) -> str:
@@ -589,7 +591,7 @@ def _parse_and_run(
             raise
         return 1
     if not args.command:
-        print(colored(parser.format_help()))  # noqa: T201 (the help, as --help shows it)
+        print(parser.format_help())  # noqa: T201 (the help, as --help shows it)
         return 1
     return _run(args, marker, bundle, logged)
 

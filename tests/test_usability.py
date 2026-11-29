@@ -24,6 +24,7 @@ import pytest
 from pprl import _hash, _pprl_file, _ui, _wording, cli
 from pprl import _messages as msg
 from pprl._io import read_csv_frame, read_text, write_text
+from pprl._ui import ANSI
 from tests import message_catalog
 from tests.helpers import (
     HASH_SIZES,
@@ -301,6 +302,30 @@ class TestLayout:
         rows = [line for line in shown.splitlines() if line.strip()]
         assert len(rows) == len(msg.HELP_GROUPS) + 2, shown
         assert not re.search(r"\.(pprl|csv|yml)\b", shown), shown
+
+    @pytest.mark.parametrize("argv", [["--help"], ["hash", "--help"]])
+    def test_help_without_color(
+        self,
+        argv: list[str],
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """A help page has colors, and none when NO_COLOR is set."""
+        monkeypatch.chdir(tmp_path)
+
+        def shown() -> str:
+            with pytest.raises(SystemExit) as e:
+                cli.main(argv)
+            assert e.value.code == 0
+            return capsys.readouterr().out
+
+        monkeypatch.delenv("NO_COLOR", raising=False)
+        assert ANSI.search(shown())
+        monkeypatch.setenv("NO_COLOR", "1")
+        help_page = shown()
+        assert help_page.strip(), help_page
+        assert not ANSI.search(help_page), help_page
 
     def test_wrapped_in_terminal(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
