@@ -59,10 +59,10 @@
 <tr><td>09:00 on Monday 16 November 2026</td><td>bundle and this guide received</td></tr>
 <tr><td>09:30 on Monday 16 November 2026</td><td>public key sent, secret file received (steps 1 to 3)</td></tr>
 <tr><td>12:00 on Monday 16 November 2026</td><td>hashes sent to the integration agent (steps 4 to 9)</td></tr>
-<tr><td>14:30 on Monday 16 November 2026</td><td>go-ahead received from Jo Example</td></tr>
-<tr><td>15:00 on Monday 16 November 2026</td><td>tables sent to the integration agent (steps 10 to 11)</td></tr>
-<tr><td>16:30 on Monday 16 November 2026</td><td>merged dataset received and stored (steps 12 and 13)</td></tr>
-<tr><td>17:00 on Monday 16 November 2026</td><td>workspace destroyed, receipt sent (step 14)</td></tr>
+<tr><td>14:00 on Monday 16 November 2026</td><td>linkage file received from the integration agent (step 10)</td></tr>
+<tr><td>15:00 on Monday 16 November 2026</td><td>tables sent to the integration agent (steps 11 to 12)</td></tr>
+<tr><td>16:30 on Monday 16 November 2026</td><td>merged dataset received and stored (steps 13 and 14)</td></tr>
+<tr><td>17:00 on Monday 16 November 2026</td><td>workspace destroyed, receipt sent (step 15)</td></tr>
 </table>
 <p>All times are Eastern time.</p>
 
@@ -122,20 +122,23 @@
 <p>Read its summary: it hashes every patient <code class="command">pprl clean</code> kept, and no others. If it shows a warning, do what the warning says.</p>
 
 <h2><span class="step">9.</span> Send your hashes</h2>
-<p>Send <code class="file">outbox/integration/site_a.hashes.pprl</code>, from your workspace's <code class="file">outbox/</code> folder, as it is, to the integration agent, Lee Example (<a href="mailto:lee@example.org">lee@example.org</a>), over a secure channel. This is planned for around 12:00 on Monday 16 November 2026. Send nothing else yet, and above all not your tables: no table moves until the go-ahead from Jo Example. Never open this file: pprl refuses a file that was opened and saved. Leave it in your <code class="file">outbox/</code> folder: pprl pack checks it (step 10).</p>
+<p>Send <code class="file">outbox/integration/site_a.hashes.pprl</code>, from your workspace's <code class="file">outbox/</code> folder, as it is, to the integration agent, Lee Example (<a href="mailto:lee@example.org">lee@example.org</a>), over a secure channel. This is planned for around 12:00 on Monday 16 November 2026. Send nothing else yet: your tables wait for your linkage file. Never open this file: pprl refuses a file that was opened and saved. Leave it in your <code class="file">outbox/</code> folder: pprl pack checks it (step 11).</p>
 <p>Do not run <code class="command">pprl clean</code> again once your hashes are sent: the study ids would no longer match your linkage file.</p>
 
-<h2><span class="step">10.</span> Pack your tables</h2>
-<p>The integration agent sends you your linkage file, <code class="file">site_a.linkage.pprl</code>, over a secure channel, around 14:00 on Monday 16 November 2026. Save it in your workspace folder, under the name it has. Never open or rename it: pprl refuses a file that was opened and saved. Then run:</p>
+<h2><span class="step">10.</span> Wait for your linkage file</h2>
+<p>Once every site's hashes are in, the integration agent, Lee Example (<a href="mailto:lee@example.org">lee@example.org</a>), links them and sends you your linkage file, <code class="file">site_a.linkage.pprl</code>, over a secure channel, around 14:00 on Monday 16 November 2026. Save it in your workspace folder, under the name it has. Never open or rename it: pprl refuses a file that was opened and saved.</p>
+
+<h2><span class="step">11.</span> Pack your tables</h2>
+<p>Once your linkage file is in your workspace, run:</p>
 <pre><code class="command">pprl pack</code></pre>
-<p>pprl checks that the linkage file was linked from the hashes you sent, checks the rows <code class="command">pprl select</code> kept against the project's rules again, and writes <code class="file">outbox/integration/site_a.tables.pprl</code>: those rows, with each of your ids replaced by a person key. A person key is made with the project's secret from the group your linkage file gives the patient, so that the same person's rows at every site get the same key. It stays in your workspace until the go-ahead (step 11). It leaves out the rows of a patient it has no study id for: one <code class="command">pprl clean</code> set aside, or one not in your patient file, both of which <code class="command">pprl clean</code> has already reported.</p>
-<p>Read its warnings, and do what each says. Then wait for the go-ahead from Jo Example.</p>
+<p>pprl checks that the linkage file was linked from the hashes you sent, checks the rows <code class="command">pprl select</code> kept against the project's rules again, and writes <code class="file">outbox/integration/site_a.tables.pprl</code>: those rows, with each of your ids replaced by a person key. A person key is made with the project's secret from the group your linkage file gives the patient, so that the same person's rows at every site get the same key. It leaves out the rows of a patient it has no study id for: one <code class="command">pprl clean</code> set aside, or one not in your patient file, both of which <code class="command">pprl clean</code> has already reported.</p>
+<p>Read its warnings, and do what each says.</p>
 
-<h2><span class="step">11.</span> Wait for the go-ahead, then send your tables</h2>
-<p>Do not send your tables until Jo Example gives the go-ahead, which you should receive around 14:30 on Monday 16 November 2026. Then send <code class="file">outbox/integration/site_a.tables.pprl</code>, from your workspace's <code class="file">outbox/</code> folder, as it is, to the integration agent, Lee Example (<a href="mailto:lee@example.org">lee@example.org</a>), over a secure channel. Never send anything else from your workspace.</p>
-<p>Leave every other file in your workspace as it is: <code class="command">pprl destroy</code> deletes them all at the end of the project (step 14).</p>
+<h2><span class="step">12.</span> Send your tables</h2>
+<p>Send <code class="file">outbox/integration/site_a.tables.pprl</code>, from your workspace's <code class="file">outbox/</code> folder, as it is, to the integration agent, Lee Example (<a href="mailto:lee@example.org">lee@example.org</a>), over a secure channel. This is planned for around 15:00 on Monday 16 November 2026. Never send anything else from your workspace.</p>
+<p>Leave every other file in your workspace as it is: <code class="command">pprl destroy</code> deletes them all at the end of the project (step 15).</p>
 
-<h2><span class="step">12.</span> Unpack the merged dataset</h2>
+<h2><span class="step">13.</span> Unpack the merged dataset</h2>
 <p>site_a is a recipient site: it receives the merged dataset, which holds every site's data. The integration agent, Lee Example (<a href="mailto:lee@example.org">lee@example.org</a>), sends you <code class="file">site_a.merged.pprl</code> over a secure channel, expected around 16:30 on Monday 16 November 2026. It is locked to your workspace's public key, so that only your workspace can open it. Save it in your workspace as <code class="file">site_a.merged.pprl</code>, without opening it, and run:</p>
 <pre><code class="command">pprl unpack</code></pre>
 <p>pprl checks that the file was made from the tables you sent, <code class="file">outbox/integration/site_a.tables.pprl</code>, which must still be in your workspace's <code class="file">outbox/</code> folder. It unlocks the file with your private key, and writes the folder <code class="file">merged/</code>, with one CSV file for each table:</p>
@@ -144,11 +147,11 @@
 </ul>
 <p>If pprl stops instead, it writes nothing: do what its message says.</p>
 
-<h2><span class="step">13.</span> Store the merged dataset</h2>
+<h2><span class="step">14.</span> Store the merged dataset</h2>
 <p>Move the folder <code class="file">merged/</code>, as it is, out of your workspace to the storage your organization has approved for the merged dataset, before you open any file in it. Opening a file can leave copies of it elsewhere on the disk, such as recent files, AutoRecover files and previews, which <code class="command">pprl destroy</code> cannot delete, so open the dataset only once it is in approved storage. Then tell Jo Example that you have stored it.</p>
 <p>Do this before the end of the project: <code class="command">pprl destroy</code> deletes every file left in your workspace, <code class="file">merged/</code> too.</p>
 
-<h2><span class="step">14.</span> At the end of the project</h2>
+<h2><span class="step">15.</span> At the end of the project</h2>
 <p><strong>Do not run <code class="command">pprl destroy</code> until Jo Example tells you that the project's transfers are complete.</strong> This is planned for shortly before 17:00 on Monday 16 November 2026. Then delete every copy of a file you sent or received outside your workspace, wherever it was shared, such as in your downloads folder or in messages you sent or received, emptying deleted items: your hash file above all, and your tables, your secret file and your bundle. Then, in your workspace, run:</p>
 <pre><code class="command">pprl destroy</code></pre>
 <p>pprl lists every file in your workspace, asks you to type "yes", and deletes them permanently. It leaves the folder, with only your receipt, <code class="file">outbox/coordinator/site_a.receipt_&lt;date&gt;.txt</code>: send it to Jo Example over a secure channel. The receipt holds your workspace's <code class="file">site_a.log</code>, and no patient details or secret. You may then delete the folder.</p>

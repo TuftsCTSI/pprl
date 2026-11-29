@@ -14,9 +14,8 @@ deployment.yml, next to project.yml:
       bundles: 2026-11-16 09:00  # bundles and guides sent
       secrets: 2026-11-16 09:30  # secrets generated and sent
       hash: 2026-11-16 12:00     # hashes shared
-      link: 2026-11-16 14:00     # linking finished
-      review: 2026-11-16 14:30   # linkage reviewed, go-ahead sent
-      pack: 2026-11-16 15:00     # tables packed and shared
+      link: 2026-11-16 14:00     # linkage files and report sent
+      pack: 2026-11-16 15:00     # tables packed and sent
       merge: 2026-11-16 16:30    # merging finished
       destroy: 2026-11-16 17:00  # workspaces destroyed, receipts sent
     wheel: https://...     # optional: where pprl is installed from, and its
@@ -74,7 +73,7 @@ DEPLOYMENT_FILE = "deployment.yml"
 DEPLOYMENT_KEYS = ("contacts", "times", "wheel")
 # The project's planned times, in the order the project runs, for scheduling.
 # Each is named for a command. No command reads these times.
-TIMES = ("bundles", "secrets", "hash", "link", "review", "pack", "merge", "destroy")
+TIMES = ("bundles", "secrets", "hash", "link", "pack", "merge", "destroy")
 # Every role other than the sites that gets a guide: the integration agent,
 # and the coordinator, last.
 GUIDE_ROLES = (*AGENTS, Role.COORDINATOR)
@@ -93,6 +92,7 @@ GUIDE_STEPS: dict[str, tuple[str, ...]] = {
         "clean",
         "hash",
         "send_hashes",
+        "wait_linkage",
         "pack",
         "send_tables",
         "unpack",
@@ -114,8 +114,7 @@ GUIDE_STEPS: dict[str, tuple[str, ...]] = {
         "bundles",
         "send_bundles",
         "secrets",
-        "review",
-        "go_ahead",
+        "report",
         "end",
     ),
 }
@@ -396,7 +395,7 @@ def step_numbers(role: str, *, recipient: bool = True) -> dict[str, int]:
     (5, 7)
     >>> site = step_numbers(Role.SITE)
     >>> site["step_end"], step_numbers(Role.SITE, recipient=False)["step_end"]
-    (14, 12)
+    (15, 13)
     """
     steps = [
         name

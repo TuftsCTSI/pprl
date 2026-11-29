@@ -146,7 +146,6 @@ times:
   secrets: 2026-11-16 09:30
   hash: 2026-11-16 12:00
   link: 2026-11-16 14:00
-  review: 2026-11-16 14:30
   pack: 2026-11-16 15:00
   merge: 2026-11-16 16:30
   destroy: 2026-11-16 17:00
@@ -232,7 +231,7 @@ cp site_b/outbox/coordinator/site_b.public_key.pprl coordinator/
 
 > **Guide:** integration guide, step 2.
 
-The integration agent makes the workspace as soon as the bundle arrives, ready for the sites' hashes. It links and merges in this one workspace, and runs `pprl merge` only after the go-ahead (step 22).
+The integration agent makes the workspace as soon as the bundle arrives, ready for the sites' hashes. It links and merges in this one workspace, and runs `pprl merge` once every site's tables are in (step 23).
 
 In `integration`, run:
 
@@ -310,7 +309,7 @@ All of these files are pprl files. To see what one holds, run `pprl inspect` on 
 
 > **Guide:** site guide, step 9.
 
-The site_a participant sends the hashes to the integration agent. The site's tables are packed only once its linkage file arrives (step 20), and **held back until the go-ahead** (step 22).
+The site_a participant sends the hashes to the integration agent. The site's tables are packed only once its linkage file arrives (step 20), and then sent straight on (step 22).
 
 From `build/walkthrough`, run:
 
@@ -388,7 +387,7 @@ cp integration/outbox/coordinator/linkage_report.svg coordinator/
 
 ## Step 20. Site participants: pack
 
-> **Guide:** site guide, step 10.
+> **Guide:** site guide, steps 10 and 11.
 
 Each site participant packs the site's tables once its linkage file is in.
 
@@ -430,7 +429,7 @@ pprl inspect linkage_report.pprl
 [ OK ] Findings: none.
 ```
 
-To see the histogram, open `linkage_report.svg` in a browser. The coordinator uses the checklist and the histogram to judge whether the linkage looks plausible. Here:
+To see the histogram, open `linkage_report.svg` in a browser. The coordinator reads the checklist and the histogram, and no role waits on this: if something looks wrong, the project is reviewed. Here:
 
 - both sites used the same secret
 - 100 linked pairs, 10% of each site, against the 20% the coordinator guessed in `project.yml`
@@ -443,17 +442,9 @@ The split of scores above the threshold may differ a little from run to run, sin
 
 `inspect` checks that the report belongs to this project. The coordinator's workspace still holds `outbox/integration/integration.pprl`, so `inspect` also checks the bundle set.
 
-## Step 22. Coordinator: gives the go-ahead
+## Step 22. Transfer: site participants → integration
 
-> **Guide:** coordinator guide, step 7.
-
-With the linkage reviewed, the coordinator tells each site participant and the integration agent to go ahead. There is no command for this; in a real project, it's a message. Site participants may now send the tables, and the integration agent may start merging.
-
-Site participants keep everything else in the site workspaces, the secret and the hashes included, until the end of the project.
-
-## Step 23. Transfer: site participants → integration
-
-> **Guide:** site guide, step 11.
+> **Guide:** site guide, step 12.
 
 From `build/walkthrough`, run:
 
@@ -462,7 +453,7 @@ cp site_a/outbox/integration/site_a.tables.pprl integration/
 cp site_b/outbox/integration/site_b.tables.pprl integration/
 ```
 
-## Step 24. Integration agent: merges
+## Step 23. Integration agent: merges
 
 > **Guide:** integration guide, step 5.
 
@@ -486,7 +477,7 @@ Now open `integration/integration.log`. It holds every run in this workspace sin
 - the folder's name, and anything else you typed, are written as `<withheld>`
 - technical details, marked `[INFO]`, help the coordinator find what went wrong if there's a problem
 
-## Step 25. Transfer: integration → site_a
+## Step 24. Transfer: integration → site_a
 
 > **Guide:** integration guide, step 6.
 
@@ -496,9 +487,9 @@ The integration agent sends site_a its merged dataset file. From `build/walkthro
 cp integration/outbox/site_a/site_a.merged.pprl site_a/
 ```
 
-## Step 26. site_a participant: unpacks and stores the merged dataset
+## Step 25. site_a participant: unpacks and stores the merged dataset
 
-> **Guide:** site guide, steps 12 and 13.
+> **Guide:** site guide, steps 13 and 14.
 
 In `site_a`, run:
 
@@ -508,17 +499,17 @@ pprl unpack
 
 `unpack` checks that the merged file was made from the tables that site_a sent, `site_a/outbox/integration/site_a.tables.pprl`, and unlocks it with site_a's private key. It writes the folder `site_a/merged/`, with one CSV file for each table: here, `merged/observation_period.csv`, with the 1,900 merged rows.
 
-In a real project, the site_a participant now moves `merged/` to the storage the organization has approved for the merged dataset, before opening any file in it, and tells the coordinator that the dataset is stored. Here, the data is made up, so open `merged/observation_period.csv` where it is. site_a's `pprl destroy`, in step 28, deletes it.
+In a real project, the site_a participant now moves `merged/` to the storage the organization has approved for the merged dataset, before opening any file in it, and tells the coordinator that the dataset is stored. Here, the data is made up, so open `merged/observation_period.csv` where it is. site_a's `pprl destroy`, in step 27, deletes it.
 
-## Step 27. Coordinator: tells the roles to destroy the workspaces
+## Step 26. Coordinator: tells the roles to destroy the workspaces
 
-> **Guide:** coordinator guide, step 8.
+> **Guide:** coordinator guide, step 7.
 
 Once site_a says that the merged dataset is stored, the coordinator tells each site participant and the integration agent that the project's transfers are complete, and that the workspaces may be destroyed. No role destroys a workspace before this. There is no command for this; in a real project, it's a message.
 
-## Step 28. site_a participant: destroys the workspace and sends the receipt
+## Step 27. site_a participant: destroys the workspace and sends the receipt
 
-> **Guide:** site_a guide, step 14.
+> **Guide:** site_a guide, step 15.
 
 In `site_a`, run:
 
@@ -536,11 +527,11 @@ cp site_a/outbox/coordinator/site_a.receipt_*.txt coordinator/
 
 The coordinator saves the receipt in the coordinator workspace, like every file received, and reads it: does anything in it, such as its log, suggest a usability problem or a pprl bug worth reporting?
 
-The coordinator doesn't keep the receipts after the project: the coordinator's own `pprl destroy`, in step 31, deletes them with everything else.
+The coordinator doesn't keep the receipts after the project: the coordinator's own `pprl destroy`, in step 30, deletes them with everything else.
 
-## Step 29. site_b participant: destroys the workspace and sends the receipt
+## Step 28. site_b participant: destroys the workspace and sends the receipt
 
-> **Guide:** site_b guide, step 12.
+> **Guide:** site_b guide, step 13.
 
 In `site_b`, run:
 
@@ -554,9 +545,9 @@ From `build/walkthrough`, run:
 cp site_b/outbox/coordinator/site_b.receipt_*.txt coordinator/
 ```
 
-The coordinator reads the receipt, as in step 28.
+The coordinator reads the receipt, as in step 27.
 
-## Step 30. Integration agent: destroys the workspace and sends the receipt
+## Step 29. Integration agent: destroys the workspace and sends the receipt
 
 > **Guide:** integration guide, step 7.
 
@@ -572,11 +563,11 @@ From `build/walkthrough`, run:
 cp integration/outbox/coordinator/integration.receipt_*.txt coordinator/
 ```
 
-The coordinator reads the receipt, as in step 28.
+The coordinator reads the receipt, as in step 27.
 
-## Step 31. Coordinator: destroys the workspace
+## Step 30. Coordinator: destroys the workspace
 
-> **Guide:** coordinator guide, step 8.
+> **Guide:** coordinator guide, step 7.
 
 With every receipt read, the coordinator destroys the coordinator workspace.
 

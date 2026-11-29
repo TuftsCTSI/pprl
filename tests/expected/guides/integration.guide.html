@@ -59,7 +59,6 @@
 <tr><td>09:00 on Monday 16 November 2026</td><td>bundle and this guide received</td></tr>
 <tr><td>12:00 on Monday 16 November 2026</td><td>every site's hashes received</td></tr>
 <tr><td>14:00 on Monday 16 November 2026</td><td>linkage files and linkage report sent (steps 1 to 4)</td></tr>
-<tr><td>14:30 on Monday 16 November 2026</td><td>go-ahead received from Jo Example</td></tr>
 <tr><td>15:00 on Monday 16 November 2026</td><td>every site's tables received</td></tr>
 <tr><td>16:30 on Monday 16 November 2026</td><td>merged dataset sent to each recipient site (steps 5 to 6)</td></tr>
 <tr><td>17:00 on Monday 16 November 2026</td><td>workspace destroyed, receipt sent (step 7)</td></tr>
@@ -84,7 +83,7 @@
 <li><code class="file">site_a.hashes.pprl</code>, from site_a</li>
 <li><code class="file">site_b.hashes.pprl</code>, from site_b</li>
 </ul>
-<p>Never open or rename them: pprl refuses a file that was opened and saved. Then run:</p>
+<p>Never open or rename them: pprl refuses a file that was opened and saved. Once every site's hashes are in, run:</p>
 <pre><code class="command">pprl link</code></pre>
 <p>pprl checks that it has every site's file, from this project's set of bundles, and links them. It writes a linkage file for each site, which gives each of the site's study ids a random group id, shared only by the records it linked to at other sites:</p>
 <ul>
@@ -106,12 +105,12 @@
 <p>Never send anything else from your workspace. Delete every copy of the hash files you received, wherever they were shared, such as in your downloads folder or in messages you sent or received, emptying deleted items. Keep your workspace until the end of the project (step 7), so that a site can be sent its linkage file again.</p>
 
 <h2><span class="step">5.</span> Merge the sites' tables</h2>
-<p><strong>Do not run <code class="command">pprl merge</code> until the go-ahead from Jo Example</strong>, which you should receive around 14:30 on Monday 16 November 2026. Each site participant sends you the site's tables, over a secure channel, around 15:00 on Monday 16 November 2026. Save them in your workspace folder under the names they have:</p>
+<p>Each site participant packs the site's tables once the site's linkage file arrives, and sends them to you, over a secure channel, around 15:00 on Monday 16 November 2026. Save them in your workspace folder under the names they have:</p>
 <ul>
 <li><code class="file">site_a.tables.pprl</code>, from site_a</li>
 <li><code class="file">site_b.tables.pprl</code>, from site_b</li>
 </ul>
-<p>Never open or rename them: pprl refuses a file that was opened and saved. Then run:</p>
+<p>Never open or rename them: pprl refuses a file that was opened and saved. Once every site's tables are in, run:</p>
 <pre><code class="command">pprl merge</code></pre>
 <p>pprl checks that every file is from this project's set of bundles, and that every site's tables were packed with linkage files from the same run of linking, then merges each table by the project's rules. It writes one merged dataset file for each site that receives the merged dataset, locked so that only that site can open it:</p>
 <ul>
