@@ -4,12 +4,12 @@
 <p>The project's times:</p>
 <table>
 <tr><th>Planned</th><th>What happens</th></tr>
-<tr><td>$time_bundles</td><td>bundle and this guide received</td></tr>
-<tr><td>$time_secrets</td><td>public key sent, secret file received (steps $step_install to $step_keys)</td></tr>
-<tr><td>$time_hash</td><td>hashes sent to the integration agent (steps $step_export_tables to $step_send_hashes)</td></tr>
-<tr><td>$time_link</td><td>linkage file received from the integration agent (step $step_wait_linkage)</td></tr>
-<tr><td>$time_pack</td><td>tables sent to the integration agent (steps $step_pack to $step_send_tables)</td></tr>$recipient_time
-<tr><td>$time_destroy</td><td>workspace destroyed, receipt sent (step $step_end)</td></tr>
+<tr><td>$time_bundles</td><td>Receive bundle and this guide</td></tr>
+<tr><td>$time_secrets</td><td>Send public key and receive secret file (steps $step_install to $step_keys)</td></tr>
+<tr><td>$time_hash</td><td>Send hashes to integration agent (steps $step_export_tables to $step_send_hashes)</td></tr>
+<tr><td>$time_link</td><td>Receive linkage file from integration agent (step $step_wait_linkage)</td></tr>
+<tr><td>$time_pack</td><td>Send tables to integration agent (steps $step_pack to $step_send_tables)</td></tr>$recipient_time
+<tr><td>$time_destroy</td><td>Destroy workspace and send receipt (step $step_end)</td></tr>
 </table>
 <p>All times are Eastern time.</p>
 
@@ -20,7 +20,7 @@
 
 <h2><span class="step">$step_workspace.</span> Create your workspace</h2>
 <p>You receive your bundle, $bundle, from $contact_name, over a secure channel. It holds your role's settings: never forward it, and never open it.</p>
-<p>Your workspace is a new, empty folder you create, such as $folder, that will hold your patients' details until the end of the project. It must be somewhere your organization has approved for them, on an encrypted drive, where files can be deleted permanently. Keep it out of search indexing, cloud sync and backups. Put the bundle in the folder, open a terminal there, and run:</p>
+<p>Your workspace is a new, empty folder you create, such as $folder, that holds your patients' details until the end of the project. It must be somewhere your organization has approved for them, on an encrypted drive, where files can be deleted permanently. Keep it out of search indexing, cloud sync and backups. Put the bundle in the folder, open a terminal there, and run:</p>
 <pre>$init</pre>
 <p>pprl reads your role and site from the bundle and shows them back, makes the folder your workspace, makes your key pair, and lists the files it created. Open a terminal in your workspace for every step below.</p>
 <div class="note"><p>$deleted_at_end</p><p>Open no file in your workspace but $set_aside (step $step_clean), not even to look: an editor, a spreadsheet or your computer itself can leave copies of a file elsewhere on the disk, such as backup and AutoRecover files or a search index, which pprl cannot delete. To see what a file holds, run <code class="command">pprl inspect</code> on it, such as $inspect_hashes.</p></div>
@@ -29,7 +29,7 @@
 <p>Every site's hashes use one secret, which reaches you locked, so that only your workspace can open it.</p>
 <ol>
 <li>Send $key_out, your public key, to $contact over a secure channel. It is not secret, but the coordinator accepts it only from you.</li>
-<li>$contact_name sends back your secret file over a secure channel, expected around $time_secrets. Save it in your workspace as $secret, without opening it.</li>
+<li>$contact_name sends back your secret file over a secure channel, around $time_secrets. Save it in your workspace as $secret, without opening it.</li>
 </ol>
 <p>Your private key, $private_key, is what unlocks it. It never leaves your workspace: never send it to anyone, nor copy it elsewhere. The integration agent must never see your secret file or your private key.</p>
 

@@ -4,12 +4,12 @@
 <p>The project's times:</p>
 <table>
 <tr><th>Planned</th><th>What happens</th></tr>
-<tr><td>$time_bundles</td><td>bundle and this guide received</td></tr>
-<tr><td>$time_hash</td><td>every site's hashes received</td></tr>
-<tr><td>$time_link</td><td>linkage files and linkage report sent (steps $step_install to $step_send_linkage)</td></tr>
-<tr><td>$time_pack</td><td>every site's tables received</td></tr>
-<tr><td>$time_merge</td><td>merged dataset sent to each recipient site (steps $step_merge to $step_send_merged)</td></tr>
-<tr><td>$time_destroy</td><td>workspace destroyed, receipt sent (step $step_end)</td></tr>
+<tr><td>$time_bundles</td><td>Receive bundle and this guide</td></tr>
+<tr><td>$time_hash</td><td>Each site sends hashes to you</td></tr>
+<tr><td>$time_link</td><td>Send linkage file to each site and linkage report to coordinator (steps $step_install to $step_send_linkage)</td></tr>
+<tr><td>$time_pack</td><td>Each site sends tables to you</td></tr>
+<tr><td>$time_merge</td><td>Send merged dataset to each recipient site (steps $step_merge to $step_send_merged)</td></tr>
+<tr><td>$time_destroy</td><td>Destroy workspace and send receipt (step $step_end)</td></tr>
 </table>
 <p>All times are Eastern time.</p>
 
@@ -26,7 +26,7 @@
 <div class="note"><p>If you ever receive a file meant for a site participant, such as a site's bundle, secret file or private key, do not open it: delete it, and tell $contact_name. The secret is what you must never have.</p></div>
 
 <h2><span class="step">$step_link.</span> Link the sites' hashes</h2>
-<p>Each site participant sends you the site's hash file, over a secure channel, expected around $time_hash. Save each in your workspace folder, if you have not already, under the name it has:</p>
+<p>Each site participant sends you the site's hash file, over a secure channel, around $time_hash. Save each in your workspace folder, if you have not already, under the name it has:</p>
 <ul>
 $hashes_received
 </ul>

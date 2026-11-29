@@ -57,12 +57,12 @@
 <p>The project's times:</p>
 <table>
 <tr><th>Planned</th><th>What happens</th></tr>
-<tr><td>09:00 on Monday 16 November 2026</td><td>bundle and this guide received</td></tr>
-<tr><td>09:30 on Monday 16 November 2026</td><td>public key sent, secret file received (steps 1 to 3)</td></tr>
-<tr><td>12:00 on Monday 16 November 2026</td><td>hashes sent to the integration agent (steps 4 to 9)</td></tr>
-<tr><td>14:00 on Monday 16 November 2026</td><td>linkage file received from the integration agent (step 10)</td></tr>
-<tr><td>15:00 on Monday 16 November 2026</td><td>tables sent to the integration agent (steps 11 to 12)</td></tr>
-<tr><td>17:00 on Monday 16 November 2026</td><td>workspace destroyed, receipt sent (step 13)</td></tr>
+<tr><td>09:00 on Monday 16 November 2026</td><td>Receive bundle and this guide</td></tr>
+<tr><td>09:30 on Monday 16 November 2026</td><td>Send public key and receive secret file (steps 1 to 3)</td></tr>
+<tr><td>12:00 on Monday 16 November 2026</td><td>Send hashes to integration agent (steps 4 to 9)</td></tr>
+<tr><td>14:00 on Monday 16 November 2026</td><td>Receive linkage file from integration agent (step 10)</td></tr>
+<tr><td>15:00 on Monday 16 November 2026</td><td>Send tables to integration agent (steps 11 to 12)</td></tr>
+<tr><td>17:00 on Monday 16 November 2026</td><td>Destroy workspace and send receipt (step 13)</td></tr>
 </table>
 <p>All times are Eastern time.</p>
 
@@ -73,7 +73,7 @@
 
 <h2><span class="step">2.</span> Create your workspace</h2>
 <p>You receive your bundle, <code class="file">site_b.pprl</code>, from Jo Example, over a secure channel. It holds your role's settings: never forward it, and never open it.</p>
-<p>Your workspace is a new, empty folder you create, such as <code class="file">example-project-site_b</code>, that will hold your patients' details until the end of the project. It must be somewhere your organization has approved for them, on an encrypted drive, where files can be deleted permanently. Keep it out of search indexing, cloud sync and backups. Put the bundle in the folder, open a terminal there, and run:</p>
+<p>Your workspace is a new, empty folder you create, such as <code class="file">example-project-site_b</code>, that holds your patients' details until the end of the project. It must be somewhere your organization has approved for them, on an encrypted drive, where files can be deleted permanently. Keep it out of search indexing, cloud sync and backups. Put the bundle in the folder, open a terminal there, and run:</p>
 <pre><code class="command">pprl init</code></pre>
 <p>pprl reads your role and site from the bundle and shows them back, makes the folder your workspace, makes your key pair, and lists the files it created. Open a terminal in your workspace for every step below.</p>
 <div class="note"><p>Every file in this folder is deleted at the end of the project, so keep nothing else here, such as your notes.</p><p>Open no file in your workspace but <code class="file">site_b.set_aside.csv</code> (step 7), not even to look: an editor, a spreadsheet or your computer itself can leave copies of a file elsewhere on the disk, such as backup and AutoRecover files or a search index, which pprl cannot delete. To see what a file holds, run <code class="command">pprl inspect</code> on it, such as <code class="command">pprl inspect outbox/integration/site_b.hashes.pprl</code>.</p></div>
@@ -82,7 +82,7 @@
 <p>Every site's hashes use one secret, which reaches you locked, so that only your workspace can open it.</p>
 <ol>
 <li>Send <code class="file">outbox/coordinator/site_b.public_key.pprl</code>, your public key, to Jo Example (<a href="mailto:jo@example.org">jo@example.org</a>) over a secure channel. It is not secret, but the coordinator accepts it only from you.</li>
-<li>Jo Example sends back your secret file over a secure channel, expected around 09:30 on Monday 16 November 2026. Save it in your workspace as <code class="file">site_b.secret.pprl</code>, without opening it.</li>
+<li>Jo Example sends back your secret file over a secure channel, around 09:30 on Monday 16 November 2026. Save it in your workspace as <code class="file">site_b.secret.pprl</code>, without opening it.</li>
 </ol>
 <p>Your private key, <code class="file">site_b.private_key.pprl</code>, is what unlocks it. It never leaves your workspace: never send it to anyone, nor copy it elsewhere. The integration agent must never see your secret file or your private key.</p>
 

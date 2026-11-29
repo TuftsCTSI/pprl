@@ -1,5 +1,5 @@
 <h2><span class="step">$step_unpack.</span> Unpack the merged dataset</h2>
-<p>$site is a recipient site: it receives the merged dataset, which holds every site's data. The integration agent, $contact_integration, sends you $merged over a secure channel, expected around $time_merge. It is locked to your workspace's public key, so that only your workspace can open it. Save it in your workspace as $merged, without opening it, and run:</p>
+<p>$site is a recipient site: it receives the merged dataset, which holds every site's data. The integration agent, $contact_integration, sends you $merged over a secure channel, around $time_merge. It is locked to your workspace's public key, so that only your workspace can open it. Save it in your workspace as $merged, without opening it, and run:</p>
 <pre><code class="command">pprl unpack</code></pre>
 <p>pprl checks that the file was made from the tables you sent, $tables_out, which must still be in your workspace's $outbox folder. It unlocks the file with your private key, and writes the folder $merged_folder, with one CSV file for each table:</p>
 <ul>
