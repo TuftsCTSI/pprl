@@ -64,7 +64,7 @@ def _case_id(case: Case) -> str:
 
 # Text showing that a message leaked Python or library internals.
 _INTERNALS = ("NoneType", "got: None", "Traceback", "C error", "tokenizing", "['", "{'")
-_TAG = re.compile(r"^\[ ?(OK|NOTE|Y/N\?|WARN|STOP|FAIL) ?\] ")
+_TAG = re.compile(r"^\[ ?(OK|NOTE|Y/N\?|WARN|STOP|FAIL|IDEA) ?\] ")
 
 
 def _messages(output: str) -> list[tuple[str, str]]:
@@ -126,9 +126,10 @@ def style_problems(
 
     * no full path, except one the user gave (``shows_paths``)
     * no Python or library internals, such as "NoneType" or "['"
-    * every problem (FAIL, STOP, WARN) has a fix, except the summary that
-      ends a rejected run
-    * a rejected run ends with a [STOP] message
+    * every problem that halts a command (FAIL, STOP) is followed straight
+      away by its fix, an [IDEA] line, except the summary that ends a
+      rejected run
+    * a rejected run ends with a [STOP] message, and its fix if it has one
     """
     problems = [f"shows {fragment!r}" for fragment in _INTERNALS if fragment in output]
     problems.extend(
@@ -138,14 +139,12 @@ def style_problems(
     )
     messages = _messages(output)
     summary = msg.NOTHING_WRITTEN()
-    for tag, text in messages:
-        if (
-            tag in ("FAIL", "STOP", "WARN")
-            and summary not in text
-            and _wording.FIX_PREFIX not in text
-        ):
+    for i, (tag, text) in enumerate(messages):
+        following = messages[i + 1][0] if i + 1 < len(messages) else None
+        if tag in ("FAIL", "STOP") and summary not in text and following != "IDEA":
             problems.append(f"has no fix: {text!r}")
-    if rejected and (not messages or messages[-1][0] != "STOP"):
+    problems_shown = [tag for tag, _ in messages if tag != "IDEA"]
+    if rejected and (not problems_shown or problems_shown[-1] != "STOP"):
         problems.append("a rejected run does not end with a [STOP] message")
     return problems
 
@@ -287,6 +286,63 @@ class TestLayout:
             assert len(tag) == _ui.TEXT_COLUMN, repr(tag)
             assert re.fullmatch(r"\[[ A-Z/?]{4}\] ", tag), repr(tag)
 
+    def test_fix_prefix_is_idea_tag(self) -> None:
+        """A fix starts with the [IDEA] tag, without its colour."""
+        assert strip_ansi(_ui._tag("IDEA")) == _wording.FIX_PREFIX
+
+    def test_stop_with_fix(self, capsys: pytest.CaptureFixture[str]) -> None:
+        """A [STOP] with a fix shows two lines on stderr, the second after [IDEA]."""
+        _ui.error_user(_wording.Message("It stopped.", "Do this.")())
+        captured = capsys.readouterr()
+        assert captured.out == "", captured.out
+        assert strip_ansi(captured.err).splitlines() == [
+            "[STOP] It stopped.",
+            "[IDEA] Do this.",
+        ]
+
+    def test_fixes_in_table(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """In a table, each fix follows its problem, and lines up with its detail.
+
+        This holds after a long label, which has a line of its own. The log
+        holds the same lines, with no colour codes.
+        """
+        long_label = "a label longer than the label column"
+        ctx = _ui.ValidationContext()
+        with _ui.run_log(tmp_path / "site.log", "site participant", "pprl hash"):
+            ctx.fail("output file", _wording.Message("It exists.", "Move it.")())
+            ctx.fail(long_label, _wording.Message("It is missing.", "Put it here.")())
+            ctx.conclude()
+        detail = " " * (_ui.TEXT_COLUMN + _ui._LABEL_WIDTH + 1)
+        expected = [
+            "[FAIL] output file" + " " * (_ui._LABEL_WIDTH - 11) + " It exists.",
+            "[IDEA]" + detail[6:] + "Move it.",
+            f"[FAIL] {long_label}",
+            detail + "It is missing.",
+            "[IDEA]" + detail[6:] + "Put it here.",
+            f"[STOP] {msg.NOTHING_WRITTEN()}",
+        ]
+        assert strip_ansi(capsys.readouterr().err).splitlines() == expected
+        logged = read_text(tmp_path / "site.log").splitlines()
+        assert not any(ANSI.search(line) for line in logged), logged
+        body = logged[logged.index(expected[0]) :][: len(expected)]
+        assert body == expected, logged
+
+    def test_fix_without_color(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A fix's tag is coloured, and not when NO_COLOR is set."""
+        message = _wording.Message("It stopped.", "Do this.")()
+        monkeypatch.delenv("NO_COLOR", raising=False)
+        _ui.error_user(message)
+        assert ANSI.search(capsys.readouterr().err.splitlines()[1])
+        monkeypatch.setenv("NO_COLOR", "1")
+        _ui.error_user(message)
+        shown = capsys.readouterr().err
+        assert not ANSI.search(shown), shown
+        assert shown.splitlines() == ["[STOP] It stopped.", "[IDEA] Do this."]
+
     def test_splash_page(self) -> None:
         """The splash page lists every command once, on one line for each role.
 
@@ -332,8 +388,8 @@ class TestLayout:
     ) -> None:
         """In a terminal, a long message is wrapped at the terminal's width.
 
-        Each wrapped line starts at the text column. The log keeps the message
-        as one line.
+        Each wrapped line starts at the text column, and the fix starts with
+        its tag. The log keeps the message as one line.
         """
         terminal = _Terminal()
         monkeypatch.setattr(sys, "stdout", terminal)
@@ -348,7 +404,8 @@ class TestLayout:
         shown = strip_ansi(terminal.getvalue()).splitlines()
         assert len(shown) > 2, shown
         assert all(len(line) <= 60 for line in shown), shown
-        assert all(line.startswith(" " * _ui.TEXT_COLUMN) for line in shown[1:])
+        assert all(line.startswith(" " * _ui.TEXT_COLUMN) for line in shown[1:-1])
+        assert shown[-1] == "[IDEA] Do this.", shown
         logged = read_text(tmp_path / "integration.log").splitlines()
         assert f"[WARN] {text.strip()}" in logged, logged
 

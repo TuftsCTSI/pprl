@@ -2,13 +2,13 @@
 
 <!-- Generated from src/pprl/_messages.py by tests/message_catalog.py. Do not edit by hand. -->
 
-Every message a user can see is defined in src/pprl/_messages.py; this page lists them for review. A problem has a fix, shown after it as `To fix:`. Words in {braces} are filled in with the details of each case: names of files, columns and settings, counts and row numbers, but never a value from a patient file, an id of any kind, or the secret. A count is shown with its noun, singular or plural: `{count:row(s)}` reads 1 row, or 1,200 rows, and `{rows:row(s)}` reads row 7, or rows 7, 9. A problem with the project's settings, which only the coordinator can put right, asks pprl's users to send the log, and gives the fix the commands on the project show in brackets. Where a message holds text the user supplied, such as a folder's name or an export's column names, the terminal shows it, and the log has <withheld> in its place. Technical details are written to the log only, each after [INFO].
+Every message a user can see is defined in src/pprl/_messages.py; this page lists them for review. A problem's fix is shown on the line after it, after [IDEA]. Words in {braces} are filled in with the details of each case: names of files, columns and settings, counts and row numbers, but never a value from a patient file, an id of any kind, or the secret. A count is shown with its noun, singular or plural: `{count:row(s)}` reads 1 row, or 1,200 rows, and `{rows:row(s)}` reads row 7, or rows 7, 9. A problem with the project's settings, which only the coordinator can put right, asks pprl's users to send the log, and gives the fix the commands on the project show in brackets. Where a message holds text the user supplied, such as a folder's name or an export's column names, the terminal shows it, and the log has <withheld> in its place. Technical details are written to the log only, each after [INFO].
 
 `make docs` (or `python -m tests.usability_cases`) writes build/input-handling.md, which shows the message each kind of input gets.
 
 ## Results and summaries
 
-| Message | To fix |
+| Message | [IDEA] |
 | --- | --- |
 | Nothing was written. |  |
 | Wrote {count:hash(es)} from {site} to {output}. |  |
@@ -45,7 +45,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 
 ## Command line
 
-| Message | To fix |
+| Message | [IDEA] |
 | --- | --- |
 | {program} has no command {command}. | Use one of: {commands}. |
 | {command} needs {missing} on the command line. | Write it as {example}. |
@@ -56,7 +56,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 
 ## Workspace
 
-| Message | To fix |
+| Message | [IDEA] |
 | --- | --- |
 | This folder is not a pprl workspace. | Open a terminal in your workspace folder, or run pprl init in a new folder holding your bundle. |
 | pprl-workspace.yml in this folder is damaged. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
@@ -64,7 +64,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 
 ## Creating a workspace (pprl init)
 
-| Message | To fix |
+| Message | [IDEA] |
 | --- | --- |
 | This folder holds no bundle and no project.yml. | Put your bundle here, then run pprl init again. |
 | This folder holds {count:bundle(s)}, and pprl cannot tell which is yours: {names}. | Remove every bundle but yours, then run pprl init again. |
@@ -77,7 +77,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 
 ## Destroying a workspace (pprl destroy)
 
-| Message | To fix |
+| Message | [IDEA] |
 | --- | --- |
 | This folder, {folder}, the workspace for {owner}, holds {count:file(s)}, {size} in all: |  |
 | This workspace was created with pprl {release}; this is pprl {version}. |  |
@@ -91,7 +91,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 
 ## Bundles
 
-| Message | To fix |
+| Message | [IDEA] |
 | --- | --- |
 | `name` should be the project's name, such as Study 2026, but is {value}. | Write the project's name after `name:` in project.yml. |
 | `sites` should list 2 or more site names, but is {value}. | Write them as a list, such as `sites: [site_a, site_b]`; the first is the one whose values merge prefers. |
@@ -112,7 +112,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 
 ## Guides
 
-| Message | To fix |
+| Message | [IDEA] |
 | --- | --- |
 | `contacts` should give the name and email address of one person for each of {keys}, but {problem}. | Write one line for each, such as `site_a: {{name: Ana Example, email: ana@example.org}}`. |
 | `times` should give each of {keys}, written yyyy-mm-dd HH:MM, but {problem}. | Write each time as yyyy-mm-dd HH:MM, on a 24-hour clock, such as `destroy: 2026-11-16 17:00`. |
@@ -123,7 +123,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 
 ## Run log
 
-| Message | To fix |
+| Message | [IDEA] |
 | --- | --- |
 | ===== {time} · pprl {version} · {role} · {command} ===== |  |
 | {system} · Python {python} |  |
@@ -137,7 +137,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 
 ## Run log: [INFO] lines (logged, never shown)
 
-| Message | To fix |
+| Message | [IDEA] |
 | --- | --- |
 | installed: {how} |  |
 | packages: {packages} |  |
@@ -165,7 +165,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 
 ## Config files
 
-| Message | To fix |
+| Message | [IDEA] |
 | --- | --- |
 | Cannot find the config file {name} in this workspace. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (In a command on the project: Put it in this workspace, with exactly that name.) |
 | The config file {name} is empty. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (In a command on the project: Write each setting on a line of its own, as its name, a colon and its value, such as `threshold: 0.80`.) |
@@ -179,7 +179,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 
 ## Files and folders
 
-| Message | To fix |
+| Message | [IDEA] |
 | --- | --- |
 | {what} is outside the workspace ({name}), and pprl reads and writes files only inside it. | Move the file into the workspace, and give its name there, such as site_a/patients.csv. |
 | Cannot find the {what} {name} in this workspace. | Put it in this workspace, with exactly that name. |
@@ -197,7 +197,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 
 ## pprl files
 
-| Message | To fix |
+| Message | [IDEA] |
 | --- | --- |
 | {name} is not a pprl file. | If you received it, download it again, and use it without opening it. If pprl wrote it here, delete it, and run again the command that writes it. |
 | {name} is damaged: it is not whole, or not as pprl wrote it. | If you received it, download it again, and use it without opening it. If pprl wrote it here, delete it, and run again the command that writes it. |
@@ -211,7 +211,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 
 ## File contents
 
-| Message | To fix |
+| Message | [IDEA] |
 | --- | --- |
 | {name} is missing the {columns:column(s)}. Its columns are: {found}. | Make the first row of the file match the column names in your guide, capitals included. |
 | {name} has the {columns:column(s)}, which pprl does not use. | Remove them from the file. |
@@ -223,7 +223,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 
 ## Hashing: secret, fields and hashing settings
 
-| Message | To fix |
+| Message | [IDEA] |
 | --- | --- |
 | {name} was not locked to this workspace's public key. | Send outbox/coordinator/{site}.public_key.pprl to the coordinator over a secure channel, and ask for a new secret file. |
 | {name} was not locked to this workspace's public key. | Ask the integration agent for your site's own merged dataset file, sent over a secure channel. |
@@ -240,7 +240,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 
 ## Linkage
 
-| Message | To fix |
+| Message | [IDEA] |
 | --- | --- |
 | `hashes` should list 2 or more hash files, but is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (In a command on the project: List every site's hash file, such as `hashes: [site_a.hashes.pprl, site_b.hashes.pprl]`.) |
 | `outputs` should list one linkage file for each hash file, but is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (In a command on the project: List each site's linkage file, in the order of `hashes`, such as `outputs: [site_a.linkage.pprl, site_b.linkage.pprl]`.) |
@@ -260,7 +260,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 
 ## Threshold and weight sweeps
 
-| Message | To fix |
+| Message | [IDEA] |
 | --- | --- |
 | `thresholds` should be a list of numbers from 0.0 to 1.0, but is {value}. | Write it as a list, such as `thresholds: [0.9, 0.95, 0.975]`. |
 | The config file has no `{key}` setting, which a sweep over {mode} needs. | Add `{key}`: a sweep over patient files needs `fields`, written as in project.yml, and `assessment: true` or `assessment: false`. |
@@ -273,7 +273,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 
 ## Cleaning
 
-| Message | To fix |
+| Message | [IDEA] |
 | --- | --- |
 | {name} was not saved as UTF-8 text, so it was read as Windows text (Windows-1252). |  |
 | In the {column} column, {what} in {count:row(s)} of {name}: {rows:row(s)} (the header is row 1). |  |
@@ -283,7 +283,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 
 ## Selecting a site's rows
 
-| Message | To fix |
+| Message | [IDEA] |
 | --- | --- |
 | `tables` in the bundle should give each table's columns, primary key and rules. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (In a command on the project: Ask the coordinator for a new bundle.) |
 | `tables` in the bundle has the {tables:table(s)} without the column {column} in its primary key. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (In a command on the project: Ask the coordinator for a new bundle.) |
@@ -296,7 +296,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 
 ## Packing a site's tables
 
-| Message | To fix |
+| Message | [IDEA] |
 | --- | --- |
 | {cleaned} was not made from {selected}: pprl select ran again after pprl clean. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
 | {linkage} was not linked from {hashes}, the hashes this site sent: it is from another run of pprl link, or pprl hash ran again after the hashes were sent. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
@@ -306,7 +306,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 
 ## Merging
 
-| Message | To fix |
+| Message | [IDEA] |
 | --- | --- |
 | The tables of {sites} were packed with linkage files from another run of pprl link than {first}'s: their person keys would join the wrong records. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
 | `sites` should list the sites to merge, such as [site_a, site_b], but is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (In a command on the project: List each site's folder name, in the order that breaks ties.) |
@@ -346,7 +346,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 
 ## Unpacking the merged dataset
 
-| Message | To fix |
+| Message | [IDEA] |
 | --- | --- |
 | {site} is not a recipient site: its bundle says that it does not receive the merged dataset, so it has nothing to unpack. | If {site} should receive the merged dataset, write to the coordinator. |
 | {merged} was not made from {tables}, the tables file this site sent to the integration agent. | Ask the integration agent whether {merged} is the file made from the tables you sent. Send your log (the .log file in this folder) to the coordinator over a secure channel. |
@@ -354,7 +354,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 
 ## Synthetic data scenarios
 
-| Message | To fix |
+| Message | [IDEA] |
 | --- | --- |
 | Cannot find the scenario {name} in this workspace. | Place the scenario file or folder in this workspace, and check its name. |
 | not valid YAML near line {line}, column {column} | Check the layout of that line. |
@@ -412,7 +412,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 
 ## Progress
 
-| Message | To fix |
+| Message | [IDEA] |
 | --- | --- |
 | {name} has {bits} bits |  |
 | Ctrl+C to cancel (all progress will be lost) |  |
@@ -424,7 +424,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 
 ## Help
 
-| Message | To fix |
+| Message | [IDEA] |
 | --- | --- |
 | pprl {version} · Privacy-Preserving Record Linkage |  |
 | {command} · {description} |  |

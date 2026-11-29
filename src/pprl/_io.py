@@ -311,7 +311,7 @@ def validated_site(site: object) -> str:
             ...
         ValueError: The site name "has spaces" cannot be used: a site name may
         contain only letters, digits and underscores.
-        To fix: Send your log (the .log file in this folder) to the coordinator
+        [IDEA] Send your log (the .log file in this folder) to the coordinator
         over a secure channel.
     """
     if isinstance(site, str) and PLAIN_NAME.fullmatch(site):
@@ -347,7 +347,7 @@ def validated_name(
             ...
         ValueError: `patients` is outside the workspace (../patients.csv), and
         pprl reads and writes files only inside it.
-        To fix: Move the file into the workspace, and give its name there, such
+        [IDEA] Move the file into the workspace, and give its name there, such
         as site_a/patients.csv.
     """
     if not isinstance(file_name, str) or not file_name:

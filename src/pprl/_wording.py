@@ -14,6 +14,11 @@ format names the items: ``{rows:row(s)}`` gives "row 7" or "rows 7, 9 and
 5 more" (see ``counted``). So no message ever shows "row(s)" to a user, and
 each message is worded to read correctly with one item or many.
 
+A problem's message has its text on one line, and its fix, if it has one,
+on the next. The fix starts with FIX_PREFIX, the [IDEA] tag, so that a
+message as plain text (an exception, a doctest, the log) reads as the
+terminal shows it, without colour.
+
 The rest of this module holds what messages share:
 
 - the escalation sentence that ends every fix that escalates
@@ -157,7 +162,9 @@ _FORMATTER = _Formatter()
 _BOLD_FORMATTER = _BoldFormatter()
 
 
-FIX_PREFIX = "To fix: "
+# Starts a message's fix, on the line after its text: the [IDEA] tag, without
+# its colour (see _ui).
+FIX_PREFIX = "[IDEA] "
 
 # A message lists at most this many rows, then says how many more there are.
 LISTED_AT_MOST = 20

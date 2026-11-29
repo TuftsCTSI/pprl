@@ -87,9 +87,15 @@ def stopped_while_starting(_signum: int, _frame: FrameType | None) -> None:
 
             fail(message)
         except Exception:  # noqa: BLE001 (_ui may be half imported)
+            from ._wording import FIX_PREFIX  # noqa: PLC0415 (as above)
+
             first, *rest = message.splitlines()
             sys.stderr.write(
-                f"[STOP] {first}\n" + "".join(f"       {r}\n" for r in rest)
+                f"[STOP] {first}\n"
+                + "".join(
+                    f"{r}\n" if r.startswith(FIX_PREFIX) else f"       {r}\n"
+                    for r in rest
+                )
             )
     except Exception:  # noqa: BLE001, S110 (pprl must stop, message or not)
         pass

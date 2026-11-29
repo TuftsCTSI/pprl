@@ -16,21 +16,34 @@ column, called the text column:
     [WARN] A possible issue; the command carries on    bright yellow
     [FAIL] One failed check, in a table (see below)    bright red
     [STOP] Fatal problem: the run stopped              bright red
+    [IDEA] What may fix the problem above it           bright cyan
+
+[FAIL] and [STOP] are problems that halt a command, and each is followed by
+an [IDEA] line, except the [STOP] that ends a table of problems, whose fixes
+are on the [FAIL] lines above it. A [WARN] may have an [IDEA] line. [OK],
+[DONE], [NOTE] and [Y/N?] have none.
+
+A message's fix is the line of its text that starts with the [IDEA] tag
+(see _wording.FIX_PREFIX). It is shown with its tag at the tag column:
+
+    [STOP] Cannot find the cleaned patient file x.clean.pprl in this workspace.
+    [IDEA] Put it in this workspace, with exactly that name.
 
 When a command's checks find problems, they are shown in a table, using the
-same tag column. The table ends with a [STOP] line saying that nothing was
-written. Checks that pass show nothing:
+same tag column. Each fix's text lines up with its problem's detail. The
+table ends with a [STOP] line saying that nothing was written. Checks that
+pass show nothing:
 
     [FAIL] fields                 The config file has no `fields`.
-                                  To fix: Write `fields` as ...
+    [IDEA]                        Write `fields` as ...
     [STOP] Nothing was written.
 
-A message's second line (its fix) is indented to line up with its first
-line, and so is every untagged line (such as inspect's block). Only a tag
-ever appears left of the text column. In a terminal,
-a line too long for the terminal is wrapped at its width (at most
-WRAP_AT_MOST), and each wrapped line is indented the same way. The log, and
-output that is not a terminal, keep one line per line of the message.
+Every other line of a message, and every untagged line (such as inspect's
+block), starts at the text column. Only a tag ever appears left of the text
+column. In a terminal, a line too long for the terminal is wrapped at its
+width (at most WRAP_AT_MOST), and each wrapped line is indented to line up
+with the text above it. The log, and output that is not a terminal, keep one
+line per line of the message.
 
 ``with silenced():`` hides all output. Commands that run other commands as
 steps of their own (sweep, check) use it.
@@ -99,6 +112,7 @@ _TAGS = {
     "WARN": (Fore.YELLOW, Style.BRIGHT),
     "FAIL": (Fore.RED, Style.BRIGHT),
     "STOP": (Fore.RED, Style.BRIGHT),
+    "IDEA": (Fore.CYAN, Style.BRIGHT),
 }
 _DONE = "[DONE]"
 _BRIGHT_GREEN = Style.BRIGHT + Fore.GREEN
@@ -578,12 +592,27 @@ def _tag(word: str) -> str:
 
 
 def _indented(text: str, indent: int) -> str:
-    """Indent every line after the first by ``indent`` spaces."""
-    return ("\n" + " " * indent).join(text.split("\n"))
+    """Lay out every line of ``text`` after the first, to start at ``indent``.
+
+    A line that holds a fix gets the [IDEA] tag at the tag column, padded to
+    ``indent``. Any other line is indented by ``indent`` spaces.
+    """
+    first, *rest = text.split("\n")
+    lines = [first]
+    for line in rest:
+        if line.startswith(_wording.FIX_PREFIX):
+            tag = _tag("IDEA") + " " * (indent - TEXT_COLUMN)
+            lines.append(tag + line.removeprefix(_wording.FIX_PREFIX))
+        else:
+            lines.append(" " * indent + line)
+    return "\n".join(lines)
 
 
 def _tagged(word: str, message: str, *, error: bool = False) -> None:
-    """Show ``message`` after its tag, with any further lines at the text column."""
+    """Show ``message`` after its tag, with its fix after [IDEA].
+
+    Any other line starts at the text column.
+    """
     if not _state.silent:
         _emit(
             _tag(word) + _indented(message, TEXT_COLUMN),

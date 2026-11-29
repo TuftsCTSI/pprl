@@ -151,6 +151,8 @@ def catalog_problems() -> list[str]:
         if words in seen:
             problems.append(f"{name} and {seen[words]} say the same")
         seen[words] = name
+        if any("\n" in words for words in (message.text, message.fix)):
+            problems.append(f"{name} holds a newline: its fix must be its second line")
     problems.extend(f"{name} is not used by pprl" for name in unused_messages())
     problems.extend(
         f"{name} has placeholders: make it a Message" for name in unfilled_templates()
@@ -197,8 +199,8 @@ def render_markdown() -> str:
     lines = [
         (
             "Every message a user can see is defined in src/pprl/_messages.py; this "
-            "page lists them for review. A problem has a fix, shown after it as "
-            "`To fix:`. Words in {braces} are "
+            "page lists them for review. A problem's fix is shown on the line "
+            "after it, after [IDEA]. Words in {braces} are "
             "filled in with the details of each case: names of files, columns and "
             "settings, counts and row numbers, but never a value from a patient "
             "file, an id of any kind, or the secret. A count is shown with "
@@ -224,7 +226,7 @@ def render_markdown() -> str:
         if message.section != section:
             section = message.section
             lines += ["", f"## {section}", ""]
-            lines += ["| Message | To fix |", "| --- | --- |"]
+            lines += ["| Message | [IDEA] |", "| --- | --- |"]
         fix = message.user_fix
         if message.kind == _wording.SETTINGS and message.fix:
             fix += f" (In a command on the project: {message.fix})"

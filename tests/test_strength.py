@@ -756,7 +756,6 @@ class TestInspectReport:
             assert text in " ".join(output.split()), (text, output)
         assert output.index("Finding:") < output.index("Rare combinations"), output
         assert "[IDEA]" not in output, output
-        assert "To fix" not in output, output
         assert not (tmp_path / HISTOGRAM).exists(), "Inspect writes nothing"
 
     def test_unchecked_and_mostly_false(self, tmp_path: Path) -> None:
