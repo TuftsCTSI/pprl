@@ -355,7 +355,7 @@ cp site_b/outbox/integration/site_b.hashes.pprl integration/
 
 ## Step 18. Integration agent: links
 
-> **Guide:** integration guide, step 4.
+> **Guide:** integration guide, steps 3 and 4.
 
 In `integration`, run:
 

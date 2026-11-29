@@ -183,11 +183,9 @@ WHEEL_URL = (
 GENERATED_FORMAT = "%Y-%m-%d %H:%M:%S"
 # What a value of each field type must look like in a site's patient file.
 _FIELD_FORMATS = {
-    "text": "As your records have it: pprl ignores case, accents, punctuation "
-    "and spaces.",
-    "date": "Written yyyy-mm-dd, such as 1990-03-15.",
-    "zip": "5 digits, such as 02111. In Excel, format the column as text, so "
-    "that a leading 0 is kept.",
+    "text": "As your records have it.",
+    "date": "yyyy-mm-dd, such as 1990-03-15.",
+    "zip": "5 digits, such as 02111: in Excel, format the column as text.",
     "state": "2 capital letters, such as MA.",
 }
 
@@ -392,10 +390,7 @@ def _patient_columns(id_column: str, fields: dict) -> str:
     rows = [
         (
             code(id_column),
-            (
-                "Your own id for the patient, as your records have it. Never empty, "
-                "and on one row only."
-            ),
+            "Your own id for the patient. Never empty, and on one row only.",
         )
     ]
     rows += [
@@ -413,17 +408,14 @@ def _site_tables(tables: dict) -> str:
         key = _listed(code(c) for c in rules["primary_key"])
         text = (
             f"<li>{code(f'{folder}{name}.csv', 'file')}: exactly the columns "
-            f"{listed}, in any order; one row for each {key}."
+            f"{listed}; one row for each {key}."
         )
         if rules.get("keep"):
             kept = _listed(rendered(rule, code, _listed) for rule in rules["keep"])
-            text += (
-                ' <code class="command">pprl select</code> keeps the rows where '
-                f"{kept}."
-            )
+            text += f" Only rows where {kept} are kept."
         if rules.get("censor"):
             censored = _listed(code(c) for c in rules["censor"])
-            text += f" It empties {censored} in every row."
+            text += f" pprl empties {censored} in every row."
         items.append(text + "</li>")
     return "\n".join(items)
 
@@ -440,7 +432,7 @@ def _merged_tables(rules: dict, folder: str | None = None) -> str:
         listed = _listed(code(c) for c in columns)
         key = _listed(code(c) for c in table["primary_key"])
         shown = code(name) if folder is None else code(f"{folder}/{name}.csv", "file")
-        items.append(f"<li>{shown}: the columns {listed}; one row for each {key}.</li>")
+        items.append(f"<li>{shown}: {listed}; one row for each {key}.</li>")
     return "\n".join(items)
 
 
@@ -669,7 +661,6 @@ def _coordinator_values(sites: list[str], contacts: dict) -> dict:
     return {
         "project_file": code(PROJECT_FILE, "file"),
         "deployment_file": code(DEPLOYMENT_FILE, "file"),
-        "own_guide": code(guide_name(Role.COORDINATOR), "file"),
         "keys": _listed(code(FILES["public_key"].named(s), "file") for s in sites),
         "secret_files": _listed(
             code(FILES["secret"].written(s), "file") for s in sites

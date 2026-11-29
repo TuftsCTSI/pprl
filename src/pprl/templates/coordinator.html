@@ -1,6 +1,6 @@
-<p>You are <strong>the coordinator</strong> of $project: you choose its settings, write every role's bundle and guide, and send them. Every other role follows a guide written for that role, which you send with the role's bundle. This one stays in your workspace, and is never sent.</p>
-<p>You are also one of the sites. Your site's workspace is a separate folder, and you follow your site's guide as any site participant does.</p>
-<div class="note"><p>Through your site you hold the project's secret, so you must never have access to another site's hashes: never receive one, nor set up a place to share them or the linkage file. That would in effect give you that site's patients' details. So someone else holds the integration agent's role, and no site participant holds it.</p></div>
+<p>You are <strong>the coordinator</strong> of $project: you choose its settings, and write and send every role's bundle and guide. This guide stays in your workspace, and is never sent.</p>
+<p>You are also one of the sites, with a separate workspace for your site, where you follow your site's guide.</p>
+<div class="note"><p>Through your site you hold the project's secret, so never have access to another site's hashes, nor set up a place to share them or the linkage files. Someone else holds the integration agent's role, and no site participant holds it.</p></div>
 
 $part_times
 
@@ -8,44 +8,44 @@ $part_install
 
 <h2><span class="step">$step_workspace.</span> Your workspace and the project's settings</h2>
 $part_workspace
-<p>In it, write $project_file, the project's settings: its sites, the recipient sites that receive the merged dataset, each site's id column, the fields to hash and their weights, the threshold, and how each table is merged. The order of its sites breaks every tie in the merge: put the definitive site first, the one whose records for the study's tables are the most complete and current (then the enrolling site, then the one with the most patients), and note why beside it.</p>
+<p>In it, write $project_file, the project's settings: its sites, the recipient sites that receive the merged dataset, each site's id column, the fields to hash and their weights, the threshold, and how each table is merged. List first the site whose records for the study's tables are the most complete and current (then the enrolling site, then the one with the most patients), and note why beside it: the order of the sites breaks every tie in the merge.</p>
 <p>$disclosure</p>
 <p>Then open a terminal in the folder, and run:</p>
 <pre>$init</pre>
-<p>It makes the folder your workspace, for a new project. Open a terminal in your workspace for every step below.</p>
+<p>Open a terminal in your workspace for every step below.</p>
 
 <h2><span class="step">$step_bundles.</span> The bundles and the guides</h2>
 <p>Choose the fields' weights, the hash length, the fill ratio and the threshold on synthetic data, with $synth and $sweep. Then write every bundle:</p>
 <pre>$bundles</pre>
-<p>$deployment_file, beside $project_file, holds what the guides tell each role: whom to write to, and the times. Then write every guide:</p>
+<p>Write $deployment_file beside $project_file: whom each role writes to, and the times. Then write every guide:</p>
 <pre>$guides</pre>
-<p>It writes every other role's guide into that role's folder in $outbox, beside the bundle, and this one, $own_guide. Read each before you send it.</p>
+<p>Read each role's guide, in its folder in $outbox, before you send it.</p>
 
 <h2><span class="step">$step_send_bundles.</span> Send the bundles and guides</h2>
-<p>Send each role exactly the files in its folder in your $outbox, over a secure channel, planned for around $time_bundles:</p>
+<p>Send each role exactly the files in its folder in your $outbox, over a secure channel:</p>
 <table>
 <tr><th>To</th><th>Contact</th><th>Files</th></tr>
 $sends
 </table>
-<p>A site's bundle holds the fields' weights: it goes to that site's participant only. Your own site's needs no sending: copy it between your two workspaces.</p>
+<p>A site's bundle holds the fields' weights, so it goes to that site's participant only. Copy your own site's between your two workspaces.</p>
 
 <h2><span class="step">$step_secrets.</span> Send each site participant the secret</h2>
-<p>Once the site workspace exists, each site participant sends you the site's public key over a secure channel. Accept a public key only from the site participant you already know: pprl has no other check of whose it is. Save each in your workspace under its own name: $keys. Then run:</p>
+<p>Each site participant sends you the site's public key over a secure channel. Accept one only from the site participant you already know: pprl has no other check of whose it is. Save each in your workspace as $keys, then run:</p>
 <pre>$secrets</pre>
-<p>It makes the project's one secret, locks it to each site's public key, and keeps no copy: this workspace cannot read it. It writes $secret_files. Then send each site participant that site's file over a secure channel, planned for around $time_secrets:</p>
+<p>Check that it writes $secret_files. Send each site participant that site's file over a secure channel:</p>
 <table>
 <tr><th>To</th><th>Contact</th><th>File</th></tr>
 $secret_sends
 </table>
-<p>Your own site's public key and secret file don't need sending: copy each between your two workspaces.</p>
+<p>Copy your own site's public key and secret file between your two workspaces.</p>
 
 <h2><span class="step">$step_report.</span> Read the linkage report</h2>
-<p>The site participants send the hashes to the integration agent, who links them, sends each site participant the site's linkage file, and sends you the linkage report, $linkage_report, and its histogram of best scores, $histogram, around $time_link: what <code class="command">pprl link</code> found, as counts only, with no record and no hash. No one waits on you to read it: each site participant packs and sends the site's tables once the site's linkage file arrives, and the integration agent merges them once every site's tables are in. Save both files in your workspace, under those names, without opening the report, and run:</p>
+<p>The integration agent sends you the linkage report, $linkage_report, and its histogram of best scores, $histogram, around $time_link. No one waits on you to read them. Save both in your workspace under those names, without opening the report, and run:</p>
 <pre>$inspect_report</pre>
-<p>It shows what the linkage report holds. Open the histogram in a browser. Leave both in your workspace until the end of the project, when $destroy deletes them (step $step_end). Read in them:</p>
+<p>Open the histogram in a browser, and leave both files in your workspace. Check:</p>
 <ul>
-<li>each pair of sites: same secret, or not checked, and why (too few records, or $project_file turns the check off);</li>
-<li>each pair's linked records, beside the expected overlap that $project_file gives;</li>
+<li>each pair of sites: same secret, or not checked, and why;</li>
+<li>each pair's linked records, beside the expected overlap in $project_file;</li>
 <li>a clear gap at the threshold, with few near misses;</li>
 <li>an estimate of false pairs small enough for the study;</li>
 <li>each finding, and the count of groups whose combination of sites few groups share.</li>
@@ -53,11 +53,11 @@ $secret_sends
 <p>If something looks wrong, the project is reviewed.</p>
 
 <h2><span class="step">$step_end.</span> At the end of the project</h2>
-<p>When the participant of every recipient site ($recipients) tells you that the merged dataset is stored, around $time_merge, tell every site participant and the integration agent that the project's transfers are complete, and that the workspaces may be destroyed. No role destroys a workspace before you say so. Each deletes any copy shared outside the workspace, destroys the workspace and sends you the receipt. This is planned for around $time_destroy. Save each receipt you receive in your workspace, and read it: does anything in it suggest a problem with pprl, such as a step that was hard to follow or a bug worth reporting? Delete any copy of the bundles and guides you shared. Then, in your workspace, run:</p>
+<p>When the participant of every recipient site ($recipients) tells you that the merged dataset is stored, around $time_merge, tell every site participant and the integration agent that the project's transfers are complete, and that the workspaces may be destroyed. Each destroys its workspace and sends you its receipt. Save each receipt in your workspace, and read it for any sign of a problem with pprl. Delete any copy of the bundles and guides you shared. Then, in your workspace, run:</p>
 $part_destroy
 <p>Uninstall pprl (step $step_uninstall) only once both of your workspaces, this one and your site's, are destroyed.</p>
 
 $part_uninstall
 
 <h2>Questions</h2>
-<p>Every role writes to you with questions: welcome each one, however small, as a step one role found unclear may trouble others too. When pprl's message doesn't settle a problem, the role sends you the workspace's log over a secure channel: it holds what pprl showed, and no patient details or secret.</p>
+<p>Welcome every question a role writes to you with, however small, and when pprl's message doesn't settle a problem, the role sends you the workspace's log over a secure channel.</p>
