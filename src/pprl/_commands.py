@@ -376,6 +376,7 @@ COMMANDS = {
             "report": _written("linkage_report", bundle),
             "histogram": _written("histogram", bundle),
             "sites": bundle["sites"],
+            "delete_hashes": True,
         },
         _link.STEPS,
     ),

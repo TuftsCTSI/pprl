@@ -69,6 +69,12 @@ WROTE_LINKAGE_REPORT = Message(
 WROTE_HISTOGRAM = Message(
     "Wrote {output}, the report's histogram of best scores, for the coordinator."
 )
+# Link deletes every site's hashes once its outputs are written.
+DELETED_HASHES = Message("Deleted every site's hashes from the workspace: {names}.")
+HASHES_LEFT = Message(
+    "Could not delete {names}, which hold a site's hashes.",
+    "Close any program that has them open, and delete them permanently.",
+)
 # What link found for each pair of sites.
 LINKED_PAIR = Message("{first} and {second}: {count:record(s)} linked")
 # Findings about a linkage, which link writes into the linkage report for the

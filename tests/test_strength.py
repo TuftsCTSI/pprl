@@ -225,12 +225,15 @@ class TestBestScores:
 REPORT = file_name("linkage_report")
 
 
-def _linked(tmp_path: Path, *, report: bool, shared: int = 490) -> list[PprlFile]:
+def _linked(
+    tmp_path: Path, *, report: bool, shared: int = 490, delete_hashes: bool = False
+) -> list[PprlFile]:
     """Link two synthetic sites' hashes, and return each site's linkage file.
 
     Each site has ``shared`` patients in common, and 10 of its own. With
     ``report``, link also writes its linkage report (see ``_reported``) and
-    its histogram.
+    its histogram. With ``delete_hashes``, link deletes the hashes, as pprl
+    link does.
     """
     synthesize_sites(tmp_path, two_site_scenario(shared=shared, only_a=10, only_b=10))
     assert hash_both_sites(tmp_path) == [0, 0]
@@ -243,6 +246,7 @@ def _linked(tmp_path: Path, *, report: bool, shared: int = 490) -> list[PprlFile
         histogram=HISTOGRAM if report else None,
         expected_overlap=0.2 if report else None,
         provenance=provenance(),
+        delete_hashes=delete_hashes,
         **call_kwargs(tmp_path),
     )
     assert rc == 0
@@ -335,6 +339,54 @@ class TestLinkageFile:
         assert not (tmp_path / REPORT).exists()
         assert not (tmp_path / HISTOGRAM).exists()
         assert [linkage.header["site"] for linkage in files] == list(SITES)
+        for site in SITES:
+            assert (tmp_path / file_name("hashes", site)).is_file(), (
+                "A sweep keeps them"
+            )
+
+    def test_hashes_deleted(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Once every output is written, link deletes every site's hashes.
+
+        It says so in one line, and every output stays.
+        """
+        _linked(tmp_path, report=True, delete_hashes=True)
+        captured = capsys.readouterr()
+        for site in SITES:
+            assert not (tmp_path / file_name("hashes", site)).exists(), site
+        for name in (*linkage_names(), REPORT, HISTOGRAM):
+            assert (tmp_path / name).is_file(), name
+        assert shows(msg.DELETED_HASHES, captured.out), captured.out
+        assert not style_problems(captured.out, rejected=False), captured.out
+
+    def test_hashes_left(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """A hashes file that link can't delete is named in a warning.
+
+        Link still deletes the others, and succeeds, since its outputs are
+        written.
+        """
+        real = _link.remove
+        kept = file_name("hashes", SITES[0])
+
+        def in_use(path: Path) -> None:
+            if path.name == kept:
+                raise PermissionError(13, "in use")
+            real(path)
+
+        monkeypatch.setattr(_link, "remove", in_use)
+        _linked(tmp_path, report=True, delete_hashes=True)
+        captured = capsys.readouterr()
+        assert (tmp_path / kept).is_file()
+        assert not (tmp_path / file_name("hashes", SITES[1])).exists()
+        assert shows(msg.HASHES_LEFT, captured.out), captured.out
+        assert kept in captured.out, captured.out
+        assert not shows(msg.DELETED_HASHES, captured.out), captured.out
 
 
 class TestFalsePairs:
@@ -508,7 +560,7 @@ class TestSameSecret:
     ) -> None:
         """Link stops before comparing a pair of sites with different secrets.
 
-        It says which pair, and writes nothing.
+        It says which pair, writes nothing, and deletes no hashes.
         """
         for site, secret in zip(
             SITES, (SYNTH_SECRET, "fedcba9876543210" * 4), strict=True
@@ -534,6 +586,7 @@ class TestSameSecret:
             report=REPORT,
             histogram=HISTOGRAM,
             provenance=provenance(),
+            delete_hashes=True,
             **call_kwargs(cleaned),
         )
         captured = capsys.readouterr()
@@ -544,8 +597,9 @@ class TestSameSecret:
         assert not any((cleaned / name).exists() for name in linkage_names())
         assert not (cleaned / REPORT).exists()
         assert not (cleaned / HISTOGRAM).exists()
+        assert not shows(msg.DELETED_HASHES, captured.out), "Nothing is deleted"
         for site in SITES:
-            (cleaned / file_name("hashes", site)).unlink()
+            (cleaned / file_name("hashes", site)).unlink()  # Each is still there
 
     def test_turned_off(
         self, cleaned: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]

@@ -1,9 +1,9 @@
 """Open, read and write files, and check the file names users give.
 
-This module defines the workspace folder, and every way pprl opens, reads
-and writes a file: text, YAML and CSV, and files or folders that are
-written completely or not at all. It also checks the names a user may give
-a file.
+This module defines the workspace folder, and every way pprl opens, reads,
+writes and deletes a file: text, YAML and CSV, and files or folders that
+are written completely or not at all. It also checks the names a user may
+give a file.
 """
 
 import codecs
@@ -12,6 +12,7 @@ import contextvars
 import csv
 import os
 import re
+import stat
 import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING, cast, overload
@@ -171,6 +172,24 @@ def for_writing_together(*files: Path | str) -> Generator[None]:
     for file, tmp in staged.items():
         if tmp is not None:
             tmp.replace(file)
+
+
+def remove(path: Path) -> None:
+    """Delete a file or a symbolic link, but never what a link points to.
+
+    This works for links to files or folders, and for read-only files. On
+    Windows, a file's read-only attribute is cleared first.
+    """
+    try:
+        path.unlink()
+    except IsADirectoryError, PermissionError:
+        if path.is_symlink() or path.is_junction():
+            path.rmdir()  # On Windows, a symbolic link to a folder
+            return
+        if not path.is_file():
+            raise
+        path.chmod(stat.S_IWRITE)
+        path.unlink()
 
 
 @contextlib.contextmanager

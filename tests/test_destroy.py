@@ -336,14 +336,14 @@ class TestDeleting:
         destroy again deletes the rest and keeps the first receipt.
         """
         study, _ = self._full(tmp_path)
-        real = _destroy._remove
+        real = _destroy.remove
 
         def in_use(path: Path) -> None:
             if path.name == "patients.csv":
                 raise PermissionError(13, "in use")
             real(path)
 
-        monkeypatch.setattr(_destroy, "_remove", in_use)
+        monkeypatch.setattr(_destroy, "remove", in_use)
         rc, output = _destroy_in(tmp_path / "study", DESTROY_YES)
         assert rc == 1, output
         assert shows(msg.DESTROY_INCOMPLETE, output), output
@@ -360,7 +360,7 @@ class TestDeleting:
         assert "exit code 1" in text, text
         assert "patients.csv" in text, text
         assert msg.DESTROY_RECEIPT_LOG in text, "The receipt holds the log"
-        monkeypatch.setattr(_destroy, "_remove", real)
+        monkeypatch.setattr(_destroy, "remove", real)
         rc, output = _destroy_in(tmp_path / "study", DESTROY_YES)
         assert rc == 0, output
         assert first.name not in output, "The first receipt is not listed"

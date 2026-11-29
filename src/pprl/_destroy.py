@@ -27,14 +27,13 @@ as its log.
 import contextlib
 import os
 import re
-import stat
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from . import _messages as msg
 from . import _wording, _workspace
 from ._commands import FILES, ROLE_FILES, SITE, workspace_bundle
-from ._io import read_text, workspace, write_text
+from ._io import read_text, remove, workspace, write_text
 from ._shared import OUTBOX, RELEASE, Role, is_other_release, now, owner_name
 from ._ui import (
     add_work,
@@ -294,7 +293,7 @@ def _delete_files(folder: Path, files: list[tuple[str, int]]) -> list:
     for name, _ in files:
         if name != _workspace.MARKER_NAME:
             try:
-                _remove(folder / name)
+                remove(folder / name)
             except OSError:
                 left.append(name)
         advance()
@@ -319,24 +318,6 @@ def _report(marker: Marker | None, files: list[tuple[str, int]], receipt: str) -
     rows.append((labels["destroyed"], _wording.when(now())))
     info_block(rows)
     ok_user(msg.DESTROY_RECEIPT(name=receipt))
-
-
-def _remove(path: Path) -> None:
-    """Delete a file or a symbolic link, but never what a link points to.
-
-    This works for links to files or folders, and for read-only files. On
-    Windows, a file's read-only attribute is cleared first.
-    """
-    try:
-        path.unlink()
-    except IsADirectoryError, PermissionError:
-        if path.is_symlink() or path.is_junction():
-            path.rmdir()  # On Windows, a symbolic link to a folder
-            return
-        if not path.is_file():
-            raise
-        path.chmod(stat.S_IWRITE)
-        path.unlink()
 
 
 # Where receipts are written, in the workspace: they are sent to the coordinator.

@@ -35,6 +35,7 @@ from tests.helpers import (
     PROJECT_SETTINGS,
     RECEIPT_GLOB,
     RECIPIENTS,
+    files_in,
     log_of,
     run_in,
     shows,
@@ -362,6 +363,12 @@ class TestProjects:
         for site in SITES:
             project.download("linkage", f"{site}.hashes.pprl", linkage)
         project.run(linkage, ["link"])
+        assert not any(".hashes." in name for name in files_in(linkage)), "Deleted"
+        rc, output = run_in(linkage, ["link"])
+        assert rc == 1, output
+        assert shows(msg.FILE_NOT_FOUND, output), output
+        for site in SITES:
+            assert f"{site}.hashes.pprl" in output, output
         _linked_truly(project, linkage)
         _pack(project, linkage)
         for name in ("linkage_report.pprl", "linkage_report.svg"):

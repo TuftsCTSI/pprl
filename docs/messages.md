@@ -15,6 +15,8 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | Found {groups:group(s)} of linked records. Wrote each site's linkage file: {names}. |  |
 | Wrote {output}, the linkage report for the coordinator. It holds counts only. |  |
 | Wrote {output}, the report's histogram of best scores, for the coordinator. |  |
+| Deleted every site's hashes from the workspace: {names}. |  |
+| Could not delete {names}, which hold a site's hashes. | Close any program that has them open, and delete them permanently. |
 | {first} and {second}: {count:record(s)} linked |  |
 | {first} and {second} linked {share:.0%} of the records of {smaller}, the smaller site. This can be right, if nearly every patient of one site is the other's too. |  |
 | {first} and {second}: roughly {share:.0%} of the linked pairs may be false, from the records with two or more candidates. |  |

@@ -34,7 +34,7 @@ from ._inputs import (
     check_workers,
     checked_hash_files,
 )
-from ._io import display_name, for_writing, for_writing_together
+from ._io import display_name, for_writing, for_writing_together, remove
 from ._messages import Label
 from ._shared import GROUP_ID, LINKAGE_COLUMNS, STUDY_ID, Member
 from ._ui import (
@@ -46,6 +46,7 @@ from ._ui import (
     plan_steps,
     step,
     stoppable,
+    warn_user,
 )
 from ._workers import worker_pool
 
@@ -347,6 +348,7 @@ def link(
     secret_check: bool = True,
     expected_overlap: float | None = None,
     provenance: dict | None = None,
+    delete_hashes: bool = False,
     data_folder: Path | str,
     output_folder: Path | str,
 ) -> int:
@@ -392,6 +394,10 @@ def link(
         to, and that the linkage files are written for. Without it (as in a
         sweep on its own hash files), any files are linked, and the linkage
         files are written for the first hash file's provenance.
+    delete_hashes : bool, optional
+        Whether to delete every hash file once every output is written, as
+        pprl link does in the linkage agent's workspace. A link that stops
+        deletes nothing. A sweep keeps its hash files.
 
     Returns
     -------
@@ -471,9 +477,25 @@ def link(
                 (report_path, histogram_path), quality, provenance, inputs=files
             )
     finish_progress()
+    _report_written(len(groups), linkage_paths, report_path, histogram_path)
+    _report_pairs(linked, site_values)
+    if quality is not None:
+        _log_quality(quality)
+    if delete_hashes:
+        _delete_hashes(files)
+    return 0
+
+
+def _report_written(
+    groups: int,
+    linkage_paths: list[Path],
+    report_path: Path | None,
+    histogram_path: Path | None,
+) -> None:
+    """Say which files link wrote, and how many groups it found."""
     ok_user(
         msg.WROTE_LINKAGES(
-            groups=len(groups),
+            groups=groups,
             names=_wording.listed([display_name(p) for p in linkage_paths]),
         )
     )
@@ -483,10 +505,26 @@ def link(
     ):
         if path is not None:
             ok_user(wrote(output=display_name(path)))
-    _report_pairs(linked, site_values)
-    if quality is not None:
-        _log_quality(quality)
-    return 0
+
+
+def _delete_hashes(files: list[_pprl_file.PprlFile]) -> None:
+    """Permanently delete each of the hash files ``files``, as pprl destroy does.
+
+    Warn of any that could not be deleted.
+    """
+    left = []
+    for file in files:
+        try:
+            remove(file.path)
+        except OSError:
+            left.append(file.path)
+    if left:
+        warn_user(
+            msg.HASHES_LEFT(names=_wording.listed([display_name(p) for p in left]))
+        )
+    else:
+        names = _wording.listed([display_name(f.path) for f in files])
+        ok_user(msg.DELETED_HASHES(names=names))
 
 
 def _linkage_outputs(
