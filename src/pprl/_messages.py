@@ -33,8 +33,7 @@ from ._wording import ESCALATES, SETTINGS, Message, begin_section
 # Whose workspace it is, for each role except a site.
 _OWNERS = {
     "coordinator": "the coordinator",
-    "linkage": "the linkage agent",
-    "merge": "the merge agent",
+    "integration": "the integration agent",
 }
 
 
@@ -43,8 +42,8 @@ def owner(role: str, site: str | None = None) -> str:
 
     A site with no name given is "a site participant".
 
-    >>> owner("site", "site_a"), owner("site"), owner("linkage")
-    ('the site_a participant', 'a site participant', 'the linkage agent')
+    >>> owner("site", "site_a"), owner("site"), owner("integration")
+    ('the site_a participant', 'a site participant', 'the integration agent')
     """
     if role == "site":
         return f"the {site} participant" if site else "a site participant"
@@ -277,8 +276,7 @@ DESTROY_NOTE_RELEASE = Message(
 )
 # Who receives what each role sends.
 SENT_TO = {
-    "linkage": "the linkage agent",
-    "merge": "the merge agent",
+    "integration": "the integration agent",
     "coordinator": "the coordinator",
 }
 DESTROY_PROMPT = 'To delete these files permanently, type "yes": '
@@ -427,7 +425,7 @@ DESTROY_LIMITS = (
     "pprl destroy cannot delete copies kept by your storage (recycle bins, version "
     "history, retention policies and backups; OneDrive keeps deleted files for up "
     "to 93 days), so follow these up. Nor can it "
-    "delete files you sent on, such as hashes at the linkage agent: each "
+    "delete files you sent on, such as hashes at the integration agent: each "
     "role that receives a file destroys its copy, and confirms that. Your drive's "
     "encryption protects data left on the drive after deletion."
 )
@@ -495,8 +493,7 @@ LOG_FOOTER = Message("----- exit code {code} -----")
 LOG_ROLES = {
     "coordinator": Message("coordinator"),
     "site": Message("{site}"),
-    "linkage": Message("linkage agent"),
-    "merge": Message("merge agent"),
+    "integration": Message("integration agent"),
 }
 
 LOG_OPEN_FAILED = Message(
@@ -879,8 +876,8 @@ SECRET_OTHER_KEY = Message(
 )
 MERGED_OTHER_KEY = Message(
     "{name} was not locked to this workspace's public key.",
-    "Ask the merge agent for your site's own merged dataset file, sent over a "
-    "secure channel.",
+    "Ask the integration agent for your site's own merged dataset file, sent "
+    "over a secure channel.",
 )
 FIELDS_MISSING = Message(
     "The config file has no `fields`.", _COPY_FIELDS, kind=SETTINGS
@@ -1412,8 +1409,9 @@ UNPACK_NOT_RECIPIENT = Message(
 )
 UNPACK_OTHER_TABLES = Message(
     "{merged} was not made from {tables}, the tables file this site sent to the "
-    "merge agent.",
-    "Ask the merge agent whether {merged} is the file made from the tables you sent.",
+    "integration agent.",
+    "Ask the integration agent whether {merged} is the file made from the "
+    "tables you sent.",
     kind=ESCALATES,
 )
 UNPACKED = Message("Unlocked {name}, and wrote {count:table(s)} to {output}.")
@@ -1792,8 +1790,7 @@ HELP_GROUPS = (
     ("Workspace", ("init", "inspect <file>", "destroy")),
     ("Coordinator", ("synth", "sweep", "bundles", "secrets", "guides")),
     ("Site", ("select", "clean", "hash", "pack", "unpack")),
-    ("Linkage", ("link",)),
-    ("Merge", ("merge",)),
+    ("Integration", ("link", "merge")),
 )
 HELP_FOOTER = "Run pprl <command> in your workspace folder, or pprl <command> --help."
 # Each command's description, which its own help shows.
@@ -1809,8 +1806,8 @@ HELP_DESCRIPTIONS = {
     "select": "Filter and validate data files for merging",
     "clean": "Filter and validate patient identifiers for hashing",
     "hash": "Hash a set of patient identifiers",
-    "pack": "Consolidate data files for the merge agent",
-    "unpack": "Unlock the merged dataset that the merge agent sent",
+    "pack": "Consolidate data files for the integration agent",
+    "unpack": "Unlock the merged dataset that the integration agent sent",
     "link": "Link the sites' hash files",
     "merge": "Merge the sites' data based on linkages",
 }
@@ -1889,7 +1886,7 @@ HELP_EXAMPLES = {
 # What pprl inspect shows of a linkage report.
 REPORT_UNREADABLE = Message(
     "{name} holds no linkage that pprl inspect can read.",
-    "Ask the linkage agent to send {name} again, as pprl link wrote it.",
+    "Ask the integration agent to send {name} again, as pprl link wrote it.",
 )
 REPORT_SAME_SECRET = Message(
     "Same secret: {first}-{second}, bit correlation {correlation:.2f}."

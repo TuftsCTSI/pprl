@@ -33,13 +33,13 @@ class Role(StrEnum):
     Sites contribute data. Only a site's workspace names its site. The
     coordinator writes the bundles. The coordinator is often at a site too,
     taking part from a separate workspace, but nothing here assumes that.
-    The agents are roles kept apart from the sites for security.
+    The integration agent links the sites' hashes and merges their tables.
+    It is kept apart from the sites for security, and never has the secret.
     """
 
     COORDINATOR = "coordinator"
     SITE = "site"
-    LINKAGE = "linkage"
-    MERGE = "merge"
+    INTEGRATION = "integration"
 
 
 # The settings that each role's bundle holds, beyond those every bundle holds.
@@ -56,8 +56,15 @@ ROLE_KEYS = {
         "record_salt",
         "tables",
     ),
-    Role.LINKAGE: ("sites", "threshold", "expected_overlap", "secret_check"),
-    Role.MERGE: ("id", "sites", "recipients", "tables"),
+    Role.INTEGRATION: (
+        "id",
+        "sites",
+        "recipients",
+        "threshold",
+        "expected_overlap",
+        "secret_check",
+        "tables",
+    ),
 }
 
 
@@ -125,11 +132,11 @@ OUTBOX = "outbox"
 def outbox(role: str, name: str = "") -> str:
     """Return the workspace path where a file to be sent to ``role`` is written.
 
-    The role is the coordinator, the linkage agent, the merge agent or a site.
-    Without ``name``, return the role's folder.
+    The role is the coordinator, the integration agent or a site. Without
+    ``name``, return the role's folder.
 
-    >>> outbox("merge", "site_a.tables.pprl"), outbox("site_a")
-    ('outbox/merge/site_a.tables.pprl', 'outbox/site_a')
+    >>> outbox("integration", "site_a.tables.pprl"), outbox("site_a")
+    ('outbox/integration/site_a.tables.pprl', 'outbox/site_a')
     """
     return "/".join(filter(None, (OUTBOX, role, name)))
 
@@ -235,12 +242,12 @@ def error_place(error: BaseException) -> str:
 def owner_name(role: str, site: str | None = None) -> str:
     """Name a workspace's owner, for file names: the site, or else the role.
 
-    >>> owner_name("site", "site_a"), owner_name("linkage")
-    ('site_a', 'linkage')
+    >>> owner_name("site", "site_a"), owner_name("integration")
+    ('site_a', 'integration')
     """
     return site if role == Role.SITE and site else str(role)
 
 
 def log_name(role: str, site: str | None = None) -> str:
-    """Return the name of a workspace's log, such as site_a.log or linkage.log."""
+    """Return the name of a workspace's log, such as site_a.log or integration.log."""
     return f"{owner_name(role, site)}.log"

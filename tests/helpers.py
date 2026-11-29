@@ -104,7 +104,7 @@ class HashSizes(TypedDict):
 
 # The test project's hash length and fill ratio. A real project chooses its own.
 HASH_SIZES: HashSizes = {"hash_length": 1024, "fill_ratio": 1.0}
-# A merge agent's rules for the scores table that each site has in the
+# The integration agent's merge rules for the scores table that each site has in the
 # usability grid's inputs.
 MERGE_TABLES: dict[str, dict] = {
     "scores": {
@@ -128,7 +128,7 @@ SITE_TABLES = {
 
 
 # The sites of a test project, the sites that receive its merged dataset,
-# and its linkage agent's threshold and expected overlap.
+# and its integration agent's threshold and expected overlap.
 SITES = ("site_a", "site_b")
 RECIPIENTS = ("site_a",)
 THRESHOLD = 0.95
@@ -195,16 +195,13 @@ def write_bundle(folder: Path, **settings: object) -> dict:
             "record_salt": None,
             "tables": SITE_TABLES,
         },
-        "linkage": {
-            "sites": list(SITES),
-            "threshold": THRESHOLD,
-            "expected_overlap": EXPECTED_OVERLAP,
-            "secret_check": True,
-        },
-        "merge": {
+        "integration": {
             "id": SYNTH_ID,
             "sites": list(SITES),
             "recipients": list(RECIPIENTS),
+            "threshold": THRESHOLD,
+            "expected_overlap": EXPECTED_OVERLAP,
+            "secret_check": True,
             "tables": MERGE_TABLES,
         },
     }[marker.role]
@@ -298,7 +295,7 @@ def sent_hashes(folder: Path) -> PprlFile:
     """Read the hash file in a site workspace's outbox, which the site sent."""
     site = read_workspace(folder).site
     return _pprl_file.read(
-        Path(folder) / "outbox" / "linkage" / file_name("hashes", site)
+        Path(folder) / "outbox" / "integration" / file_name("hashes", site)
     )
 
 

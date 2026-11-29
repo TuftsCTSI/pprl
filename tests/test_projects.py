@@ -137,8 +137,8 @@ class Project:
 
 
 def _bundle_of(who: str) -> str:
-    """Return the bundle name for ``who``, which is a site or an agent's role."""
-    if who in ("linkage", "merge"):
+    """Return the bundle name for ``who``, which is a site or the agent's role."""
+    if who == "integration":
         return _bundle.bundle_name(who)
     return _bundle.bundle_name("site", who)
 
@@ -172,11 +172,11 @@ def _coordinator(project: Project) -> Path:
     write_yaml(coordinator / DEPLOYMENT_FILE, deployment)
     project.run(coordinator, ["guides"])
     outbox = coordinator / "outbox"
-    for who in (*SITES, "linkage", "merge"):
+    for who in (*SITES, "integration"):
         project.upload("coordinator", outbox / who / _bundle_of(who), who)
         project.upload("coordinator", outbox / who / f"{who}.guide.html", who)
     guides = [*outbox.glob("*/*.guide.html"), coordinator / "coordinator.guide.html"]
-    assert len(guides) == len(SITES) + 3, "A guide for every role"
+    assert len(guides) == len(SITES) + 2, "A guide for every role"
     return coordinator
 
 
@@ -238,12 +238,14 @@ def _sites(project: Project, coordinator: Path) -> set:
         project.run(workspace, ["clean"])
         project.run(workspace, ["hash"])
         project.upload(
-            site, workspace / "outbox" / "linkage" / f"{site}.hashes.pprl", "linkage"
+            site,
+            workspace / "outbox" / "integration" / f"{site}.hashes.pprl",
+            "integration",
         )
     return names
 
 
-def _pack(project: Project, linkage: Path) -> None:
+def _pack(project: Project, agent: Path) -> None:
     """Send each site its linkage file, and have the site pack its tables and send them.
 
     Each site packs only once its own linkage file is in.
@@ -251,15 +253,18 @@ def _pack(project: Project, linkage: Path) -> None:
     for site in SITES:
         name = f"{site}.linkage.pprl"
         workspace = project.folder / site
-        project.upload("linkage", linkage / "outbox" / site / name, site)
+        project.upload("integration", agent / "outbox" / site / name, site)
         project.download(site, name, workspace)
         project.run(workspace, ["pack"])
-        project.upload(
-            site, workspace / "outbox" / "merge" / f"{site}.tables.pprl", "merge"
-        )
+        sent = workspace / "outbox" / "integration"
+        assert sorted(p.name for p in sent.iterdir()) == [
+            f"{site}.hashes.pprl",
+            f"{site}.tables.pprl",
+        ], "The hashes and the tables are both for the integration agent"
+        project.upload(site, sent / f"{site}.tables.pprl", "integration")
 
 
-def _linked_truly(project: Project, linkage: Path) -> None:
+def _linked_truly(project: Project, agent: Path) -> None:
     """Check that link grouped each shared person's records, and nothing else.
 
     Clean numbers each site's patients 1 to N. Each group holds one record
@@ -267,7 +272,7 @@ def _linked_truly(project: Project, linkage: Path) -> None:
     one of its study_ids a group id, and the others' group ids are distinct.
     """
     files = {
-        site: _pprl_file.read(linkage / "outbox" / site / f"{site}.linkage.pprl")
+        site: _pprl_file.read(agent / "outbox" / site / f"{site}.linkage.pprl")
         for site in SITES
     }
     person_of = {}
@@ -300,9 +305,8 @@ def _linked_truly(project: Project, linkage: Path) -> None:
 def _separation(project: Project, secret: str, names: set) -> None:
     """Check that no workspace holds anything its role must not have.
 
-    - The linkage agent's never holds the secret, patient data or clinical
-      tables.
-    - The merge agent's never holds hashes, the secret or patient data.
+    - The integration agent's never holds the secret, patient data or a
+      site's ids, and holds no hashes once the tables are in.
     - The coordinator's never holds the secret.
     - No site's holds another site's files.
     """
@@ -325,16 +329,11 @@ def _separation(project: Project, secret: str, names: set) -> None:
                 found[p.relative_to(workspace).as_posix()] = text
         return found
 
-    linkage = texts(project.folder / "linkage")
-    assert not any(secret in text for text in linkage.values()), "No secret"
-    assert not any(SITE_ID in text for text in linkage.values()), "No site's ids"
-    assert not any(n in text for n in names for text in linkage.values()), "No names"
-    assert not any(".tables." in name for name in linkage), "No site's tables"
-    merged = texts(project.folder / "merge")
-    assert not any(secret in text for text in merged.values()), "No secret"
-    assert not any(".hashes." in name for name in merged), "No hashes"
-    assert not any(n in text for n in names for text in merged.values()), "No names"
-    assert not any(SITE_ID in text for text in merged.values()), "No site's ids"
+    agent = texts(project.folder / "integration")
+    assert not any(secret in text for text in agent.values()), "No secret"
+    assert not any(".hashes." in name for name in agent), "No hashes"
+    assert not any(n in text for n in names for text in agent.values()), "No names"
+    assert not any(SITE_ID in text for text in agent.values()), "No site's ids"
     coordinator = texts(project.folder / "coordinator")
     assert not any(secret in text for text in coordinator.values()), "No secret"
     for site in SITES:
@@ -349,31 +348,31 @@ class TestProjects:
     def test_project(self, tmp_path: Path) -> None:
         """A project, with each role doing its part, ends with only the merged dataset.
 
-        The linkage agent links the sites' hashes, and the merge agent merges
-        their tables. Each recipient site receives the merged dataset, locked
-        to its own key, with new ids and none of the sites' ids. No other
-        site receives it.
+        The integration agent links the sites' hashes, and then merges their
+        tables, in one workspace. Each recipient site receives the merged
+        dataset, locked to its own key, with new ids and none of the sites'
+        ids. No other site receives it.
         """
         project = Project(tmp_path)
         coordinator = _coordinator(project)
         secret = _key_exchange(project, coordinator)
         names = _sites(project, coordinator)
 
-        linkage = project.create("linkage", "linkage.pprl")
+        agent = project.create("integration", "integration.pprl")
         for site in SITES:
-            project.download("linkage", f"{site}.hashes.pprl", linkage)
-        project.run(linkage, ["link"])
-        assert not any(".hashes." in name for name in files_in(linkage)), "Deleted"
-        rc, output = run_in(linkage, ["link"])
+            project.download("integration", f"{site}.hashes.pprl", agent)
+        project.run(agent, ["link"])
+        assert not any(".hashes." in name for name in files_in(agent)), "Deleted"
+        rc, output = run_in(agent, ["link"])
         assert rc == 1, output
         assert shows(msg.FILE_NOT_FOUND, output), output
         for site in SITES:
             assert f"{site}.hashes.pprl" in output, output
-        _linked_truly(project, linkage)
-        _pack(project, linkage)
+        _linked_truly(project, agent)
+        _pack(project, agent)
         for name in ("linkage_report.pprl", "linkage_report.svg"):
             project.upload(
-                "linkage", linkage / "outbox" / "coordinator" / name, "coordinator"
+                "integration", agent / "outbox" / "coordinator" / name, "coordinator"
             )
             project.download("coordinator", name, coordinator)
         output = project.run(coordinator, ["inspect", "linkage_report.pprl"])
@@ -382,16 +381,16 @@ class TestProjects:
         assert rc == 1, output
         assert shows(msg.UNKNOWN_COMMAND, output), output
 
-        merge = project.create("merge", "merge.pprl")
         for site in SITES:
-            project.download("merge", f"{site}.tables.pprl", merge)
-        project.run(merge, ["merge"])
-        assert sorted(p.name for p in (merge / "outbox").iterdir()) == sorted(
-            RECIPIENTS
-        ), "A merged dataset file for each recipient site, and none for the others"
+            project.download("integration", f"{site}.tables.pprl", agent)
+        project.run(agent, ["merge"])
+        merged_files = (agent / "outbox").glob("*/*.merged.pprl")
+        assert sorted(p.parent.name for p in merged_files) == sorted(RECIPIENTS), (
+            "A merged dataset file for each recipient site, and none for the others"
+        )
         for site in RECIPIENTS:
             name = f"{site}.merged.pprl"
-            project.upload("merge", merge / "outbox" / site / name, site)
+            project.upload("integration", agent / "outbox" / site / name, site)
             project.download(site, name, project.folder / site)
         _separation(project, secret, names)
 
@@ -411,23 +410,23 @@ class TestProjects:
             str(i) for i in range(1, len(scores) + 1)
         ], "New ids, 1 to M"
 
-        roles = (*SITES, "linkage", "merge", "coordinator")
+        roles = (*SITES, "integration", "coordinator")
         for role in roles:
             project.finish(role)
         assert project.transfers == {
             *(
                 (name, "coordinator", who)
-                for who in (*SITES, "linkage", "merge")
+                for who in (*SITES, "integration")
                 for name in (_bundle_of(who), f"{who}.guide.html")
             ),
             *((f"{site}.public_key.pprl", site, "coordinator") for site in SITES),
             *((f"{site}.secret.pprl", "coordinator", site) for site in SITES),
-            *((f"{site}.hashes.pprl", site, "linkage") for site in SITES),
-            *((f"{site}.linkage.pprl", "linkage", site) for site in SITES),
-            *((f"{site}.tables.pprl", site, "merge") for site in SITES),
-            ("linkage_report.pprl", "linkage", "coordinator"),
-            ("linkage_report.svg", "linkage", "coordinator"),
-            *((f"{site}.merged.pprl", "merge", site) for site in RECIPIENTS),
+            *((f"{site}.hashes.pprl", site, "integration") for site in SITES),
+            *((f"{site}.linkage.pprl", "integration", site) for site in SITES),
+            *((f"{site}.tables.pprl", site, "integration") for site in SITES),
+            ("linkage_report.pprl", "integration", "coordinator"),
+            ("linkage_report.svg", "integration", "coordinator"),
+            *((f"{site}.merged.pprl", "integration", site) for site in RECIPIENTS),
             *(
                 (
                     next((tmp_path / role).glob(RECEIPT_GLOB)).name,

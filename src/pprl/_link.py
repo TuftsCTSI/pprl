@@ -384,7 +384,7 @@ def link(
         neither.
     secret_check : bool, optional
         Whether a reporting link runs the same-secret check first. The
-        linkage agent's bundle says; a project that uses ``record_salt``
+        integration agent's bundle says; a project that uses ``record_salt``
         turns it off, since salting each record makes the check fail.
     expected_overlap : float, optional
         The coordinator's guess at the share of the smaller site's records
@@ -396,7 +396,7 @@ def link(
         files are written for the first hash file's provenance.
     delete_hashes : bool, optional
         Whether to delete every hash file once every output is written, as
-        pprl link does in the linkage agent's workspace. A link that stops
+        pprl link does in the integration agent's workspace. A link that stops
         deletes nothing. A sweep keeps its hash files.
 
     Returns
@@ -820,7 +820,7 @@ def _report_pairs(linked: list, sites: list[str]) -> None:
 
 
 def _log_quality(quality: dict) -> None:
-    """Write the [INFO] lines for what link found to the linkage agent's own log.
+    """Write the [INFO] lines for what link found to the integration agent's log.
 
     They are for troubleshooting. pprl inspect reads the same figures from the
     linkage report, never from the log.

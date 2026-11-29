@@ -517,7 +517,7 @@ def _assert_own_receipts_alone(root: Path) -> None:
     The receipts the coordinator received are gone too: its own destroy
     deleted them.
     """
-    owners = ["coordinator", "linkage", "merge", "site_a", "site_b"]
+    owners = ["coordinator", "integration", "site_a", "site_b"]
     assert sorted(p.name for p in root.iterdir()) == owners, (
         "Every folder is a workspace"
     )
@@ -765,7 +765,7 @@ class TestMaintainability:
                 where = TRANSFER
             elif step := re.search(r"In `([^`]+)`, run:", line):
                 where = step.group(1)
-        assert n_run["pprl"] >= 26, "The walkthrough's pprl commands were not found"
+        assert n_run["pprl"] >= 25, "The walkthrough's pprl commands were not found"
         assert n_run[TRANSFER] >= 28, "The walkthrough's copy commands were not found"
         _assert_own_receipts_alone(root)
 

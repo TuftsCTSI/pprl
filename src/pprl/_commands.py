@@ -7,9 +7,9 @@ each role's guide can name them exactly. These rules hold for every file:
 1. Generated files never change names. A file is saved under the same name
    by the role that writes it and by every role that receives it.
 2. Everything a role must send is written to outbox/<role>/, where the role
-   that receives it is the coordinator, an agent (linkage or merge) or a
-   site. A log file may be shared if required for troubleshooting. All other
-   files must never be shared.
+   that receives it is the coordinator, the integration agent or a site. A
+   log file may be shared if required for troubleshooting. All other files
+   must never be shared.
 3. No generated file or folder name has a space. Names use underscores and
    dots.
 4. Commands take no file argument. They read fixed names in the workspace.
@@ -25,19 +25,21 @@ folder itself. For site_a:
                         -> site_a.clean.pprl, site_a.set_aside.csv
              hash   site_a.clean.pprl, site_a.private_key.pprl,
                     site_a.secret.pprl
-                        -> outbox/linkage/site_a.hashes.pprl
+                        -> outbox/integration/site_a.hashes.pprl
              pack   site_a.selected.pprl, site_a.clean.pprl,
                     site_a.private_key.pprl, site_a.secret.pprl,
-                    site_a.linkage.pprl, outbox/linkage/site_a.hashes.pprl
-                        -> outbox/merge/site_a.tables.pprl
+                    site_a.linkage.pprl,
+                    outbox/integration/site_a.hashes.pprl
+                        -> outbox/integration/site_a.tables.pprl
              unpack site_a.merged.pprl, site_a.private_key.pprl,
-                    outbox/merge/site_a.tables.pprl
+                    outbox/integration/site_a.tables.pprl
                         -> merged/<table>.csv
-    linkage  link   site_X.hashes.pprl for every site
+    integration
+             link   site_X.hashes.pprl for every site
                         -> outbox/site_X/site_X.linkage.pprl for each site,
                            outbox/coordinator/linkage_report.pprl,
                            outbox/coordinator/linkage_report.svg
-    merge    merge  site_X.tables.pprl for every site
+             merge  site_X.tables.pprl for every site
                         -> outbox/site_X/site_X.merged.pprl for each
                            recipient site
 
@@ -89,7 +91,7 @@ if TYPE_CHECKING:
 # file, and a folder holding the tables the project merges.
 PATIENTS = "patients.csv"
 TABLES = "tables"
-# The files the linkage agent writes and the coordinator receives: the
+# The files the integration agent writes and the coordinator receives: the
 # linkage report, for pprl inspect, and its histogram of best scores, beside
 # it.
 LINKAGE_REPORT = file_name("linkage_report")
@@ -140,7 +142,7 @@ class File:
         """Return where the writing role keeps the file: in its outbox, if sent.
 
         >>> FILES["hashes"].written("site_a"), FILES["secret"].written("site_a")
-        ('outbox/linkage/site_a.hashes.pprl', 'outbox/site_a/site_a.secret.pprl')
+        ('outbox/integration/site_a.hashes.pprl', 'outbox/site_a/site_a.secret.pprl')
         """
         name = self.named(site)
         if self.sent_to is None:
@@ -182,9 +184,9 @@ FILES = {
     "selected": File(file_name("selected", SITE)),
     "cleaned": File(file_name("clean", SITE)),
     "set_aside": File(f"{SITE}.set_aside.csv"),
-    "hashes": File(file_name("hashes", SITE), Role.LINKAGE),
+    "hashes": File(file_name("hashes", SITE), Role.INTEGRATION),
     "linkage": File(file_name("linkage", SITE), SITE),
-    "tables": File(file_name("tables", SITE), Role.MERGE),
+    "tables": File(file_name("tables", SITE), Role.INTEGRATION),
     "linkage_report": File(LINKAGE_REPORT, Role.COORDINATOR),
     "histogram": File(HISTOGRAM, Role.COORDINATOR),
     "merged": File(file_name("merged", SITE), SITE, recipients_only=True),
@@ -361,7 +363,7 @@ COMMANDS = {
         _unpack.STEPS,
     ),
     "link": Command(
-        Role.LINKAGE,
+        Role.INTEGRATION,
         _link.link,
         ("hashes",),
         ("linkage", "linkage_report", "histogram"),
@@ -379,7 +381,7 @@ COMMANDS = {
         _link.STEPS,
     ),
     "merge": Command(
-        Role.MERGE,
+        Role.INTEGRATION,
         _merge.merge,
         ("tables",),
         ("merged",),

@@ -281,7 +281,7 @@ def _reported(folder: Path) -> dict:
 def _save_report(folder: Path, quality: dict | None = None) -> None:
     """Save a linkage report in the coordinator's workspace ``folder``.
 
-    It is as the linkage agent sends it, for this workspace's project.
+    It is as the integration agent sends it, for this workspace's project.
     """
     _pprl_file.write(
         folder / REPORT,
@@ -705,16 +705,16 @@ def _inspect_refused(folder: Path, says: Message | str) -> str:
     return output
 
 
-def _linkage_bundle(folder: Path, set_id: str) -> None:
-    """Leave the linkage agent's bundle, of the set ``set_id``, in the outbox."""
-    bundle = folder / outbox("linkage", bundle_name("linkage"))
+def _agent_bundle(folder: Path, set_id: str) -> None:
+    """Leave the integration agent's bundle, of the set ``set_id``, in the outbox."""
+    bundle = folder / outbox("integration", bundle_name("integration"))
     bundle.parent.mkdir(parents=True)
     _pprl_file.write(
         bundle,
         "bundle",
         {"settings": {"name": "Test project"}},
         provenance={**provenance(), "set": set_id},
-        role="linkage",
+        role="integration",
     )
 
 
@@ -804,29 +804,29 @@ class TestInspectReport:
         _inspect_refused(tmp_path, msg.FILE_OTHER_PROJECT)
 
     def test_other_set(self, tmp_path: Path) -> None:
-        """A report from another set of bundles than the linkage agent's is refused.
+        """A report from another set of bundles than the integration agent's is refused.
 
-        The set is checked only while the linkage agent's bundle is still
+        The set is checked only while the integration agent's bundle is still
         in the coordinator's outbox.
         """
         make_workspace(tmp_path, role="coordinator")
         _save_report(tmp_path)
         assert run_in(tmp_path, ["inspect", REPORT])[0] == 0, "No bundle to check"
-        _linkage_bundle(tmp_path, str(uuid.uuid4()))
+        _agent_bundle(tmp_path, str(uuid.uuid4()))
         _inspect_refused(tmp_path, msg.FILE_OTHER_SET)
 
     def test_same_set(self, tmp_path: Path) -> None:
-        """A report from the linkage agent's own set of bundles is shown."""
+        """A report from the integration agent's own set of bundles is shown."""
         make_workspace(tmp_path, role="coordinator")
-        _linkage_bundle(tmp_path, provenance()["set"])
+        _agent_bundle(tmp_path, provenance()["set"])
         _save_report(tmp_path)
         rc, output = run_in(tmp_path, ["inspect", REPORT])
         assert rc == 0, output
         assert shows(msg.REPORT_SAME_SECRET, output), output
 
-    def test_linkage_workspace(self, tmp_path: Path) -> None:
-        """In the linkage agent's workspace, the report must be of its bundle's set."""
-        make_workspace(tmp_path, role="linkage")
+    def test_agent_workspace(self, tmp_path: Path) -> None:
+        """In the integration agent's workspace, the report must be of its set."""
+        make_workspace(tmp_path, role="integration")
         _save_report(tmp_path)
         rc, output = run_in(tmp_path, ["inspect", REPORT])
         assert rc == 0, output

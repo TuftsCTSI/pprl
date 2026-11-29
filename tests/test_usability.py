@@ -316,13 +316,15 @@ class TestLayout:
             shutil, "get_terminal_size", lambda *_: os.terminal_size((60, 24))
         )
         text = "word " * 40
-        with _ui.run_log(tmp_path / "linkage.log", "linkage agent", "pprl link"):
+        with _ui.run_log(
+            tmp_path / "integration.log", "integration agent", "pprl link"
+        ):
             _ui.warn_user(_wording.Message(text.strip(), "Do this.")())
         shown = strip_ansi(terminal.getvalue()).splitlines()
         assert len(shown) > 2, shown
         assert all(len(line) <= 60 for line in shown), shown
         assert all(line.startswith(" " * _ui.TEXT_COLUMN) for line in shown[1:])
-        logged = read_text(tmp_path / "linkage.log").splitlines()
+        logged = read_text(tmp_path / "integration.log").splitlines()
         assert f"[WARN] {text.strip()}" in logged, logged
 
     def test_not_wrapped_elsewhere(self, capsys: pytest.CaptureFixture[str]) -> None:

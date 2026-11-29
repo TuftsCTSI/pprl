@@ -111,10 +111,7 @@ def _example() -> tuple[dict, dict]:
     project = read_config(EXAMPLES / PROJECT_FILE)
     roles = {
         **{guide_name("site", site): ("site", site) for site in _stored_sites(project)},
-        **{
-            guide_name(role): (role, None)
-            for role in ("linkage", "merge", "coordinator")
-        },
+        **{guide_name(role): (role, None) for role in ("integration", "coordinator")},
     }
     return project, roles
 
@@ -150,34 +147,30 @@ def _known_files(project: dict, role: str, site: str) -> set[str]:
                 files["cleaned"],
                 files["set_aside"],
                 files["linkage"],
-                outbox("linkage", files["hashes"]),
-                outbox("merge", files["tables"]),
+                outbox("integration", files["hashes"]),
+                outbox("integration", files["tables"]),
             }
         )
-    if role == "linkage":
+    if role == "integration":
         return common | {
             bundle_name(role),
             *(site_files(s)["hashes"] for s in sites),
             *(FILES["linkage"].written(s) for s in sites),
             outbox("coordinator", LINKAGE_REPORT),
             outbox("coordinator", HISTOGRAM),
-        }
-    if role == "merge":
-        return common | {
-            bundle_name(role),
             *(site_files(s)["tables"] for s in sites),
             *(FILES["merged"].written(s) for s in project["recipients"]),
         }
     sent = [outbox(s, bundle_name("site", s)) for s in sites]
     sent += [outbox(s, guide_name("site", s)) for s in sites]
-    sent += [outbox(r, bundle_name(r)) for r in ("linkage", "merge")]
-    sent += [outbox(r, guide_name(r)) for r in ("linkage", "merge")]
+    sent += [outbox("integration", bundle_name("integration"))]
+    sent += [outbox("integration", guide_name("integration"))]
     return common | {
         PROJECT_FILE,
         DEPLOYMENT_FILE,
         guide_name("coordinator"),
-        LINKAGE_REPORT,  # Saved from the linkage agent, for pprl inspect
-        HISTOGRAM,  # Saved from the linkage agent
+        LINKAGE_REPORT,  # Saved from the integration agent, for pprl inspect
+        HISTOGRAM,  # Saved from the integration agent
         *(site_files(s)["public_key"] for s in sites),
         *(outbox(s, site_files(s)["secret"]) for s in sites),
         *sent,

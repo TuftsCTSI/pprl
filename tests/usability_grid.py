@@ -174,7 +174,7 @@ COMMANDS = {
         ),
         _command(
             "link",
-            "Link the sites' hash files (the linkage agent)",
+            "Link the sites' hash files (the integration agent)",
             "bundle",
             "files",
             "pprl-files",
@@ -182,7 +182,7 @@ COMMANDS = {
         ),
         _command(
             "merge",
-            "Merge linked records (the merge agent)",
+            "Merge linked records (the integration agent)",
             "bundle",
             "files",
             "pprl-files",
@@ -244,20 +244,20 @@ RECIPIENT_KEY = "recipient_key.pprl"
 # there, by their fixed names, copied from the inputs (see build_inputs), and
 # the inputs left out because the command would write them.
 ROLES = {
-    "link": "linkage",
-    "merge": "merge",
+    "link": "integration",
+    "merge": "integration",
     **dict.fromkeys(("synth", "bundles", "guides", "sweep"), "coordinator"),
 }
 FIXED_INPUTS = {
     "clean": {"patients.csv": "patients_a.csv"},
     # The hash file as the site keeps it once sent, which its linkage file
     # was linked from.
-    "pack": {"outbox/linkage/site_a.hashes.pprl": file_name("hashes", "site_a")},
+    "pack": {"outbox/integration/site_a.hashes.pprl": file_name("hashes", "site_a")},
     # The private key that site_a.tables.pprl holds the public key of, and
     # the tables file as the site keeps it once sent.
     "unpack": {
         "site_a.private_key.pprl": RECIPIENT_KEY,
-        "outbox/merge/site_a.tables.pprl": file_name("tables", "site_a"),
+        "outbox/integration/site_a.tables.pprl": file_name("tables", "site_a"),
     },
 }
 LEFT_OUT = {"select": ("site_a.selected.pprl",), "clean": ("site_a.clean.pprl",)}

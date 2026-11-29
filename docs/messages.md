@@ -225,7 +225,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | Message | To fix |
 | --- | --- |
 | {name} was not locked to this workspace's public key. | Send outbox/coordinator/{site}.public_key.pprl to the coordinator over a secure channel, and ask for a new secret file. |
-| {name} was not locked to this workspace's public key. | Ask the merge agent for your site's own merged dataset file, sent over a secure channel. |
+| {name} was not locked to this workspace's public key. | Ask the integration agent for your site's own merged dataset file, sent over a secure channel. |
 | The config file has no `fields`. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (In a command on the project: Write each field to hash on a line of its own under `fields`, with its weight, such as `name: 0.45`, or with its weight and type, such as `dob: {{weight: 0.25, type: date}}`.) |
 | The config file has no `id`. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (In a command on the project: Set `id` to the name of the column of each site's patient file and tables that holds the site's own id for each patient, such as `id: person_id`.) |
 | `id` should be the name of a column, without spaces around it, but is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (In a command on the project: Set `id` to the name of the column of each site's patient file and tables that holds the site's own id for each patient, such as `id: person_id`.) |
@@ -348,7 +348,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | Message | To fix |
 | --- | --- |
 | {site} is not a recipient site: its bundle says that it does not receive the merged dataset, so it has nothing to unpack. | If {site} should receive the merged dataset, write to the coordinator. |
-| {merged} was not made from {tables}, the tables file this site sent to the merge agent. | Ask the merge agent whether {merged} is the file made from the tables you sent. Send your log (the .log file in this folder) to the coordinator over a secure channel. |
+| {merged} was not made from {tables}, the tables file this site sent to the integration agent. | Ask the integration agent whether {merged} is the file made from the tables you sent. Send your log (the .log file in this folder) to the coordinator over a secure channel. |
 | Unlocked {name}, and wrote {count:table(s)} to {output}. |  |
 
 ## Synthetic data scenarios
@@ -427,7 +427,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | --- | --- |
 | pprl {version} · Privacy-Preserving Record Linkage |  |
 | {command} · {description} |  |
-| {name} holds no linkage that pprl inspect can read. | Ask the linkage agent to send {name} again, as pprl link wrote it. |
+| {name} holds no linkage that pprl inspect can read. | Ask the integration agent to send {name} again, as pprl link wrote it. |
 | Same secret: {first}-{second}, bit correlation {correlation:.2f}. |  |
 | Same secret: {first}-{second}, not checked (turned off). |  |
 | Same secret: {first}-{second}, not checked (too few records). |  |

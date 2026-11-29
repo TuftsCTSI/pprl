@@ -166,12 +166,12 @@ def _report_provenance(marker: Marker, folder: Path) -> dict:
 
     The project is the workspace's. The set is that of the workspace's own
     bundle or, in the coordinator's workspace, which has none, that of the
-    linkage agent's bundle in the outbox. The coordinator may have deleted
-    that bundle once it was sent: then the set is not checked.
+    integration agent's bundle in the outbox. The coordinator may have
+    deleted that bundle once it was sent: then the set is not checked.
     """
     bundle_set = marker.bundle_set
     if bundle_set is None:
-        path = folder / outbox(Role.LINKAGE, _bundle.bundle_name(Role.LINKAGE))
+        path = folder / outbox(Role.INTEGRATION, _bundle.bundle_name(Role.INTEGRATION))
         try:
             bundle_set = _pprl_file.read_header(path)["set"]
         except FileNotFoundError, _pprl_file.PprlFileError:

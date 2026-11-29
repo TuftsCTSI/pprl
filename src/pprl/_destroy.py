@@ -92,7 +92,7 @@ def known_names(marker: Marker | None, settings: dict | None) -> set:
     and outputs, and the files the role receives. An upload is listed under
     its own name and also under the name the role that receives it gives it.
     The coordinator's are its settings, and the linkage report and its
-    histogram, which it saves from the linkage agent.
+    histogram, which it saves from the integration agent.
     Each table's CSV file in a folder of tables is listed too. If the marker
     cannot be read, no role-specific names are included.
     """

@@ -187,8 +187,8 @@ def _batch(ids: pd.Series, rng: np.random.Generator) -> dict:
     }
 
 
-# Each site's bundle lists its tables' columns, and the merge agent's bundle
-# says how to merge them, as in a study. Each table in a site's bundle
+# Each site's bundle lists its tables' columns, and the integration agent's
+# bundle says how to merge them, as in a study. Each table in a site's bundle
 # uses a study's kinds of rule: the study's years, and every row of a
 # patient and year that is in residence.
 _IN_RESIDENCE = {"found_in": {"table": "residence", "on": ["person_id", "year"]}}

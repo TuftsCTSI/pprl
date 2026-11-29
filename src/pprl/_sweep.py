@@ -319,12 +319,12 @@ def sweep(config_path: str) -> int:
 
 
 # ---------------------------------------------------------------------------
-# Threshold sweep on pre-hashed files (the linkage agent's side)
+# Threshold sweep on pre-hashed files (the integration agent's side)
 # ---------------------------------------------------------------------------
 
 
 def _run_sweep_hashes(config: dict, folder: Path) -> int:
-    """Run a threshold sweep on existing hash files (the linkage agent's side).
+    """Run a threshold sweep on existing hash files (as at link).
 
     The inputs are checked the same way link checks them, so a sweep never
     links files that link would reject.

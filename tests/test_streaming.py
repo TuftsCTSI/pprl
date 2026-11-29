@@ -317,7 +317,7 @@ class TestPackInBuckets:
         in the order select wrote them. No working file is left behind.
         """
         _site_with_tables(tmp_path)
-        packed_file = tmp_path / "outbox" / "merge" / "site_a.tables.pprl"
+        packed_file = tmp_path / "outbox" / "integration" / "site_a.tables.pprl"
         packed = {}
         for buckets, size in (("one", 10**9), ("many", 20)):
             monkeypatch.setattr(_pack, "BUCKET_ROWS", size)
@@ -362,7 +362,7 @@ class TestPackInBuckets:
         rc, output = run_in(tmp_path, ["pack"])
         assert rc == 1, output
         assert shows(msg.PACK_NOT_SELECTED, output), output
-        assert not (tmp_path / "outbox" / "merge" / "site_a.tables.pprl").exists()
+        assert not (tmp_path / "outbox" / "integration" / "site_a.tables.pprl").exists()
         assert not [n for n in files_in(tmp_path) if ".tmp." in n]
 
 
@@ -383,4 +383,4 @@ class TestDiskFull:
         rc, output = run_in(tmp_path, ["pack"])
         assert rc == 1, output
         assert shows(msg.DISK_FULL, output), output
-        assert not (tmp_path / "outbox" / "merge" / "site_a.tables.pprl").exists()
+        assert not (tmp_path / "outbox" / "integration" / "site_a.tables.pprl").exists()

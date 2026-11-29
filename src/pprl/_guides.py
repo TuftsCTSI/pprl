@@ -9,8 +9,7 @@ deployment.yml, next to project.yml:
       coordinator: {name: Jo Example, email: jo@example.org}
       site_a: {name: Ana Example, email: ana@example.org}
       site_b: {name: Ben Example, email: ben@example.org}
-      linkage: {name: Lee Example, email: lee@example.org}
-      merge: {name: Max Example, email: max@example.org}
+      integration: {name: Lee Example, email: lee@example.org}
     times:  # planned times, for scheduling; no command reads them
       bundles: 2026-11-16 09:00  # bundles and guides sent
       secrets: 2026-11-16 09:30  # secrets generated and sent
@@ -25,7 +24,7 @@ deployment.yml, next to project.yml:
 
 ``pprl guides`` writes every other role's guide into that role's outbox
 folder, next to its bundle: outbox/site_a/site_a.guide.html and one for each other
-site, outbox/linkage/linkage.guide.html and outbox/merge/merge.guide.html.
+site, and outbox/integration/integration.guide.html.
 The coordinator's own guide, coordinator.guide.html, is never sent, so it
 goes in the workspace itself. Every guide names the installed pprl release, as the
 bundles do. A guide holds nothing from another role's bundle unless its own
@@ -76,8 +75,8 @@ DEPLOYMENT_KEYS = ("contacts", "times", "wheel")
 # The project's planned times, in the order the project runs, for scheduling.
 # Each is named for a command. No command reads these times.
 TIMES = ("bundles", "secrets", "hash", "link", "review", "pack", "merge", "destroy")
-# Every role other than the sites that gets a guide: the agents, and the
-# coordinator, last.
+# Every role other than the sites that gets a guide: the integration agent,
+# and the coordinator, last.
 GUIDE_ROLES = (*AGENTS, Role.COORDINATOR)
 # The roles other than the sites that each name a contact in deployment.yml.
 CONTACT_ROLES = (Role.COORDINATOR, *AGENTS)
@@ -100,8 +99,15 @@ GUIDE_STEPS: dict[str, tuple[str, ...]] = {
         "store",
         "end",
     ),
-    Role.LINKAGE: ("install", "workspace", "link", "send", "delete_hashes"),
-    Role.MERGE: ("install", "workspace", "merge", "send", "end"),
+    Role.INTEGRATION: (
+        "install",
+        "workspace",
+        "link",
+        "send_linkage",
+        "merge",
+        "send_merged",
+        "end",
+    ),
     Role.COORDINATOR: (
         "install",
         "workspace",
@@ -136,8 +142,8 @@ _FIELD_FORMATS = {
 def guide_name(role: str, site: str | None = None) -> str:
     """Return the file name of a role's guide.
 
-    >>> guide_name(Role.SITE, "site_a"), guide_name(Role.LINKAGE)
-    ('site_a.guide.html', 'linkage.guide.html')
+    >>> guide_name(Role.SITE, "site_a"), guide_name(Role.INTEGRATION)
+    ('site_a.guide.html', 'integration.guide.html')
     """
     return f"{site or role}.guide.html"
 
@@ -157,10 +163,10 @@ def workspace_name(project_name: str, role: str, site: str | None = None) -> str
 
     >>> workspace_name("Study 2026", Role.SITE, "site_a")
     'study-2026-site_a'
-    >>> workspace_name("Étude 2026", Role.LINKAGE)
-    'etude-2026-linkage'
-    >>> workspace_name("!", Role.MERGE)
-    'project-merge'
+    >>> workspace_name("Étude 2026", Role.INTEGRATION)
+    'etude-2026-integration'
+    >>> workspace_name("!", Role.INTEGRATION)
+    'project-integration'
     """
     ascii_name = anyascii(project_name).lower()
     slug = re.sub(r"[^a-z0-9]+", "-", ascii_name).strip("-") or "project"
@@ -176,7 +182,7 @@ def contact_names(sites: list[str]) -> list[str]:
     """List whom deployment.yml names a contact for, in the order it shows them.
 
     >>> contact_names(["site_a", "site_b"])
-    ['coordinator', 'site_a', 'site_b', 'linkage', 'merge']
+    ['coordinator', 'site_a', 'site_b', 'integration']
     """
     first, *others = CONTACT_ROLES
     return [str(first), *sites, *map(str, others)]
@@ -385,8 +391,9 @@ def step_numbers(role: str, *, recipient: bool = True) -> dict[str, int]:
 
     A site that is not a ``recipient`` has no RECIPIENT_STEPS.
 
-    >>> step_numbers(Role.MERGE)["step_merge"], step_numbers(Role.MERGE)["step_end"]
-    (3, 5)
+    >>> agent = step_numbers(Role.INTEGRATION)
+    >>> agent["step_merge"], agent["step_end"]
+    (5, 7)
     >>> site = step_numbers(Role.SITE)
     >>> site["step_end"], step_numbers(Role.SITE, recipient=False)["step_end"]
     (14, 12)
@@ -465,9 +472,8 @@ def _values(
             ),
         }
         values |= _recipient_values(values, recipient=recipient)
-    if role == Role.LINKAGE:
+    if role == Role.INTEGRATION:
         values["linkage_sends"] = _sends("linkage", sites, contacts)
-    if role == Role.MERGE:
         values["merged_tables"] = _merged_tables(project["tables"])
         values["merged_sends"] = _sends("merged", project["recipients"], contacts)
     if role == Role.COORDINATOR:

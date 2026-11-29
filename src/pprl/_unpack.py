@@ -1,6 +1,6 @@
 """Run ``pprl unpack``: unlock the merged dataset at a recipient site.
 
-The merge agent sends each recipient site a merged dataset file, locked to
+The integration agent sends each recipient site a merged dataset file, locked to
 the public key in the site's tables file. unpack unlocks it with the site's
 private key, and writes each table as a CSV file in a new folder.
 
@@ -45,12 +45,12 @@ def unpack(
     Parameters
     ----------
     merged : str
-        Filename of the merged dataset file the merge agent sent.
+        Filename of the merged dataset file the integration agent sent.
     private_key : str
         Filename of the site's private key file, which unlocks it.
     tables : str
         Filename of the tables file that pprl pack wrote, and the site sent
-        to the merge agent. The merged file must have been made from it.
+        to the integration agent. The merged file must have been made from it.
     output : str
         Name of the new folder to write each table to, as <table>.csv (in
         output_folder).

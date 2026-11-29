@@ -43,7 +43,7 @@ SCENARIO = {
     "outputs": ["patients"],
     "generated_individuals": [{"sites": ["site_a", "site_b"], "count": 5}],
 }
-ROLES = ("site", "linkage", "merge")
+ROLES = ("site", "integration")
 
 
 def _run(
@@ -162,7 +162,7 @@ def _every_role(
         marker = yaml.safe_load(read_text(folder / MARKER_NAME))
         if marker["release"] != release:
             _fail(f"{name}'s marker records {marker['release']}")
-    sites = [name for name in names if name not in ("linkage", "merge")]
+    sites = [name for name in names if name != "integration"]
     for site in sites:
         shutil.copy(
             project / site / OUTBOX / "coordinator" / f"{site}.public_key.pprl",

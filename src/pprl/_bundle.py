@@ -5,7 +5,7 @@ Each bundle gives one person exactly the settings their role needs, and
 nothing that belongs to another role.
 
 A bundle is a pprl file of kind ``bundle``. It is named for the role it is
-for, and nothing else: site_a.pprl, linkage.pprl, merge.pprl. Its header
+for, and nothing else: site_a.pprl, integration.pprl. Its header
 gives:
 
 - the project
@@ -60,15 +60,15 @@ class BundleError(UserFacingError):
 
 # Names that no site may use. A site is named in its bundle, its guide and
 # its outbox folder, so it cannot share a name with another role
-# (coordinator, linkage, merge).
-RESERVED_SITES = (Role.COORDINATOR, Role.LINKAGE, Role.MERGE)
+# (coordinator, integration).
+RESERVED_SITES = (Role.COORDINATOR, Role.INTEGRATION)
 
 
 def bundle_name(role: str, site: str | None = None) -> str:
     """Return the file name of a role's bundle, which is the role's name.
 
-    >>> bundle_name(Role.SITE, "site_a"), bundle_name(Role.LINKAGE)
-    ('site_a.pprl', 'linkage.pprl')
+    >>> bundle_name(Role.SITE, "site_a"), bundle_name(Role.INTEGRATION)
+    ('site_a.pprl', 'integration.pprl')
     """
     return f"{site if role == Role.SITE else Role(role)}.pprl"
 

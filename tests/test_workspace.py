@@ -95,7 +95,7 @@ class TestMarker:
                 _workspace.read(folder)
             assert str(problem.value) == msg.MARKER_DAMAGED(), what
 
-        for role in ("coordinator", "linkage", "merge"):
+        for role in ("coordinator", "integration"):
             folder = tmp_path / f"{role}_with_site"
             make_workspace(folder, role=role)
             rewrite_marker(folder, site="site_a")

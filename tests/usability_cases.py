@@ -27,8 +27,10 @@ from tests.helpers import (
     EXPECTED_OVERLAP,
     MERGE_TABLES,
     PROJECT_SETTINGS,
+    RECIPIENTS,
     SITE_TABLES,
     SITES,
+    SYNTH_ID,
     TEST_PROJECT,
     TEST_SET,
     THRESHOLD,
@@ -201,7 +203,7 @@ PPRL = [
         "pprl",
         "valid",
         "ran pprl hash --help, in a workspace (its files, by their names there)",
-        "outbox/linkage/site_a.hashes.pprl, for the linkage agent",
+        "outbox/integration/site_a.hashes.pprl, for the integration agent",
         argv=("hash", "--help"),
         accepted=True,
     ),
@@ -592,9 +594,9 @@ BUNDLES = [
         "bundles",
         "valid",
         "made a project with two sites",
-        (BUNDLES_WROTE, "outbox/linkage/linkage.pprl, outbox/merge/merge.pprl."),
+        (BUNDLES_WROTE, "outbox/integration/integration.pprl."),
         accepted=True,
-        creates="outbox/merge/merge.pprl",
+        creates="outbox/integration/integration.pprl",
     ),
 ]
 
@@ -800,7 +802,7 @@ SYNTH = [
 # ---------------------------------------------------------------------------
 
 # Each pprl command's bundle, and a command that another role runs.
-_OTHER_ROLE = {"link": "site", "merge": "linkage"}
+_OTHER_ROLE = {"link": "site", "merge": "site"}
 
 
 def _resaved(path: Path) -> bytes:
@@ -864,7 +866,7 @@ def bundle_cases() -> list[Case]:
 
 def setting_case(command: str) -> Case:
     """Make the case for a command whose bundle lacks a setting it needs."""
-    role = _OTHER_ROLE.get(command, "linkage")
+    role = _OTHER_ROLE.get(command, "integration")
     return Case(
         command,
         "setting-missing",
@@ -898,11 +900,14 @@ def _bundle_bytes(folder: Path) -> bytes:
         {
             "project": {"id": TEST_PROJECT, "name": PROJECT_SETTINGS["name"]},
             "set": TEST_SET,
-            "role": "linkage",
+            "role": "integration",
+            "id": SYNTH_ID,
             "sites": list(SITES),
+            "recipients": list(RECIPIENTS),
             "threshold": THRESHOLD,
             "expected_overlap": EXPECTED_OVERLAP,
             "secret_check": True,
+            "tables": MERGE_TABLES,
         },
     )
     data = staged.read_bytes()
@@ -1340,7 +1345,7 @@ def copied(name: str) -> Callable[[Path], bytes]:
 # ---------------------------------------------------------------------------
 
 # The message says "Wrote 1 hash" for one patient and "Wrote 2 hashes" for two.
-HASHED = "from site_a to outbox/linkage/site_a.hashes.pprl."
+HASHED = "from site_a to outbox/integration/site_a.hashes.pprl."
 CLEANED_FILE = "site_a.clean.pprl"
 
 
@@ -1521,8 +1526,8 @@ HASH = [
         "hash",
         "output-exists",
         "already has the hash file",
-        (msg.OUTPUT_EXISTS, "outbox/linkage/site_a.hashes.pprl"),
-        files={"outbox/linkage/site_a.hashes.pprl": "earlier output\n"},
+        (msg.OUTPUT_EXISTS, "outbox/integration/site_a.hashes.pprl"),
+        files={"outbox/integration/site_a.hashes.pprl": "earlier output\n"},
     ),
     Case(
         "hash",
@@ -1540,7 +1545,7 @@ HASH = [
         "hashed a cleaned file",
         HASHED,
         accepted=True,
-        creates="outbox/linkage/site_a.hashes.pprl",
+        creates="outbox/integration/site_a.hashes.pprl",
     ),
 ]
 
@@ -1549,11 +1554,11 @@ HASH = [
 # ---------------------------------------------------------------------------
 
 PACKED = (
-    "Wrote 1 table to outbox/merge/site_a.tables.pprl, with person keys in place of "
-    "person_id."
+    "Wrote 1 table to outbox/integration/site_a.tables.pprl, with person keys in "
+    "place of person_id."
 )
 LINKAGE_FILE = "site_a.linkage.pprl"
-SENT_HASHES = "outbox/linkage/site_a.hashes.pprl"
+SENT_HASHES = "outbox/integration/site_a.hashes.pprl"
 
 
 def _selected_file(text: str) -> Callable[[Path], bytes]:
@@ -1629,7 +1634,7 @@ PACK = [
     Case(
         "pack",
         "input-missing",
-        "has no linkage file (the linkage agent has not sent it)",
+        "has no linkage file (the integration agent has not sent it)",
         (msg.FILE_NOT_FOUND, LINKAGE_FILE),
         files={LINKAGE_FILE: DROP},
     ),
@@ -1666,8 +1671,8 @@ PACK = [
         "pack",
         "output-exists",
         "already has the file it writes",
-        (msg.OUTPUT_EXISTS, "outbox/merge/site_a.tables.pprl"),
-        files={"outbox/merge/site_a.tables.pprl": "earlier output\n"},
+        (msg.OUTPUT_EXISTS, "outbox/integration/site_a.tables.pprl"),
+        files={"outbox/integration/site_a.tables.pprl": "earlier output\n"},
     ),
     Case(
         "pack",
@@ -1784,7 +1789,7 @@ PACK = [
         "packed the site's selected tables",
         PACKED,
         accepted=True,
-        creates="outbox/merge/site_a.tables.pprl",
+        creates="outbox/integration/site_a.tables.pprl",
     ),
 ]
 
@@ -1793,14 +1798,14 @@ PACK = [
 # ---------------------------------------------------------------------------
 
 MERGED_FILE = "site_a.merged.pprl"
-SENT_TABLES = "outbox/merge/site_a.tables.pprl"
+SENT_TABLES = "outbox/integration/site_a.tables.pprl"
 
 UNPACK = [
     setting_case("unpack"),
     Case(
         "unpack",
         "input-missing",
-        "has no merged dataset file (the merge agent has not sent it)",
+        "has no merged dataset file (the integration agent has not sent it)",
         (msg.FILE_NOT_FOUND, MERGED_FILE),
         files={MERGED_FILE: DROP},
     ),
@@ -1849,7 +1854,7 @@ UNPACK = [
     Case(
         "unpack",
         "valid",
-        "unpacked the merged dataset that the merge agent sent",
+        "unpacked the merged dataset that the integration agent sent",
         f"Unlocked {MERGED_FILE}, and wrote 1 table to merged/.",
         accepted=True,
         creates="merged/scores.csv",
@@ -2754,7 +2759,7 @@ COLUMN_NAME_CASES = [
 
 GUIDES_WROTE = (
     "Wrote outbox/site_a/site_a.guide.html, outbox/site_b/site_b.guide.html, "
-    "outbox/linkage/linkage.guide.html, outbox/merge/merge.guide.html"
+    "outbox/integration/integration.guide.html"
 )
 TIMES = cast("dict[str, str]", DEFAULT_CONFIGS["guides"]["times"])
 CONTACTS = cast("dict[str, dict]", DEFAULT_CONFIGS["guides"]["contacts"])
@@ -2792,9 +2797,9 @@ GUIDES = [
     Case(
         "guides",
         "missing-key",
-        "left out the merge agent's contact",
-        (msg.CONTACTS_INVALID, "merge is missing"),
-        config={"contacts": {k: v for k, v in CONTACTS.items() if k != "merge"}},
+        "left out the integration agent's contact",
+        (msg.CONTACTS_INVALID, "integration is missing"),
+        config={"contacts": {k: v for k, v in CONTACTS.items() if k != "integration"}},
     ),
     Case(
         "guides",
@@ -2802,7 +2807,7 @@ GUIDES = [
         "gave one person for every role",
         (
             msg.CONTACTS_INVALID,
-            "coordinator, site_a, site_b, linkage, merge is missing",
+            "coordinator, site_a, site_b, integration is missing",
         ),
         config={"contacts": {"name": "Jo Example", "email": "jo@example.org"}},
     ),

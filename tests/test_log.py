@@ -123,8 +123,7 @@ class TestSections:
         expected = {
             "coordinator": "coordinator",
             "site": "site_a",
-            "linkage": "linkage agent",
-            "merge": "merge agent",
+            "integration": "integration agent",
         }
         for role, shown in expected.items():
             folder = tmp_path / role
@@ -189,9 +188,9 @@ class TestStrictLogging:
             output,
         ), output
         assert not style_problems(output, rejected=True), output
-        assert not (tmp_path / "outbox" / "linkage" / "site_a.hashes.pprl").exists(), (
-            "Nothing is written"
-        )
+        assert not (
+            tmp_path / "outbox" / "integration" / "site_a.hashes.pprl"
+        ).exists(), "Nothing is written"
         [(_, _, body, footer)] = log_sections(tmp_path)
         assert body == "", "Nothing after the header is logged"
         assert footer is None, "Nothing after the header is logged"
@@ -761,7 +760,9 @@ class TestWithheld:
         assert synthesize_patients(folder, n=30) == 0
         rc, output = run_in(folder, ["hash"])
         assert rc == 0, output
-        rc, output = run_in(folder, ["inspect", "outbox/linkage/site_a.hashes.pprl"])
+        rc, output = run_in(
+            folder, ["inspect", "outbox/integration/site_a.hashes.pprl"]
+        )
         assert rc == 0, output
         assert "1024" in output, "inspect shows the hash's bits"
         rc, output = run_in(folder, ["inspect", "site_a.pprl"])
@@ -834,7 +835,7 @@ class TestWithheld:
         log = read_text(log_of(folder))
         assert CANARY not in log, log
         assert "918273" not in log, log
-        assert not list((folder / "outbox" / "linkage").glob("*.hashes.pprl"))
+        assert not list((folder / "outbox" / "integration").glob("*.hashes.pprl"))
 
 
 class TestDiagnostics:

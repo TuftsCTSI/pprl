@@ -1,7 +1,7 @@
 """Measure how strong a linkage is.
 
 Link writes these measures to the linkage report's ``quality`` member,
-which the linkage agent sends to the coordinator. They are aggregates:
+which the integration agent sends to the coordinator. They are aggregates:
 counts and shares, never a record.
 
 Only ``threshold`` decides which records link. The review band extends
@@ -123,7 +123,7 @@ def bit_correlations(hashes: list[list[bitarray]]) -> dict:
 
     A common bigram sets the same bits at every site that hashes with the
     same secret. So two such sites agree, whoever their patients are. With
-    different secrets, the sites' bits are unrelated. The linkage agent
+    different secrets, the sites' bits are unrelated. The integration agent
     could compute this from the hashes it already holds, so the check
     reveals nothing new.
     """
@@ -393,7 +393,7 @@ def findings(quality: dict) -> list:
 def info_lines(quality: dict) -> list:
     """Write the [INFO] lines for a linkage's ``quality``.
 
-    They go to the linkage agent's own log, for troubleshooting. ``pprl
+    They go to the integration agent's own log, for troubleshooting. ``pprl
     inspect`` reads the linkage report instead.
     """
     low, high = quality["review_band"]

@@ -1,4 +1,4 @@
-"""Run ``pprl pack``: prepare a site's selected tables for the merge agent.
+"""Run ``pprl pack``: prepare a site's selected tables for merging.
 
 pack reads the rows that pprl select kept from each table the project
 merges. It writes them all into one pprl file. Each row's site id is
@@ -40,8 +40,8 @@ input. Its lineage holds every site's hash file, which lets merge confirm
 that every site packed with linkage files from the same run of pprl link.
 
 The packed file also holds the site's public key, in its ``public key``
-member, so that the merge agent can lock the merged dataset to it. pack
-derives the key from the site's private key file, and never writes the
+member, so that the integration agent can lock the merged dataset to it.
+pack derives the key from the site's private key file, and never writes the
 private key.
 """
 

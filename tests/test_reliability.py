@@ -970,7 +970,7 @@ class TestSelection:
         assert rc == 0, output
         assert "Left out" not in output, "Clean has already reported patient 9"
         packed = _pprl_file.read(
-            tmp_path / "outbox" / "merge" / "site_a.tables.pprl"
+            tmp_path / "outbox" / "integration" / "site_a.tables.pprl"
         ).members
         person = dict(zip(keyed[PERSON_KEY], keyed["person_id"], strict=True))
         rows = {
@@ -1026,7 +1026,7 @@ class TestSelection:
         assert rc == 1, output
         assert shows(msg.PACK_NOT_SELECTED, output), output
         assert "2 rows of the table demographics" in output
-        assert not (tmp_path / "outbox" / "merge" / "site_a.tables.pprl").exists()
+        assert not (tmp_path / "outbox" / "integration" / "site_a.tables.pprl").exists()
 
     def test_order_of_tables(self) -> None:
         """A table is selected after every table its found_in rules look in.

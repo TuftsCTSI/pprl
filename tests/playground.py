@@ -10,7 +10,7 @@ Each command really runs pprl, in your terminal, so you see what a user sees:
 progress bars, colors, and the messages for every problem.
 
 The playground lives in build/playground/. It holds one workspace for each
-role (coordinator, site_a, site_b, linkage and merge), all in one project.
+role (coordinator, site_a, site_b and integration), all in one project.
 The playground deletes that folder only if it made the folder itself, so it
 never deletes anything else.
 """
@@ -44,15 +44,13 @@ WORKSPACES = {
     "coordinator": ("coordinator", None),
     "site_a": ("site", "site_a"),
     "site_b": ("site", "site_b"),
-    "linkage": ("linkage", None),
-    "merge": ("merge", None),
+    "integration": ("integration", None),
 }
 # The workspace that each role's usability cases run in.
 ROLE_WORKSPACES = {
     "coordinator": "coordinator",
     "site": "site_a",
-    "linkage": "linkage",
-    "merge": "merge",
+    "integration": "integration",
 }
 # The project that the playground's workspaces belong to.
 PROJECT = "00000000-0000-4000-8000-00000000abcd"
@@ -235,9 +233,9 @@ def demo(size: str, *, messy: bool, keep: bool = False) -> None:
     2. Each role creates its workspace from its bundle.
     3. The coordinator locks the secret to each site's public key.
     4. site_a and site_b select, clean and hash.
-    5. The linkage agent links, and sends each site its linkage file.
+    5. The integration agent links, and sends each site its linkage file.
     6. site_a and site_b pack their tables.
-    7. The merge agent merges the sites' score tables.
+    7. The integration agent merges the sites' score tables.
     8. site_a, the recipient site, unpacks the merged dataset.
     9. Each role destroys its workspace (unless ``keep``), leaving its
        receipt.
@@ -249,22 +247,22 @@ def demo(size: str, *, messy: bool, keep: bool = False) -> None:
     _demo_secrets(sites)
     _demo_site_data(sites, messy=messy)
     _demo_sites(sites)
-    print("\n== The linkage agent links the hash files")
-    _pprl("linkage", "link")
-    _pprl("linkage", "inspect", f"{OUTBOX}/site_a/site_a.linkage.pprl")
+    print("\n== The integration agent links the hash files")
+    _pprl("integration", "link")
+    _pprl("integration", "inspect", f"{OUTBOX}/site_a/site_a.linkage.pprl")
     _demo_packs(sites)
     print("\n== The coordinator reads the linkage report")
     for name in ("linkage_report.pprl", "linkage_report.svg"):
         shutil.copy(
-            PLAYGROUND / "linkage" / OUTBOX / "coordinator" / name,
+            PLAYGROUND / "integration" / OUTBOX / "coordinator" / name,
             PLAYGROUND / "coordinator",
         )
     _pprl("coordinator", "inspect", "linkage_report.pprl")
-    print("\n== The merge agent merges the sites' tables")
-    _pprl("merge", "merge")
+    print("\n== The integration agent merges the sites' tables")
+    _pprl("integration", "merge")
     print("\n== site_a, the recipient site, unpacks the merged dataset")
     shutil.copy(
-        PLAYGROUND / "merge" / OUTBOX / "site_a" / "site_a.merged.pprl",
+        PLAYGROUND / "integration" / OUTBOX / "site_a" / "site_a.merged.pprl",
         PLAYGROUND / "site_a",
     )
     _pprl("site_a", "unpack")
@@ -275,7 +273,7 @@ def demo(size: str, *, messy: bool, keep: bool = False) -> None:
         )
         return
     print("\n== At the end of the project, each role destroys its workspace")
-    for name in (*sites, "linkage", "merge", "coordinator"):
+    for name in (*sites, "integration", "coordinator"):
         _run(PLAYGROUND / name, "destroy", answers=DESTROY_YES)
     print(
         f"\nEach role's receipt is in its outbox/coordinator/, in "
@@ -323,13 +321,13 @@ def _demo_coordinator(size: str, sites: list[str]) -> bool:
     if not (coordinator / "synth").exists():
         return False
     _pprl("coordinator", "bundles")
-    return (coordinator / OUTBOX / "linkage" / "linkage.pprl").exists()
+    return (coordinator / OUTBOX / "integration" / "integration.pprl").exists()
 
 
 def _demo_workspaces(sites: list[str]) -> bool:
     """Make each other role's workspace from its bundle. Return False if one fails."""
     coordinator = PLAYGROUND / "coordinator"
-    for name in (*sites, "linkage", "merge"):
+    for name in (*sites, "integration"):
         role, site = WORKSPACES[name]
         print(f"\n== {msg.owner(role, site)} creates a workspace from its bundle")
         bundle = _bundle.bundle_name(role, site)
@@ -364,7 +362,7 @@ def _demo_site_data(sites: list[str], *, messy: bool) -> None:
         folder = PLAYGROUND / site
         export = coordinator / "synth" / site / "patients.csv"
         shutil.copy(export, folder / "patients.csv")
-        # The clinical table that each site exports for the merge agent: one
+        # The clinical table that each site exports for merging: one
         # score per person, keyed by the site's own person_id.
         patients = read_csv_frame(export)
         scores = patients[["person_id"]].copy()
@@ -391,7 +389,9 @@ def _demo_sites(sites: list[str]) -> None:
         _pprl(site, "clean")
         _pprl(site, "hash")
         outbox = PLAYGROUND / site / OUTBOX
-        shutil.copy(outbox / "linkage" / f"{site}.hashes.pprl", PLAYGROUND / "linkage")
+        shutil.copy(
+            outbox / "integration" / f"{site}.hashes.pprl", PLAYGROUND / "integration"
+        )
 
 
 def _demo_packs(sites: list[str]) -> None:
@@ -399,10 +399,14 @@ def _demo_packs(sites: list[str]) -> None:
     for site in sites:
         print(f"\n== {site} receives its linkage file, and packs its tables")
         name = f"{site}.linkage.pprl"
-        shutil.copy(PLAYGROUND / "linkage" / OUTBOX / site / name, PLAYGROUND / site)
+        shutil.copy(
+            PLAYGROUND / "integration" / OUTBOX / site / name, PLAYGROUND / site
+        )
         _pprl(site, "pack")
         outbox = PLAYGROUND / site / OUTBOX
-        shutil.copy(outbox / "merge" / f"{site}.tables.pprl", PLAYGROUND / "merge")
+        shutil.copy(
+            outbox / "integration" / f"{site}.tables.pprl", PLAYGROUND / "integration"
+        )
 
 
 def main(argv: list[str] | None = None) -> None:
