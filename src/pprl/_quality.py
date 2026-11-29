@@ -23,6 +23,12 @@ of sites, the report holds what falls around the threshold:
   record of the smaller site, has many false pairs, or has mostly weak
   pairs. They are for the coordinator to weigh, and stop nothing.
 
+Across every site, the report also counts the rare combinations of sites:
+those that fewer than RARE_COMBINATION linked groups have records at (see
+``rare_combinations``). Whoever sees which sites each person key has rows
+from could tie a person key to a group at a rare combination, so the
+report says how many there are. They are not findings, and stop nothing.
+
 Before comparing anything, link stops if two sites hashed with different
 secrets (see ``bit_correlations``).
 
@@ -36,6 +42,7 @@ plausible. It decides nothing itself.
 
 import itertools
 import math
+from collections import Counter
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -56,6 +63,8 @@ SAMPLE = 20_000  # How many records per site get their best score found
 MOST_LINKED = 0.95
 MANY_FALSE = 0.10
 MOSTLY_WEAK = 0.5
+# A combination of sites that fewer groups than this have records at is rare.
+RARE_COMBINATION = 10
 # Below this correlation, two sites did not hash with the same secret.
 # (This may not apply to all hash configurations)
 SAME_SECRET = 0.3
@@ -153,6 +162,24 @@ def linked_between(linked: list[set[int]], first: int, second: int) -> int:
     ``linked`` gives each group's datasets (see ``datasets_in``).
     """
     return sum(1 for datasets in linked if {first, second} <= datasets)
+
+
+def rare_combinations(linked: list[set[int]]) -> dict:
+    """Count the rare combinations of sites, and the groups at them.
+
+    ``linked`` gives each group's datasets (see ``datasets_in``). Each group
+    with records at two or more sites counts toward the combination of
+    exactly those sites. A combination is rare if fewer than
+    RARE_COMBINATION groups have it. A group at one site matches no other
+    site's records, so it is not counted. Only the counts are returned,
+    never a combination or a group.
+
+    >>> rare_combinations([{0, 1}] * 12 + [{0, 2}] * 3 + [{0, 1, 2}] + [{1}])
+    {'combinations': 2, 'groups': 4}
+    """
+    counts = Counter(frozenset(sites) for sites in linked if len(sites) > 1)
+    rare = [count for count in counts.values() if count < RARE_COMBINATION]
+    return {"combinations": len(rare), "groups": sum(rare)}
 
 
 def group_strengths(pairs: tuple, groups: list, sizes: list[int]) -> tuple:
@@ -320,6 +347,7 @@ def summary(
         "secret_check": secret_check,
         "expected_overlap": expected_overlap,
         "pairs": found,
+        "rare_combinations": rare_combinations(linked),
         "best": np.sum(
             [histogram(scores_at) for _, scores_at, _ in best.values()], axis=0
         ).tolist(),
@@ -437,6 +465,14 @@ def show_checklist(quality: dict) -> None:
         warn_user(msg.REPORT_FINDING(text=finding))
     if not quality["findings"]:
         ok_user(msg.REPORT_NO_FINDINGS)
+    rare = quality["rare_combinations"]
+    note_user(
+        msg.REPORT_RARE(
+            limit=RARE_COMBINATION,
+            combinations=int(rare["combinations"]),
+            groups=int(rare["groups"]),
+        )
+    )
 
 
 def _show_secret(quality: dict, pair: dict) -> None:

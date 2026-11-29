@@ -1930,6 +1930,10 @@ REPORT_MOSTLY_FALSE = Message(
 )
 REPORT_NO_FINDINGS = "Findings: none."
 REPORT_FINDING = Message("Finding: {text}")
+REPORT_RARE = Message(
+    "Rare combinations of sites, each shared by fewer than {limit} groups: "
+    "{combinations:,}, holding {groups:,} groups."
+)
 # The text of the histogram that link draws beside the linkage report.
 HISTOGRAM_TITLE = "Best scores, every site"
 HISTOGRAM_SCORE = "Dice similarity"

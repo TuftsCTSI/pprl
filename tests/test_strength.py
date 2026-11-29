@@ -71,6 +71,7 @@ def _quality_found(threshold: float = THRESHOLD) -> dict:
         "secret_check": True,
         "expected_overlap": 0.2,
         "pairs": [pair],
+        "rare_combinations": {"combinations": 1, "groups": 3},
         "best": [0] * 82 + [8] * 5 + [0] * 8 + [15] * 5,
     }
     quality["findings"] = _quality.findings(quality)
@@ -155,6 +156,24 @@ class TestStrength:
         assert pair["records"] == {"site_a": 8, "site_b": 3}
         assert sum(quality["best"]) == 7, "one histogram: every site's sample"
         assert (quality["best"][99], quality["best"][96]) == (2, 2)
+
+    def test_rare_combinations(self) -> None:
+        """The report counts the combinations of sites that few groups share.
+
+        Of three sites, two link in 12 groups, which isn't rare, and every
+        other combination in fewer than 10. A group at one site isn't
+        counted.
+        """
+        linked = [{0, 1}] * 12 + [{0, 2}] * 9 + [{1, 2}] * 2 + [{0, 1, 2}] + [{2}]
+        assert _quality.rare_combinations(linked) == {"combinations": 3, "groups": 12}
+        alone = _quality.rare_combinations([{0}, {1}])
+        assert alone == {"combinations": 0, "groups": 0}
+
+    @pytest.mark.parametrize(("groups", "rare"), [(9, 1), (10, 0)])
+    def test_rare_with_two_sites(self, groups: int, rare: int) -> None:
+        """With two sites, the one combination is rare if fewer than 10 groups link."""
+        found = _quality.rare_combinations([{0, 1}] * groups)
+        assert found == {"combinations": rare, "groups": groups * rare}
 
     @pytest.mark.parametrize(
         ("change", "message"),
@@ -387,6 +406,22 @@ class TestLinkageFile:
         assert shows(msg.HASHES_LEFT, captured.out), captured.out
         assert kept in captured.out, captured.out
         assert not shows(msg.DELETED_HASHES, captured.out), captured.out
+
+    def test_rare_combination_not_stopped(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A linkage whose combination of sites is rare is counted, not stopped.
+
+        The two sites share 5 patients, fewer than RARE_COMBINATION, so link
+        counts their combination in the report, and warns of nothing.
+        """
+        _linked(tmp_path, report=True, shared=5)
+        assert _reported(tmp_path)["rare_combinations"] == {
+            "combinations": 1,
+            "groups": linked_groups(tmp_path)["group_id"].nunique(),
+        }
+        captured = capsys.readouterr()
+        assert not shows(msg.REPORT_RARE, captured.out), "Only inspect shows it"
 
 
 class TestFalsePairs:
@@ -703,6 +738,7 @@ class TestInspectReport:
             msg.REPORT_BEST,
             msg.REPORT_FALSE_OPEN,
             msg.REPORT_FINDING,
+            msg.REPORT_RARE,
         ):
             assert shows(message, output), (message, output)
         for text in (
@@ -715,8 +751,10 @@ class TestInspectReport:
             "site_a-site_b 7 (95% range 2 or more)",
             "[WARN] Finding:",
             "scored just above the threshold",
+            "shared by fewer than 10 groups: 1, holding 3 groups",
         ):
             assert text in " ".join(output.split()), (text, output)
+        assert output.index("Finding:") < output.index("Rare combinations"), output
         assert "[IDEA]" not in output, output
         assert "To fix" not in output, output
         assert not (tmp_path / HISTOGRAM).exists(), "Inspect writes nothing"
