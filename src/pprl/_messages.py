@@ -110,8 +110,8 @@ SELECT_CENSORED = Message("Emptied {columns} in every row kept.")
 # names one of the site's values.
 SELECT_VALUES_UNLISTED = Message(
     "{table}: {column} had {values} that its rule does not list, and "
-    "no row of {absent}, which it does: a value may have been renamed.",
-    "pprl select wrote the rows it kept, without these.",
+    "no row of {absent}, which it does: a value may have been renamed. pprl "
+    "select wrote the rows it kept, without these.",
     kind=ESCALATES,
 )
 WROTE_SELECTED = Message(
@@ -184,7 +184,7 @@ EXTRA_ARGUMENTS = Message(
 )
 COMMAND_LINE_PROBLEM = Message(
     "pprl could not read the command line ({detail}).",
-    "Run pprl alone to see the commands.",
+    "Run pprl on its own to see every command.",
 )
 DISK_FULL = Message(
     "pprl stopped: the drive is full. Nothing it was writing was kept.",
@@ -192,8 +192,7 @@ DISK_FULL = Message(
 )
 UNEXPECTED = Message(
     "pprl stopped because of an unexpected problem: {kind} in {place} "
-    "(pprl {version}).",
-    "Nothing it was writing was kept.",
+    "(pprl {version}). Nothing it was writing was kept.",
     kind=ESCALATES,
 )
 
@@ -502,9 +501,9 @@ LOG_OPEN_FAILED = Message(
     "command again.",
 )
 LOG_WRITE_FAILED = Message(
-    "pprl stopped because it could not write to its log file, {log} ({reason}).",
-    "Nothing it was writing was kept. Free some space, or reconnect the drive, "
-    "then run it again.",
+    "pprl stopped because it could not write to its log file, {log} ({reason}). "
+    "Nothing it was writing was kept.",
+    "Free some space, or reconnect the drive, then run the command again.",
 )
 # Why a log file could not be used, by kind of error. The error's own text is
 # never used, because it can quote paths.
@@ -524,13 +523,13 @@ INTERRUPTED = Message(
     "Run it again when you are ready.",
 )
 UNSUPPORTED_PLATFORM = Message(
-    "pprl can't run on this computer ({system} on {machine}). It runs on "
+    "pprl cannot run on this computer ({system} on {machine}). It runs on "
     "Linux and Windows with x86-64 processors, and on macOS.",
-    "Run pprl on a supported computer. If you can't, contact the coordinator.",
+    "Run pprl on a supported computer. If you cannot, write to the coordinator.",
 )
 LIBRARY_WARNING = Message(
-    "A library pprl uses gave a warning ({kind}, in {place}). The run went on.",
-    "Nothing is needed: it is in your log, should the coordinator ask for it.",
+    "A library pprl uses gave a warning ({kind}, in {place}). The run went on, "
+    "and the warning is in your log.",
 )
 
 # ---------------------------------------------------------------------------
@@ -869,17 +868,11 @@ _COPY_FIELDS = (
     "weight, such as `name: 0.45`, or with its weight and type, such as "
     "`dob: {{weight: 0.25, type: date}}`."
 )
-_NEW_BUNDLE = "Ask the coordinator for a new bundle."
 
 SECRET_OTHER_KEY = Message(
     "{name} was not locked to this workspace's public key.",
     "Send outbox/coordinator/{site}.public_key.pprl to the coordinator over a "
     "secure channel, and ask for a new secret file.",
-)
-MERGED_OTHER_KEY = Message(
-    "{name} was not locked to this workspace's public key.",
-    "Ask the integration agent for your site's own merged dataset file, sent "
-    "over a secure channel.",
 )
 FIELDS_MISSING = Message(
     "The config file has no `fields`.", _COPY_FIELDS, kind=SETTINGS
@@ -896,12 +889,13 @@ ID_COLUMN_INVALID = Message(
 )
 ID_COLUMN_RESERVED = Message(
     "`id` is {value}, a name pprl gives a column of its own.",
-    "Name the column the site's export uses, such as person_id. " + _USE_ID,
+    _USE_ID,
     kind=SETTINGS,
 )
 ID_COLUMN_IS_FIELD = Message(
     "`id` is {value}, which is also one of `fields`.",
-    "The id is never hashed: " + _USE_ID,
+    "Remove it from `fields`, since the id is never hashed, or set `id` to "
+    "another column.",
     kind=SETTINGS,
 )
 FIELDS_NOT_SETTINGS = Message(
@@ -919,17 +913,17 @@ FIELD_NO_WEIGHT = Message(
 FIELD_UNKNOWN_KEYS = Message(
     "The field {field} in `fields` has the {keys:setting(s)}, which pprl does "
     "not read. A field may have weight and type.",
-    _COPY_FIELDS,
+    "Remove them, or correct their spelling.",
     kind=SETTINGS,
 )
 FIELD_BAD_TYPE = Message(
     "The field {field} in `fields` has the type {value}, but the types are {types}.",
-    _COPY_FIELDS,
+    "Give it one of those types, or leave `type` out for a field that is text.",
     kind=SETTINGS,
 )
 FIELD_BAD_WEIGHT = Message(
     "The weight of the field {field} should be a number above 0, but is {value}.",
-    _COPY_FIELDS,
+    "Give it a weight above 0, such as `{field}: 0.45`.",
     kind=SETTINGS,
 )
 
@@ -955,7 +949,7 @@ THRESHOLD_INVALID = Message(
     kind=SETTINGS,
 )
 EXPECTED_OVERLAP_INVALID = Message(
-    "`expected_overlap` should be a positive number ≤1, but it is {value}.",
+    "`expected_overlap` should be a number above 0, up to 1, but is {value}.",
     "Give your guess at the share of the smaller site's records that link, such "
     "as `expected_overlap: 0.20`.",
     kind=SETTINGS,
@@ -1113,15 +1107,16 @@ _SELECT_RULES = (
     '`- not_empty: score`, `- one_of: {{year: ["2023", "2024"]}}` or '
     "`- found_in: {{table: visits, on: [person_id]}}`."
 )
+_CORRECT_TABLES = "Correct `tables` in project.yml, then run pprl bundles again."
 SITE_TABLES_INVALID = Message(
     "`tables` in the bundle should give each table's columns, primary key and rules.",
-    _NEW_BUNDLE,
+    _CORRECT_TABLES,
     kind=SETTINGS,
 )
 SITE_TABLES_NO_ID = Message(
     "`tables` in the bundle has the {tables:table(s)} without the column "
     "{column} in its primary key.",
-    _NEW_BUNDLE,
+    _CORRECT_TABLES,
     kind=SETTINGS,
 )
 KEEP_INVALID = Message(
@@ -1273,7 +1268,8 @@ PARTITION_BY_NOT_IN_KEY = Message(
 )
 PARTITIONS_MISSING = Message(
     "The table {table} has `partition_by`, but no `partitions`.",
-    "Add a `partitions` block with the rules for each partition. " + _MERGE_RULES,
+    "Add a `partitions` block, with the column rules for each value of "
+    "`partition_by`, or remove `partition_by`.",
     kind=SETTINGS,
 )
 PARTITION_VALUES_EMPTY = Message(
@@ -1408,6 +1404,11 @@ UNPACK_NOT_RECIPIENT = Message(
     "{site} is not a recipient site: its bundle says that it does not receive "
     "the merged dataset, so it has nothing to unpack.",
     "If {site} should receive the merged dataset, write to the coordinator.",
+)
+MERGED_OTHER_KEY = Message(
+    "{name} was not locked to this workspace's public key.",
+    "Ask the integration agent for your site's own merged dataset file, sent "
+    "over a secure channel.",
 )
 UNPACK_OTHER_TABLES = Message(
     "{merged} was not made from {tables}, the tables file this site sent to the "
@@ -1602,7 +1603,7 @@ SCENARIO_YEAR_SPAN = Message(
     "Write two years, the first no later than the last, such as [2023, 2025].",
 )
 SCENARIO_RELATIVES_TOTAL = Message(
-    "gave relatives chances that add up to {total}, over 1.",
+    "gave relatives chances that add up to {total}, over 1",
     "Lower the chances so that they add up to 1 at most.",
 )
 SCENARIO_SHARING_TOTAL = Message(

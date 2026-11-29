@@ -209,8 +209,9 @@ def render_markdown() -> str:
             "its noun, singular or plural: `{count:row(s)}` reads 1 row, or "
             "1,200 rows, and `{rows:row(s)}` reads row 7, or rows 7, 9. A problem "
             "with the project's settings, which only the coordinator can put "
-            "right, asks pprl's users to send the log, and gives the fix the "
-            "commands on the project show in brackets. Where a "
+            "right, asks pprl's users to send the log, and gives the "
+            "coordinator's fix in brackets, as pprl bundles and the other "
+            "commands on the project show it. Where a "
             "message holds text the user supplied, such as a folder's name or "
             "an export's column names, the terminal shows it, and the log has "
             f"{_wording.WITHHELD} in its place. Technical details are written to "
@@ -231,7 +232,7 @@ def render_markdown() -> str:
             lines += ["| Message | [IDEA] |", "| --- | --- |"]
         fix = message.user_fix
         if message.kind == _wording.SETTINGS and message.fix:
-            fix += f" (In a command on the project: {message.fix})"
+            fix += f" (For the coordinator: {message.fix})"
         lines.append(f"| {markdown_cell(message.text)} | {markdown_cell(fix)} |")
 
     lines += [
