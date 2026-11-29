@@ -27,7 +27,7 @@ def pytest_configure(config: pytest.Config) -> None:
         config.addinivalue_line("markers", f"{name}: {description}")
     config.addinivalue_line(
         "markers",
-        "extended: an exhaustive test, run only with every test (make test-all, or "
-        "pytest -m 'extended or not extended'), "
+        "extended: an exhaustive test, run only with every test "
+        "(uv run pytest -m 'extended or not extended'), "
         "before a release and on version tags",
     )

@@ -120,11 +120,6 @@ _TEXT_HELPERS = {
     "tests/commands.py": {"run_text"},
 }
 
-# The make files. Their recipes may run Python only as repository modules
-# (python -m), never as inline code (python -c), because the text check
-# could not read inline code.
-_MAKE_FILES = ("Makefile",)
-
 
 def text_io_outside_helpers() -> list[str]:
     """Find every call in pprl or the tests that reads or writes text itself.
@@ -158,10 +153,6 @@ def text_io_outside_helpers() -> list[str]:
                     for call in _outside_functions(node)
                     if isinstance(call, ast.Call) and _handles_text(call, handles)
                 )
-    for name in _MAKE_FILES:
-        for number, line in enumerate(read_text(SOURCE_ROOT / name).splitlines(), 1):
-            if re.search(r"\bpython3? -c\b", line):
-                problems.append(f"{name}:{number}: {line.strip()[:60]}")
     return sorted(set(problems))
 
 
@@ -232,17 +223,14 @@ def _tracked_files() -> list[str]:
 # writes), and the OMOP CDM files (copied unchanged from their source).
 _WHITESPACE_SKIPPED = ("*.py", "*.csv", "tests/expected/*", "src/pprl/synth/cdm/*")
 
-# Make requires a tab at the start of every recipe line.
-_TABS_ALLOWED = ("Makefile",)
-
 
 def text_layout_problems() -> list[str]:
     r"""Find whitespace and encoding faults in the tracked text files.
 
     Each file must be UTF-8 without a byte order mark, have \n line endings,
-    no trailing spaces or tabs, no tabs at all (but in a make file), and end
-    with a single \n (an empty file is allowed). Each problem is reported as
-    "file:line: fault", or "file: fault" for the whole file.
+    no trailing spaces or tabs, no tabs at all, and end with a single \n (an
+    empty file is allowed). Each problem is reported as "file:line: fault", or
+    "file: fault" for the whole file.
     """
     problems = []
     for name in _tracked_files():
@@ -275,7 +263,7 @@ def _layout_faults(name: str, text: str) -> Iterator[str]:
             yield f"{name}:{number}: carriage return"
         if content != content.rstrip(" \t"):
             yield f"{name}:{number}: trailing whitespace"
-        if "\t" in content.rstrip(" \t") and name not in _TABS_ALLOWED:
+        if "\t" in content.rstrip(" \t"):
             yield f"{name}:{number}: tab"
 
 
@@ -312,43 +300,6 @@ def unpinned_actions() -> list[str]:
             elif not uses.group("note"):
                 problems.append(f"{name}:{number}: {action} does not name its version")
     return problems
-
-
-# A make rule's first line, "target: prerequisites" (not "name := value").
-_MAKE_RULE = re.compile(r"^(?P<target>[A-Za-z0-9_.-]+)\s*:(?!=)")
-
-
-def makefile_problems() -> list[str]:
-    """Find the Makefile's targets that are not declared or not documented.
-
-    Every target must be in .PHONY (none of them makes a file of its name),
-    and every target but help itself must be shown by ``make help`` as
-    "make <target>". Equally, .PHONY and help must name no target that does
-    not exist.
-    """
-    targets, phony, helped = [], set(), set()
-    in_help = False
-    for line in read_text(SOURCE_ROOT / "Makefile").splitlines():
-        if line.startswith("\t"):
-            if in_help:
-                helped.update(re.findall(r"\bmake ([A-Za-z0-9_-]+)", line))
-            continue
-        in_help = False
-        if not (rule := _MAKE_RULE.match(line)):
-            continue
-        target = rule.group("target")
-        if target == ".PHONY":
-            phony.update(line.split(":", 1)[1].split())
-        elif not target.startswith("."):
-            targets.append(target)
-            in_help = target == "help"
-    shown = set(targets) - {"help"}
-    return [
-        *(f"{t} is not in .PHONY" for t in targets if t not in phony),
-        *(f"{t} is not shown by make help" for t in sorted(shown - helped)),
-        *(f".PHONY names {t}, which is no target" for t in sorted(phony - {*targets})),
-        *(f"make help shows {t}, which is no target" for t in sorted(helped - shown)),
-    ]
 
 
 def _terminal_fixtures() -> set[str]:
@@ -577,7 +528,6 @@ class TestMaintainability:
                 "src",
                 "tests",
                 "examples",
-                "Makefile",
                 "pyproject.toml",
                 ".github",
                 *_documents(),
@@ -593,9 +543,9 @@ class TestMaintainability:
         r"""The tracked text files that ruff does not format are tidy.
 
         Each is UTF-8 with no byte order mark, has \n line endings, no
-        trailing whitespace and no tabs (but in the Makefile's recipes), and
-        ends with one newline. Python, CSV data, stored outputs and the OMOP
-        CDM files are left out (see _WHITESPACE_SKIPPED).
+        trailing whitespace and no tabs, and ends with one newline. Python,
+        CSV data, stored outputs and the OMOP CDM files are left out (see
+        _WHITESPACE_SKIPPED).
         """
         problems = text_layout_problems()
         assert not problems, "Untidy text files:\n" + "\n".join(
@@ -613,21 +563,11 @@ class TestMaintainability:
             f"  {problem}" for problem in problems
         )
 
-    def test_makefile_targets_listed(self) -> None:
-        """Every make target is declared phony and shown by ``make help``.
-
-        Neither .PHONY nor the help text names a target that does not exist.
-        """
-        problems = makefile_problems()
-        assert not problems, "The Makefile's targets are not all listed:\n" + (
-            "\n".join(f"  {problem}" for problem in problems)
-        )
-
     def test_fixtures_all_used(self) -> None:
         """Every stored output in tests/expected is one a test compares with.
 
         So a stored output is not left behind when its test is renamed or
-        removed (make update-fixtures rewrites outputs, but deletes only the
+        removed (UPDATE_FIXTURES=1 rewrites outputs, but deletes only the
         files inside a folder it rewrites). Equally, every output a test
         compares with is stored and tracked by git.
         """
@@ -707,8 +647,7 @@ class TestMaintainability:
 
         This holds whatever the computer's own encoding is (cp1252 on
         Windows). All text goes through the helpers listed in _TEXT_HELPERS,
-        and a command's output goes through run_text. The make targets run
-        only Python code that the check can read.
+        and a command's output goes through run_text.
         """
         problems = text_io_outside_helpers()
         assert not problems, "Text read or written outside the helpers:\n" + (
@@ -832,11 +771,9 @@ class TestStartup:
 
 @pytest.mark.skipif(shutil.which("uv") is None, reason="needs uv")
 def test_pins_match_the_lock() -> None:
-    """The wheel pins every package to exactly the version uv.lock has (make pins)."""
+    """The wheel pins every package to exactly the version uv.lock has."""
     locked = pins.locked()
-    assert pins.pinned() == locked, (
-        "Run `make pins` (or `uv run --frozen python -m tests.pins`)"
-    )
+    assert pins.pinned() == locked, "Run `uv run --frozen python -m tests.pins`"
     names = {re.split(r"[=<>!~ ;\[]", pin, maxsplit=1)[0].lower() for pin in locked}
     for requirement in pins.requirements():
         name = re.split(r"[=<>!~ ;\[]", requirement, maxsplit=1)[0].lower()
@@ -854,6 +791,5 @@ def test_lock_current() -> None:
         capture_output=True,
     )
     assert result.returncode == 0, (
-        "Run `make pins` (or `uv run --frozen python -m tests.pins`):\n"
-        f"{result.stdout}{result.stderr}"
+        f"Run `uv run --frozen python -m tests.pins`:\n{result.stdout}{result.stderr}"
     )

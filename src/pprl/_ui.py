@@ -644,7 +644,7 @@ def note_user(message: str) -> None:
 
 # For each step, the amount of work (in the unit given in the comment) at
 # which the step takes about half a minute or more on a laptop with 4 cores
-# (measured with make bench). At this size, the user is told how to cancel it
+# (measured with the benchmarks). At this size, the user is told how to cancel it
 # (see stoppable).
 STOPPABLE_FROM = {
     "select": 80 * 1024**2,  # Bytes of the site's tables

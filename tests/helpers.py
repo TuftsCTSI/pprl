@@ -64,7 +64,7 @@ OBJECTIVES = {
     "maintainability": "The code passes lint and formatting checks, every "
     "message is in the catalog, and the test suite follows its own conventions",
     "performance": "How long each command takes, and how much memory it needs, "
-    "by the number of records, against a baseline (make bench)",
+    "by the number of records, against a baseline (tests/benchmarks)",
 }
 
 TEST_DIR = Path(__file__).resolve().parent
@@ -429,8 +429,8 @@ def seeds(count: int, quick: int) -> list:
     """Return seeds 0 to ``count`` for a test of random cases.
 
     The first ``quick`` seeds run with the normal suite. The rest are marked
-    extended, so they run only with every test (make test-all, or
-    pytest -m "extended or not extended").
+    extended, so they run only with every test
+    (uv run pytest -m "extended or not extended").
     """
     return [
         seed if seed < quick else pytest.param(seed, marks=pytest.mark.extended)

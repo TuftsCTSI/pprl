@@ -15,10 +15,10 @@ cell is one of:
 
 A maintainability test checks that every cell is exactly one of these. A
 Case records what pprl actually does today. When that is not what pprl
-should do, the Case says so in ``problem``. ``make docs`` (or ``python -m
-tests.usability_cases``) writes the grid and every case into a table for
-review (see ``render_markdown``), and ``make try`` (or ``python -m
-tests.playground try``) runs a case by hand in the playground.
+should do, the Case says so in ``problem``. ``uv run python -m
+tests.usability_cases`` writes the grid and every case into a table for
+review (see ``render_markdown``), and ``uv run python -m tests.playground
+try`` runs a case by hand in the playground.
 """
 
 import contextlib

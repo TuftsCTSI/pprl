@@ -4,7 +4,7 @@
 
 Every message a user can see is defined in src/pprl/_messages.py; this page lists them for review. A problem's fix is shown on the line after it, after [IDEA]. In a table of problems, the fixes follow the line that ends it, each after the label of its problem. Words in {braces} are filled in with the details of each case: names of files, columns and settings, counts and row numbers, but never a value from a patient file, an id of any kind, or the secret. A count is shown with its noun, singular or plural: `{count:row(s)}` reads 1 row, or 1,200 rows, and `{rows:row(s)}` reads row 7, or rows 7, 9. A problem with the project's settings, which only the coordinator can put right, asks pprl's users to send the log, and gives the coordinator's fix in brackets, as pprl bundles and the other commands on the project show it. Where a message holds text the user supplied, such as a folder's name or an export's column names, the terminal shows it, and the log has <withheld> in its place. Technical details are written to the log only, each after [INFO].
 
-`make docs` (or `python -m tests.usability_cases`) writes build/input-handling.md, which shows the message each kind of input gets.
+`uv run python -m tests.usability_cases` writes build/input-handling.md, which shows the message each kind of input gets.
 
 ## Results and summaries
 

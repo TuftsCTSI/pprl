@@ -2977,7 +2977,7 @@ CASES = [
 
 
 def write_doc() -> None:
-    """Write the review table of the grid and every case (make docs)."""
+    """Write the review table of the grid and every case."""
     write_text(DOC_PATH, render_markdown(CASES), replace=True)
 
 

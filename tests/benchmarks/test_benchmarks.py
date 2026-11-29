@@ -1,8 +1,14 @@
 """Benchmark how long each command takes, and its peak memory, by records per site.
 
 These benchmarks are not part of the test suite, because they take minutes.
-Run them with `make bench`, which saves the results and shows them as a
-table. Each step runs once, as a user runs it.
+Run them, and then show the results as a table, with
+
+    uv run pytest tests/benchmarks -q -p no:cacheprovider -n 0 \
+        --benchmark-autosave --benchmark-json=build/benchmarks/latest.json
+    uv run python -m tests.benchmarks.report build/benchmarks/latest.json
+
+Each run is saved in build/benchmarks/. Each step runs once, as a user runs
+it.
 """
 
 from typing import TYPE_CHECKING

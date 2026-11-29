@@ -1,7 +1,7 @@
 """Pin the exact version of every package pprl runs with, in the wheel's requirements.
 
-    uv run --frozen python -m tests.pins             (make pins)
-    uv run --frozen python -m tests.pins --upgrade   (make pins-upgrade)
+    uv run --frozen python -m tests.pins
+    uv run --frozen python -m tests.pins --upgrade
 
 pprl's own requirements are written loosely, by hand, under [tool.pprl]
 requires in pyproject.toml. This tool resolves them. It keeps uv.lock's
@@ -33,7 +33,7 @@ _DIRECT = re.compile(r"^(?P<name>\S+) @ (?P<url>[^\s#;]+)(?:#\S*)?(?P<rest>.*)$"
 _PINS = re.compile(r"^dependencies = \[\n.*?^\]\n", re.MULTILINE | re.DOTALL)
 _HEADER = (
     "# Every package pprl runs with, at its exact version: written by\n"
-    "# `make pins` (python -m tests.pins) from [tool.pprl] requires; do not edit\n"
+    "# `uv run --frozen python -m tests.pins` from [tool.pprl] requires; do not edit\n"
 )
 
 

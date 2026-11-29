@@ -1,10 +1,10 @@
-"""Try pprl by hand, in a workspace, as a user would (see `make help` or --help).
+"""Try pprl by hand, in a workspace, as a user would (see --help).
 
-    python -m tests.playground list                  every usability case
-    python -m tests.playground try hash/12           set up one case, then run it
-    python -m tests.playground demo --size medium    every role, start to finish
-    python -m tests.playground demo --messy          ... with raw exports to clean
-    python -m tests.playground reset                 empty the playground
+    uv run python -m tests.playground list                every usability case
+    uv run python -m tests.playground try hash/12         set up one case, then run it
+    uv run python -m tests.playground demo --size medium  every role, start to finish
+    uv run python -m tests.playground demo --messy        ... with raw exports to clean
+    uv run python -m tests.playground reset               empty the playground
 
 Each command really runs pprl, in your terminal, so you see what a user sees:
 progress bars, colors, and the messages for every problem.
@@ -158,8 +158,8 @@ def try_case(case_id: str) -> None:
     cases = _case_ids()
     if case_id not in cases:
         sys.exit(
-            f"No case {case_id}. Run `make try` "
-            "(or `python -m tests.playground list`) to list them."
+            f"No case {case_id}. Run `uv run python -m tests.playground list` "
+            "to list them."
         )
     case = cases[case_id]
     if not INPUTS.exists():
@@ -268,8 +268,8 @@ def demo(size: str, *, messy: bool, keep: bool = False) -> None:
     _pprl("site_a", "unpack")
     if keep:
         print(
-            f"\nEvery workspace is in {_shown(PLAYGROUND)}/; `make reset` "
-            "(or `python -m tests.playground reset`) empties it."
+            f"\nEvery workspace is in {_shown(PLAYGROUND)}/; "
+            "`uv run python -m tests.playground reset` empties it."
         )
         return
     print("\n== At the end of the project, each role destroys its workspace")

@@ -219,7 +219,7 @@ def render_markdown() -> str:
         ),
         "",
         (
-            "`make docs` (or `python -m tests.usability_cases`) writes "
+            "`uv run python -m tests.usability_cases` writes "
             "build/input-handling.md, which shows the message each kind of input "
             "gets."
         ),
