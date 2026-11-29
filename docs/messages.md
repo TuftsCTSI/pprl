@@ -130,6 +130,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | ----- exit code {code} ----- |  |
 | pprl could not open its log file, {log} ({reason}). Nothing was done. | Check that you can create and change files in this folder, then run the command again. |
 | pprl stopped because it could not write to its log file, {log} ({reason}). | Nothing it was writing was kept. Free some space, or reconnect the drive, then run it again. |
+| Starting pprl... |  |
 | pprl was stopped (Ctrl+C). Nothing it was writing was kept. | Run it again when you are ready. |
 | pprl can't run on this computer ({system} on {machine}). It runs on Linux and Windows with x86-64 processors, and on macOS. | Run pprl on a supported computer. If you can't, contact the coordinator. |
 | A library pprl uses gave a warning ({kind}, in {place}). The run went on. | Nothing is needed: it is in your log, should the coordinator ask for it. |

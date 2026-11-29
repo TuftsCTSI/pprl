@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING, Never, override
 import pandas as pd
 import pytest
 
-from pprl import _hash, _pprl_file, _runs, _system, _ui, _wording
+from pprl import _hash, _pprl_file, _runs, _starting, _system, _ui, _wording
 from pprl import _messages as msg
 from pprl._io import for_appending, read_text, write_text
 from pprl._ui import ANSI
@@ -46,6 +46,7 @@ from tests.helpers import (
 from tests.test_usability import style_problems
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
     from pathlib import Path
     from typing import TextIO
 
@@ -276,6 +277,42 @@ class TestInterruptions:
         assert "Traceback" not in result.stdout + result.stderr, result.stderr
         assert files_in(tmp_path) == [], "Nothing is written"
 
+    def test_ctrl_c_after_starting_line(self, tmp_path: Path) -> None:
+        """Ctrl+C while the starting line is shown starts its message on a new line.
+
+        The terminal is a fake, so that the test also runs on Windows, and pprl's
+        command line is one that is stopped by Ctrl+C as it loads.
+        """
+        result = run_text(
+            [
+                sys.executable,
+                "-c",
+                (
+                    "import io, signal, sys, time, types\n"
+                    "class Terminal(io.TextIOWrapper):\n"
+                    "    def isatty(self):\n"
+                    "        return True\n"
+                    "sys.stdout = Terminal(sys.stdout.buffer, encoding='utf-8')\n"
+                    "def main():\n"
+                    "    signal.raise_signal(signal.SIGINT)\n"
+                    "    time.sleep(10)\n"
+                    "cli = types.ModuleType('pprl.cli')\n"
+                    "cli.main = main\n"
+                    "sys.modules['pprl.cli'] = cli\n"
+                    "from pprl import _starting\n"
+                    "_starting.main()"
+                ),
+            ],
+            capture_output=True,
+            cwd=tmp_path,
+            timeout=60,
+        )
+        assert result.returncode == 130, result
+        assert result.stdout == msg.STARTING() + "\n", result
+        assert shows(msg.INTERRUPTED, result.stderr), result
+        assert "Traceback" not in result.stdout + result.stderr, result.stderr
+        assert files_in(tmp_path) == [], "Nothing is written"
+
     def test_main_takes_ctrl_c(self, tmp_path: Path) -> None:
         """Once a command is running, the command reports and logs Ctrl+C itself."""
         _inspect_workspace(tmp_path)
@@ -339,6 +376,50 @@ def _in_terminal(monkeypatch: pytest.MonkeyPatch, columns: int = 80) -> _Termina
     monkeypatch.delenv("NO_COLOR", raising=False)
     monkeypatch.delenv("TERM", raising=False)
     return terminal
+
+
+class TestStarting:
+    """The line that the pprl command shows while it loads."""
+
+    @pytest.fixture(autouse=True)
+    def _restore_ctrl_c(self) -> Iterator[None]:
+        """Put back the Ctrl+C handler that pprl's terminal setup replaces."""
+        yield
+        signal.signal(signal.SIGINT, signal.default_int_handler)
+
+    def test_line_erased_before_output(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """In a terminal, the line is shown at once and erased before any output."""
+        terminal = _in_terminal(monkeypatch)
+        monkeypatch.setattr(sys, "stderr", io.StringIO())
+        monkeypatch.setattr(sys, "argv", ["pprl", "--version"])
+        monkeypatch.chdir(tmp_path)
+        with pytest.raises(SystemExit) as stopped:  # As --version does
+            _starting.main()
+        assert stopped.value.code == 0
+        line = msg.STARTING()
+        assert terminal.writes[:2] == [line, "\r" + " " * len(line) + "\r"]
+        assert "pprl" in "".join(terminal.writes[2:])
+        assert line not in "".join(terminal.writes[2:])
+        assert not _starting.take_line(), "The line is no longer on screen"
+        assert files_in(tmp_path) == [], "Nothing is written"
+
+    def test_no_line_outside_terminal(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """When the output is not a terminal, no line is shown or erased."""
+        out = io.StringIO()
+        monkeypatch.setattr(sys, "stdout", out)
+        monkeypatch.setattr(sys, "stderr", io.StringIO())
+        monkeypatch.setattr(sys, "argv", ["pprl", "--version"])
+        monkeypatch.chdir(tmp_path)
+        with pytest.raises(SystemExit) as stopped:  # As --version does
+            _starting.main()
+        assert stopped.value.code == 0
+        assert msg.STARTING() not in out.getvalue()
+        assert "\r" not in out.getvalue()
+        assert out.getvalue().startswith("pprl ")
 
 
 def _step_words() -> list[str]:

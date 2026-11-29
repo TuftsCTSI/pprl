@@ -50,7 +50,7 @@ Repository = "https://github.com/TuftsCTSI/pprl"
 Issues = "https://github.com/TuftsCTSI/pprl/issues"
 
 [project.scripts]
-pprl = "pprl.cli:main"
+pprl = "pprl._starting:main"
 
 [tool.setuptools]
 package-dir = { "" = "src" }

@@ -517,6 +517,8 @@ LOG_REASONS = {
     "unreachable": "the drive could not be reached",
     "other": "the file could not be used",
 }
+# Shown at once in a terminal while pprl loads, and erased before anything else.
+STARTING = Message("Starting pprl...")
 INTERRUPTED = Message(
     "pprl was stopped (Ctrl+C). Nothing it was writing was kept.",
     "Run it again when you are ready.",

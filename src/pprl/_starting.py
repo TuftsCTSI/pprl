@@ -1,11 +1,18 @@
-"""Handle Ctrl+C while pprl is starting up.
+"""Start pprl: show a first line at once, and handle Ctrl+C until pprl is ready.
 
-pprl's libraries take a moment to load, and pprl's main function can't report a
-Ctrl+C until they have. This module is imported before anything else. Until
-pprl's main function takes over, it catches Ctrl+C and stops pprl with the usual
-message and exit code 130, instead of a traceback. The handler is installed
-before pprl imports anything beyond what Python has already loaded, because
-even the message catalog takes a moment to import.
+The ``pprl`` command runs ``main``. pprl's libraries take a moment to load, so
+``main`` first shows "Starting pprl..." in a terminal, without a newline, and
+then loads the command line. The terminal setup erases the line before
+anything else is shown (see ``take_line``). The line is never logged, and
+isn't shown when the output is a file or a pipe.
+
+pprl's main function can't report a Ctrl+C until its libraries have loaded.
+This module is imported before anything else. Until pprl's main function takes
+over, it catches Ctrl+C and stops pprl with the usual message and exit code
+130, instead of a traceback. The handler is installed before pprl imports
+anything beyond what Python has already loaded, because even the message
+catalog takes a moment to import. If the starting line is still on screen, the
+message starts on a new line.
 
 A worker process ignores Ctrl+C and leaves it to the main process, starting
 as early as it can. On Linux and macOS, the worker pool blocks
@@ -15,10 +22,44 @@ Ctrl+C before the workers even start.
 import os
 import signal
 import sys
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from types import FrameType
+
+
+@dataclass
+class _Line:
+    """The starting line, while it is on screen."""
+
+    shown: str = ""  # The line's text, or "" when it isn't on screen
+
+
+_line = _Line()
+
+
+def take_line() -> str:
+    """Return the starting line's text if it is on screen, or "" if not.
+
+    The caller erases it, so it is no longer on screen afterwards.
+    """
+    shown, _line.shown = _line.shown, ""
+    return shown
+
+
+def main() -> int:
+    """Run the ``pprl`` command, showing a first line while it loads."""
+    from . import _messages as msg  # noqa: PLC0415 (loaded after the handler)
+
+    isatty = getattr(sys.stdout, "isatty", None)
+    if isatty and isatty():
+        _line.shown = msg.STARTING()
+        sys.stdout.write(_line.shown)
+        sys.stdout.flush()
+    from . import cli  # noqa: PLC0415 (loaded while the line is on screen)
+
+    return cli.main()
 
 
 def stopped_while_starting(_signum: int, _frame: FrameType | None) -> None:
@@ -34,6 +75,9 @@ def stopped_while_starting(_signum: int, _frame: FrameType | None) -> None:
     for one) catch it there, so pprl would carry on.
     """
     signal.signal(signal.SIGINT, signal.SIG_IGN)  # Ignore a second Ctrl+C.
+    if take_line():
+        sys.stdout.write("\n")
+        sys.stdout.flush()
     try:
         from . import _messages as msg  # noqa: PLC0415 (may be half imported)
 

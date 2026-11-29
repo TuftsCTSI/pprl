@@ -40,12 +40,14 @@ pytestmark = pytest.mark.maintainability
 
 # The places where pprl's code may show text without going through the UI
 # module (which logs everything): the help text (pprl on its own, which is not
-# logged), the stream setup, and Ctrl+C while pprl starts, before the UI module
-# can be imported and before any log is open.
+# logged), the stream setup, the line shown while pprl starts (never logged),
+# and Ctrl+C while pprl starts, before the UI module can be imported and before
+# any log is open.
 OUTPUT_ALLOWED = {
     ("cli.py", "_parse_and_run", "print"),
     ("_runs.py", "prepare_terminal", "sys.stdout"),
     ("_runs.py", "prepare_terminal", "sys.stderr"),
+    ("_starting.py", "main", "sys.stdout"),
     ("_starting.py", "stopped_while_starting", "sys.stdout"),
     ("_starting.py", "stopped_while_starting", "sys.stderr"),
 }

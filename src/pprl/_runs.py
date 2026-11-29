@@ -18,6 +18,7 @@ from . import _system
 from ._commands import workspace_bundle
 from ._io import workspace
 from ._shared import RELEASE, error_place, is_disk_full
+from ._starting import take_line
 from ._ui import LogFailedError, fail, info_log, run_log, show_warning
 from ._workspace import WorkspaceError
 from ._workspace import read as read_workspace
@@ -55,11 +56,16 @@ def stopped(_signum: int, _frame: FrameType | None) -> Never:
 def prepare_terminal() -> None:
     """Set up the terminal for a run.
 
-    Turn on colors on Windows, and use UTF-8 output. Also make Ctrl+C raise
-    KeyboardInterrupt again, for ``guarded`` to report. Until this point,
-    the startup handler stopped pprl on Ctrl+C.
+    Erase the starting line, if it is on screen. Turn on colors on Windows,
+    and use UTF-8 output. Also make Ctrl+C raise KeyboardInterrupt again, for
+    ``guarded`` to report. Until this point, the startup handler stopped pprl
+    on Ctrl+C.
     """
     signal.signal(signal.SIGINT, stopped)
+    shown = take_line()
+    if shown:  # A carriage return and spaces, which need no terminal codes
+        sys.stdout.write("\r" + " " * len(shown) + "\r")
+        sys.stdout.flush()
     just_fix_windows_console()
     for stream in (sys.stdout, sys.stderr):
         reconfigure = getattr(stream, "reconfigure", None)
