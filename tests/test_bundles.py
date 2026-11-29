@@ -444,5 +444,7 @@ tables:
         """The wheel holds the guides' templates, which pprl guides needs."""
         config = tomllib.loads(read_text(SOURCE_ROOT / "pyproject.toml"))
         data = config["tool"]["setuptools"]["package-data"]["pprl"]
-        assert "templates/*.html" in data, data
-        assert list((SOURCE_ROOT / "src" / "pprl" / "templates").glob("*.html"))
+        templates = SOURCE_ROOT / "src" / "pprl" / "templates"
+        for pattern in ("*.html", "parts/*.html"):
+            assert f"templates/{pattern}" in data, data
+            assert list(templates.glob(pattern)), pattern

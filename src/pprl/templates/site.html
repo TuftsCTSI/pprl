@@ -1,29 +1,16 @@
 <p>You are <strong>the $site participant</strong> of $project: you run pprl for $site, one of its $site_count sites, $sites. You turn your patients' identifying details into hashes, which let the integration agent find the same person at different sites without seeing a name, and you prepare your clinical tables for the integration agent to merge. No patient's details, and none of your own ids, leave your site.</p>$not_recipient
 <p>$disclosure</p>
 
-<p>The project's times:</p>
-<table>
-<tr><th>Planned</th><th>What happens</th></tr>
-<tr><td>$time_bundles</td><td>Receive bundle and this guide</td></tr>
-<tr><td>$time_secrets</td><td>Send public key and receive secret file (steps $step_install to $step_keys)</td></tr>
-<tr><td>$time_hash</td><td>Send hashes to integration agent (steps $step_export_tables to $step_send_hashes)</td></tr>
-<tr><td>$time_link</td><td>Receive linkage file from integration agent (step $step_wait_linkage)</td></tr>
-<tr><td>$time_pack</td><td>Send tables to integration agent (steps $step_pack to $step_send_tables)</td></tr>$recipient_time
-<tr><td>$time_destroy</td><td>Destroy workspace and send receipt (step $step_end)</td></tr>
-</table>
-<p>All times are Eastern time.</p>
+$part_times
 
-<h2><span class="step">$step_install.</span> Install pprl</h2>
-<p>Install <a href="https://docs.astral.sh/uv/">uv</a>, then pprl $release:</p>
-<pre>$install</pre>
-<p>Open a new terminal, and run <code class="command">pprl</code>: it lists its commands. If a step fails, or your computer restricts what you can install, write to $contact.</p>
+$part_install
 
 <h2><span class="step">$step_workspace.</span> Create your workspace</h2>
 <p>You receive your bundle, $bundle, from $contact_name, over a secure channel. It holds your role's settings: never forward it, and never open it.</p>
-<p>Your workspace is a new, empty folder you create, such as $folder, that holds your patients' details until the end of the project. It must be somewhere your organization has approved for them, on an encrypted drive, where files can be deleted permanently. Keep it out of search indexing, cloud sync and backups. Put the bundle in the folder, open a terminal there, and run:</p>
+$part_workspace
+<p>Put the bundle in the folder, open a terminal there, and run:</p>
 <pre>$init</pre>
 <p>pprl reads your role and site from the bundle and shows them back, makes the folder your workspace, makes your key pair, and lists the files it created. Open a terminal in your workspace for every step below.</p>
-<div class="note"><p>$deleted_at_end</p><p>Open no file in your workspace but $set_aside (step $step_clean), not even to look: an editor, a spreadsheet or your computer itself can leave copies of a file elsewhere on the disk, such as backup and AutoRecover files or a search index, which pprl cannot delete. To see what a file holds, run <code class="command">pprl inspect</code> on it, such as $inspect_hashes.</p></div>
 
 <h2><span class="step">$step_keys.</span> Exchange keys for the project's secret</h2>
 <p>Every site's hashes use one secret, which reaches you locked, so that only your workspace can open it.</p>
@@ -82,9 +69,7 @@ $patient_columns
 
 $recipient_steps<h2><span class="step">$step_end.</span> At the end of the project</h2>
 <p><strong>Do not run $destroy until $contact_name tells you that the project's transfers are complete.</strong> This is planned for shortly before $time_destroy. Then delete every copy of a file you sent or received outside your workspace, wherever it was shared, such as in your downloads folder or in messages you sent or received, emptying deleted items: your hash file above all, and your tables, your secret file and your bundle. Then, in your workspace, run:</p>
-<pre>$destroy</pre>
-<p>pprl lists every file in your workspace, asks you to type "yes", and deletes them permanently. It leaves the folder, with only your receipt, $receipt: send it to $contact_name over a secure channel. The receipt holds your workspace's $log, and no patient details or secret. You may then delete the folder.</p>
-<p>$destroy_limits</p>
+$part_destroy
+<p>Send your receipt to $contact_name over a secure channel. You may then delete the folder.</p>
 
-<h2>Questions</h2>
-<p>Write to $contact about anything unclear, however small: a step in this guide, a message you did not expect, or anything that did not seem right. Each question helps the project. If pprl stops with a problem and its message doesn't settle it, send $log, in your workspace, to $contact_name over a secure channel: it holds what pprl showed you, and no patient details or secret.</p>
+$part_questions

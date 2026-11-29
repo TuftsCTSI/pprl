@@ -1,28 +1,15 @@
 <p>You are <strong>the integration agent</strong> of $project. Each site participant ($sites) sends you the site's hashes: codes made from patients' identifying details with a secret you never receive. You find the hashes that belong to the same person, and send each site participant the groups that the site's records are in. Each site participant then sends you the site's clinical tables, keyed by person keys that mean nothing outside the project: a person's rows have the same person key at every site. You merge the tables into one dataset, with one new id for each person, for the recipient sites, $recipients. You never see a name, a site's own id, or the secret.</p>
 <p>$disclosure</p>
 
-<p>The project's times:</p>
-<table>
-<tr><th>Planned</th><th>What happens</th></tr>
-<tr><td>$time_bundles</td><td>Receive bundle and this guide</td></tr>
-<tr><td>$time_hash</td><td>Each site sends hashes to you</td></tr>
-<tr><td>$time_link</td><td>Send linkage file to each site and linkage report to coordinator (steps $step_install to $step_send_linkage)</td></tr>
-<tr><td>$time_pack</td><td>Each site sends tables to you</td></tr>
-<tr><td>$time_merge</td><td>Send merged dataset to each recipient site (steps $step_merge to $step_send_merged)</td></tr>
-<tr><td>$time_destroy</td><td>Destroy workspace and send receipt (step $step_end)</td></tr>
-</table>
-<p>All times are Eastern time.</p>
+$part_times
 
-<h2><span class="step">$step_install.</span> Install pprl</h2>
-<p>Install <a href="https://docs.astral.sh/uv/">uv</a>, then pprl $release:</p>
-<pre>$install</pre>
-<p>Open a new terminal, and run <code class="command">pprl</code>: it lists its commands. If a step fails, or your computer restricts what you can install, write to $contact.</p>
+$part_install
 
 <h2><span class="step">$step_workspace.</span> Create your workspace</h2>
-<p>Your workspace is a new, empty folder you create, such as $folder: somewhere your organization has approved for clinical data, on an encrypted drive, where files can be deleted permanently. Keep it out of search indexing, cloud sync and backups. You receive your bundle, $bundle, from $contact_name, over a secure channel. You can create your workspace at any time before linking, such as once the sites' hash files arrive (step $step_link). Save the bundle, and any hash files you have, in the folder, open a terminal there, and run:</p>
+$part_workspace
+<p>You receive your bundle, $bundle, from $contact_name, over a secure channel. You can create your workspace at any time before linking, such as once the sites' hash files arrive (step $step_link). Save the bundle, and any hash files you have, in the folder, open a terminal there, and run:</p>
 <pre>$init</pre>
 <p>pprl reads your role from the bundle and shows it back, makes the folder your workspace, and lists the files it created. Any hash files stay as they are. You use this one workspace for linking and merging. Open a terminal in your workspace for every step below.</p>
-<div class="note"><p>$deleted_at_end</p><p>Open no file in your workspace, not even to look: an editor or your computer itself can leave copies of a file elsewhere on the disk, such as backup files or a search index, which pprl cannot delete. To see what a file holds, run <code class="command">pprl inspect</code> on it.</p></div>
 <div class="note"><p>If you ever receive a file meant for a site participant, such as a site's bundle, secret file or private key, do not open it: delete it, and tell $contact_name. The secret is what you must never have.</p></div>
 
 <h2><span class="step">$step_link.</span> Link the sites' hashes</h2>
@@ -76,9 +63,7 @@ $merged_sends
 
 <h2><span class="step">$step_end.</span> At the end of the project</h2>
 <p><strong>Do not run $destroy until $contact_name tells you that the project's transfers are complete.</strong> This is planned for shortly before $time_destroy. Then delete any copy you shared of the linkage files, the linkage report and the merged dataset, and every other copy of the files you received, wherever they were shared, such as in your downloads folder. Then, in your workspace, run:</p>
-<pre>$destroy</pre>
-<p>pprl lists every file in your workspace, asks you to type "yes", and deletes them permanently. It leaves the folder, with only your receipt, $receipt: send it to $contact_name over a secure channel. The receipt holds your workspace's $log, and no patient details or secret. You may then delete the folder.</p>
-<p>$destroy_limits</p>
+$part_destroy
+<p>Send your receipt to $contact_name over a secure channel. You may then delete the folder.</p>
 
-<h2>Questions</h2>
-<p>Write to $contact about anything unclear, however small: a step in this guide, a message you did not expect, or anything that did not seem right. Each question helps the project. If pprl stops with a problem and its message doesn't settle it, send $log, in your workspace, to $contact_name over a secure channel: it holds what pprl showed you, and no patient details or secret.</p>
+$part_questions

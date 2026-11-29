@@ -2,7 +2,9 @@
 
 Each role follows a guide, which is one HTML page. pprl renders each guide
 from the role's template, using the project's settings (project.yml) and
-the deployment's details. The coordinator writes those details in
+the deployment's details. Text that every guide holds, such as the install
+step, is written once, as a part in templates/parts/, which each role's
+template places. The coordinator writes those details in
 deployment.yml, next to project.yml:
 
     contacts:  # one person for each role, and for each of the project's sites
@@ -130,6 +132,9 @@ GUIDE_STEPS: dict[str, tuple[str, ...]] = {
 # The steps that only a recipient site's guide has.
 RECIPIENT_STEPS = ("unpack", "store")
 TEMPLATES = Path(__file__).parent / "templates"
+# The parts shared by the guides, in templates/parts/. Each renders as the
+# value part_<name>, which a role's template places.
+PARTS = ("install", "times", "workspace", "destroy", "questions")
 WHEEL_URL = (
     "https://github.com/TuftsCTSI/pprl/releases/download/"
     "v{release}/pprl-{release}-py3-none-any.whl"
@@ -446,8 +451,6 @@ def _values(
         "folder": code(workspace_name(project["name"], role, site), "file"),
         "init": code("pprl init", "command"),
         "destroy": code("pprl destroy", "command"),
-        "deleted_at_end": _e(msg.WORKSPACE_DELETED_AT_END),
-        "destroy_limits": _e(msg.DESTROY_LIMITS),
         "disclosure": _e(msg.DISCLOSURE),
         "receipt": code(
             f"{RECEIPTS}/{receipt_name(owner_name(role, site), '<date>', 1)}", "file"
@@ -461,6 +464,13 @@ def _values(
         "id": code(project["id"]),
         **times,
         **step_numbers(role, recipient=recipient),
+        "install_help": (
+            ""
+            if role == Role.COORDINATOR
+            else " If a step fails, or your computer restricts what you can "
+            f"install, write to {_person(contact)}."
+        ),
+        "may_open": "",
     }
     if role in (Role.SITE, *AGENTS):
         values["bundle"] = code(bundle_name(role, site), "file")
@@ -472,13 +482,11 @@ def _values(
             "patient_columns": _patient_columns(project["id"], project["fields"]),
             "site_tables": _site_tables(project["tables"]),
             "key_out": code(FILES["public_key"].written(site), "file"),
-            "inspect_hashes": code(
-                f"pprl inspect {FILES['hashes'].written(site)}", "command"
-            ),
             "recipient_tables": _merged_tables(
                 project["tables"], FILES["merged_folder"].name
             ),
         }
+        values["may_open"] = f" but {values['set_aside']} (step {values['step_clean']})"
         values |= _recipient_values(values, recipient=recipient)
     if role == Role.INTEGRATION:
         values["linkage_sends"] = _sends("linkage", sites, contacts)
@@ -495,12 +503,25 @@ def _values(
             "histogram": code(HISTOGRAM, "file"),
             "inspect_report": code(f"pprl inspect {LINKAGE_REPORT}", "command"),
         }
+        values["may_open"] = (
+            f" but {values['project_file']}, {values['deployment_file']}, "
+            f"the guides and {values['histogram']}"
+        )
     return values
 
 
 def _fragment(name: str, values: dict) -> str:
     """Render the template ``name``, which is part of a guide, with ``values``."""
     return Template(read_text(TEMPLATES / name)).substitute(values).rstrip("\n")
+
+
+def _parts(role: str, values: dict) -> dict:
+    """Render the role's rows of the times table, then every part, with ``values``.
+
+    Return each as the value that a template places it by.
+    """
+    values = values | {"time_rows": _fragment(f"{role}_times.html", values)}
+    return {f"part_{name}": _fragment(f"parts/{name}.html", values) for name in PARTS}
 
 
 def _recipient_values(values: dict, *, recipient: bool) -> dict:
@@ -619,6 +640,7 @@ def render(
     ``generated`` is when ``pprl guides`` ran, which the guide shows.
     """
     values = _values(project, deployment, release, role, site, generated=generated)
+    values |= _parts(role, values)
     body = Template(read_text(TEMPLATES / f"{role}.html"))
     body = body.substitute(values)
     page = Template(read_text(TEMPLATES / "base.html"))

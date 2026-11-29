@@ -414,20 +414,6 @@ SETTING_NO_BUNDLE = Message(
 begin_section("Guides")
 # ---------------------------------------------------------------------------
 
-# Text that appears in every guide.
-WORKSPACE_DELETED_AT_END = (
-    "Every file in this folder is deleted at the end of the project, so keep "
-    "nothing else here, such as your notes."
-)
-# What pprl destroy leaves for each role to do, stated in every guide.
-DESTROY_LIMITS = (
-    "pprl destroy cannot delete copies kept by your storage (recycle bins, version "
-    "history, retention policies and backups; OneDrive keeps deleted files for up "
-    "to 93 days), so follow these up. Nor can it "
-    "delete files you sent on, such as hashes at the integration agent: each "
-    "role that receives a file destroys its copy, and confirms that. Your drive's "
-    "encryption protects data left on the drive after deletion."
-)
 # Who may receive the merged dataset, stated in the site, merge and
 # coordinator guides.
 DISCLOSURE = (

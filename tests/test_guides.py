@@ -309,7 +309,10 @@ class TestGuides:
         assert not problems, "\n".join(problems)
 
     @pytest.mark.parametrize(
-        "template", sorted(p.name for p in TEMPLATES.glob("*.html"))
+        "template",
+        sorted(
+            p.relative_to(TEMPLATES).as_posix() for p in TEMPLATES.glob("**/*.html")
+        ),
     )
     def test_no_written_step_numbers(self, template: str) -> None:
         """A template refers to each step by its name, never by a number."""
