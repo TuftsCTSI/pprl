@@ -17,6 +17,7 @@ from pprl import _commands
 from pprl._bundle import bundle_name
 from pprl._commands import (
     FILES,
+    HISTOGRAM,
     LINKAGE_REPORT,
     LINKAGES,
     PATIENTS,
@@ -37,7 +38,6 @@ from pprl._guides import (
 )
 from pprl._io import read_text
 from pprl._project import PROJECT_FILE, roles_sent_to
-from pprl._review import HISTOGRAM
 from pprl._shared import OUTBOX, RELEASE, log_name, outbox, owner_name
 from pprl._workspace import MARKER_NAME
 from pprl.cli import PROJECT_COMMANDS
@@ -160,6 +160,7 @@ def _known_files(project: dict, role: str, site: str) -> set[str]:
             *(site_files(s)["hashes"] for s in sites),
             outbox("merge", LINKAGES),
             outbox("coordinator", LINKAGE_REPORT),
+            outbox("coordinator", HISTOGRAM),
         }
     if role == "merge":
         return common | {
@@ -176,8 +177,8 @@ def _known_files(project: dict, role: str, site: str) -> set[str]:
         PROJECT_FILE,
         DEPLOYMENT_FILE,
         guide_name("coordinator"),
-        LINKAGE_REPORT,  # Saved from the linkage agent, for pprl review
-        HISTOGRAM,  # What pprl review draws
+        LINKAGE_REPORT,  # Saved from the linkage agent, for pprl inspect
+        HISTOGRAM,  # Saved from the linkage agent
         *(site_files(s)["public_key"] for s in sites),
         *(outbox(s, site_files(s)["secret"]) for s in sites),
         *sent,

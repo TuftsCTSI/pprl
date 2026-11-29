@@ -14,6 +14,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | Wrote {count:hash(es)} from {site} to {output}. |  |
 | Found {groups:group(s)} of linked records. Wrote {output}. |  |
 | Wrote {output}, the linkage report for the coordinator. It holds counts only. |  |
+| Wrote {output}, the report's histogram of best scores, for the coordinator. |  |
 | {first} and {second}: {count:record(s)} linked |  |
 | {first} and {second} linked {share:.0%} of the records of {smaller}, the smaller site. This can be right, if nearly every patient of one site is the other's too. |  |
 | {first} and {second}: roughly {share:.0%} of the linked pairs may be false, from the records with two or more candidates. |  |
@@ -422,12 +423,12 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | --- | --- |
 | pprl {version} · Privacy-Preserving Record Linkage |  |
 | {command} · {description} |  |
-| Cannot find {name} in this workspace. | Save the linkage report from the linkage agent in this workspace, under the name it has, {name}. |
-| {name} holds no linkage that pprl review can read. | Ask the linkage agent to send {name} again, as pprl link wrote it. |
+| {name} holds no linkage that pprl inspect can read. | Ask the linkage agent to send {name} again, as pprl link wrote it. |
 | Same secret: {first}-{second}, bit correlation {correlation:.2f}. |  |
 | Same secret: {first}-{second}, not checked (turned off). |  |
 | Same secret: {first}-{second}, not checked (too few records). |  |
 | Linked pairs: {first}-{second} {linked:,} ({first} {first_share:.1%}, {second} {second_share:.1%}). |  |
+| Linked pairs: {first}-{second} {linked:,} ({first} {first_share:.1%}, {second} {second_share:.1%}; expected {expected:.0%} of the smaller site). |  |
 | Best scores at each other site, {count:,} ({scope}): |  |
 | a sample, up to {sample:,} per site |  |
 | below {low:.2f} |  |
@@ -437,8 +438,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | False pairs, estimated: {first}-{second} {false:,} (95% range {low:,}-{high:,}). |  |
 | False pairs, estimated: {first}-{second} {false:,} (95% range {low:,} or more). |  |
 | False pairs, estimated: {first}-{second}, half or more of the linked pairs. |  |
-| From link: {text} |  |
-| Wrote {name}. |  |
+| Finding: {text} |  |
 | Records (≤{sample:,} per site, log scale) |  |
 | Threshold {threshold:.2f} |  |
 | Review band {low:.2f} to {high:.2f} |  |

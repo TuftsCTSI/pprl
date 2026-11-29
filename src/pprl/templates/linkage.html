@@ -30,13 +30,13 @@ $hashes_received
 <p>Never open or rename them: pprl refuses a file that was opened and saved. Then run:</p>
 <pre><code class="command">pprl link</code></pre>
 <p>pprl checks that it has every site's file, from this project's set of bundles, and links them. It writes $linkages_out, and says how many records it linked between each pair of sites. Read its warnings, and do what each says.</p>
-<p>It also writes $linkage_report_out, the linkage report: what pprl showed you about the linkage's quality, as counts only, with no record and no hash. To see what it holds, run <code class="command">pprl inspect</code> on it.</p>
+<p>It also writes $linkage_report_out, the linkage report: what pprl found about the linkage's quality, as counts only, with no record and no hash. To see what it holds, run <code class="command">pprl inspect</code> on it. Beside it, it writes $histogram_out, a histogram of the report's best scores.</p>
 
 <h2><span class="step">$step_send.</span> Send the linkage file and the linkage report</h2>
 <p>Send each file in your workspace's $outbox folder, as it is, over a secure channel. This is planned for around $time_link:</p>
 <ul>
 <li>$linkages_out, to the merge agent, $contact_merge;</li>
-<li>$linkage_report_out, to the coordinator, $contact.</li>
+<li>$linkage_report_out and $histogram_out, to the coordinator, $contact.</li>
 </ul>
 <p>Never send anything else from your workspace, and above all never send the hashes on. Then wait: $contact_name judges from the report whether the linkage is plausible, and tells you what to do next. Keep your workspace until then.</p>
 

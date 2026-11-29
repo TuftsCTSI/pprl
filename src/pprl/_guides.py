@@ -47,7 +47,7 @@ from anyascii import anyascii
 from . import _messages as msg
 from . import _wording
 from ._bundle import bundle_name
-from ._commands import FILES, LINKAGE_REPORT, ROLE_FILES, SITE
+from ._commands import FILES, HISTOGRAM, LINKAGE_REPORT, ROLE_FILES, SITE
 from ._config import load_config
 from ._dates import as_datetime
 from ._destroy import RECEIPTS, receipt_name
@@ -61,7 +61,6 @@ from ._project import (
     check_project,
     roles_sent_to,
 )
-from ._review import HISTOGRAM
 from ._rules import rendered
 from ._schema import field_types
 from ._shared import OUTBOX, RELEASE, Role, is_text, log_name, now, outbox, owner_name
@@ -478,7 +477,7 @@ def _values(
         values |= {
             "linkage_report": code(LINKAGE_REPORT, "file"),
             "histogram": code(HISTOGRAM, "file"),
-            "review": code("pprl review", "command"),
+            "inspect_report": code(f"pprl inspect {LINKAGE_REPORT}", "command"),
         }
     return values
 

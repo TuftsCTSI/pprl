@@ -390,48 +390,50 @@ pprl inspect outbox/merge/linkages.pprl
 
 `inspect` shows what the linkage file holds, and which hash files it was made from.
 
-`link` also writes `outbox/coordinator/linkage_report.pprl`, the linkage report: the same-secret check, the count of linked records for each pair of sites, the estimate of false pairs, the histogram of best scores, the expected overlap, and any findings, such as a pair of sites that linked no records. It holds counts only, never a record or a hash. Run `pprl inspect` on it to see what it holds.
+`link` also writes `outbox/coordinator/linkage_report.pprl`, the linkage report: the same-secret check, the count of linked records for each pair of sites, the estimate of false pairs, the histogram of best scores, the expected overlap, and any findings, such as a pair of sites that linked no records. It holds counts only, never a record or a hash. Run `pprl inspect` on it to see what it holds. Beside it, `link` draws the histogram of best scores as `outbox/coordinator/linkage_report.svg`.
 
 ## Step 20. Transfer: linkage → merge and coordinator
 
 > **Guide:** linkage guide, step 4.
 
-The linkage agent sends the linkage file to the merge agent, and the linkage report to the coordinator. The merge agent keeps the linkage file unopened until the go-ahead.
+The linkage agent sends the linkage file to the merge agent, and the linkage report and its histogram to the coordinator. The merge agent keeps the linkage file unopened until the go-ahead.
 
 From `build/walkthrough`, run:
 
 ```text
 cp linkage/outbox/merge/linkages.pprl merge/
 cp linkage/outbox/coordinator/linkage_report.pprl coordinator/
+cp linkage/outbox/coordinator/linkage_report.svg coordinator/
 ```
 
-## Step 21. Coordinator: reviews the linkage
+## Step 21. Coordinator: reads the linkage report
 
 > **Guide:** coordinator guide, step 6.
 
 In `coordinator`, run:
 
 ```text
-pprl review
+pprl inspect linkage_report.pprl
 ```
+
+`inspect` first describes the file, as it does any pprl file: its kind, project, bundle set, release, when it was written, and the hash files it was made from. Then it shows what the report holds, as a checklist:
 
 ```text
 [ OK ] Same secret: site_a-site_b, bit correlation 0.99.
-[NOTE] Linked pairs: site_a-site_b 100 (site_a 10.0%, site_b 10.0%).
+[NOTE] Linked pairs: site_a-site_b 100 (site_a 10.0%, site_b 10.0%; expected 20% of the smaller site).
 [NOTE] Best scores at each other site, 2,000 (every record):
        below 0.85             1,800   90.0%
        0.85-0.90 near miss        0    0.0%
        0.90-0.95 weak            12    0.6%
        0.95 and up              188    9.4%
 [NOTE] False pairs, estimated: site_a-site_b 0 (95% range 0-22).
-[ OK ] Warnings from link: none.
-[ OK ] Wrote linkage_report.svg.
+[ OK ] Findings: none.
 ```
 
-`review` reads `linkage_report.pprl`, summarizes it as a checklist, and saves a histogram of the best scores beside it, as `linkage_report.svg`. The coordinator uses these to judge whether the linkage looks plausible. Here:
+To see the histogram, open `linkage_report.svg` in a browser. The coordinator uses the checklist and the histogram to judge whether the linkage looks plausible. Here:
 
 - both sites used the same secret
-- 100 linked pairs, 10% of each site
+- 100 linked pairs, 10% of each site, against the 20% the coordinator guessed in `project.yml`
 - 1,800 best scores below the band: the 900 records at each site with no partner
 - 200 above the threshold: the 100 pairs, seen from each side
 - no near misses
@@ -439,7 +441,7 @@ pprl review
 
 The split of scores above the threshold may differ a little from run to run, since each run's secret is new.
 
-The coordinator's workspace still holds `outbox/linkage/linkage.pprl`, so `review` also checks the bundle set.
+`inspect` checks that the report belongs to this project. The coordinator's workspace still holds `outbox/linkage/linkage.pprl`, so `inspect` also checks the bundle set.
 
 ## Step 22. Linkage agent: destroys the workspace
 

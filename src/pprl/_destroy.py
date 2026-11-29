@@ -92,6 +92,8 @@ def known_names(marker: Marker | None, settings: dict | None) -> set:
     The names include the marker, the log and the bundle, the role's inputs
     and outputs, and the files the role receives. An upload is listed under
     its own name and also under the name the role that receives it gives it.
+    The coordinator's are its settings, and the linkage report and its
+    histogram, which it saves from the linkage agent.
     Each table's CSV file in a folder of tables is listed too. If the marker
     cannot be read, no role-specific names are included.
     """
@@ -100,7 +102,8 @@ def known_names(marker: Marker | None, settings: dict | None) -> set:
         return known
     known.add(marker.log_name)
     if marker.role == Role.COORDINATOR:
-        return known | {"project.yml", "deployment.yml"}
+        received = (FILES[key].named() for key in ("linkage_report", "histogram"))
+        return known | {"project.yml", "deployment.yml", *received}
     known.add(marker.bundle_name)
     settings = settings or {}
     files = ROLE_FILES[marker.role]

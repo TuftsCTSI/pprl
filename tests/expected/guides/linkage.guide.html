@@ -83,13 +83,13 @@
 <p>Never open or rename them: pprl refuses a file that was opened and saved. Then run:</p>
 <pre><code class="command">pprl link</code></pre>
 <p>pprl checks that it has every site's file, from this project's set of bundles, and links them. It writes <code class="file">outbox/merge/linkages.pprl</code>, and says how many records it linked between each pair of sites. Read its warnings, and do what each says.</p>
-<p>It also writes <code class="file">outbox/coordinator/linkage_report.pprl</code>, the linkage report: what pprl showed you about the linkage's quality, as counts only, with no record and no hash. To see what it holds, run <code class="command">pprl inspect</code> on it.</p>
+<p>It also writes <code class="file">outbox/coordinator/linkage_report.pprl</code>, the linkage report: what pprl found about the linkage's quality, as counts only, with no record and no hash. To see what it holds, run <code class="command">pprl inspect</code> on it. Beside it, it writes <code class="file">outbox/coordinator/linkage_report.svg</code>, a histogram of the report's best scores.</p>
 
 <h2><span class="step">4.</span> Send the linkage file and the linkage report</h2>
 <p>Send each file in your workspace's <code class="file">outbox/</code> folder, as it is, over a secure channel. This is planned for around 14:00 on Monday 16 November 2026:</p>
 <ul>
 <li><code class="file">outbox/merge/linkages.pprl</code>, to the merge agent, Max Example (<a href="mailto:max@example.org">max@example.org</a>);</li>
-<li><code class="file">outbox/coordinator/linkage_report.pprl</code>, to the coordinator, Jo Example (<a href="mailto:jo@example.org">jo@example.org</a>).</li>
+<li><code class="file">outbox/coordinator/linkage_report.pprl</code> and <code class="file">outbox/coordinator/linkage_report.svg</code>, to the coordinator, Jo Example (<a href="mailto:jo@example.org">jo@example.org</a>).</li>
 </ul>
 <p>Never send anything else from your workspace, and above all never send the hashes on. Then wait: Jo Example judges from the report whether the linkage is plausible, and tells you what to do next. Keep your workspace until then.</p>
 

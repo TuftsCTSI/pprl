@@ -251,12 +251,13 @@ def demo(size: str, *, messy: bool, keep: bool = False) -> None:
     print("\n== The linkage agent links the hash files")
     _pprl("linkage", "link")
     _pprl("linkage", "inspect", f"{OUTBOX}/merge/linkages.pprl")
-    print("\n== The coordinator reviews the linkage, from the linkage report")
-    shutil.copy(
-        PLAYGROUND / "linkage" / OUTBOX / "coordinator" / "linkage_report.pprl",
-        PLAYGROUND / "coordinator",
-    )
-    _pprl("coordinator", "review")
+    print("\n== The coordinator reads the linkage report")
+    for name in ("linkage_report.pprl", "linkage_report.svg"):
+        shutil.copy(
+            PLAYGROUND / "linkage" / OUTBOX / "coordinator" / name,
+            PLAYGROUND / "coordinator",
+        )
+    _pprl("coordinator", "inspect", "linkage_report.pprl")
     print("\n== The merge agent merges the sites' tables")
     shutil.copy(
         PLAYGROUND / "linkage" / OUTBOX / "merge" / "linkages.pprl",

@@ -112,15 +112,15 @@
 <p>Your own site's public key and secret file don't need sending: copy each between your two workspaces.</p>
 
 <h2><span class="step">6.</span> Review the linkage</h2>
-<p>The site participants send the hashes to the linkage agent, and keep the tables back. The linkage agent sends the linkage file to the merge agent, and you the linkage report, <code class="file">linkage_report.pprl</code>, expected around 14:00 on Monday 16 November 2026: what <code class="command">pprl link</code> found, as counts only, with no record and no hash. Save it in your workspace, under that name, without opening it, and run:</p>
-<pre><code class="command">pprl review</code></pre>
-<p>It shows what the linkage report holds, and writes a histogram of best scores beside it, <code class="file">linkage_report.svg</code>. Leave both in your workspace until the end of the project, when <code class="command">pprl destroy</code> deletes them (step 8). Judge from them whether the linkage is plausible:</p>
+<p>The site participants send the hashes to the linkage agent, and keep the tables back. The linkage agent sends the linkage file to the merge agent, and you the linkage report, <code class="file">linkage_report.pprl</code>, and its histogram of best scores, <code class="file">linkage_report.svg</code>, expected around 14:00 on Monday 16 November 2026: what <code class="command">pprl link</code> found, as counts only, with no record and no hash. Save both in your workspace, under those names, without opening the report, and run:</p>
+<pre><code class="command">pprl inspect linkage_report.pprl</code></pre>
+<p>It shows what the linkage report holds. Open the histogram in a browser. Leave both in your workspace until the end of the project, when <code class="command">pprl destroy</code> deletes them (step 8). Judge from them whether the linkage is plausible:</p>
 <ul>
 <li>each pair of sites: same secret, or not checked, and why (too few records, or <code class="file">project.yml</code> turns the check off);</li>
 <li>linked pairs near the overlap you expect;</li>
 <li>a clear gap at the threshold, with few near misses;</li>
 <li>an estimate of false pairs small enough for the study;</li>
-<li>each warning from <code class="command">pprl link</code> understood.</li>
+<li>each finding understood.</li>
 </ul>
 <p>If it is plausible, tell the linkage agent, Lee Example (<a href="mailto:lee@example.org">lee@example.org</a>), to delete every copy of the hashes, destroy the linkage workspace and send you the receipt. Save the receipt in your workspace, and read it: does anything in it suggest a problem with pprl, such as a step that was hard to follow or a bug worth reporting?</p>
 

@@ -34,14 +34,16 @@ folder itself. For site_a:
                         -> merged/<table>.csv
     linkage  link   site_X.hashes.pprl for every site
                         -> outbox/merge/linkages.pprl,
-                           outbox/coordinator/linkage_report.pprl
+                           outbox/coordinator/linkage_report.pprl,
+                           outbox/coordinator/linkage_report.svg
     merge    merge  linkages.pprl, site_X.tables.pprl for every site
                         -> outbox/site_X/site_X.merged.pprl for each
                            recipient site
 
 The coordinator writes the rest: each role's bundle and guide, in
 outbox/<role>/, and each site's secret, in outbox/<site>/. It saves the
-linkage report in its workspace, where pprl review reads it.
+linkage report and its histogram in its workspace, where pprl inspect reads
+the report.
 
 ``FILES`` names each file once, along with the role it is sent to. Each
 command names the files it reads and writes. Each role's files
@@ -88,9 +90,11 @@ PATIENTS = "patients.csv"
 TABLES = "tables"
 # The file the linkage agent writes and the merge agent receives.
 LINKAGES = file_name("linkages")
-# The file the linkage agent writes and the coordinator receives, for pprl
-# review.
+# The files the linkage agent writes and the coordinator receives: the
+# linkage report, for pprl inspect, and its histogram of best scores, beside
+# it.
 LINKAGE_REPORT = file_name("linkage_report")
+HISTOGRAM = Path(LINKAGE_REPORT).with_suffix(".svg").name
 # The placeholder for the site's name in the file names in FILES, and for
 # the site as the role a file is sent to.
 SITE = "{site}"
@@ -183,6 +187,7 @@ FILES = {
     "tables": File(file_name("tables", SITE), Role.MERGE),
     "linkages": File(LINKAGES, Role.MERGE),
     "linkage_report": File(LINKAGE_REPORT, Role.COORDINATOR),
+    "histogram": File(HISTOGRAM, Role.COORDINATOR),
     "merged": File(file_name("merged", SITE), SITE, recipients_only=True),
     "merged_folder": File("merged", folder=True),
 }
@@ -359,7 +364,7 @@ COMMANDS = {
         Role.LINKAGE,
         _link.link,
         ("hashes",),
-        ("linkages", "linkage_report"),
+        ("linkages", "linkage_report", "histogram"),
         lambda bundle: {
             "hashes": FILES["hashes"].each(sites=bundle["sites"]),
             "threshold": bundle["threshold"],
@@ -367,6 +372,7 @@ COMMANDS = {
             "expected_overlap": bundle["expected_overlap"],
             "output": _written("linkages", bundle),
             "report": _written("linkage_report", bundle),
+            "histogram": _written("histogram", bundle),
             "sites": bundle["sites"],
         },
         _link.STEPS,

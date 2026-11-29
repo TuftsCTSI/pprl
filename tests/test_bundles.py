@@ -390,8 +390,9 @@ class TestProjectCommands:
         role, commands = msg.HELP_GROUPS[1]
         line = next(line for line in output.splitlines() if line.startswith(role))
         assert line.split()[1:] == list(commands), output
-        for command in ("synth", "sweep", "bundles", "secrets", "guides", "review"):
+        for command in ("synth", "sweep", "bundles", "secrets", "guides"):
             assert command in commands, commands
+        assert "review" not in output, output
 
     def test_example_project(self, tmp_path: Path) -> None:
         """Pprl bundles accepts the example project.yml.

@@ -16,6 +16,7 @@ import pandas as pd
 import pytest
 
 from pprl import _bundle, _locking, _pprl_file
+from pprl import _messages as msg
 from pprl._commands import COMMANDS as ROLE_COMMANDS
 from pprl._config import read_config
 from pprl._guides import DEPLOYMENT_FILE
@@ -36,6 +37,7 @@ from tests.helpers import (
     RECIPIENTS,
     log_of,
     run_in,
+    shows,
     write_yaml,
 )
 
@@ -343,14 +345,16 @@ class TestProjects:
         project.upload(
             "linkage", linkage / "outbox" / "merge" / "linkages.pprl", "merge"
         )
-        project.upload(
-            "linkage",
-            linkage / "outbox" / "coordinator" / "linkage_report.pprl",
-            "coordinator",
-        )
-        project.download("coordinator", "linkage_report.pprl", coordinator)
-        project.run(coordinator, ["review"])
-        assert (coordinator / "linkage_report.svg").is_file(), "The histogram"
+        for name in ("linkage_report.pprl", "linkage_report.svg"):
+            project.upload(
+                "linkage", linkage / "outbox" / "coordinator" / name, "coordinator"
+            )
+            project.download("coordinator", name, coordinator)
+        output = project.run(coordinator, ["inspect", "linkage_report.pprl"])
+        assert shows(msg.REPORT_PAIR_EXPECTED, output), output
+        rc, output = run_in(coordinator, ["review"])
+        assert rc == 1, output
+        assert shows(msg.UNKNOWN_COMMAND, output), output
 
         merge = project.create("merge", "merge.pprl")
         project.download("merge", "linkages.pprl", merge)
@@ -397,6 +401,7 @@ class TestProjects:
             *((f"{site}.tables.pprl", site, "merge") for site in SITES),
             ("linkages.pprl", "linkage", "merge"),
             ("linkage_report.pprl", "linkage", "coordinator"),
+            ("linkage_report.svg", "linkage", "coordinator"),
             *((f"{site}.merged.pprl", "merge", site) for site in RECIPIENTS),
             *(
                 (

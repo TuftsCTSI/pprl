@@ -21,8 +21,8 @@ from anonlink.concurrency import split_to_chunks
 from anonlink.similarities import _dice as _dice_c
 from anonlink.solving import probabilistic_greedy_solve
 
+from . import _histogram, _pprl_file, _quality
 from . import _messages as msg
-from . import _pprl_file, _quality
 from ._inputs import (
     check_hash_files,
     check_number_in_range,
@@ -30,7 +30,7 @@ from ._inputs import (
     check_workers,
     checked_hash_files,
 )
-from ._io import display_name, for_writing_together
+from ._io import display_name, for_writing, for_writing_together
 from ._messages import Label
 from ._shared import LINKAGE_COLUMNS, SIMILARITY, STUDY_ID, Member
 from ._ui import (
@@ -339,6 +339,7 @@ def link(
     sites: list[str] | None = None,
     *,
     report: str | None = None,
+    histogram: str | None = None,
     secret_check: bool = True,
     expected_overlap: float | None = None,
     provenance: dict | None = None,
@@ -369,8 +370,12 @@ def link(
     report : str, optional
         Output filename for the linkage report. With it, link writes what
         it found around the threshold, and its findings, to the report's
-        ``quality`` member, for pprl review. The report holds only counts,
+        ``quality`` member, for pprl inspect. The report holds only counts,
         never a record. A sweep does not report.
+    histogram : str, optional
+        Output filename for the histogram of the report's best scores, an
+        SVG file. Link writes it only with ``report``, and writes both or
+        neither.
     secret_check : bool, optional
         Whether a reporting link runs the same-secret check first. The
         linkage agent's bundle says; a project that uses ``record_salt``
@@ -409,11 +414,7 @@ def link(
     linkages_file_path = check_output(
         ctx, Label.OUTPUT_FILE, "output", output, output_folder
     )
-    report_path = None
-    if report is not None:
-        report_path = check_output(
-            ctx, Label.REPORT_FILE, "report", report, output_folder
-        )
+    report_path, histogram_path = _report_outputs(ctx, report, histogram, output_folder)
     hash_files = check_hash_files(ctx, hashes, data_folder, sites, provenance)
     if ctx.conclude():
         return 1
@@ -457,7 +458,9 @@ def link(
             expected_overlap=expected_overlap,
         )
     step(msg.STEP_WRITING_LINKAGE)
-    written = [p for p in (linkages_file_path, report_path) if p is not None]
+    written = [
+        p for p in (linkages_file_path, report_path, histogram_path) if p is not None
+    ]
     with for_writing_together(*written):
         _pprl_file.write(
             linkages_file_path,
@@ -466,24 +469,70 @@ def link(
             provenance=provenance,
             inputs=files,
         )
-        if report_path is not None and quality is not None:
-            _pprl_file.write(
-                report_path,
-                "linkage_report",
-                {Member.QUALITY: quality},
-                provenance=provenance,
-                inputs=files,
+        if quality is not None:
+            _write_report(
+                (report_path, histogram_path), quality, provenance, inputs=files
             )
     finish_progress()
     ok_user(
         msg.WROTE_LINKAGES(groups=len(groups), output=display_name(linkages_file_path))
     )
-    if report_path is not None:
-        ok_user(msg.WROTE_LINKAGE_REPORT(output=display_name(report_path)))
+    for path, wrote in (
+        (report_path, msg.WROTE_LINKAGE_REPORT),
+        (histogram_path, msg.WROTE_HISTOGRAM),
+    ):
+        if path is not None:
+            ok_user(wrote(output=display_name(path)))
     _report_pairs(linked, site_values)
     if quality is not None:
         _log_quality(quality)
     return 0
+
+
+def _report_outputs(
+    ctx: ValidationContext,
+    report: str | None,
+    histogram: str | None,
+    output_folder: Path | str,
+) -> tuple[Path | None, Path | None]:
+    """Check where the linkage report and its histogram go, if link writes them.
+
+    The histogram is written only with the report.
+    """
+    if report is None:
+        return None, None
+    report_path = check_output(ctx, Label.REPORT_FILE, "report", report, output_folder)
+    if histogram is None:
+        return report_path, None
+    return report_path, check_output(
+        ctx, Label.HISTOGRAM_FILE, "histogram", histogram, output_folder
+    )
+
+
+def _write_report(
+    paths: tuple[Path | None, Path | None],
+    quality: dict,
+    provenance: dict,
+    *,
+    inputs: list[_pprl_file.PprlFile],
+) -> None:
+    """Write the linkage report, and its histogram if it has a path, to ``paths``.
+
+    The report holds ``quality``, and names its ``inputs``, the hash files.
+    """
+    report_path, histogram_path = paths
+    if report_path is None:  # Only a reporting link has a quality.
+        raise AssertionError
+    _pprl_file.write(
+        report_path,
+        "linkage_report",
+        {Member.QUALITY: quality},
+        provenance=provenance,
+        inputs=inputs,
+    )
+    if histogram_path is not None:
+        with for_writing(histogram_path) as handle:
+            handle.write(_histogram.histogram_svg(quality))
 
 
 def _check_secrets(
@@ -664,7 +713,7 @@ def _report_pairs(linked: list, sites: list[str]) -> None:
 def _log_quality(quality: dict) -> None:
     """Write the [INFO] lines for what link found to the linkage agent's own log.
 
-    They are for troubleshooting. pprl review reads the same figures from the
+    They are for troubleshooting. pprl inspect reads the same figures from the
     linkage report, never from the log.
     """
     for line in _quality.info_lines(quality):

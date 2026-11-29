@@ -15,13 +15,13 @@ import pytest
 from bitarray import bitarray
 from clkhash.serialization import deserialize_bitarray
 
-from pprl import _hash, _link, _pprl_file, _quality, _ui
+from pprl import _hash, _histogram, _link, _pprl_file, _quality, _ui
 from pprl import _messages as msg
 from pprl._bundle import bundle_name
+from pprl._commands import HISTOGRAM
 from pprl._io import read_text
 from pprl._link import _comparing, best_scores
 from pprl._pprl_file import file_name
-from pprl._review import HISTOGRAM
 from pprl._shared import outbox
 from tests.helpers import (
     HASH_SIZES,
@@ -228,7 +228,8 @@ def _linked(tmp_path: Path, *, report: bool, shared: int = 490) -> PprlFile:
     """Link two synthetic sites' hashes, and return the linkage file.
 
     Each site has ``shared`` patients in common, and 10 of its own. With
-    ``report``, link also writes its linkage report (see ``_reported``).
+    ``report``, link also writes its linkage report (see ``_reported``) and
+    its histogram.
     """
     synthesize_sites(tmp_path, two_site_scenario(shared=shared, only_a=10, only_b=10))
     assert hash_both_sites(tmp_path) == [0, 0]
@@ -238,6 +239,7 @@ def _linked(tmp_path: Path, *, report: bool, shared: int = 490) -> PprlFile:
         output=file_name("linkages"),
         sites=list(SITES),
         report=REPORT if report else None,
+        histogram=HISTOGRAM if report else None,
         expected_overlap=0.2 if report else None,
         provenance=provenance(),
         **call_kwargs(tmp_path),
@@ -300,13 +302,36 @@ class TestLinkageFile:
             assert "[WARN]" not in output, output
             assert not shows(msg.LINK_MOST, output), output
 
+    def test_histogram(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Link writes the report's histogram beside it, as SVG, holding counts only.
+
+        It is drawn from the report alone, which holds no record, so it holds
+        no study id. It holds no hash of either site.
+        """
+        _linked(tmp_path, report=True)
+        assert shows(msg.WROTE_HISTOGRAM, capsys.readouterr().out)
+        svg = ET.parse(tmp_path / HISTOGRAM).getroot()  # noqa: S314 (pprl wrote it)
+        assert svg.tag == "{http://www.w3.org/2000/svg}svg", svg.tag
+        drawn = read_text(tmp_path / HISTOGRAM)
+        assert drawn == _histogram.histogram_svg(_reported(tmp_path))
+        assert msg.HISTOGRAM_RECORDS(sample=_quality.SAMPLE) in drawn
+        assert "10,000" not in drawn
+        for site in SITES:
+            hashes = _pprl_file.read(tmp_path / file_name("hashes", site))
+            for value in hashes.members["hashes"]["hash"]:
+                assert str(value) not in drawn, "A hash"
+
     def test_without_report(self, tmp_path: Path) -> None:
         """Without a report (as in a sweep), link writes no linkage report.
 
-        The linkage file still gives each group's strength.
+        Nor does it write a histogram. The linkage file still gives each
+        group's strength.
         """
         linkage = _linked(tmp_path, report=False)
         assert not (tmp_path / REPORT).exists()
+        assert not (tmp_path / HISTOGRAM).exists()
         assert "similarity" in linkage.members["linkages"].columns
 
     def test_merge(self, tmp_path: Path) -> None:
@@ -523,6 +548,7 @@ class TestSameSecret:
             output=file_name("linkages"),
             sites=list(SITES),
             report=REPORT,
+            histogram=HISTOGRAM,
             provenance=provenance(),
             **call_kwargs(cleaned),
         )
@@ -533,6 +559,7 @@ class TestSameSecret:
         assert not shows(msg.LINKED_PAIR, captured.out), "Nothing was compared"
         assert not (cleaned / file_name("linkages")).exists()
         assert not (cleaned / REPORT).exists()
+        assert not (cleaned / HISTOGRAM).exists()
         for site in SITES:
             (cleaned / file_name("hashes", site)).unlink()
 
@@ -543,7 +570,7 @@ class TestSameSecret:
 
         With `record_salt`, the check fails even with one secret, so link
         stops. Turned off, link compares the sites, keeps no correlation, and
-        pprl review says the check did not run.
+        pprl inspect of the report says the check did not run.
         """
         for site in SITES:
             assert (
@@ -585,77 +612,82 @@ class TestSameSecret:
             (cleaned / name).unlink()
         make_workspace(tmp_path, role="coordinator")
         _save_report(tmp_path, quality)
-        rc, output = run_in(tmp_path, ["review"])
+        rc, output = run_in(tmp_path, ["inspect", REPORT])
         assert rc == 0, output
-        assert shows(msg.REVIEW_SECRET_OFF, output), output
-        assert not shows(msg.REVIEW_SAME_SECRET, output), output
+        assert shows(msg.REPORT_SECRET_OFF, output), output
+        assert not shows(msg.REPORT_SAME_SECRET, output), output
 
 
-def _review_refused(folder: Path, says: Message | str) -> str:
-    """Run pprl review in ``folder``, and check that it is refused.
+def _inspect_refused(folder: Path, says: Message | str) -> str:
+    """Run pprl inspect on the linkage report in ``folder``, and check it is refused.
 
     The output shows ``says`` and follows the rules for messages. Return the
     output.
     """
-    rc, output = run_in(folder, ["review"])
+    rc, output = run_in(folder, ["inspect", REPORT])
     assert rc == 1, output
     assert shows(says, output), output
     assert not style_problems(output, rejected=True), output
+    assert not shows(msg.REPORT_PAIR_EXPECTED, output), "No checklist"
     return output
 
 
-class TestReview:
-    """Pprl review's checklist and histogram, from the linkage report."""
+def _linkage_bundle(folder: Path, set_id: str) -> None:
+    """Leave the linkage agent's bundle, of the set ``set_id``, in the outbox."""
+    bundle = folder / outbox("linkage", bundle_name("linkage"))
+    bundle.parent.mkdir(parents=True)
+    _pprl_file.write(
+        bundle,
+        "bundle",
+        {"settings": {"name": "Test project"}},
+        provenance={**provenance(), "set": set_id},
+        role="linkage",
+    )
+
+
+class TestInspectReport:
+    """Pprl inspect's checklist of a linkage report."""
 
     def test_checklist(self, tmp_path: Path) -> None:
-        """Pprl review shows the checklist and draws the histogram.
+        """Pprl inspect shows the report's checklist, and writes nothing.
 
-        Each checklist item comes from the linkage report. The single
-        histogram uses a log scale, and is written as an SVG beside the report.
+        Each item comes from the linkage report: the linked pairs beside the
+        expected overlap, and each finding as a [WARN] line with no fix.
         """
-        make_workspace(tmp_path, role="coordinator")
-        _save_report(tmp_path)
-        rc, output = run_in(tmp_path, ["review"])
-        assert rc == 0, output
-        for message in (
-            msg.REVIEW_SAME_SECRET,
-            msg.REVIEW_PAIR,
-            msg.REVIEW_BEST,
-            msg.REVIEW_FALSE_OPEN,
-            msg.REVIEW_WARNING,
-            msg.REVIEW_WROTE,
-        ):
-            assert shows(message, output), (message, output)
-        for text in (
-            "bit correlation 1.00",
-            "site_a-site_b 120 (site_a 12.0%, site_b 6.0%)",
-            "Best scores at each other site, 115",
-            "site_a-site_b 7 (95% range 2 or more)",
-            "scored just above the threshold",
-        ):
-            assert text in " ".join(output.split()), (text, output)
-        svg = ET.parse(tmp_path / HISTOGRAM).getroot()  # noqa: S314 (pprl wrote it)
-        assert svg.tag == "{http://www.w3.org/2000/svg}svg", svg.tag
-        drawn = read_text(tmp_path / HISTOGRAM)
-        assert msg.REVIEW_RECORDS(sample=_quality.SAMPLE) in drawn
-        assert "10,000" not in drawn
-
-    def test_inspect(self, tmp_path: Path) -> None:
-        """Pprl inspect shows what a linkage report holds, as review does."""
         make_workspace(tmp_path, role="coordinator")
         _save_report(tmp_path)
         rc, output = run_in(tmp_path, ["inspect", REPORT])
         assert rc == 0, output
         assert msg.FILE_KINDS["linkage_report"] in output, output
-        for message in (msg.REVIEW_SAME_SECRET, msg.REVIEW_PAIR, msg.REVIEW_FALSE_OPEN):
+        for message in (
+            msg.REPORT_SAME_SECRET,
+            msg.REPORT_PAIR_EXPECTED,
+            msg.REPORT_BEST,
+            msg.REPORT_FALSE_OPEN,
+            msg.REPORT_FINDING,
+        ):
             assert shows(message, output), (message, output)
+        for text in (
+            "bit correlation 1.00",
+            (
+                "site_a-site_b 120 (site_a 12.0%, site_b 6.0%; expected 20% of "
+                "the smaller site)"
+            ),
+            "Best scores at each other site, 115",
+            "site_a-site_b 7 (95% range 2 or more)",
+            "[WARN] Finding:",
+            "scored just above the threshold",
+        ):
+            assert text in " ".join(output.split()), (text, output)
+        assert "[IDEA]" not in output, output
+        assert "To fix" not in output, output
         assert not (tmp_path / HISTOGRAM).exists(), "Inspect writes nothing"
 
     def test_unchecked_and_mostly_false(self, tmp_path: Path) -> None:
-        """Review plainly says what it could not find.
+        """Inspect plainly says what the report could not find.
 
-        A check that could not run, an estimate with no answer, and the lack of
-        warnings are each stated.
+        A check that could not run, an estimate with no answer, an overlap
+        that was not expected, and the lack of findings are each stated.
         """
         make_workspace(tmp_path, role="coordinator")
         quality = _quality_found()
@@ -674,54 +706,80 @@ class TestReview:
             "near": {},
         }
         quality["pairs"].append(unchecked)
+        quality |= {"expected_overlap": None, "findings": []}
         _save_report(tmp_path, quality)
-        rc, output = run_in(tmp_path, ["review"])
+        rc, output = run_in(tmp_path, ["inspect", REPORT])
         assert rc == 0, output
-        assert shows(msg.REVIEW_SECRET_UNCHECKED, output), output
-        assert shows(msg.REVIEW_MOSTLY_FALSE, output), output
+        assert shows(msg.REPORT_SECRET_UNCHECKED, output), output
+        assert shows(msg.REPORT_MOSTLY_FALSE, output), output
+        assert shows(msg.REPORT_PAIR, output), output
+        assert not shows(msg.REPORT_PAIR_EXPECTED, output), output
+        assert shows(msg.REPORT_NO_FINDINGS, output), output
 
-    def test_nothing_to_review(self, tmp_path: Path) -> None:
-        """Pprl review says when the report is missing, or not this project's.
-
-        It never overwrites an existing histogram.
-        """
+    def test_other_project(self, tmp_path: Path) -> None:
+        """A report from another project is refused, with no checklist."""
         make_workspace(tmp_path, role="coordinator")
-        _review_refused(tmp_path, msg.REVIEW_NOT_FOUND)
         _pprl_file.write(
             tmp_path / REPORT,
             "linkage_report",
             {"quality": _quality_found()},
             provenance={**provenance(), "project": str(uuid.uuid4())},
         )
-        _review_refused(tmp_path, msg.FILE_OTHER_PROJECT)
-        assert not (tmp_path / HISTOGRAM).exists(), "A refused run draws nothing"
-        (tmp_path / REPORT).unlink()
-        _save_report(tmp_path)
-        assert run_in(tmp_path, ["review"])[0] == 0
-        drawn = (tmp_path / HISTOGRAM).read_bytes()
-        rc, output = run_in(tmp_path, ["review"])
-        assert rc == 1, "Never replaced"
-        assert not style_problems(output, rejected=True), output
-        assert (tmp_path / HISTOGRAM).read_bytes() == drawn
+        _inspect_refused(tmp_path, msg.FILE_OTHER_PROJECT)
 
     def test_other_set(self, tmp_path: Path) -> None:
-        """A report from another set of bundles than the linkage agent's is refused."""
+        """A report from another set of bundles than the linkage agent's is refused.
+
+        The set is checked only while the linkage agent's bundle is still
+        in the coordinator's outbox.
+        """
         make_workspace(tmp_path, role="coordinator")
-        bundle = tmp_path / outbox("linkage", bundle_name("linkage"))
-        bundle.parent.mkdir(parents=True)
-        _pprl_file.write(
-            bundle,
-            "bundle",
-            {"settings": {"name": "Test project"}},
-            provenance={**provenance(), "set": str(uuid.uuid4())},
-            role="linkage",
-        )
         _save_report(tmp_path)
-        _review_refused(tmp_path, msg.FILE_OTHER_SET)
-        assert not (tmp_path / HISTOGRAM).exists(), "A refused run draws nothing"
+        assert run_in(tmp_path, ["inspect", REPORT])[0] == 0, "No bundle to check"
+        _linkage_bundle(tmp_path, str(uuid.uuid4()))
+        _inspect_refused(tmp_path, msg.FILE_OTHER_SET)
+
+    def test_same_set(self, tmp_path: Path) -> None:
+        """A report from the linkage agent's own set of bundles is shown."""
+        make_workspace(tmp_path, role="coordinator")
+        _linkage_bundle(tmp_path, provenance()["set"])
+        _save_report(tmp_path)
+        rc, output = run_in(tmp_path, ["inspect", REPORT])
+        assert rc == 0, output
+        assert shows(msg.REPORT_SAME_SECRET, output), output
+
+    def test_linkage_workspace(self, tmp_path: Path) -> None:
+        """In the linkage agent's workspace, the report must be of its bundle's set."""
+        make_workspace(tmp_path, role="linkage")
+        _save_report(tmp_path)
+        rc, output = run_in(tmp_path, ["inspect", REPORT])
+        assert rc == 0, output
+        (tmp_path / REPORT).unlink()
+        _pprl_file.write(
+            tmp_path / REPORT,
+            "linkage_report",
+            {"quality": _quality_found()},
+            provenance={**provenance(), "set": str(uuid.uuid4())},
+        )
+        _inspect_refused(tmp_path, msg.FILE_OTHER_SET)
+
+    def test_unreadable(self, tmp_path: Path) -> None:
+        """A report whose quality pprl cannot read is refused, as sent wrongly."""
+        make_workspace(tmp_path, role="coordinator")
+        _save_report(tmp_path, {"pairs": []})
+        _inspect_refused(tmp_path, msg.REPORT_UNREADABLE)
+
+    def test_review_is_gone(self, tmp_path: Path) -> None:
+        """Pprl review is an unknown command, in the coordinator's workspace too."""
+        make_workspace(tmp_path, role="coordinator")
+        _save_report(tmp_path)
+        rc, output = run_in(tmp_path, ["review"])
+        assert rc == 1, output
+        assert shows(msg.UNKNOWN_COMMAND, output), output
+        assert not (tmp_path / HISTOGRAM).exists()
 
     def test_end_to_end(self, tmp_path: Path) -> None:
-        """What link reports is what pprl review reads, from a real run.
+        """What link reports is what pprl inspect reads, from a real run.
 
         The sites are just large enough for the same-secret check.
         """
@@ -734,6 +792,7 @@ class TestReview:
         coordinator = tmp_path / "coordinator"
         make_workspace(coordinator, role="coordinator")
         shutil.copy(tmp_path / REPORT, coordinator / REPORT)
-        rc, output = run_in(coordinator, ["review"])
+        rc, output = run_in(coordinator, ["inspect", REPORT])
         assert rc == 0, output
-        assert shows(msg.REVIEW_SAME_SECRET, output), output
+        assert shows(msg.REPORT_SAME_SECRET, output), output
+        assert shows(msg.REPORT_PAIR_EXPECTED, output), output

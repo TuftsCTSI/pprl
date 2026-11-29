@@ -219,7 +219,6 @@ OUTSIDE_GRID = {
     "init": "test_init.py: makes the workspace the grid's cases run in",
     "destroy": "test_destroy.py: deletes the workspace, after a prompt",
     "secrets": "test_locking.py: reads the public keys the sites' init wrote",
-    "review": "test_strength.py: reads the linkage report that link wrote",
 }
 
 _TAKES = {

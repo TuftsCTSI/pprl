@@ -30,7 +30,7 @@ from . import (
     _init,
     _pprl_file,
     _project,
-    _review,
+    _quality,
     _sweep,
     _wording,
 )
@@ -43,7 +43,7 @@ from ._io import display_name, validated_file_path, workspace
 from ._messages import Kind, Label
 from ._metrics import hash_bits
 from ._runs import guarded, in_workspace, prepare_terminal
-from ._shared import RELEASE, Member, UserFacingError
+from ._shared import RELEASE, Member, Role, UserFacingError, outbox
 from ._ui import (
     ValidationContext,
     colored,
@@ -73,9 +73,9 @@ if TYPE_CHECKING:
 
 # The commands on the project, which the coordinator runs. Each reads its
 # config under a fixed name in the workspace, and takes no file argument:
-# synth reads synth.yml, sweep reads sweep.yml, bundles reads project.yml,
-# guides reads deployment.yml and review reads linkage_report.pprl.
-PROJECT_COMMANDS = ("synth", "sweep", "bundles", "secrets", "guides", "review")
+# synth reads synth.yml, sweep reads sweep.yml, bundles reads project.yml
+# and guides reads deployment.yml.
+PROJECT_COMMANDS = ("synth", "sweep", "bundles", "secrets", "guides")
 SYNTH_CONFIG = "synth.yml"
 SWEEP_CONFIG = "sweep.yml"
 # Besides those and the commands on data, there are the
@@ -84,16 +84,20 @@ SWEEP_CONFIG = "sweep.yml"
 _COMMANDS = (*ROLE_COMMANDS, *PROJECT_COMMANDS, "inspect", "init", "destroy")
 
 
-def run_inspect(file_name: str) -> int:
-    """Describe a file in the workspace.
+def run_inspect(file_name: str, marker: Marker) -> int:
+    """Describe a file in the workspace, whose marker is ``marker``.
 
     For a pprl file, show what kind it is, whose it is, its project, bundle
     set and release, when it was written, and each member's rows and
-    columns. Also show a hash file's bits, a bundle's settings, and what a
-    linkage report found, as pprl review shows it. A key or a locked secret
-    is never shown, and an encrypted table shows only its name. For a CSV
-    file, show its rows and columns. There is no way to turn a pprl file
-    back into CSV.
+    columns. Also show a hash file's bits, a bundle's settings, and a
+    linkage report's checklist (see ``_quality.show_checklist``). A key or
+    a locked secret is never shown, and an encrypted table shows only its
+    name. For a CSV file, show its rows and columns. There is no way to turn
+    a pprl file back into CSV.
+
+    A linkage report must belong to this workspace's project and bundle set
+    (see ``_report_provenance``). Any other pprl file is described whatever
+    its project.
 
     The file's name is text the user supplied, and every message marks it
     that way, so that the log withholds it.
@@ -108,6 +112,13 @@ def run_inspect(file_name: str) -> int:
     if _pprl_file.is_pprl_file(path):
         try:
             pprl_file = _pprl_file.read(path, check_release=False, supplied=True)
+            if pprl_file.header["kind"] == "linkage_report":
+                _pprl_file.read(
+                    path,
+                    check_release=False,
+                    supplied=True,
+                    **_report_provenance(marker, workspace()),
+                )
         except _pprl_file.PprlFileError as e:
             return ctx.fail_once(Label.INSPECT_FILE, str(e))
         finish_progress()
@@ -117,10 +128,10 @@ def run_inspect(file_name: str) -> int:
         if pprl_file.header["kind"] == "linkage_report":
             show()
             try:
-                _review.show_checklist(pprl_file.members[Member.QUALITY])
+                _quality.show_checklist(pprl_file.members[Member.QUALITY])
             except KeyError, TypeError, ValueError:
                 return fail(
-                    msg.REVIEW_UNREADABLE(name=display_name(path, supplied=True))
+                    msg.REPORT_UNREADABLE(name=display_name(path, supplied=True))
                 )
         return 0
     file_path, df = check_input_csv(
@@ -148,6 +159,24 @@ def run_inspect(file_name: str) -> int:
         ]
     )
     return 0
+
+
+def _report_provenance(marker: Marker, folder: Path) -> dict:
+    """Return the project and bundle set that a linkage report must belong to.
+
+    The project is the workspace's. The set is that of the workspace's own
+    bundle or, in the coordinator's workspace, which has none, that of the
+    linkage agent's bundle in the outbox. The coordinator may have deleted
+    that bundle once it was sent: then the set is not checked.
+    """
+    bundle_set = marker.bundle_set
+    if bundle_set is None:
+        path = folder / outbox(Role.LINKAGE, _bundle.bundle_name(Role.LINKAGE))
+        try:
+            bundle_set = _pprl_file.read_header(path)["set"]
+        except FileNotFoundError, _pprl_file.PprlFileError:
+            bundle_set = None
+    return {"project": marker.project, "set_id": bundle_set}
 
 
 def _show_settings(settings: dict) -> None:
@@ -583,8 +612,10 @@ def _run(
         with _wording.for_settings_writer():
             return _run_project_command(args, marker, workspace())
     if args.command == "inspect":
+        if marker is None:  # Never: main runs this only in a workspace.
+            raise AssertionError
         with progress("inspect", ((msg.STEP_READING_FILE, 1),)):
-            return run_inspect(args.file)
+            return run_inspect(args.file, marker)
     if args.command == "destroy":
         return _destroy.destroy()
     if is_workspace(workspace()):
@@ -614,8 +645,5 @@ def _run_project_command(args: argparse.Namespace, marker: Marker, folder: Path)
     if args.command == "secrets":
         with progress("secrets", ((msg.STEP_LOCKING_SECRETS, 1),)):
             return _project.write_secrets(marker, folder)
-    if args.command == "guides":
-        with progress("guides", ((msg.STEP_WRITING_GUIDES, 1),)):
-            return _guides.write_guides(folder)
-    with progress("review", ((msg.STEP_READING_REPORT, 1),)):
-        return _review.review(marker.project, folder)
+    with progress("guides", ((msg.STEP_WRITING_GUIDES, 1),)):
+        return _guides.write_guides(folder)

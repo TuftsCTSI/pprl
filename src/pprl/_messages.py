@@ -63,6 +63,9 @@ WROTE_LINKAGES = Message("Found {groups:group(s)} of linked records. Wrote {outp
 WROTE_LINKAGE_REPORT = Message(
     "Wrote {output}, the linkage report for the coordinator. It holds counts only."
 )
+WROTE_HISTOGRAM = Message(
+    "Wrote {output}, the report's histogram of best scores, for the coordinator."
+)
 # What link found for each pair of sites.
 LINKED_PAIR = Message("{first} and {second}: {count:record(s)} linked")
 # Findings about a linkage, which link writes into the linkage report for the
@@ -1614,6 +1617,7 @@ class Label:
     SCENARIO_CONTENT = "scenario content"
     OUTPUT_FILE = "output file"
     REPORT_FILE = "report file"
+    HISTOGRAM_FILE = "histogram file"
     OUTPUT_FOLDER = "output folder"
     FLAGGED_FILE = "flagged file"
     STUDY_IDS_COLUMNS = "study_ids columns"
@@ -1663,7 +1667,6 @@ class Label:
     LINKAGES_FILE = "linkages file"
     MERGED_FILE = "merged dataset file"
     TABLES_FILE = "tables file"
-    LINKAGE_REPORT = "linkage report"
     TABLES = "tables"
     OUTPUT = "output"
     SETTINGS = "settings"
@@ -1731,7 +1734,6 @@ STEP_READING_FILE = "Reading file"
 STEP_WRITING_BUNDLES = "Writing bundles"
 STEP_LOCKING_SECRETS = "Locking secrets"
 STEP_WRITING_GUIDES = "Writing guides"
-STEP_READING_REPORT = "Reading report"
 STEP_DELETING = "Deleting files"
 
 # Labels for inspect.
@@ -1765,7 +1767,7 @@ HELP_TITLE = Message("pprl {version} · Privacy-Preserving Record Linkage")
 # role runs them. Every role runs the workspace's commands.
 HELP_GROUPS = (
     ("Workspace", ("init", "inspect <file>", "destroy")),
-    ("Coordinator", ("synth", "sweep", "bundles", "secrets", "guides", "review")),
+    ("Coordinator", ("synth", "sweep", "bundles", "secrets", "guides")),
     ("Site", ("select", "clean", "hash", "pack", "unpack")),
     ("Linkage", ("link",)),
     ("Merge", ("merge",)),
@@ -1781,7 +1783,6 @@ HELP_DESCRIPTIONS = {
     "bundles": "Write every role's bundle from project.yml",
     "secrets": "Lock a new secret to each site's public key",
     "guides": "Write every role's guide from project.yml and deployment.yml",
-    "review": "Check a linkage, from the linkage agent's report",
     "select": "Filter and validate data files for merging",
     "clean": "Filter and validate patient identifiers for hashing",
     "hash": "Hash a set of patient identifiers",
@@ -1844,7 +1845,6 @@ HELP_FILES = {
         "project.yml and deployment.yml",
         "every other role's guide, in outbox/<role>/, and coordinator.guide.html",
     ),
-    "review": ("linkage_report.pprl", "linkage_report.svg, beside it"),
     "destroy": (
         "this workspace, to list its files",
         "a receipt in this folder, once every other file is deleted",
@@ -1862,48 +1862,47 @@ HELP_EXAMPLES = {
     "default": Message("pprl {command}"),
 }
 
-# Text for review.
-REVIEW_NOT_FOUND = Message(
-    "Cannot find {name} in this workspace.",
-    "Save the linkage report from the linkage agent in this workspace, under the "
-    "name it has, {name}.",
-)
-REVIEW_UNREADABLE = Message(
-    "{name} holds no linkage that pprl review can read.",
+# What pprl inspect shows of a linkage report.
+REPORT_UNREADABLE = Message(
+    "{name} holds no linkage that pprl inspect can read.",
     "Ask the linkage agent to send {name} again, as pprl link wrote it.",
 )
-REVIEW_SAME_SECRET = Message(
+REPORT_SAME_SECRET = Message(
     "Same secret: {first}-{second}, bit correlation {correlation:.2f}."
 )
-REVIEW_SECRET_OFF = Message("Same secret: {first}-{second}, not checked (turned off).")
-REVIEW_SECRET_UNCHECKED = Message(
+REPORT_SECRET_OFF = Message("Same secret: {first}-{second}, not checked (turned off).")
+REPORT_SECRET_UNCHECKED = Message(
     "Same secret: {first}-{second}, not checked (too few records)."
 )
-REVIEW_PAIR = Message(
+REPORT_PAIR = Message(
     "Linked pairs: {first}-{second} {linked:,} ({first} {first_share:.1%}, "
     "{second} {second_share:.1%})."
 )
-REVIEW_BEST = Message("Best scores at each other site, {count:,} ({scope}):")
-REVIEW_ALL = "every record"
-REVIEW_SAMPLED = Message("a sample, up to {sample:,} per site")
-REVIEW_BELOW = Message("below {low:.2f}")
-REVIEW_NEAR = Message("{low:.2f}-{threshold:.2f} near miss")
-REVIEW_WEAK = Message("{threshold:.2f}-{high:.2f} weak")
-REVIEW_ABOVE = Message("{high:.2f} and up")
-REVIEW_FALSE = Message(
+REPORT_PAIR_EXPECTED = Message(
+    "Linked pairs: {first}-{second} {linked:,} ({first} {first_share:.1%}, "
+    "{second} {second_share:.1%}; expected {expected:.0%} of the smaller site)."
+)
+REPORT_BEST = Message("Best scores at each other site, {count:,} ({scope}):")
+REPORT_ALL = "every record"
+REPORT_SAMPLED = Message("a sample, up to {sample:,} per site")
+REPORT_BELOW = Message("below {low:.2f}")
+REPORT_NEAR = Message("{low:.2f}-{threshold:.2f} near miss")
+REPORT_WEAK = Message("{threshold:.2f}-{high:.2f} weak")
+REPORT_ABOVE = Message("{high:.2f} and up")
+REPORT_FALSE = Message(
     "False pairs, estimated: {first}-{second} {false:,} (95% range {low:,}-{high:,})."
 )
-REVIEW_FALSE_OPEN = Message(
+REPORT_FALSE_OPEN = Message(
     "False pairs, estimated: {first}-{second} {false:,} (95% range {low:,} or more)."
 )
-REVIEW_MOSTLY_FALSE = Message(
+REPORT_MOSTLY_FALSE = Message(
     "False pairs, estimated: {first}-{second}, half or more of the linked pairs."
 )
-REVIEW_NO_WARNINGS = "Warnings from link: none."
-REVIEW_WARNING = Message("From link: {text}")
-REVIEW_WROTE = Message("Wrote {name}.")
-REVIEW_TITLE = "Best scores, every site"
-REVIEW_SCORE = "Dice similarity"
-REVIEW_RECORDS = Message("Records (≤{sample:,} per site, log scale)")
-REVIEW_THRESHOLD = Message("Threshold {threshold:.2f}")
-REVIEW_BAND = Message("Review band {low:.2f} to {high:.2f}")
+REPORT_NO_FINDINGS = "Findings: none."
+REPORT_FINDING = Message("Finding: {text}")
+# The text of the histogram that link draws beside the linkage report.
+HISTOGRAM_TITLE = "Best scores, every site"
+HISTOGRAM_SCORE = "Dice similarity"
+HISTOGRAM_RECORDS = Message("Records (≤{sample:,} per site, log scale)")
+HISTOGRAM_THRESHOLD = Message("Threshold {threshold:.2f}")
+HISTOGRAM_BAND = Message("Review band {low:.2f} to {high:.2f}")

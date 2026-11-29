@@ -27,8 +27,11 @@ Before comparing anything, link stops if two sites hashed with different
 secrets (see ``bit_correlations``).
 
 The sample's best scores are kept as a single histogram with bins of
-width BIN, combining all sites. ``pprl review`` reads the linkage report and
-draws it alongside the other linkage details.
+width BIN, combining all sites, which link also draws (see _histogram).
+
+``pprl inspect`` shows what a linkage report holds as a checklist (see
+``show_checklist``), for the coordinator to judge whether the linkage is
+plausible. It decides nothing itself.
 """
 
 import itertools
@@ -39,6 +42,7 @@ import numpy as np
 
 from . import _messages as msg
 from . import _wording
+from ._ui import info_block, note_user, ok_user, warn_user
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
@@ -362,7 +366,7 @@ def info_lines(quality: dict) -> list:
     """Write the [INFO] lines for a linkage's ``quality``.
 
     They go to the linkage agent's own log, for troubleshooting. ``pprl
-    review`` reads the linkage report instead.
+    inspect`` reads the linkage report instead.
     """
     low, high = quality["review_band"]
     lines = [msg.INFO_LINK_BAND(threshold=quality["threshold"], low=low, high=high)]
@@ -397,3 +401,116 @@ def info_lines(quality: dict) -> list:
     for finding in quality["findings"]:
         lines.append(msg.INFO_LINK_WARNING(text=finding))
     return lines
+
+
+def show_checklist(quality: dict) -> None:
+    """Show a linkage report's checklist, in the same order as the coordinator's guide.
+
+    Each finding is a [WARN] line with no fix: it may show a problem, but
+    stops nothing.
+    """
+    for pair in quality["pairs"]:
+        _show_secret(quality, pair)
+    expected = quality.get("expected_overlap")
+    for pair in quality["pairs"]:
+        first, second = pair["sites"]
+        linked = pair["linked"]
+        first_records = pair["records"][first]
+        second_records = pair["records"][second]
+        shares = {
+            "first": first,
+            "second": second,
+            "linked": linked,
+            "first_share": linked / first_records if first_records else 0,
+            "second_share": linked / second_records if second_records else 0,
+        }
+        if expected is None:
+            note_user(msg.REPORT_PAIR(**shares))
+        else:
+            note_user(msg.REPORT_PAIR_EXPECTED(**shares, expected=float(expected)))
+    heading, rows = _best_scores(quality)
+    note_user(heading)
+    info_block(rows)
+    for pair in quality["pairs"]:
+        _show_false(pair)
+    for finding in quality["findings"]:
+        warn_user(msg.REPORT_FINDING(text=finding))
+    if not quality["findings"]:
+        ok_user(msg.REPORT_NO_FINDINGS)
+
+
+def _show_secret(quality: dict, pair: dict) -> None:
+    """Show what the same-secret check found for a pair of sites."""
+    first, second = pair["sites"]
+    correlation = pair["bit_correlation"]
+    if not quality["secret_check"]:
+        note_user(msg.REPORT_SECRET_OFF(first=first, second=second))
+    elif correlation is None:
+        note_user(msg.REPORT_SECRET_UNCHECKED(first=first, second=second))
+    else:
+        ok_user(
+            msg.REPORT_SAME_SECRET(
+                first=first, second=second, correlation=float(correlation)
+            )
+        )
+
+
+def _show_false(pair: dict) -> None:
+    """Show the estimate of false pairs for a pair of sites, with its 95% range."""
+    first, second = pair["sites"]
+    false = pair["false"]
+    if false["estimate"] is None:
+        note_user(msg.REPORT_MOSTLY_FALSE(first=first, second=second))
+        return
+    shown = msg.REPORT_FALSE if false["high"] is not None else msg.REPORT_FALSE_OPEN
+    note_user(
+        shown(
+            first=first,
+            second=second,
+            false=false["estimate"],
+            low=false["low"],
+            high=false["high"],
+        )
+    )
+
+
+def _best_scores(quality: dict) -> tuple[str, list[tuple[str, str]]]:
+    """Return the heading and rows of a table of best scores around the review band.
+
+    Each row gives a range of scores, its count and its share. The "and up"
+    row is left out when the review band reaches 1, since it would always be
+    empty.
+    """
+    counts = quality["best"]
+    low, high = quality["review_band"]
+    threshold = quality["threshold"]
+    total = sum(counts)
+    edges = [0, _bin(low), _bin(threshold), _bin(high), len(counts)]
+    labels = [
+        msg.REPORT_BELOW(low=low),
+        msg.REPORT_NEAR(low=low, threshold=threshold),
+        msg.REPORT_WEAK(threshold=threshold, high=high),
+        msg.REPORT_ABOVE(high=high),
+    ]
+    rows = []
+    for label, (start, end) in zip(labels, itertools.pairwise(edges), strict=True):
+        count = sum(counts[start:end])
+        rows.append((label, f"{count:>7,}  {count / (total or 1):>6.1%}"))
+    if high >= 1.0:
+        rows.pop()
+    every = all(
+        near["sample"] == pair["records"][site]
+        for pair in quality["pairs"]
+        for site, near in pair["near"].items()
+    )
+    scope = msg.REPORT_ALL if every else msg.REPORT_SAMPLED(sample=SAMPLE)
+    return msg.REPORT_BEST(count=total, scope=scope), rows
+
+
+def _bin(score: float) -> int:
+    """Return the bin a score falls in. A score of 1 returns the last bin's end.
+
+    >>> _bin(0.75), _bin(1.0)
+    (75, 100)
+    """
+    return math.floor(score / BIN + 1e-9)
