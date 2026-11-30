@@ -1,19 +1,14 @@
-"""Draw the histogram of a linkage's best scores, as text and as an SVG file.
+"""Draw the histogram of a linkage's best scores, as text.
 
 The histogram shows the best scores of up to _quality.SAMPLE records per
 site, all sites together, on a log scale. It is drawn from the linkage's
 best scores alone, so it holds counts only.
 
-pprl link writes the text histogram to the integration agent's log, after
-the linkage summary, and the receipt carries it to the coordinator (see
+pprl link writes it to the integration agent's log, after the linkage
+summary, and the receipt carries it to the coordinator (see
 ``histogram_text``). Each row is a range of scores, drawn as a bar of
 Unicode block characters, with its count. The rows around the review band
 are one bin wide, and the rest _COARSE bins wide.
-
-pprl link also writes the SVG beside the linkage report, linkage_report.svg
-beside linkage_report.pprl, for the coordinator. The threshold is drawn as a
-line, and the review band is shaded. pprl writes the SVG itself from a few
-rectangles, lines and labels, so it needs no plotting library.
 """
 
 import math
@@ -21,16 +16,6 @@ import math
 from . import _messages as msg
 from . import _quality
 
-# The figure's size and the margins around its axes, in pixels.
-WIDTH, HEIGHT = 720, 360
-LEFT, RIGHT, TOP, BOTTOM = 64, 20, 56, 48
-# Colors for the bars, the review band, the threshold, and the text and axes.
-BAR_COLOR, BAND_COLOR, THRESHOLD_COLOR, INK = (
-    "#2b5a9e",
-    "#f0b46a",
-    "#c0392b",
-    "#1d1d1f",
-)
 # The bottom of the log scale. It is below 1, so a bin with one record still
 # gets a visible bar.
 FLOOR = 0.5
@@ -134,121 +119,3 @@ def _bar(count: int, decades: int) -> str:
     share = (math.log10(count) - math.log10(FLOOR)) / (decades - math.log10(FLOOR))
     eighths = max(1, round(TEXT_WIDTH * 8 * share))
     return "█" * (eighths // 8) + _EIGHTHS[eighths % 8].strip()
-
-
-def histogram_svg(quality: dict) -> str:
-    """Draw an SVG histogram of a linkage's best scores, from its ``quality``."""
-    counts = [int(count) for count in quality["best"]]
-    band_low, band_high = (float(edge) for edge in quality["review_band"])
-    threshold = float(quality["threshold"])
-    low = _lowest(band_low, counts)
-    left, top = LEFT, TOP
-    width, height = WIDTH - LEFT - RIGHT, HEIGHT - TOP - BOTTOM
-    decades = _decades(counts)
-
-    def x(score: float) -> float:
-        return left + width * (score - low) / (1.0 - low)
-
-    def y(count: int) -> float:
-        share = (math.log10(count) - math.log10(FLOOR)) / (decades - math.log10(FLOOR))
-        return top + height * (1 - share)
-
-    def label(text_x: float, text_y: float, text: str, extra: str = "") -> str:
-        return (
-            f'<text x="{text_x:.1f}" y="{text_y:.1f}" fill="{INK}"{extra}>{text}</text>'
-        )
-
-    bottom = top + height
-    parts = [
-        (
-            f'<rect x="{x(band_low):.1f}" y="{top}" '
-            f'width="{x(band_high) - x(band_low):.1f}" height="{height}" '
-            f'fill="{BAND_COLOR}" fill-opacity="0.3"/>'
-        ),
-    ]
-    for i, count in enumerate(counts):
-        edge = i * _quality.BIN
-        if count and edge >= low - _quality.BIN / 2:
-            parts.append(
-                f'<rect x="{x(edge):.1f}" y="{y(count):.1f}" '
-                f'width="{x(edge + _quality.BIN) - x(edge):.1f}" '
-                f'height="{bottom - y(count):.1f}" fill="{BAR_COLOR}"/>'
-            )
-    parts += [
-        (
-            f'<line x1="{x(threshold):.1f}" y1="{top}" x2="{x(threshold):.1f}" '
-            f'y2="{bottom}" stroke="{THRESHOLD_COLOR}" stroke-width="1.5"/>'
-        ),
-        (
-            f'<path d="M{left},{top} V{bottom} H{left + width}" fill="none" '
-            f'stroke="{INK}"/>'
-        ),
-        label(left, 22, msg.HISTOGRAM_TITLE, ' font-size="14" font-weight="600"'),
-        label(
-            left,
-            40,
-            f"{msg.HISTOGRAM_THRESHOLD(threshold=threshold)} · "
-            f"{msg.HISTOGRAM_BAND(low=band_low, high=band_high)}",
-        ),
-        label(
-            left + width / 2,
-            bottom + 38,
-            msg.HISTOGRAM_SCORE,
-            ' text-anchor="middle"',
-        ),
-        (
-            f'<text transform="translate(16,{top + height / 2:.1f}) rotate(-90)" '
-            f'text-anchor="middle" fill="{INK}">'
-            f"{msg.HISTOGRAM_RECORDS(sample=_quality.SAMPLE)}</text>"
-        ),
-    ]
-    for tick in _ticks(low):
-        parts.append(
-            label(x(tick), bottom + 18, f"{tick:.2f}", ' text-anchor="middle"')
-        )
-    for decade in range(decades + 1):
-        parts.append(
-            label(left - 6, y(10**decade) + 4, f"{10**decade:,}", ' text-anchor="end"')
-        )
-    return "\n".join(
-        [
-            (
-                f'<svg xmlns="http://www.w3.org/2000/svg" width="{WIDTH}" '
-                f'height="{HEIGHT}" viewBox="0 0 {WIDTH} {HEIGHT}" '
-                'font-family="system-ui, sans-serif" font-size="11">'
-            ),
-            f'<rect width="{WIDTH}" height="{HEIGHT}" fill="white"/>',
-            *parts,
-            "</svg>",
-            "",
-        ]
-    )
-
-
-def _lowest(band_low: float, counts: list[int]) -> float:
-    """Return where the axis starts.
-
-    The axis starts just below the lowest score found, or at the review band,
-    whichever is lower.
-    >>> _lowest(0.75, [0] * 60 + [3] + [0] * 39)
-    0.58
-    """
-    first = next((i for i, count in enumerate(counts) if count), 100)
-    return max(0.0, round(min(band_low, first * _quality.BIN) - 0.02, 2))
-
-
-# Axes up to this length (in score units) get a tick every 0.05. Longer axes
-# get a tick every 0.1.
-_SHORT_AXIS = 0.3
-
-
-def _ticks(low: float) -> list:
-    """Return the tick marks for an axis from ``low`` to 1.
-
-    Ticks are every 0.05, or every 0.1 on a long axis.
-
-    >>> _ticks(0.78)
-    [0.8, 0.85, 0.9, 0.95, 1.0]
-    """
-    step = 5 if 1.0 - low <= _SHORT_AXIS else 10
-    return [n / 100 for n in range(0, 101, step) if n / 100 >= low - 1e-9]

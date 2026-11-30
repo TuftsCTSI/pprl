@@ -22,15 +22,15 @@ $hashes_received
 </ul>
 <p>Once every site's hashes are in, run:</p>
 <pre><code class="command">pprl link</code></pre>
-<p>pprl writes each site's linkage file, the linkage report, $linkage_report_out, and its histogram, $histogram_out. Then it deletes the hash files from your workspace. Delete each from its channel too, including the service's own trash and version history.</p>
+<p>pprl writes each site's linkage file. Then it deletes the hash files from your workspace. Delete each from its channel too, including the service's own trash and version history.</p>
 
-<h2><span class="step">$step_send_linkage.</span> Send the linkage files and the linkage report</h2>
+<h2><span class="step">$step_send_linkage.</span> Send the linkage files</h2>
 <p>Send each site's linkage file, as it is, to its site's participant, over a secure channel:</p>
 <table>
 <tr><th>To</th><th>Contact</th><th>File</th></tr>
 $linkage_sends
 </table>
-<p>Send $linkage_report_out and $histogram_out to the coordinator, $contact, over a secure channel. Send nothing else.</p>
+<p>Send nothing else.</p>
 <p>Delete every copy of the hash files outside your workspace, emptying deleted items. Keep your workspace until the end of the project, so that a site can be sent its linkage file again.</p>
 
 <h2><span class="step">$step_merge.</span> Merge the sites' tables</h2>
@@ -58,7 +58,7 @@ $merged_sends
 <p><strong>Do not run $destroy until $contact_name tells you that the project's transfers are complete.</strong> Then delete every copy outside your workspace of a file you sent or received, emptying deleted items:</p>
 <ul>
 <li>the hashes and the sites' tables;</li>
-<li>the linkage files, the linkage report and the merged dataset;</li>
+<li>the linkage files and the merged dataset;</li>
 <li>any in your downloads folder or in messages.</li>
 </ul>
 <p>Then, in your workspace, run:</p>

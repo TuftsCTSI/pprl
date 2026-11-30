@@ -62,19 +62,13 @@ WROTE_LINKAGES = Message(
     "Found {groups:group(s)} of linked records. Wrote each site's linkage file: "
     "{names}."
 )
-WROTE_LINKAGE_REPORT = Message(
-    "Wrote {output}, the linkage report for the coordinator. It holds counts only."
-)
-WROTE_HISTOGRAM = Message(
-    "Wrote {output}, the report's histogram of best scores, for the coordinator."
-)
 # Link deletes every site's hashes once its outputs are written.
 DELETED_HASHES = Message("Deleted every site's hashes from the workspace: {names}.")
 HASHES_LEFT = Message(
     "Could not delete {names}, which hold a site's hashes.",
     "Close any program that has them open, and delete them permanently.",
 )
-# Findings about a linkage, which link writes into the linkage report for the
+# Findings about a linkage, which link writes into the linkage summary for the
 # coordinator, who weighs them. They stop nothing, so they have no fix.
 LINK_MOST = Message(
     "{first} and {second} linked {share:.0%} of the records of {smaller}, the "
@@ -719,7 +713,6 @@ FILE_KINDS = {
     "hashes": "hash file",
     "tables": "packed tables file",
     "linkage": "linkage file",
-    "linkage_report": "linkage report",
     "merged": "merged dataset file",
 }
 _SEND_AGAIN = (
@@ -1612,8 +1605,6 @@ class Label:
     SCENARIO = "scenario"
     SCENARIO_CONTENT = "scenario content"
     OUTPUT_FILE = "output file"
-    REPORT_FILE = "report file"
-    HISTOGRAM_FILE = "histogram file"
     OUTPUT_FOLDER = "output folder"
     FLAGGED_FILE = "flagged file"
     STUDY_IDS_COLUMNS = "study_ids columns"
@@ -1859,14 +1850,10 @@ HELP_EXAMPLES = {
     "default": Message("pprl {command}"),
 }
 
-# What pprl inspect shows of a linkage report. pprl link writes the same
-# checklist to the integration agent's log, after this heading, for the
-# coordinator, who reads it in the receipt.
+# The linkage summary, a checklist that pprl link writes to the integration
+# agent's log only, after this heading. The receipt carries it to the
+# coordinator.
 LINKAGE_SUMMARY = "Linkage summary, for the coordinator:"
-REPORT_UNREADABLE = Message(
-    "{name} holds no linkage that pprl inspect can read.",
-    "Ask the integration agent to send {name} again, as pprl link wrote it.",
-)
 REPORT_SAME_SECRET = Message(
     "Same secret: {first}-{second}, bit correlation {correlation:.2f}."
 )
@@ -1904,12 +1891,6 @@ REPORT_RARE = Message(
     "Rare combinations of sites, each shared by fewer than {limit} groups: "
     "{combinations:,}, holding {groups:,} groups."
 )
-# The text of the histogram that link draws beside the linkage report.
-HISTOGRAM_TITLE = "Best scores, every site"
-HISTOGRAM_SCORE = "Dice similarity"
-HISTOGRAM_RECORDS = Message("Records (≤{sample:,} per site, log scale)")
-HISTOGRAM_THRESHOLD = Message("Threshold {threshold:.2f}")
-HISTOGRAM_BAND = Message("Review band {low:.2f} to {high:.2f}")
 # The text histogram that link writes to the integration agent's log, after
 # the linkage summary.
 HISTOGRAM_TEXT_TITLE = (

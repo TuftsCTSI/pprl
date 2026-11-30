@@ -1,14 +1,13 @@
 """Test how strong a linkage is: weak pairs, near misses and findings.
 
-The linkage report holds these around the threshold, within the project's
+The linkage summary holds these around the threshold, within the project's
 review band.
 Only `threshold` decides which records link. The review band only reports.
 """
 
-import shutil
-import uuid
+import contextlib
 from typing import TYPE_CHECKING
-from xml.etree import ElementTree as ET
+from unittest import mock
 
 import numpy as np
 import pytest
@@ -17,12 +16,8 @@ from clkhash.serialization import deserialize_bitarray
 
 from pprl import _hash, _histogram, _link, _pprl_file, _quality
 from pprl import _messages as msg
-from pprl._bundle import bundle_name
-from pprl._commands import HISTOGRAM
-from pprl._io import read_text
 from pprl._link import _comparing, best_scores
 from pprl._pprl_file import file_name
-from pprl._shared import outbox
 from pprl._ui import TEXT_COLUMN, held
 from tests.helpers import (
     HASH_SIZES,
@@ -38,16 +33,17 @@ from tests.helpers import (
     provenance,
     run_in,
     shows,
+    strip_ansi,
     synthesize_sites,
     two_site_scenario,
 )
 from tests.test_usability import style_problems
 
 if TYPE_CHECKING:
+    from collections.abc import Generator
     from pathlib import Path
 
     from pprl._pprl_file import PprlFile
-    from pprl._wording import Message
 
 pytestmark = pytest.mark.quality
 
@@ -242,18 +238,14 @@ class TestBestScores:
             assert np.allclose(found, expected), f"{workers} worker(s), {chunk}"
 
 
-REPORT = file_name("linkage_report")
-
-
 def _linked(
-    tmp_path: Path, *, report: bool, shared: int = 490, delete_hashes: bool = False
+    tmp_path: Path, *, summary: bool, shared: int = 490, delete_hashes: bool = False
 ) -> list[PprlFile]:
     """Link two synthetic sites' hashes, and return each site's linkage file.
 
     Each site has ``shared`` patients in common, and 10 of its own. With
-    ``report``, link also writes its linkage report (see ``_reported``) and
-    its histogram. With ``delete_hashes``, link deletes the hashes, as pprl
-    link does.
+    ``summary``, link also logs the linkage summary (see ``_summarized``).
+    With ``delete_hashes``, link deletes the hashes, as pprl link does.
     """
     synthesize_sites(tmp_path, two_site_scenario(shared=shared, only_a=10, only_b=10))
     assert hash_both_sites(tmp_path) == [0, 0]
@@ -262,9 +254,8 @@ def _linked(
         threshold=0.95,
         outputs=linkage_names(),
         sites=list(SITES),
-        report=REPORT if report else None,
-        histogram=HISTOGRAM if report else None,
-        expected_overlap=0.2 if report else None,
+        summary=summary,
+        expected_overlap=0.2 if summary else None,
         provenance=provenance(),
         delete_hashes=delete_hashes,
         **call_kwargs(tmp_path),
@@ -273,48 +264,55 @@ def _linked(
     return [_pprl_file.read(tmp_path / name) for name in linkage_names()]
 
 
-def _reported(folder: Path) -> dict:
-    """Return the ``quality`` of the linkage report in ``folder``."""
-    report = _pprl_file.read(folder / REPORT, "linkage_report")
-    return report.members["quality"]
+@contextlib.contextmanager
+def _summaries() -> Generator[list[dict]]:
+    """Collect the ``quality`` of each linkage summary that link logs in the block."""
+    found = []
+    real = _link._log_quality
+
+    def logged(quality: dict) -> None:
+        found.append(quality)
+        real(quality)
+
+    with mock.patch.object(_link, "_log_quality", logged):
+        yield found
 
 
-def _save_report(folder: Path, quality: dict | None = None) -> None:
-    """Save a linkage report in the coordinator's workspace ``folder``.
+def _summarized(tmp_path: Path, *, shared: int = 490) -> dict:
+    """Link as ``_linked`` does, with a summary, and return its ``quality``."""
+    with _summaries() as found:
+        _linked(tmp_path, summary=True, shared=shared)
+    [quality] = found
+    return quality
 
-    It is as the integration agent sends it, for this workspace's project.
-    """
-    _pprl_file.write(
-        folder / REPORT,
-        "linkage_report",
-        {"quality": quality or _quality_found()},
-        provenance=provenance(),
-    )
+
+def _checklist(quality: dict, capsys: pytest.CaptureFixture[str]) -> str:
+    """Show the checklist of ``quality``, and return what it shows, without colors."""
+    capsys.readouterr()
+    _quality.show_checklist(quality)
+    return strip_ansi(capsys.readouterr().out)
 
 
 class TestLinkageFile:
-    """The groups each site's linkage file keeps, and the quality the report keeps."""
+    """The groups each site's linkage file keeps, and the quality link finds."""
 
     def test_groups_and_quality(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """Each linkage file gives its study_ids' groups; the report, what link found.
+        """Each linkage file gives its study_ids' groups; the summary, what link found.
 
-        No linkage file holds a strength or a quality, and the report no
-        record. Link links nearly every record of each site here, which is a
-        finding in the report, never a warning at link.
+        No linkage file holds a strength or a quality. Link links nearly every
+        record of each site here, which is a finding in the summary, never a
+        warning shown at link. Link writes no file for the coordinator.
         """
-        files = _linked(tmp_path, report=True)
+        quality = _summarized(tmp_path)
+        files = [_pprl_file.read(tmp_path / name) for name in linkage_names()]
         for linkage in files:
             assert list(linkage.members) == ["linkage"]
             rows = linkage.members["linkage"]
             assert list(rows.columns) == ["study_id", "group_id"], "No strength"
-        report = _pprl_file.read(tmp_path / REPORT, "linkage_report")
-        assert list(report.members) == ["quality"], "Counts only"
-        for linkage in files:
-            assert report.header["project"] == linkage.header["project"]
-            assert report.header["set"] == linkage.header["set"]
-        quality = _reported(tmp_path)
+        assert not (tmp_path / "outbox" / "coordinator").exists(), "No report"
+        assert not list(tmp_path.glob("*report*")), "No report"
         assert quality["review_band"] == [0.9, 1.0]
         [pair] = quality["pairs"]
         assert pair["linked"] == linked_groups(tmp_path)["group_id"].nunique()
@@ -335,15 +333,16 @@ class TestLinkageFile:
         The summary is the checklist that pprl inspect shows of the report.
         Every line of the histogram fits in 80 columns, and none holds a hash.
         """
-        with held() as lines:
-            _linked(tmp_path, report=True)
+        with held() as lines, _summaries() as found:
+            _linked(tmp_path, summary=True)
+        [quality] = found
         shown = capsys.readouterr().out
         logged = "\n".join(lines)
         with held() as checklist:
-            _quality.show_checklist(_reported(tmp_path))
+            _quality.show_checklist(quality)
         capsys.readouterr()
         assert "\n".join(checklist) in logged, logged
-        histogram = _histogram.histogram_text(_reported(tmp_path))
+        histogram = _histogram.histogram_text(quality)
         assert histogram.split("\n")[0] in logged, logged
         for text in (msg.LINKAGE_SUMMARY, msg.HISTOGRAM_TEXT_TITLE):
             assert shows(text, logged), logged
@@ -391,36 +390,15 @@ class TestLinkageFile:
             high=0.95,
         )
 
-    def test_histogram(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        """Link writes the report's histogram beside it, as SVG, holding counts only.
+    def test_without_summary(self, tmp_path: Path) -> None:
+        """Without a summary (as in a sweep), link logs no linkage summary.
 
-        It is drawn from the report alone, which holds no record, so it holds
-        no study id. It holds no hash of either site.
+        It still writes each site's linkage file.
         """
-        _linked(tmp_path, report=True)
-        assert shows(msg.WROTE_HISTOGRAM, capsys.readouterr().out)
-        svg = ET.parse(tmp_path / HISTOGRAM).getroot()  # noqa: S314 (pprl wrote it)
-        assert svg.tag == "{http://www.w3.org/2000/svg}svg", svg.tag
-        drawn = read_text(tmp_path / HISTOGRAM)
-        assert drawn == _histogram.histogram_svg(_reported(tmp_path))
-        assert msg.HISTOGRAM_RECORDS(sample=_quality.SAMPLE) in drawn
-        assert "10,000" not in drawn
-        for site in SITES:
-            hashes = _pprl_file.read(tmp_path / file_name("hashes", site))
-            for value in hashes.members["hashes"]["hash"]:
-                assert str(value) not in drawn, "A hash"
-
-    def test_without_report(self, tmp_path: Path) -> None:
-        """Without a report (as in a sweep), link writes no linkage report.
-
-        Nor does it write a histogram. It still writes each site's linkage
-        file.
-        """
-        files = _linked(tmp_path, report=False)
-        assert not (tmp_path / REPORT).exists()
-        assert not (tmp_path / HISTOGRAM).exists()
+        with held() as lines, _summaries() as found:
+            files = _linked(tmp_path, summary=False)
+        assert not found
+        assert not shows(msg.LINKAGE_SUMMARY, "\n".join(lines)), lines
         assert [linkage.header["site"] for linkage in files] == list(SITES)
         for site in SITES:
             assert (tmp_path / file_name("hashes", site)).is_file(), (
@@ -434,11 +412,11 @@ class TestLinkageFile:
 
         It says so in one line, and every output stays.
         """
-        _linked(tmp_path, report=True, delete_hashes=True)
+        _linked(tmp_path, summary=True, delete_hashes=True)
         captured = capsys.readouterr()
         for site in SITES:
             assert not (tmp_path / file_name("hashes", site)).exists(), site
-        for name in (*linkage_names(), REPORT, HISTOGRAM):
+        for name in linkage_names():
             assert (tmp_path / name).is_file(), name
         assert shows(msg.DELETED_HASHES, captured.out), captured.out
         assert not style_problems(captured.out, rejected=False), captured.out
@@ -463,7 +441,7 @@ class TestLinkageFile:
             real(path)
 
         monkeypatch.setattr(_link, "remove", in_use)
-        _linked(tmp_path, report=True, delete_hashes=True)
+        _linked(tmp_path, summary=True, delete_hashes=True)
         captured = capsys.readouterr()
         assert (tmp_path / kept).is_file()
         assert not (tmp_path / file_name("hashes", SITES[1])).exists()
@@ -477,15 +455,15 @@ class TestLinkageFile:
         """A linkage whose combination of sites is rare is counted, not stopped.
 
         The two sites share 5 patients, fewer than RARE_COMBINATION, so link
-        counts their combination in the report, and warns of nothing.
+        counts their combination in the summary, and warns of nothing.
         """
-        _linked(tmp_path, report=True, shared=5)
-        assert _reported(tmp_path)["rare_combinations"] == {
+        quality = _summarized(tmp_path, shared=5)
+        assert quality["rare_combinations"] == {
             "combinations": 1,
             "groups": linked_groups(tmp_path)["group_id"].nunique(),
         }
         captured = capsys.readouterr()
-        assert not shows(msg.REPORT_RARE, captured.out), "Only inspect shows it"
+        assert not shows(msg.REPORT_RARE, captured.out), "Logged only"
 
 
 class TestFalsePairs:
@@ -682,8 +660,7 @@ class TestSameSecret:
             threshold=0.95,
             outputs=linkage_names(),
             sites=list(SITES),
-            report=REPORT,
-            histogram=HISTOGRAM,
+            summary=True,
             provenance=provenance(),
             delete_hashes=True,
             **call_kwargs(cleaned),
@@ -693,20 +670,18 @@ class TestSameSecret:
         assert shows(msg.LINK_OTHER_SECRET, captured.err), captured.err
         assert shows(msg.NOTHING_WRITTEN, captured.err), captured.err
         assert not any((cleaned / name).exists() for name in linkage_names())
-        assert not (cleaned / REPORT).exists()
-        assert not (cleaned / HISTOGRAM).exists()
         assert not shows(msg.DELETED_HASHES, captured.out), "Nothing is deleted"
         for site in SITES:
             (cleaned / file_name("hashes", site)).unlink()  # Each is still there
 
     def test_turned_off(
-        self, cleaned: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+        self, cleaned: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         """A bundle can turn the check off, for sites that salt each record.
 
         With `record_salt`, the check fails even with one secret, so link
         stops. Turned off, link compares the sites, keeps no correlation, and
-        pprl inspect of the report says the check did not run.
+        the summary says the check did not run.
         """
         for site in SITES:
             assert (
@@ -723,78 +698,41 @@ class TestSameSecret:
                 == 0
             )
         capsys.readouterr()
-        for secret_check in (True, False):
-            rc = _link.link(
-                hashes=[file_name("hashes", s) for s in SITES],
-                threshold=0.95,
-                outputs=linkage_names(),
-                sites=list(SITES),
-                report=REPORT,
-                secret_check=secret_check,
-                provenance=provenance(),
-                **call_kwargs(cleaned),
-            )
-            captured = capsys.readouterr()
-            assert rc == (1 if secret_check else 0), captured.err
-            assert shows(msg.LINK_OTHER_SECRET, captured.err) == secret_check
-        quality = _reported(cleaned)
+        with _summaries() as found:
+            for secret_check in (True, False):
+                rc = _link.link(
+                    hashes=[file_name("hashes", s) for s in SITES],
+                    threshold=0.95,
+                    outputs=linkage_names(),
+                    sites=list(SITES),
+                    summary=True,
+                    secret_check=secret_check,
+                    provenance=provenance(),
+                    **call_kwargs(cleaned),
+                )
+                captured = capsys.readouterr()
+                assert rc == (1 if secret_check else 0), captured.err
+                assert shows(msg.LINK_OTHER_SECRET, captured.err) == secret_check
+        [quality] = found
         assert quality["secret_check"] is False
         assert quality["pairs"][0]["bit_correlation"] is None
-        for name in (
-            *linkage_names(),
-            REPORT,
-            *(file_name("hashes", s) for s in SITES),
-        ):
+        for name in (*linkage_names(), *(file_name("hashes", s) for s in SITES)):
             (cleaned / name).unlink()
-        make_workspace(tmp_path, role="coordinator")
-        _save_report(tmp_path, quality)
-        rc, output = run_in(tmp_path, ["inspect", REPORT])
-        assert rc == 0, output
+        output = _checklist(quality, capsys)
         assert shows(msg.REPORT_SECRET_OFF, output), output
         assert not shows(msg.REPORT_SAME_SECRET, output), output
 
 
-def _inspect_refused(folder: Path, says: Message | str) -> str:
-    """Run pprl inspect on the linkage report in ``folder``, and check it is refused.
+class TestChecklist:
+    """The linkage summary's checklist."""
 
-    The output shows ``says`` and follows the rules for messages. Return the
-    output.
-    """
-    rc, output = run_in(folder, ["inspect", REPORT])
-    assert rc == 1, output
-    assert shows(says, output), output
-    assert not style_problems(output, rejected=True), output
-    assert not shows(msg.REPORT_PAIR_EXPECTED, output), "No checklist"
-    return output
+    def test_checklist(self, capsys: pytest.CaptureFixture[str]) -> None:
+        """The checklist shows each item of what link found.
 
-
-def _agent_bundle(folder: Path, set_id: str) -> None:
-    """Leave the integration agent's bundle, of the set ``set_id``, in the outbox."""
-    bundle = folder / outbox("integration", bundle_name("integration"))
-    bundle.parent.mkdir(parents=True)
-    _pprl_file.write(
-        bundle,
-        "bundle",
-        {"settings": {"name": "Test project"}},
-        provenance={**provenance(), "set": set_id},
-        role="integration",
-    )
-
-
-class TestInspectReport:
-    """Pprl inspect's checklist of a linkage report."""
-
-    def test_checklist(self, tmp_path: Path) -> None:
-        """Pprl inspect shows the report's checklist, and writes nothing.
-
-        Each item comes from the linkage report: the linked pairs beside the
-        expected overlap, and each finding as a [WARN] line with no fix.
+        The linked pairs are beside the expected overlap, and each finding
+        is a [WARN] line with no fix.
         """
-        make_workspace(tmp_path, role="coordinator")
-        _save_report(tmp_path)
-        rc, output = run_in(tmp_path, ["inspect", REPORT])
-        assert rc == 0, output
-        assert msg.FILE_KINDS["linkage_report"] in output, output
+        output = _checklist(_quality_found(), capsys)
         for message in (
             msg.REPORT_SAME_SECRET,
             msg.REPORT_PAIR_EXPECTED,
@@ -819,15 +757,15 @@ class TestInspectReport:
             assert text in " ".join(output.split()), (text, output)
         assert output.index("Finding:") < output.index("Rare combinations"), output
         assert "[IDEA]" not in output, output
-        assert not (tmp_path / HISTOGRAM).exists(), "Inspect writes nothing"
 
-    def test_unchecked_and_mostly_false(self, tmp_path: Path) -> None:
-        """Inspect plainly says what the report could not find.
+    def test_unchecked_and_mostly_false(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The checklist plainly says what link could not find.
 
         A check that could not run, an estimate with no answer, an overlap
         that was not expected, and the lack of findings are each stated.
         """
-        make_workspace(tmp_path, role="coordinator")
         quality = _quality_found()
         pair = quality["pairs"][0]
         pair |= {"weak": 1}
@@ -845,92 +783,31 @@ class TestInspectReport:
         }
         quality["pairs"].append(unchecked)
         quality |= {"expected_overlap": None, "findings": []}
-        _save_report(tmp_path, quality)
-        rc, output = run_in(tmp_path, ["inspect", REPORT])
-        assert rc == 0, output
+        output = _checklist(quality, capsys)
         assert shows(msg.REPORT_SECRET_UNCHECKED, output), output
         assert shows(msg.REPORT_MOSTLY_FALSE, output), output
         assert shows(msg.REPORT_PAIR, output), output
         assert not shows(msg.REPORT_PAIR_EXPECTED, output), output
         assert shows(msg.REPORT_NO_FINDINGS, output), output
 
-    def test_other_project(self, tmp_path: Path) -> None:
-        """A report from another project is refused, with no checklist."""
-        make_workspace(tmp_path, role="coordinator")
-        _pprl_file.write(
-            tmp_path / REPORT,
-            "linkage_report",
-            {"quality": _quality_found()},
-            provenance={**provenance(), "project": str(uuid.uuid4())},
-        )
-        _inspect_refused(tmp_path, msg.FILE_OTHER_PROJECT)
-
-    def test_other_set(self, tmp_path: Path) -> None:
-        """A report from another set of bundles than the integration agent's is refused.
-
-        The set is checked only while the integration agent's bundle is still
-        in the coordinator's outbox.
-        """
-        make_workspace(tmp_path, role="coordinator")
-        _save_report(tmp_path)
-        assert run_in(tmp_path, ["inspect", REPORT])[0] == 0, "No bundle to check"
-        _agent_bundle(tmp_path, str(uuid.uuid4()))
-        _inspect_refused(tmp_path, msg.FILE_OTHER_SET)
-
-    def test_same_set(self, tmp_path: Path) -> None:
-        """A report from the integration agent's own set of bundles is shown."""
-        make_workspace(tmp_path, role="coordinator")
-        _agent_bundle(tmp_path, provenance()["set"])
-        _save_report(tmp_path)
-        rc, output = run_in(tmp_path, ["inspect", REPORT])
-        assert rc == 0, output
-        assert shows(msg.REPORT_SAME_SECRET, output), output
-
-    def test_agent_workspace(self, tmp_path: Path) -> None:
-        """In the integration agent's workspace, the report must be of its set."""
-        make_workspace(tmp_path, role="integration")
-        _save_report(tmp_path)
-        rc, output = run_in(tmp_path, ["inspect", REPORT])
-        assert rc == 0, output
-        (tmp_path / REPORT).unlink()
-        _pprl_file.write(
-            tmp_path / REPORT,
-            "linkage_report",
-            {"quality": _quality_found()},
-            provenance={**provenance(), "set": str(uuid.uuid4())},
-        )
-        _inspect_refused(tmp_path, msg.FILE_OTHER_SET)
-
-    def test_unreadable(self, tmp_path: Path) -> None:
-        """A report whose quality pprl cannot read is refused, as sent wrongly."""
-        make_workspace(tmp_path, role="coordinator")
-        _save_report(tmp_path, {"pairs": []})
-        _inspect_refused(tmp_path, msg.REPORT_UNREADABLE)
-
     def test_review_is_gone(self, tmp_path: Path) -> None:
         """Pprl review is an unknown command, in the coordinator's workspace too."""
         make_workspace(tmp_path, role="coordinator")
-        _save_report(tmp_path)
         rc, output = run_in(tmp_path, ["review"])
         assert rc == 1, output
         assert shows(msg.UNKNOWN_COMMAND, output), output
-        assert not (tmp_path / HISTOGRAM).exists()
 
     def test_end_to_end(self, tmp_path: Path) -> None:
-        """What link reports is what pprl inspect reads, from a real run.
+        """What link finds is what its summary shows, from a real run.
 
         The sites are just large enough for the same-secret check.
         """
         records = _quality.SAME_SECRET_RECORDS
-        _linked(tmp_path, report=True, shared=records - 10)
-        quality = _reported(tmp_path)
+        with held() as lines:
+            quality = _summarized(tmp_path, shared=records - 10)
         assert sum(quality["best"]) == 2 * records, "every record of both sites"
         correlation = quality["pairs"][0]["bit_correlation"]
         assert correlation > _quality.SAME_SECRET
-        coordinator = tmp_path / "coordinator"
-        make_workspace(coordinator, role="coordinator")
-        shutil.copy(tmp_path / REPORT, coordinator / REPORT)
-        rc, output = run_in(coordinator, ["inspect", REPORT])
-        assert rc == 0, output
+        output = "\n".join(lines)
         assert shows(msg.REPORT_SAME_SECRET, output), output
         assert shows(msg.REPORT_PAIR_EXPECTED, output), output

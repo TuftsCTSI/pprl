@@ -251,13 +251,6 @@ def demo(size: str, *, messy: bool, keep: bool = False) -> None:
     _pprl("integration", "link")
     _pprl("integration", "inspect", f"{OUTBOX}/site_a/site_a.linkage.pprl")
     _demo_packs(sites)
-    print("\n== The coordinator reads the linkage report")
-    for name in ("linkage_report.pprl", "linkage_report.svg"):
-        shutil.copy(
-            PLAYGROUND / "integration" / OUTBOX / "coordinator" / name,
-            PLAYGROUND / "coordinator",
-        )
-    _pprl("coordinator", "inspect", "linkage_report.pprl")
     print("\n== The integration agent merges the sites' tables")
     _pprl("integration", "merge")
     print("\n== site_a, the recipient site, unpacks the merged dataset")

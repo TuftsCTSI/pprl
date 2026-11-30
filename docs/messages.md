@@ -13,8 +13,6 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | Nothing was written. |  |
 | Wrote {count:hash(es)} from {site} to {output}. |  |
 | Found {groups:group(s)} of linked records. Wrote each site's linkage file: {names}. |  |
-| Wrote {output}, the linkage report for the coordinator. It holds counts only. |  |
-| Wrote {output}, the report's histogram of best scores, for the coordinator. |  |
 | Deleted every site's hashes from the workspace: {names}. |  |
 | Could not delete {names}, which hold a site's hashes. | Close any program that has them open, and delete them permanently. |
 | {first} and {second} linked {share:.0%} of the records of {smaller}, the smaller site. This can be right, if nearly every patient of one site is the other's too. |  |
@@ -423,7 +421,6 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | --- | --- |
 | pprl {version} · Privacy-Preserving Record Linkage |  |
 | {command} · {description} |  |
-| {name} holds no linkage that pprl inspect can read. | Ask the integration agent to send {name} again, as pprl link wrote it. |
 | Same secret: {first}-{second}, bit correlation {correlation:.2f}. |  |
 | Same secret: {first}-{second}, not checked (turned off). |  |
 | Same secret: {first}-{second}, not checked (too few records). |  |
@@ -440,9 +437,6 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | False pairs, estimated: {first}-{second}, half or more of the linked pairs. |  |
 | Finding: {text} |  |
 | Rare combinations of sites, each shared by fewer than {limit} groups: {combinations:,}, holding {groups:,} groups. |  |
-| Records (≤{sample:,} per site, log scale) |  |
-| Threshold {threshold:.2f} |  |
-| Review band {low:.2f} to {high:.2f} |  |
 | {threshold_mark} threshold {threshold:.2f}; {band_mark} review band {low:.2f}-{high:.2f}. |  |
 
 ## Words used inside messages
@@ -472,7 +466,6 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | a kind of pprl file | hash file |
 | a kind of pprl file | packed tables file |
 | a kind of pprl file | linkage file |
-| a kind of pprl file | linkage report |
 | a kind of pprl file | merged dataset file |
 | inspect, a line it shows | File: |
 | inspect, a line it shows | Type: |

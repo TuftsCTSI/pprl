@@ -81,7 +81,6 @@ KINDS = (
     "hashes",
     "tables",
     "linkage",
-    "linkage_report",
     "merged",
 )
 _LENGTH = struct.Struct(">Q")
@@ -95,7 +94,6 @@ _REQUIRED_MEMBERS = {
     "hashes": {Member.HASHES: HASH_COLUMNS},
     "tables": {Member.PUBLIC_KEY: ()},
     "linkage": {Member.LINKAGE: LINKAGE_COLUMNS},
-    "linkage_report": {Member.QUALITY: ()},
     "merged": {Member.KEY: ()},
 }
 # The members written as JSON.
@@ -105,7 +103,6 @@ _JSON_MEMBERS = {
     "public_key": {Member.KEY},
     "secret": {Member.KEY},
     "tables": {Member.PUBLIC_KEY},
-    "linkage_report": {Member.QUALITY},
     "merged": {Member.KEY},
 }
 # The kinds whose members other than the JSON ones are locked. All other
@@ -133,8 +130,8 @@ _RELEASE = re.compile(r"[0-9A-Za-z.+!-]{1,64}")
 def file_name(kind: str, site: str | None = None) -> str:
     """Return the name of a pprl file of ``kind``, including ``site`` if it is per site.
 
-    >>> file_name("hashes", "site_a"), file_name("linkage_report")
-    ('site_a.hashes.pprl', 'linkage_report.pprl')
+    >>> file_name("hashes", "site_a"), file_name("hashes")
+    ('site_a.hashes.pprl', 'hashes.pprl')
     """
     return f"{site}.{kind}.pprl" if site else f"{kind}.pprl"
 

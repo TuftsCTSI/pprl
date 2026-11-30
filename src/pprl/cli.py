@@ -31,7 +31,7 @@ from ._commands import run as run_role_command
 from ._io import display_name, validated_file_path, workspace
 from ._messages import Kind, Label
 from ._runs import guarded, in_workspace, prepare_terminal
-from ._shared import RELEASE, Member, Role, UserFacingError, outbox
+from ._shared import RELEASE, Member, UserFacingError
 from ._ui import (
     ValidationContext,
     colored,
@@ -77,25 +77,20 @@ SWEEP_STEPS = ((msg.STEP_PREPARING, 1), (msg.STEP_LINKING, 99))
 _COMMANDS = (*ROLE_COMMANDS, *PROJECT_COMMANDS, "inspect", "init", "destroy")
 
 
-def run_inspect(file_name: str, marker: Marker) -> int:
-    """Describe a file in the workspace, whose marker is ``marker``.
+def run_inspect(file_name: str) -> int:
+    """Describe a file in the workspace.
 
     For a pprl file, show what kind it is, whose it is, its project, bundle
     set and release, when it was written, and each member's rows and
-    columns. Also show a hash file's bits, a bundle's settings, and a
-    linkage report's checklist (see ``_quality.show_checklist``). A key or
+    columns. Also show a hash file's bits and a bundle's settings. A key or
     a locked secret is never shown, and an encrypted table shows only its
     name. For a CSV file, show its rows and columns. There is no way to turn
-    a pprl file back into CSV.
-
-    A linkage report must belong to this workspace's project and bundle set
-    (see ``_report_provenance``). Any other pprl file is described whatever
-    its project.
+    a pprl file back into CSV. A pprl file is described whatever its
+    project.
 
     The file's name is text the user supplied, and every message marks it
     that way, so that the log withholds it.
     """
-    from . import _quality  # noqa: PLC0415 (loads numpy)
     from ._inputs import check_input_csv  # noqa: PLC0415 (loads pandas)
 
     ctx = ValidationContext()
@@ -108,27 +103,12 @@ def run_inspect(file_name: str, marker: Marker) -> int:
     if _pprl_file.is_pprl_file(path):
         try:
             pprl_file = _pprl_file.read(path, check_release=False, supplied=True)
-            if pprl_file.header["kind"] == "linkage_report":
-                _pprl_file.read(
-                    path,
-                    check_release=False,
-                    supplied=True,
-                    **_report_provenance(marker, workspace()),
-                )
         except _pprl_file.PprlFileError as e:
             return ctx.fail_once(Label.INSPECT_FILE, str(e))
         finish_progress()
         info_block(_described(display_name(path, supplied=True), pprl_file))
         if pprl_file.header["kind"] == "bundle":
             _show_settings(pprl_file.members.get(Member.SETTINGS) or {})
-        if pprl_file.header["kind"] == "linkage_report":
-            show()
-            try:
-                _quality.show_checklist(pprl_file.members[Member.QUALITY])
-            except KeyError, TypeError, ValueError:
-                return fail(
-                    msg.REPORT_UNREADABLE(name=display_name(path, supplied=True))
-                )
         return 0
     file_path, df = check_input_csv(
         ctx,
@@ -155,24 +135,6 @@ def run_inspect(file_name: str, marker: Marker) -> int:
         ]
     )
     return 0
-
-
-def _report_provenance(marker: Marker, folder: Path) -> dict:
-    """Return the project and bundle set that a linkage report must belong to.
-
-    The project is the workspace's. The set is that of the workspace's own
-    bundle or, in the coordinator's workspace, which has none, that of the
-    integration agent's bundle in the outbox. The coordinator may have
-    deleted that bundle once it was sent: then the set is not checked.
-    """
-    bundle_set = marker.bundle_set
-    if bundle_set is None:
-        path = folder / outbox(Role.INTEGRATION, _bundle.bundle_name(Role.INTEGRATION))
-        try:
-            bundle_set = _pprl_file.read_header(path)["set"]
-        except FileNotFoundError, _pprl_file.PprlFileError:
-            bundle_set = None
-    return {"project": marker.project, "set_id": bundle_set}
 
 
 def _show_settings(settings: dict) -> None:
@@ -209,7 +171,7 @@ def _described(name: str, pprl_file: PprlFile) -> list[tuple[str, str]]:
             lines.append((labels["member"], msg.INSPECT_LOCKED(name=member["name"])))
             continue
         if member["type"] != "csv":
-            below = header["kind"] in {"bundle", "linkage_report"}
+            below = header["kind"] == "bundle"
             shown = (
                 msg.INSPECT_SETTINGS(name=member["name"]) if below else member["name"]
             )
@@ -609,10 +571,8 @@ def _run(
         with _wording.for_settings_writer():
             return _run_project_command(args, marker, workspace())
     if args.command == "inspect":
-        if marker is None:  # Never: main runs this only in a workspace.
-            raise AssertionError
         with progress("inspect", ((msg.STEP_READING_FILE, 1),)):
-            return run_inspect(args.file, marker)
+            return run_inspect(args.file)
     if args.command == "destroy":
         from . import _destroy  # noqa: PLC0415 (loaded only when it runs)
 

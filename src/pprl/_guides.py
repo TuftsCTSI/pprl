@@ -16,7 +16,7 @@ deployment.yml, next to project.yml:
       bundles: 2026-11-16 09:00  # bundles and guides sent
       secrets: 2026-11-16 09:30  # secrets generated and sent
       hash: 2026-11-16 12:00     # hashes shared
-      link: 2026-11-16 14:00     # linkage files and report sent
+      link: 2026-11-16 14:00     # linkage files sent
       pack: 2026-11-16 15:00     # tables packed and sent
       merge: 2026-11-16 16:30    # merging finished
       destroy: 2026-11-16 17:00  # workspaces destroyed, receipts sent
@@ -47,7 +47,7 @@ from anyascii import anyascii
 from . import _messages as msg
 from . import _wording
 from ._bundle import bundle_name
-from ._commands import FILES, HISTOGRAM, LINKAGE_REPORT, ROLE_FILES, SITE
+from ._commands import FILES, ROLE_FILES, SITE
 from ._config import load_config
 from ._dates import as_datetime
 from ._destroy import RECEIPTS, receipt_name
@@ -132,7 +132,6 @@ GUIDE_STEPS: dict[str, tuple[str, ...]] = {
         "bundles",
         "send_bundles",
         "secrets",
-        "report",
         "end",
         "uninstall",
         "remove_uv",
@@ -558,15 +557,10 @@ def _values(
             command: code(f"pprl {command}", "command")
             for command in ("synth", "sweep", "bundles", "secrets", "guides")
         }
-        values |= {
-            "linkage_report": code(LINKAGE_REPORT, "file"),
-            "histogram": code(HISTOGRAM, "file"),
-            "inspect_report": code(f"pprl inspect {LINKAGE_REPORT}", "command"),
-        }
         values["may_open"] = (
-            f" but {values['project_file']}, {values['deployment_file']}, "
-            f"the guides and {values['histogram']}"
+            f" but {values['project_file']}, {values['deployment_file']} and the guides"
         )
+        values["linkage_summary"] = _e(msg.LINKAGE_SUMMARY)
     return values
 
 

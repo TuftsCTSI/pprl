@@ -31,6 +31,7 @@ from clkhash.serialization import deserialize_bitarray
 from pprl import _clean, _hash, _link, _pprl_file
 from pprl import _messages as msg
 from pprl._io import read_strings_csv, read_text, write_text
+from pprl._ui import held
 from pprl.synth import synthesize
 from tests.helpers import (
     HASH_SIZES,
@@ -245,25 +246,23 @@ class TestSecurity:
             f"Expected 0 -- secrets must match exactly for linkage."
         )
 
-        # --- Link links nothing, and its report says so for that pair of sites ---
+        # --- Link links nothing, and its summary says so for that pair of sites ---
         # Too few records for the same-secret check, so link runs.
-        rc = _link.link(
-            hashes=[hashes_x.name, hashes_y.name],
-            threshold=0.95,
-            outputs=["x.linkage.pprl", "y.linkage.pprl"],
-            report="linkage_report_sens.pprl",
-            **call_kwargs(tmp_path),
-        )
+        with held() as lines:
+            rc = _link.link(
+                hashes=[hashes_x.name, hashes_y.name],
+                threshold=0.95,
+                outputs=["x.linkage.pprl", "y.linkage.pprl"],
+                summary=True,
+                **call_kwargs(tmp_path),
+            )
         assert rc == 0
         linked = _link.linked_records(
             [_pprl_file.read(tmp_path / f"{s}.linkage.pprl") for s in ("x", "y")]
         )
         assert len(linked) == 0
-        [finding] = members(tmp_path / "linkage_report_sens.pprl", "quality")[
-            "findings"
-        ]
-        assert shows(msg.NOTHING_LINKED_PAIR, finding), (
-            "The report finds that site_a and site_b linked no records"
+        assert shows(msg.NOTHING_LINKED_PAIR, "\n".join(lines)), (
+            "The summary finds that site_a and site_b linked no records"
         )
 
     # =========================================================================

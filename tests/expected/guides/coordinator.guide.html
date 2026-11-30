@@ -60,10 +60,10 @@
 <tr><td>09:00 on Monday 16 November 2026</td><td>Send bundles and guides (step 5)</td></tr>
 <tr><td>09:30 on Monday 16 November 2026</td><td>Receive public keys and send secret file to each site (step 6)</td></tr>
 <tr><td>12:00 on Monday 16 November 2026</td><td>Each site sends hashes to integration agent</td></tr>
-<tr><td>14:00 on Monday 16 November 2026</td><td>Integration agent sends linkage file to each site and linkage report to you (step 7)</td></tr>
+<tr><td>14:00 on Monday 16 November 2026</td><td>Integration agent sends linkage file to each site</td></tr>
 <tr><td>15:00 on Monday 16 November 2026</td><td>Each site sends tables to integration agent</td></tr>
 <tr><td>16:30 on Monday 16 November 2026</td><td>Integration agent sends merged dataset to each recipient site, which tells you once it is stored</td></tr>
-<tr><td>17:00 on Monday 16 November 2026</td><td>Every role destroys workspace and sends receipt to you (step 8)</td></tr>
+<tr><td>17:00 on Monday 16 November 2026</td><td>Every role destroys workspace and sends receipt to you (step 7)</td></tr>
 </table>
 <p>All times are Eastern time.</p>
 
@@ -102,7 +102,7 @@
 
 <h2><span class="step">3.</span> Your workspace and the project's settings</h2>
 <p>Your workspace is a new, empty folder you create, such as <code class="file">example-project-coordinator</code>. It must be somewhere your organization has approved for the project's data, on an encrypted drive, where files can be deleted permanently. Keep it out of search indexing, cloud sync and backups.</p>
-<div class="note"><p>Every file in this folder is deleted at the end of the project, so keep nothing else here, such as your notes.</p><p>Open no file in your workspace but <code class="file">project.yml</code>, <code class="file">deployment.yml</code>, the guides and <code class="file">linkage_report.svg</code>, not even to look: an editor, a spreadsheet or your computer itself can leave copies of a file elsewhere on the disk, such as backup and AutoRecover files or a search index, which pprl cannot delete. To see what a file holds, run <code class="command">pprl inspect</code> on it.</p></div>
+<div class="note"><p>Every file in this folder is deleted at the end of the project, so keep nothing else here, such as your notes.</p><p>Open no file in your workspace but <code class="file">project.yml</code>, <code class="file">deployment.yml</code> and the guides, not even to look: an editor, a spreadsheet or your computer itself can leave copies of a file elsewhere on the disk, such as backup and AutoRecover files or a search index, which pprl cannot delete. To see what a file holds, run <code class="command">pprl inspect</code> on it.</p></div>
 <p>In it, write <code class="file">project.yml</code>, the project's settings: its sites, the recipient sites that receive the merged dataset, each site's id column, the fields to hash and their weights, the threshold, and how each table is merged. List first the site whose records for the study's tables are the most complete and current (then the enrolling site, then the one with the most patients), and note why beside it: the order of the sites breaks every tie in the merge.</p>
 <p>The merged dataset holds data from every site, so sending it to each recipient site must meet the IRB&#x27;s requirements and any applicable laws. Which sites may receive it is the IRB&#x27;s decision, and pprl does not enforce it.</p>
 <p>Then open a terminal in the folder, and run:</p>
@@ -137,31 +137,28 @@
 </table>
 <p>Copy your own site's public key and secret file between your two workspaces.</p>
 
-<h2><span class="step">7.</span> Read the linkage report</h2>
-<p>The integration agent sends you the linkage report, <code class="file">linkage_report.pprl</code>, and its histogram of best scores, <code class="file">linkage_report.svg</code>, around 14:00 on Monday 16 November 2026. No one waits on you to read them. Save both in your workspace under those names, without opening the report, and run:</p>
-<pre><code class="command">pprl inspect linkage_report.pprl</code></pre>
-<p>Open the histogram in a browser, and leave both files in your workspace. Check:</p>
+<h2><span class="step">7.</span> At the end of the project</h2>
+<p>When the participant of every recipient site (site_a) tells you that the merged dataset is stored, around 16:30 on Monday 16 November 2026, tell every site participant and the integration agent that the project's transfers are complete, and that the workspaces may be destroyed. Each destroys its workspace and sends you its receipt. Save each receipt in your workspace, and read it for any sign of a problem with pprl.</p>
+<p>The integration agent's receipt also holds the linkage summary, after the line "Linkage summary, for the coordinator:", in its last run of link that ended with exit code 0. No one waits on you to read it. Check:</p>
 <ul>
 <li>each pair of sites: same secret, or not checked, and why;</li>
 <li>each pair's linked records, beside the expected overlap in <code class="file">project.yml</code>;</li>
-<li>a clear gap at the threshold, with few near misses;</li>
+<li>in the histogram of best scores, a clear gap at the threshold, with few near misses;</li>
 <li>an estimate of false pairs small enough for the study;</li>
 <li>each finding, and the count of groups whose combination of sites few groups share.</li>
 </ul>
 <p>If something looks wrong, the project is reviewed.</p>
-
-<h2><span class="step">8.</span> At the end of the project</h2>
-<p>When the participant of every recipient site (site_a) tells you that the merged dataset is stored, around 16:30 on Monday 16 November 2026, tell every site participant and the integration agent that the project's transfers are complete, and that the workspaces may be destroyed. Each destroys its workspace and sends you its receipt. Save each receipt in your workspace, and read it for any sign of a problem with pprl. Delete any copy of the bundles and guides you shared. The integration agent deletes each channel. Then, in your workspace, run:</p>
+<p>Delete any copy of the bundles and guides you shared. The integration agent deletes each channel. Then, in your workspace, run:</p>
 <pre><code class="command">pprl destroy</code></pre>
 <p>pprl lists every file in your workspace, asks you to type "yes", and deletes them permanently. It leaves the folder, with only your receipt, <code class="file">outbox/coordinator/coordinator.receipt_&lt;date&gt;.txt</code>. The receipt holds your workspace's <code class="file">coordinator.log</code>, and no patient details or secret.</p>
 <p><code class="command">pprl destroy</code> cannot delete copies kept by your storage (recycle bins, version history, retention policies and backups; OneDrive keeps deleted files for up to 93 days), so follow these up. Nor can it delete files you sent on, such as hashes at the integration agent: each role that receives a file destroys its copy, and confirms that. Your drive's encryption protects data left on the drive after deletion.</p>
-<p>Uninstall pprl (step 9) only once both of your workspaces, this one and your site's, are destroyed.</p>
+<p>Uninstall pprl (step 8) only once both of your workspaces, this one and your site's, are destroyed.</p>
 
-<h2><span class="step">9.</span> Uninstall pprl</h2>
+<h2><span class="step">8.</span> Uninstall pprl</h2>
 <p>Once your workspace is destroyed, you may uninstall pprl:</p>
 <pre><code class="command">uv tool uninstall pprl</code></pre>
 
-<h2><span class="step">10.</span> Remove uv</h2>
+<h2><span class="step">9.</span> Remove uv</h2>
 <p>You may also wish to remove uv. First run:</p>
 <pre><code class="command">uv cache clean</code>
 <code class="command">rm -r &quot;$(uv python dir)&quot;</code>

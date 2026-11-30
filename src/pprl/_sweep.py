@@ -76,7 +76,7 @@ HASHING_PAIRS_PER_RECORD = 11_000
 
 def _linking_pairs(sizes: list[int]) -> int:
     """Count the pairs that one linkage compares, for files of the given ``sizes``."""
-    return sum(pairs for _, pairs in _link.work(sizes, report=False))
+    return sum(pairs for _, pairs in _link.work(sizes, summary=False))
 
 
 def _site(i: int) -> str:

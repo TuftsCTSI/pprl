@@ -89,7 +89,7 @@ def _valid(folder: Path, kind: str = "linkage") -> tuple[dict, list[bytes]]:
     """Make the header and member bytes of a valid file of ``kind``.
 
     The file is as pprl writes it, with an input: a linkage file, with a CSV
-    member; a linkage report, with a JSON member; or a bundle.
+    member; or a bundle, with a JSON member.
     """
     path = folder / "valid.pprl"
     source = {
@@ -102,8 +102,6 @@ def _valid(folder: Path, kind: str = "linkage") -> tuple[dict, list[bytes]]:
     if kind == "bundle":
         members = {Member.SETTINGS: {"name": "Test project"}}
         extra = {"role": "site"}
-    elif kind == "linkage_report":
-        members = {Member.QUALITY: {"a": 1}}
     else:
         members = {
             Member.LINKAGE: pd.DataFrame({"study_id": ["1"], "group_id": ["1"]}),
@@ -183,7 +181,7 @@ def _csv_member(header: dict) -> dict:
 
 
 def _json_member(header: dict) -> dict:
-    """Return a linkage report's JSON member (see BROKEN_JSON)."""
+    """Return a bundle's JSON member (see BROKEN_JSON)."""
     return header["members"][0]
 
 
@@ -259,7 +257,7 @@ BROKEN = {
 }
 # These two cases raised a KeyError before headers were checked strictly.
 assert {"csv member no_name", "csv member no_columns"} <= set(BROKEN)
-# Broken headers of a linkage report, whose only member is JSON.
+# Broken headers of a bundle, whose only member is JSON.
 BROKEN_JSON = {
     **dict(_broken_keys("json member", JSON_MEMBER_KEYS, _json_member)),
     "a member of an unknown type": _set("type", "xml", _json_member),
@@ -287,11 +285,11 @@ class TestBrokenHeaders:
         self, tmp_path: Path, change: Callable[[dict], None]
     ) -> None:
         """A JSON member that differs from what pprl writes counts as damaged."""
-        header, parts = _valid(tmp_path, "linkage_report")
+        header, parts = _valid(tmp_path, "bundle")
         change(header)
         _assert_damaged(_framed(tmp_path / "broken.pprl", header, parts))
 
-    @pytest.mark.parametrize("kind", ["linkage", "linkage_report", "bundle"])
+    @pytest.mark.parametrize("kind", ["linkage", "bundle"])
     def test_valid_is_read(self, tmp_path: Path, kind: str) -> None:
         """These tests frame files the way pprl does: a valid header reads back.
 

@@ -44,21 +44,18 @@ $secret_sends
 </table>
 <p>Copy your own site's public key and secret file between your two workspaces.</p>
 
-<h2><span class="step">$step_report.</span> Read the linkage report</h2>
-<p>The integration agent sends you the linkage report, $linkage_report, and its histogram of best scores, $histogram, around $time_link. No one waits on you to read them. Save both in your workspace under those names, without opening the report, and run:</p>
-<pre>$inspect_report</pre>
-<p>Open the histogram in a browser, and leave both files in your workspace. Check:</p>
+<h2><span class="step">$step_end.</span> At the end of the project</h2>
+<p>When the participant of every recipient site ($recipients) tells you that the merged dataset is stored, around $time_merge, tell every site participant and the integration agent that the project's transfers are complete, and that the workspaces may be destroyed. Each destroys its workspace and sends you its receipt. Save each receipt in your workspace, and read it for any sign of a problem with pprl.</p>
+<p>The integration agent's receipt also holds the linkage summary, after the line "$linkage_summary", in its last run of link that ended with exit code 0. No one waits on you to read it. Check:</p>
 <ul>
 <li>each pair of sites: same secret, or not checked, and why;</li>
 <li>each pair's linked records, beside the expected overlap in $project_file;</li>
-<li>a clear gap at the threshold, with few near misses;</li>
+<li>in the histogram of best scores, a clear gap at the threshold, with few near misses;</li>
 <li>an estimate of false pairs small enough for the study;</li>
 <li>each finding, and the count of groups whose combination of sites few groups share.</li>
 </ul>
 <p>If something looks wrong, the project is reviewed.</p>
-
-<h2><span class="step">$step_end.</span> At the end of the project</h2>
-<p>When the participant of every recipient site ($recipients) tells you that the merged dataset is stored, around $time_merge, tell every site participant and the integration agent that the project's transfers are complete, and that the workspaces may be destroyed. Each destroys its workspace and sends you its receipt. Save each receipt in your workspace, and read it for any sign of a problem with pprl. Delete any copy of the bundles and guides you shared. The integration agent deletes each channel. Then, in your workspace, run:</p>
+<p>Delete any copy of the bundles and guides you shared. The integration agent deletes each channel. Then, in your workspace, run:</p>
 $part_destroy
 <p>Uninstall pprl (step $step_uninstall) only once both of your workspaces, this one and your site's, are destroyed.</p>
 

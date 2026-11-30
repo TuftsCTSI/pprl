@@ -370,13 +370,7 @@ class TestProjects:
             assert f"{site}.hashes.pprl" in output, output
         _linked_truly(project, agent)
         _pack(project, agent)
-        for name in ("linkage_report.pprl", "linkage_report.svg"):
-            project.upload(
-                "integration", agent / "outbox" / "coordinator" / name, "coordinator"
-            )
-            project.download("coordinator", name, coordinator)
-        output = project.run(coordinator, ["inspect", "linkage_report.pprl"])
-        assert shows(msg.REPORT_PAIR_EXPECTED, output), output
+        assert not (agent / "outbox" / "coordinator").exists(), "Nothing to send"
         rc, output = run_in(coordinator, ["review"])
         assert rc == 1, output
         assert shows(msg.UNKNOWN_COMMAND, output), output
@@ -431,8 +425,6 @@ class TestProjects:
             *((f"{site}.hashes.pprl", site, "integration") for site in SITES),
             *((f"{site}.linkage.pprl", "integration", site) for site in SITES),
             *((f"{site}.tables.pprl", site, "integration") for site in SITES),
-            ("linkage_report.pprl", "integration", "coordinator"),
-            ("linkage_report.svg", "integration", "coordinator"),
             *((f"{site}.merged.pprl", "integration", site) for site in RECIPIENTS),
             *(
                 (

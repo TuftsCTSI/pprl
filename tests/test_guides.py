@@ -17,8 +17,6 @@ from pprl import _commands
 from pprl._bundle import bundle_name
 from pprl._commands import (
     FILES,
-    HISTOGRAM,
-    LINKAGE_REPORT,
     PATIENTS,
     TABLES,
     site_files,
@@ -171,8 +169,6 @@ def _known_files(project: dict, role: str, site: str) -> set[str]:
             bundle_name(role),
             *(site_files(s)["hashes"] for s in sites),
             *(FILES["linkage"].written(s) for s in sites),
-            outbox("coordinator", LINKAGE_REPORT),
-            outbox("coordinator", HISTOGRAM),
             *(site_files(s)["tables"] for s in sites),
             *(FILES["merged"].written(s) for s in project["recipients"]),
         }
@@ -184,8 +180,6 @@ def _known_files(project: dict, role: str, site: str) -> set[str]:
         PROJECT_FILE,
         DEPLOYMENT_FILE,
         guide_name("coordinator"),
-        LINKAGE_REPORT,  # Saved from the integration agent, for pprl inspect
-        HISTOGRAM,  # Saved from the integration agent
         *(site_files(s)["public_key"] for s in sites),
         *(outbox(s, site_files(s)["secret"]) for s in sites),
         *sent,

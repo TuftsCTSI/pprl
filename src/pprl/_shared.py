@@ -94,9 +94,6 @@ class Member(StrEnum):
     HASHES = "hashes"
     # A site's linkage file's rows: each of its study_ids, with its group id.
     LINKAGE = "linkage"
-    # The only member of a linkage report: what link found about the
-    # linkage's quality, for each pair of sites. It holds only counts.
-    QUALITY = "quality"
 
 
 # The id that pprl clean gives each patient in place of the site's own id. It

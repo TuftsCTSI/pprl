@@ -34,7 +34,7 @@ from ._inputs import (
     check_workers,
     checked_hash_files,
 )
-from ._io import display_name, for_writing, for_writing_together, remove
+from ._io import display_name, for_writing_together, remove
 from ._messages import Label
 from ._shared import GROUP_ID, LINKAGE_COLUMNS, STUDY_ID, Member
 from ._ui import (
@@ -191,16 +191,17 @@ def _sampled_pairs(sizes: list[int]) -> int:
     return sum(min(a, _quality.SAMPLE) * b for a, b in permutations(sizes, 2))
 
 
-def work(sizes: list[int], *, report: bool) -> list:
+def work(sizes: list[int], *, summary: bool) -> list:
     """List the steps link takes after reading files of ``sizes``.
 
-    Each step is (words, pairs compared or the equivalent in time).
+    Each step is (words, pairs compared or the equivalent in time). Only a
+    link with a summary finds the sample's best scores.
     """
     records = sum(sizes)
     return [
         (msg.STEP_COMPARING, comparisons(sizes)),
         (msg.STEP_GROUPING, GROUPING_PAIRS_PER_RECORD * records),
-        *([(msg.STEP_BEST_SCORES, _sampled_pairs(sizes))] if report else []),
+        *([(msg.STEP_BEST_SCORES, _sampled_pairs(sizes))] if summary else []),
         (msg.STEP_WRITING_LINKAGE, WRITING_PAIRS_PER_RECORD * records),
     ]
 
@@ -341,8 +342,7 @@ def link(
     workers: int | None = None,
     sites: list[str] | None = None,
     *,
-    report: str | None = None,
-    histogram: str | None = None,
+    summary: bool = False,
     secret_check: bool = True,
     expected_overlap: float | None = None,
     provenance: dict | None = None,
@@ -355,7 +355,8 @@ def link(
     Read two or more hash files and compute the similarities between records
     at different sites. Resolve groups with probabilistic greedy solving.
     Write a linkage file for each site, which names every hash file as an
-    input. With ``report``, also write a linkage report for the coordinator.
+    input. With ``summary``, also write the linkage summary to the log, for
+    the coordinator.
 
     Parameters
     ----------
@@ -371,22 +372,19 @@ def link(
         cores. Large linkages are split across them, with the same result.
     sites : list of str, optional
         The site each hash file must be, in order.
-    report : str, optional
-        Output filename for the linkage report. With it, link writes what
-        it found around the threshold, and its findings, to the report's
-        ``quality`` member, for pprl inspect. The report holds only counts,
-        never a record. A sweep does not report.
-    histogram : str, optional
-        Output filename for the histogram of the report's best scores, an
-        SVG file. Link writes it only with ``report``, and writes both or
-        neither.
+    summary : bool, optional
+        Whether to write the linkage summary to the integration agent's log:
+        what link found around the threshold, its findings, and a histogram
+        of best scores (see ``_log_quality``). It is logged only, and the
+        receipt carries it to the coordinator. It holds only counts, never a
+        record. A sweep writes none.
     secret_check : bool, optional
-        Whether a reporting link runs the same-secret check first. The
+        Whether a link with a summary runs the same-secret check first. The
         integration agent's bundle says; a project that uses ``record_salt``
         turns it off, since salting each record makes the check fail.
     expected_overlap : float, optional
         The coordinator's guess at the share of the smaller site's records
-        that link. A reporting link writes it into the report.
+        that link. A link with a summary writes it into the summary.
     provenance : dict, optional
         The ``project`` and bundle ``set`` that every hash file must belong
         to, and that the linkage files are written for. Without it (as in a
@@ -420,7 +418,6 @@ def link(
     check_number_in_range(ctx, Label.THRESHOLD, msg.THRESHOLD_INVALID, threshold)
     workers = check_workers(ctx, workers)
     linkage_paths = _linkage_outputs(ctx, outputs, hashes, output_folder)
-    report_path, histogram_path = _report_outputs(ctx, report, histogram, output_folder)
     hash_files = check_hash_files(ctx, hashes, data_folder, sites, provenance)
     if ctx.conclude():
         return 1
@@ -438,19 +435,19 @@ def link(
 
     sizes = [len(h) for h in valid_hashes]
     correlations = None
-    if report_path and secret_check:
+    if summary and secret_check:
         correlations = _quality.bit_correlations(valid_hashes)
         _check_secrets(ctx, correlations, site_values)
         if ctx.conclude():
             return 1
-    plan_steps(work(sizes, report=report_path is not None))
+    plan_steps(work(sizes, summary=summary))
     stoppable("link", comparisons(sizes))
     candidate_pairs, groups, best = _grouped(
-        hash_files, threshold, workers, sample=report_path is not None
+        hash_files, threshold, workers, sample=summary
     )
     linked = [_quality.datasets_in(group) for group in groups]
     quality = None
-    if report_path is not None:
+    if summary:
         quality = _quality.summary(
             site_values,
             sizes,
@@ -464,44 +461,20 @@ def link(
             expected_overlap=expected_overlap,
         )
     step(msg.STEP_WRITING_LINKAGE)
-    written = [
-        *linkage_paths,
-        *(p for p in (report_path, histogram_path) if p is not None),
-    ]
-    with for_writing_together(*written):
+    with for_writing_together(*linkage_paths):
         _write_linkages(linkage_paths, hash_files, groups, provenance)
-        if quality is not None:
-            _write_report(
-                (report_path, histogram_path), quality, provenance, inputs=files
-            )
     finish_progress()
-    _report_written(len(groups), linkage_paths, report_path, histogram_path)
+    ok_user(
+        msg.WROTE_LINKAGES(
+            groups=len(groups),
+            names=_wording.listed([display_name(p) for p in linkage_paths]),
+        )
+    )
     if quality is not None:
         _log_quality(quality)
     if delete_hashes:
         _delete_hashes(files)
     return 0
-
-
-def _report_written(
-    groups: int,
-    linkage_paths: list[Path],
-    report_path: Path | None,
-    histogram_path: Path | None,
-) -> None:
-    """Say which files link wrote, and how many groups it found."""
-    ok_user(
-        msg.WROTE_LINKAGES(
-            groups=groups,
-            names=_wording.listed([display_name(p) for p in linkage_paths]),
-        )
-    )
-    for path, wrote in (
-        (report_path, msg.WROTE_LINKAGE_REPORT),
-        (histogram_path, msg.WROTE_HISTOGRAM),
-    ):
-        if path is not None:
-            ok_user(wrote(output=display_name(path)))
 
 
 def _delete_hashes(files: list[_pprl_file.PprlFile]) -> None:
@@ -548,52 +521,6 @@ def _linkage_outputs(
     return found if len(found) == len(paths) else None
 
 
-def _report_outputs(
-    ctx: ValidationContext,
-    report: str | None,
-    histogram: str | None,
-    output_folder: Path | str,
-) -> tuple[Path | None, Path | None]:
-    """Check where the linkage report and its histogram go, if link writes them.
-
-    The histogram is written only with the report.
-    """
-    if report is None:
-        return None, None
-    report_path = check_output(ctx, Label.REPORT_FILE, "report", report, output_folder)
-    if histogram is None:
-        return report_path, None
-    return report_path, check_output(
-        ctx, Label.HISTOGRAM_FILE, "histogram", histogram, output_folder
-    )
-
-
-def _write_report(
-    paths: tuple[Path | None, Path | None],
-    quality: dict,
-    provenance: dict,
-    *,
-    inputs: list[_pprl_file.PprlFile],
-) -> None:
-    """Write the linkage report, and its histogram if it has a path, to ``paths``.
-
-    The report holds ``quality``, and names its ``inputs``, the hash files.
-    """
-    report_path, histogram_path = paths
-    if report_path is None:  # Only a reporting link has a quality.
-        raise AssertionError
-    _pprl_file.write(
-        report_path,
-        "linkage_report",
-        {Member.QUALITY: quality},
-        provenance=provenance,
-        inputs=inputs,
-    )
-    if histogram_path is not None:
-        with for_writing(histogram_path) as handle:
-            handle.write(_histogram.histogram_svg(quality))
-
-
 def _check_secrets(
     ctx: ValidationContext, correlations: dict, sites: list[str]
 ) -> None:
@@ -631,7 +558,7 @@ def _grouped(
         # anonlink's compiled solver returns groups in an order that
         # depends on memory addresses, so it varies between runs. Sort
         # records within each group, then the groups themselves, so that
-        # the report's figures are the same on every run.
+        # the summary's figures are the same on every run.
         groups = sorted(tuple(sorted(group)) for group in groups if len(group) > 1)
 
         best = None
@@ -808,11 +735,11 @@ def best_scores(
 def _log_quality(quality: dict) -> None:
     """Write the linkage summary to the integration agent's log, and show nothing.
 
-    The summary is the checklist that pprl inspect shows of the linkage
-    report, then the text histogram of best scores. The integration agent
-    can act on none of it, so it is never shown. The receipt carries the log
-    to the coordinator. The [INFO] lines that follow hold the figures for
-    troubleshooting that the summary leaves out.
+    The summary is a checklist of what link found (see
+    ``_quality.show_checklist``), then the text histogram of best scores. The
+    integration agent can act on none of it, so it is never shown. The
+    receipt carries the log to the coordinator. The [INFO] lines that follow
+    hold the figures for troubleshooting that the summary leaves out.
     """
     with logged_only():
         note_user(msg.LINKAGE_SUMMARY)

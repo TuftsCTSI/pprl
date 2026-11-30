@@ -1,12 +1,12 @@
 """Measure how strong a linkage is.
 
-Link writes these measures to the linkage report's ``quality`` member,
-which the integration agent sends to the coordinator. They are aggregates:
-counts and shares, never a record.
+Link writes these measures to the integration agent's log only, as the
+linkage summary, and the receipt carries them to the coordinator. They are
+aggregates: counts and shares, never a record.
 
 Only ``threshold`` decides which records link. The review band extends
 REVIEW_BAND on either side of the threshold (see ``band``). For each pair
-of sites, the report holds what falls around the threshold:
+of sites, the summary holds what falls around the threshold:
 
 * Weak pairs: linked pairs that score between the threshold and the top of
   the band. Raising the threshold to the top would split them. They are
@@ -23,11 +23,11 @@ of sites, the report holds what falls around the threshold:
   record of the smaller site, has many false pairs, or has mostly weak
   pairs. They are for the coordinator to weigh, and stop nothing.
 
-Across every site, the report also counts the rare combinations of sites:
+Across every site, the summary also counts the rare combinations of sites:
 those that fewer than RARE_COMBINATION linked groups have records at (see
 ``rare_combinations``). Whoever sees which sites each person key has rows
 from could tie a person key to a group at a rare combination, so the
-report says how many there are. They are not findings, and stop nothing.
+summary says how many there are. They are not findings, and stop nothing.
 
 Before comparing anything, link stops if two sites hashed with different
 secrets (see ``bit_correlations``).
@@ -35,11 +35,8 @@ secrets (see ``bit_correlations``).
 The sample's best scores are kept as a single histogram with bins of
 width BIN, combining all sites, which link also draws (see _histogram).
 
-``pprl inspect`` shows what a linkage report holds as a checklist (see
-``show_checklist``), for the coordinator to judge whether the linkage is
-plausible. It decides nothing itself. pprl link writes the same checklist to
-the integration agent's log only, as the linkage summary, and the receipt
-carries it to the coordinator.
+The summary is a checklist (see ``show_checklist``), for the coordinator to
+judge whether the linkage is plausible. It decides nothing itself.
 """
 
 import itertools
@@ -285,7 +282,7 @@ def summary(
     secret_check: bool = True,
     expected_overlap: float | None = None,
 ) -> dict:
-    """Summarize what link found, for the linkage report's ``quality`` member.
+    """Summarize what link found, as the ``quality`` that the linkage summary shows.
 
     - ``linked``: for each group, the datasets it has records from (see
       ``datasets_in``).
@@ -420,9 +417,10 @@ def info_lines(quality: dict) -> list:
 
 
 def show_checklist(quality: dict) -> None:
-    """Show a linkage report's checklist, in the same order as the coordinator's guide.
+    """Show the linkage summary's checklist, in the coordinator's guide's order.
 
-    Each finding is a [WARN] line with no fix: it may show a problem, but
+    Link shows it inside ``logged_only``, so that it is written to the log
+    only. Each finding is a [WARN] line with no fix: it may show a problem, but
     stops nothing.
     """
     for pair in quality["pairs"]:

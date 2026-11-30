@@ -58,7 +58,7 @@
 <tr><th>Planned</th><th>What happens</th></tr>
 <tr><td>09:00 on Monday 16 November 2026</td><td>Receive bundle and this guide</td></tr>
 <tr><td>12:00 on Monday 16 November 2026</td><td>Each site sends hashes to you</td></tr>
-<tr><td>14:00 on Monday 16 November 2026</td><td>Send linkage file to each site and linkage report to coordinator (steps 2 to 5)</td></tr>
+<tr><td>14:00 on Monday 16 November 2026</td><td>Send linkage file to each site (steps 2 to 5)</td></tr>
 <tr><td>15:00 on Monday 16 November 2026</td><td>Each site sends tables to you</td></tr>
 <tr><td>16:30 on Monday 16 November 2026</td><td>Send merged dataset to each recipient site (steps 6 to 7)</td></tr>
 <tr><td>17:00 on Monday 16 November 2026</td><td>Destroy workspace and send receipt (step 8)</td></tr>
@@ -112,16 +112,16 @@
 </ul>
 <p>Once every site's hashes are in, run:</p>
 <pre><code class="command">pprl link</code></pre>
-<p>pprl writes each site's linkage file, the linkage report, <code class="file">outbox/coordinator/linkage_report.pprl</code>, and its histogram, <code class="file">outbox/coordinator/linkage_report.svg</code>. Then it deletes the hash files from your workspace. Delete each from its channel too, including the service's own trash and version history.</p>
+<p>pprl writes each site's linkage file. Then it deletes the hash files from your workspace. Delete each from its channel too, including the service's own trash and version history.</p>
 
-<h2><span class="step">5.</span> Send the linkage files and the linkage report</h2>
+<h2><span class="step">5.</span> Send the linkage files</h2>
 <p>Send each site's linkage file, as it is, to its site's participant, over a secure channel:</p>
 <table>
 <tr><th>To</th><th>Contact</th><th>File</th></tr>
 <tr><td>the site_a participant</td><td>Ana Example (<a href="mailto:ana@example.org">ana@example.org</a>)</td><td><code class="file">outbox/site_a/site_a.linkage.pprl</code></td></tr>
 <tr><td>the site_b participant</td><td>Ben Example (<a href="mailto:ben@example.org">ben@example.org</a>)</td><td><code class="file">outbox/site_b/site_b.linkage.pprl</code></td></tr>
 </table>
-<p>Send <code class="file">outbox/coordinator/linkage_report.pprl</code> and <code class="file">outbox/coordinator/linkage_report.svg</code> to the coordinator, Jo Example (<a href="mailto:jo@example.org">jo@example.org</a>), over a secure channel. Send nothing else.</p>
+<p>Send nothing else.</p>
 <p>Delete every copy of the hash files outside your workspace, emptying deleted items. Keep your workspace until the end of the project, so that a site can be sent its linkage file again.</p>
 
 <h2><span class="step">6.</span> Merge the sites' tables</h2>
@@ -150,7 +150,7 @@
 <p><strong>Do not run <code class="command">pprl destroy</code> until Jo Example tells you that the project's transfers are complete.</strong> Then delete every copy outside your workspace of a file you sent or received, emptying deleted items:</p>
 <ul>
 <li>the hashes and the sites' tables;</li>
-<li>the linkage files, the linkage report and the merged dataset;</li>
+<li>the linkage files and the merged dataset;</li>
 <li>any in your downloads folder or in messages.</li>
 </ul>
 <p>Then, in your workspace, run:</p>

@@ -36,17 +36,13 @@ folder itself. For site_a:
                         -> merged/<table>.csv
     integration
              link   site_X.hashes.pprl for every site
-                        -> outbox/site_X/site_X.linkage.pprl for each site,
-                           outbox/coordinator/linkage_report.pprl,
-                           outbox/coordinator/linkage_report.svg
+                        -> outbox/site_X/site_X.linkage.pprl for each site
              merge  site_X.tables.pprl for every site
                         -> outbox/site_X/site_X.merged.pprl for each
                            recipient site
 
 The coordinator writes the rest: each role's bundle and guide, in
-outbox/<role>/, and each site's secret, in outbox/<site>/. It saves the
-linkage report and its histogram in its workspace, where pprl inspect reads
-the report.
+outbox/<role>/, and each site's secret, in outbox/<site>/.
 
 ``FILES`` names each file once, along with the role it is sent to. Each
 command names the files it reads and writes. Each role's files
@@ -82,11 +78,6 @@ if TYPE_CHECKING:
 # file, and a folder holding the tables the project merges.
 PATIENTS = "patients.csv"
 TABLES = "tables"
-# The files the integration agent writes and the coordinator receives: the
-# linkage report, for pprl inspect, and its histogram of best scores, beside
-# it.
-LINKAGE_REPORT = file_name("linkage_report")
-HISTOGRAM = Path(LINKAGE_REPORT).with_suffix(".svg").name
 # The placeholder for the site's name in the file names in FILES, and for
 # the site as the role a file is sent to.
 SITE = "{site}"
@@ -178,8 +169,6 @@ FILES = {
     "hashes": File(file_name("hashes", SITE), Role.INTEGRATION),
     "linkage": File(file_name("linkage", SITE), SITE),
     "tables": File(file_name("tables", SITE), Role.INTEGRATION),
-    "linkage_report": File(LINKAGE_REPORT, Role.COORDINATOR),
-    "histogram": File(HISTOGRAM, Role.COORDINATOR),
     "merged": File(file_name("merged", SITE), SITE, recipients_only=True),
     "merged_folder": File("merged", folder=True),
 }
@@ -385,15 +374,14 @@ COMMANDS = {
         "_link",
         "link",
         ("hashes",),
-        ("linkage", "linkage_report", "histogram"),
+        ("linkage",),
         lambda bundle: {
             "hashes": FILES["hashes"].each(sites=bundle["sites"]),
             "threshold": bundle["threshold"],
             "secret_check": bundle["secret_check"],
             "expected_overlap": bundle["expected_overlap"],
             "outputs": [FILES["linkage"].written(site) for site in bundle["sites"]],
-            "report": _written("linkage_report", bundle),
-            "histogram": _written("histogram", bundle),
+            "summary": True,
             "sites": bundle["sites"],
             "delete_hashes": True,
         },
