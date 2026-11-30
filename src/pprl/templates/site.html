@@ -7,31 +7,31 @@ $part_transfers
 
 $part_install
 
-<h2><span class="step">$step_workspace.</span> Create your workspace</h2>
+<h2><span class="step">$step_workspace.</span> Create your workspace$pprl_workspace</h2>
 <p>$contact_name sends you your bundle, $bundle, over a secure channel. Never forward or open it.</p>
 $part_workspace
 <p>Put the bundle in the folder, open a terminal there, and run:</p>
 <pre>$init</pre>
 <p>Check that it shows your role and $site. Open a terminal in your workspace for every step below.</p>
 
-<h2><span class="step">$step_keys.</span> Exchange keys for the project's secret</h2>
+<h2><span class="step">$step_keys.</span> Exchange keys for the project's secret$pprl_keys</h2>
 <ol>
 <li>Send $key_out, your public key, to $contact over a secure channel.</li>
 <li>$contact_name sends back your secret file over a secure channel, around $time_secrets. Save it in your workspace as $secret, without opening it.</li>
 </ol>
 <p>Never send or copy your private key, $private_key: it unlocks the secret.</p>
 
-<h2><span class="step">$step_export_tables.</span> Export your tables</h2>
+<h2><span class="step">$step_export_tables.</span> Export your tables$pprl_export_tables</h2>
 <p>Save each table in your workspace's $tables_folder folder as CSV UTF-8 (in Excel, File &gt; Save As &gt; "CSV UTF-8"), keyed by your own ids, with an empty cell for each unknown value. Close each file once it is saved.</p>
 <ul>
 $site_tables
 </ul>
 
-<h2><span class="step">$step_select.</span> Select the study's rows</h2>
+<h2><span class="step">$step_select.</span> Select the study's rows$pprl_select</h2>
 <pre><code class="command">pprl select</code></pre>
 <p>pprl keeps the rows the project's rules keep, in $selected, which is never sent. Do what each warning says.</p>
 
-<h2><span class="step">$step_export_patients.</span> Export your patient file</h2>
+<h2><span class="step">$step_export_patients.</span> Export your patient file$pprl_export_patients</h2>
 <p>Save one row for each patient, keyed by the same ids as your tables, in your workspace as $patients, as CSV UTF-8, and close it. It may hold more patients than the study's: pprl leaves out the rest. Use exactly these columns, named exactly so, with capitals as shown:</p>
 <table>
 <tr><th>Column</th><th>What it holds</th></tr>
@@ -39,30 +39,30 @@ $patient_columns
 </table>
 <p>Where your records split a column in two, such as first and last names, join them with a space.</p>
 
-<h2><span class="step">$step_clean.</span> Clean your patient file</h2>
+<h2><span class="step">$step_clean.</span> Clean your patient file$pprl_clean</h2>
 <pre><code class="command">pprl clean</code></pre>
 <p>pprl gives each of the study's patients a random study id, in $cleaned, which is never sent. It writes the rows it could not use to $set_aside, with each row's number, your id and the reason: open this file, and give it to your data team to fix the records. Do what each warning says.</p>
 
-<h2><span class="step">$step_hash.</span> Hash your patients</h2>
+<h2><span class="step">$step_hash.</span> Hash your patients$pprl_hash</h2>
 <pre><code class="command">pprl hash</code></pre>
 <p>pprl writes $hashes_out. Check that it hashes every patient <code class="command">pprl clean</code> kept, and do what each warning says.</p>
 
-<h2><span class="step">$step_send_hashes.</span> Send your hashes</h2>
+<h2><span class="step">$step_send_hashes.</span> Send your hashes$pprl_send_hashes</h2>
 <p>Send $hashes_out, as it is, to the integration agent, $contact_integration, over a secure channel. Send nothing else. Never open it, and leave it in your $outbox folder: <code class="command">pprl pack</code> checks it.</p>
 <p>Never run <code class="command">pprl clean</code> again: the study ids would no longer match your linkage file.</p>
 
-<h2><span class="step">$step_wait_linkage.</span> Wait for your linkage file</h2>
+<h2><span class="step">$step_wait_linkage.</span> Wait for your linkage file$pprl_wait_linkage</h2>
 <p>$contact_integration sends you your linkage file, $linkage, over a secure channel, around $time_link. Save it in your workspace under that name, without opening it. Then delete it from the channel, including the service's own trash and version history.</p>
 
-<h2><span class="step">$step_pack.</span> Pack your tables</h2>
+<h2><span class="step">$step_pack.</span> Pack your tables$pprl_pack</h2>
 <p>Once your linkage file is in your workspace, run:</p>
 <pre><code class="command">pprl pack</code></pre>
 <p>pprl needs the linkage file to key each person's rows the same way at every site. It writes $tables_out. Do what each warning says.</p>
 
-<h2><span class="step">$step_send_tables.</span> Send your tables</h2>
+<h2><span class="step">$step_send_tables.</span> Send your tables$pprl_send_tables</h2>
 <p>Send $tables_out, as it is, to $contact_integration over a secure channel. Send nothing else from your workspace, and leave every file in it as it is.</p>
 
-$recipient_steps<h2><span class="step">$step_end.</span> At the end of the project</h2>
+$recipient_steps<h2><span class="step">$step_end.</span> At the end of the project$pprl_end</h2>
 <p><strong>Do not run $destroy until $contact_name tells you that the project's transfers are complete.</strong> Then delete every copy outside your workspace of a file you sent or received, emptying deleted items:</p>
 <ul>
 <li>your hashes and your tables;</li>

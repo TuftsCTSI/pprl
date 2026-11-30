@@ -26,7 +26,7 @@
   header p { color: var(--muted); margin: 0.25rem 0 1rem; }
   h1 { font-size: 1.6rem; margin: 0; }
   h2 { font-size: 1.2rem; margin-top: 2.2rem; }
-  h2 .step { color: var(--muted); font-weight: normal; }
+  h2 .step, h2 .pprl-step { color: var(--muted); font-weight: normal; }
   a { color: var(--accent); }
   code {
     font: 0.9em ui-monospace, "Cascadia Mono", Consolas, monospace;
@@ -59,13 +59,13 @@
 <p>The project's times:</p>
 <table>
 <tr><th>Planned</th><th>What happens</th></tr>
-<tr><td>09:00 on Monday 16 November 2026</td><td>Send bundles and guides (step 5)</td></tr>
-<tr><td>09:30 on Monday 16 November 2026</td><td>Receive public keys and send secret file to each site (step 6)</td></tr>
+<tr><td>09:00 on Monday 16 November 2026</td><td>Send bundles and guides (step E)</td></tr>
+<tr><td>09:30 on Monday 16 November 2026</td><td>Receive public keys and send secret file to each site (step F)</td></tr>
 <tr><td>12:00 on Monday 16 November 2026</td><td>Each site sends hashes to integration agent</td></tr>
 <tr><td>14:00 on Monday 16 November 2026</td><td>Integration agent sends linkage file to each site</td></tr>
 <tr><td>15:00 on Monday 16 November 2026</td><td>Each site sends tables to integration agent</td></tr>
 <tr><td>16:30 on Monday 16 November 2026</td><td>Integration agent sends merged dataset to each recipient site, which tells you once it is stored</td></tr>
-<tr><td>17:00 on Monday 16 November 2026</td><td>Every role destroys workspace and sends receipt to you (step 7)</td></tr>
+<tr><td>17:00 on Monday 16 November 2026</td><td>Every role destroys workspace and sends receipt to you (step G)</td></tr>
 </table>
 <p>All times are Eastern time.</p>
 
@@ -329,7 +329,7 @@
 <h2>Before the project: the channels</h2>
 <p>Ask the integration agent, Lee Example (<a href="mailto:lee@example.org">lee@example.org</a>), to set up secure channels for the project's data. Participants should verify that they have access.</p>
 
-<h2><span class="step">1.</span> Install uv</h2>
+<h2><span class="step">A.</span> Install uv</h2>
 <p>uv is a tool that installs pprl and what it needs, without changing your computer's own Python. You install it, and run pprl, in a terminal: a window where you type commands and press Enter to run each one.</p>
 <ul>
 <li>On Windows, open PowerShell from the Start menu. Its prompt starts with <code>PS</code>.</li>
@@ -339,18 +339,18 @@
 <p>Later steps open a terminal in a folder. On Windows, open the folder in File Explorer, type <code>powershell</code> in its address bar, and press Enter. On macOS, right-click the folder in Finder and choose New Terminal at Folder. On Linux, right-click in the folder in your file manager and choose Open in Terminal.</p>
 <p>Check whether uv is installed already:</p>
 <pre><code class="command">uv --version</code></pre>
-<p>If it shows a version, uv is installed: go on to step 2. Otherwise, install it. On Windows, run:</p>
+<p>If it shows a version, uv is installed: go on to step B. Otherwise, install it. On Windows, run:</p>
 <pre><code class="command">powershell -ExecutionPolicy ByPass -c &quot;irm https://astral.sh/uv/install.ps1 | iex&quot;</code></pre>
 <p>On macOS or Linux, run:</p>
 <pre><code class="command">curl -LsSf https://astral.sh/uv/install.sh | sh</code></pre>
 <p>Then open a new terminal, and run <code class="command">uv --version</code> again: it shows a version.</p>
 
-<h2><span class="step">2.</span> Install pprl</h2>
+<h2><span class="step">B.</span> Install pprl</h2>
 <p>Install pprl 3.0.0:</p>
 <pre><code class="command">uv tool install --compile-bytecode https://github.com/TuftsCTSI/pprl/releases/download/v3.0.0/pprl-3.0.0-py3-none-any.whl</code></pre>
 <p>Open a new terminal, and run <code class="command">pprl</code>: it lists its commands. If the terminal says that <code class="command">pprl</code> is not found, run <code class="command">uv tool update-shell</code>, open a new terminal, and try again.</p>
 
-<h2><span class="step">3.</span> Your workspace and the project's settings</h2>
+<h2><span class="step">C.</span> Your workspace and the project's settings <span class="pprl-step">(PPRL step 1)</span></h2>
 <p>Your workspace is a new, empty folder you create, such as <code class="file">example-project-coordinator</code>. It must be somewhere your organization has approved for the project's data, on an encrypted drive, where files can be deleted permanently. Keep it out of search indexing, cloud sync and backups.</p>
 <div class="note"><p>Every file in this folder is deleted at the end of the project, so keep nothing else here, such as your notes.</p><p>Open no file in your workspace but <code class="file">project.yml</code>, <code class="file">deployment.yml</code> and the guides, not even to look: an editor, a spreadsheet or your computer itself can leave copies of a file elsewhere on the disk, such as backup and AutoRecover files or a search index, which pprl cannot delete. To see what a file holds, run <code class="command">pprl inspect</code> on it.</p></div>
 <p>In it, write <code class="file">project.yml</code>, the project's settings: its sites, the recipient sites that receive the merged dataset, each site's id column, the fields to hash and their weights, the threshold, and how each table is merged. List first the site whose records for the study's tables are the most complete and current (then the enrolling site, then the one with the most patients), and note why beside it: the order of the sites breaks every tie in the merge.</p>
@@ -359,14 +359,14 @@
 <pre><code class="command">pprl init</code></pre>
 <p>Open a terminal in your workspace for every step below.</p>
 
-<h2><span class="step">4.</span> The bundles and the guides</h2>
+<h2><span class="step">D.</span> The bundles and the guides <span class="pprl-step">(PPRL steps 2 and 3)</span></h2>
 <p>Choose the fields' weights, the hash length, the fill ratio and the threshold on synthetic data, with <code class="command">pprl synth</code> and <code class="command">pprl sweep</code>. Then write every bundle:</p>
 <pre><code class="command">pprl bundles</code></pre>
 <p>Write <code class="file">deployment.yml</code> beside <code class="file">project.yml</code>: whom each role writes to, and the times. Then write every guide:</p>
 <pre><code class="command">pprl guides</code></pre>
 <p>Read each role's guide, in its folder in <code class="file">outbox/</code>, before you send it.</p>
 
-<h2><span class="step">5.</span> Send the bundles and guides</h2>
+<h2><span class="step">E.</span> Send the bundles and guides <span class="pprl-step">(PPRL step 4)</span></h2>
 <p>Send the <code class="file">outbox/</code> files to the correct persons using secure channels:</p>
 <table>
 <tr><th>To</th><th>Contact</th><th>Files</th></tr>
@@ -376,7 +376,7 @@
 </table>
 <p>A site's bundle holds the fields' weights, so it goes to that site's participant only. Copy your own site's between your two workspaces.</p>
 
-<h2><span class="step">6.</span> Send each site participant the secret</h2>
+<h2><span class="step">F.</span> Send each site participant the secret <span class="pprl-step">(PPRL steps 6 to 8)</span></h2>
 <p>Each site participant sends you the site's public key over a secure channel. Accept one only from the site participant you already know: pprl has no other check of whose it is. Save each in your workspace as <code class="file">site_a.public_key.pprl</code> and <code class="file">site_b.public_key.pprl</code>, then run:</p>
 <pre><code class="command">pprl secrets</code></pre>
 <p>Check that it writes <code class="file">outbox/site_a/site_a.secret.pprl</code> and <code class="file">outbox/site_b/site_b.secret.pprl</code>. Send each site participant that site's file over a secure channel:</p>
@@ -387,7 +387,7 @@
 </table>
 <p>Copy your own site's public key and secret file between your two workspaces.</p>
 
-<h2><span class="step">7.</span> At the end of the project</h2>
+<h2><span class="step">G.</span> At the end of the project <span class="pprl-step">(PPRL steps 23, 24, 26, 27 and 28)</span></h2>
 <p>When the participant of every recipient site (site_a) tells you that the merged dataset is stored, around 16:30 on Monday 16 November 2026, tell every site participant and the integration agent that the project's transfers are complete, and that the workspaces may be destroyed. Each destroys its workspace and sends you its receipt. Save each receipt in your workspace, and read it for any sign of a problem with pprl.</p>
 <p>The integration agent's receipt also holds the linkage summary, after the line "Linkage summary, for the coordinator:", in its last run of link that ended with exit code 0. No one waits on you to read it. Check:</p>
 <ul>
@@ -402,13 +402,13 @@
 <pre><code class="command">pprl destroy</code></pre>
 <p>pprl lists every file in your workspace, asks you to type "yes", and deletes them permanently. It leaves the folder, with only your receipt, <code class="file">outbox/coordinator/coordinator.receipt_&lt;date&gt;.txt</code>. The receipt holds your workspace's <code class="file">coordinator.log</code>, and no patient details or secret.</p>
 <p><code class="command">pprl destroy</code> cannot delete copies kept by your storage (recycle bins, version history, retention policies and backups; OneDrive keeps deleted files for up to 93 days), so follow these up. Nor can it delete files you sent on, such as hashes at the integration agent: each role that receives a file destroys its copy, and confirms that. Your drive's encryption protects data left on the drive after deletion.</p>
-<p>Uninstall pprl (step 8) only once both of your workspaces, this one and your site's, are destroyed.</p>
+<p>Uninstall pprl (step H) only once both of your workspaces, this one and your site's, are destroyed.</p>
 
-<h2><span class="step">8.</span> Uninstall pprl</h2>
+<h2><span class="step">H.</span> Uninstall pprl</h2>
 <p>Once your workspace is destroyed, you may uninstall pprl:</p>
 <pre><code class="command">uv tool uninstall pprl</code></pre>
 
-<h2><span class="step">9.</span> Remove uv</h2>
+<h2><span class="step">I.</span> Remove uv</h2>
 <p>You may also wish to remove uv. First run:</p>
 <pre><code class="command">uv cache clean</code>
 <code class="command">rm -r &quot;$(uv python dir)&quot;</code>

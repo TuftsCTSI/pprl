@@ -38,6 +38,7 @@ Questions and problems always go to the coordinator.
 import html
 import itertools
 import re
+import string
 from pathlib import Path
 from string import Template
 from typing import TYPE_CHECKING
@@ -52,6 +53,7 @@ from ._config import load_config
 from ._dates import as_datetime
 from ._destroy import RECEIPTS, receipt_name
 from ._diagram import before, draw
+from ._diagram import steps as process_steps
 from ._io import display_name, for_writing, read_text
 from ._merge import column_rules, merged_columns, table_columns
 from ._messages import Label
@@ -91,51 +93,56 @@ TIMES = ("bundles", "secrets", "hash", "link", "pack", "merge", "destroy")
 GUIDE_ROLES = (*AGENTS, Role.COORDINATOR)
 # The roles other than the sites that each name a contact in deployment.yml.
 CONTACT_ROLES = (Role.COORDINATOR, *AGENTS)
-# Each role's steps, in the order its guide shows them. A template refers to
-# a step only as $step_<name>, which is the step's number.
-GUIDE_STEPS: dict[str, tuple[str, ...]] = {
+# Each role's steps, in the order its guide shows them, each with the steps
+# of the process (process.yml) that it holds, by name. A guide letters its
+# steps from A, and gives each the numbers of the process steps it holds. A
+# template refers to a step only as $step_<name>, which is the step's letter.
+GUIDE_STEPS: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
     Role.SITE: (
-        "install_uv",
-        "install",
-        "workspace",
-        "keys",
-        "export_tables",
-        "select",
-        "export_patients",
-        "clean",
-        "hash",
-        "send_hashes",
-        "wait_linkage",
-        "pack",
-        "send_tables",
-        "unpack",
-        "store",
-        "end",
-        "uninstall",
-        "remove_uv",
+        ("install_uv", ()),
+        ("install", ()),
+        ("workspace", ("send_bundles", "init")),
+        ("keys", ("public_key", "secret_file")),
+        ("export_tables", ("export_tables",)),
+        ("select", ("select",)),
+        ("export_patients", ("export_patients",)),
+        ("clean", ("clean",)),
+        ("hash", ("hash",)),
+        ("send_hashes", ("hashes",)),
+        ("wait_linkage", ("linkage",)),
+        ("pack", ("pack",)),
+        ("send_tables", ("tables",)),
+        ("unpack", ("merged", "unpack")),
+        ("store", ("store", "confirmation")),
+        ("end", ("end", "destroy", "receipts")),
+        ("uninstall", ()),
+        ("remove_uv", ()),
     ),
     Role.INTEGRATION: (
-        "install_uv",
-        "install",
-        "workspace",
-        "link",
-        "send_linkage",
-        "merge",
-        "send_merged",
-        "end",
-        "uninstall",
-        "remove_uv",
+        ("install_uv", ()),
+        ("install", ()),
+        ("workspace", ("send_bundles", "init")),
+        ("link", ("hashes", "link")),
+        ("send_linkage", ("linkage",)),
+        ("merge", ("tables", "merge")),
+        ("send_merged", ("merged",)),
+        ("end", ("end", "destroy", "receipts")),
+        ("uninstall", ()),
+        ("remove_uv", ()),
     ),
     Role.COORDINATOR: (
-        "install_uv",
-        "install",
-        "workspace",
-        "bundles",
-        "send_bundles",
-        "secrets",
-        "end",
-        "uninstall",
-        "remove_uv",
+        ("install_uv", ()),
+        ("install", ()),
+        ("workspace", ("coordinator_init",)),
+        ("bundles", ("bundles", "guides")),
+        ("send_bundles", ("send_bundles",)),
+        ("secrets", ("public_key", "secrets", "secret_file")),
+        (
+            "end",
+            ("confirmation", "end", "receipts", "read_summary", "coordinator_destroy"),
+        ),
+        ("uninstall", ()),
+        ("remove_uv", ()),
     ),
 }
 # The steps that only a recipient site's guide has.
@@ -450,24 +457,66 @@ def _merged_tables(rules: dict, folder: str | None = None) -> str:
     return "\n".join(items)
 
 
-def step_numbers(role: str, *, recipient: bool = True) -> dict[str, int]:
-    """Return the number of each of a role's steps, from 1, keyed by its placeholder.
+def guide_steps(role: str, *, recipient: bool = True) -> dict[str, tuple[int, ...]]:
+    """Return a role's steps, in order, each with the process steps it holds.
 
     A site that is not a ``recipient`` has no RECIPIENT_STEPS.
 
+    >>> guide_steps(Role.COORDINATOR)["secrets"]
+    (6, 7, 8)
+    >>> "unpack" in guide_steps(Role.SITE, recipient=False)
+    False
+    """
+    numbers = {step["name"]: n for n, step in enumerate(process_steps(), 1)}
+    return {
+        name: tuple(numbers[p] for p in held)
+        for name, held in GUIDE_STEPS[role]
+        if recipient or role != Role.SITE or name not in RECIPIENT_STEPS
+    }
+
+
+def pprl_steps(numbers: Iterable[int]) -> str:
+    """Name the process steps that a guide step holds, as its heading shows them.
+
+    >>> pprl_steps([4]), pprl_steps([4, 5]), pprl_steps([24, 25, 26])
+    ('(PPRL step 4)', '(PPRL steps 4 and 5)', '(PPRL steps 24 to 26)')
+    >>> pprl_steps([23, 24, 26])
+    '(PPRL steps 23, 24 and 26)'
+    """
+    *rest, last = numbers
+    if not rest:
+        return f"(PPRL step {last})"
+    if len(rest) > 1 and [*rest, last] == list(range(rest[0], last + 1)):
+        return f"(PPRL steps {rest[0]} to {last})"
+    return f"(PPRL steps {_listed(map(str, [*rest, last]))})"
+
+
+def step_numbers(role: str, *, recipient: bool = True) -> dict[str, str]:
+    """Return each of a role's steps' letter, from A, and its process steps.
+
+    Each step's letter is keyed by step_<name>, and the process steps it
+    holds, ready to follow its heading, by pprl_<name>.
+
     >>> agent = step_numbers(Role.INTEGRATION)
-    >>> agent["step_merge"], agent["step_end"]
-    (6, 8)
+    >>> agent["step_merge"], agent["step_end"], agent["pprl_merge"]
+    ('F', 'H', ' <span class="pprl-step">(PPRL steps 18 and 19)</span>')
     >>> site = step_numbers(Role.SITE)
     >>> site["step_end"], step_numbers(Role.SITE, recipient=False)["step_end"]
-    (16, 14)
+    ('P', 'N')
+    >>> site["pprl_install"]
+    ''
     """
-    steps = [
-        name
-        for name in GUIDE_STEPS[role]
-        if recipient or role != Role.SITE or name not in RECIPIENT_STEPS
-    ]
-    return {f"step_{name}": n for n, name in enumerate(steps, 1)}
+    values = {}
+    for letter, (name, held) in zip(
+        string.ascii_uppercase,
+        guide_steps(role, recipient=recipient).items(),
+        strict=False,
+    ):
+        values[f"step_{name}"] = letter
+        values[f"pprl_{name}"] = (
+            f' <span class="pprl-step">{pprl_steps(held)}</span>' if held else ""
+        )
+    return values
 
 
 def _values(

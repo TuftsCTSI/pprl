@@ -26,7 +26,7 @@
   header p { color: var(--muted); margin: 0.25rem 0 1rem; }
   h1 { font-size: 1.6rem; margin: 0; }
   h2 { font-size: 1.2rem; margin-top: 2.2rem; }
-  h2 .step { color: var(--muted); font-weight: normal; }
+  h2 .step, h2 .pprl-step { color: var(--muted); font-weight: normal; }
   a { color: var(--accent); }
   code {
     font: 0.9em ui-monospace, "Cascadia Mono", Consolas, monospace;
@@ -60,10 +60,10 @@
 <tr><th>Planned</th><th>What happens</th></tr>
 <tr><td>09:00 on Monday 16 November 2026</td><td>Receive bundle and this guide</td></tr>
 <tr><td>12:00 on Monday 16 November 2026</td><td>Each site sends hashes to you</td></tr>
-<tr><td>14:00 on Monday 16 November 2026</td><td>Send linkage file to each site (steps 2 to 5)</td></tr>
+<tr><td>14:00 on Monday 16 November 2026</td><td>Send linkage file to each site (steps B to E)</td></tr>
 <tr><td>15:00 on Monday 16 November 2026</td><td>Each site sends tables to you</td></tr>
-<tr><td>16:30 on Monday 16 November 2026</td><td>Send merged dataset to each recipient site (steps 6 to 7)</td></tr>
-<tr><td>17:00 on Monday 16 November 2026</td><td>Destroy workspace and send receipt (step 8)</td></tr>
+<tr><td>16:30 on Monday 16 November 2026</td><td>Send merged dataset to each recipient site (steps F to G)</td></tr>
+<tr><td>17:00 on Monday 16 November 2026</td><td>Destroy workspace and send receipt (step H)</td></tr>
 </table>
 <p>All times are Eastern time.</p>
 
@@ -324,7 +324,7 @@
 </table>
 <p>Each channel is set up and tested before the project starts with pprl. If one stops working, write to Jo Example (<a href="mailto:jo@example.org">jo@example.org</a>).</p>
 
-<h2><span class="step">1.</span> Install uv</h2>
+<h2><span class="step">A.</span> Install uv</h2>
 <p>uv is a tool that installs pprl and what it needs, without changing your computer's own Python. You install it, and run pprl, in a terminal: a window where you type commands and press Enter to run each one.</p>
 <ul>
 <li>On Windows, open PowerShell from the Start menu. Its prompt starts with <code>PS</code>.</li>
@@ -334,18 +334,18 @@
 <p>Later steps open a terminal in a folder. On Windows, open the folder in File Explorer, type <code>powershell</code> in its address bar, and press Enter. On macOS, right-click the folder in Finder and choose New Terminal at Folder. On Linux, right-click in the folder in your file manager and choose Open in Terminal.</p>
 <p>Check whether uv is installed already:</p>
 <pre><code class="command">uv --version</code></pre>
-<p>If it shows a version, uv is installed: go on to step 2. Otherwise, install it. On Windows, run:</p>
+<p>If it shows a version, uv is installed: go on to step B. Otherwise, install it. On Windows, run:</p>
 <pre><code class="command">powershell -ExecutionPolicy ByPass -c &quot;irm https://astral.sh/uv/install.ps1 | iex&quot;</code></pre>
 <p>On macOS or Linux, run:</p>
 <pre><code class="command">curl -LsSf https://astral.sh/uv/install.sh | sh</code></pre>
 <p>Then open a new terminal, and run <code class="command">uv --version</code> again: it shows a version. If a step fails, or your computer restricts what you can install, write to Jo Example (<a href="mailto:jo@example.org">jo@example.org</a>).</p>
 
-<h2><span class="step">2.</span> Install pprl</h2>
+<h2><span class="step">B.</span> Install pprl</h2>
 <p>Install pprl 3.0.0:</p>
 <pre><code class="command">uv tool install --compile-bytecode https://github.com/TuftsCTSI/pprl/releases/download/v3.0.0/pprl-3.0.0-py3-none-any.whl</code></pre>
 <p>Open a new terminal, and run <code class="command">pprl</code>: it lists its commands. If the terminal says that <code class="command">pprl</code> is not found, run <code class="command">uv tool update-shell</code>, open a new terminal, and try again. If a step fails, or your computer restricts what you can install, write to Jo Example (<a href="mailto:jo@example.org">jo@example.org</a>).</p>
 
-<h2><span class="step">3.</span> Create your workspace</h2>
+<h2><span class="step">C.</span> Create your workspace <span class="pprl-step">(PPRL steps 4 and 5)</span></h2>
 <p>Jo Example sends you your bundle, <code class="file">integration.pprl</code>, over a secure channel. Create your workspace at any time before linking.</p>
 <p>Your workspace is a new, empty folder you create, such as <code class="file">example-project-integration</code>. It must be somewhere your organization has approved for the project's data, on an encrypted drive, where files can be deleted permanently. Keep it out of search indexing, cloud sync and backups.</p>
 <div class="note"><p>Every file in this folder is deleted at the end of the project, so keep nothing else here, such as your notes.</p><p>Open no file in your workspace, not even to look: an editor, a spreadsheet or your computer itself can leave copies of a file elsewhere on the disk, such as backup and AutoRecover files or a search index, which pprl cannot delete. To see what a file holds, run <code class="command">pprl inspect</code> on it.</p></div>
@@ -354,7 +354,7 @@
 <p>Check that it shows your role. You use this one workspace for linking and merging: open a terminal in it for every step below.</p>
 <div class="note"><p>If you ever receive a file meant for a site participant, such as a site's bundle, secret file or private key, do not open it: delete it, and tell Jo Example.</p></div>
 
-<h2><span class="step">4.</span> Link the sites' hashes</h2>
+<h2><span class="step">D.</span> Link the sites' hashes <span class="pprl-step">(PPRL steps 14 and 15)</span></h2>
 <p>Each site participant sends you the site's hashes over a secure channel, around 12:00 on Monday 16 November 2026. Save each in your workspace under the name it has, without opening or renaming it:</p>
 <ul>
 <li><code class="file">site_a.hashes.pprl</code>, from site_a</li>
@@ -364,7 +364,7 @@
 <pre><code class="command">pprl link</code></pre>
 <p>pprl writes each site's linkage file. Then it deletes the hash files from your workspace. Delete each from its channel too, including the service's own trash and version history.</p>
 
-<h2><span class="step">5.</span> Send the linkage files</h2>
+<h2><span class="step">E.</span> Send the linkage files <span class="pprl-step">(PPRL step 16)</span></h2>
 <p>Send each site's linkage file, as it is, to its site's participant, over a secure channel:</p>
 <table>
 <tr><th>To</th><th>Contact</th><th>File</th></tr>
@@ -374,7 +374,7 @@
 <p>Send nothing else.</p>
 <p>Delete every copy of the hash files outside your workspace, emptying deleted items. Keep your workspace until the end of the project, so that a site can be sent its linkage file again.</p>
 
-<h2><span class="step">6.</span> Merge the sites' tables</h2>
+<h2><span class="step">F.</span> Merge the sites' tables <span class="pprl-step">(PPRL steps 18 and 19)</span></h2>
 <p>Each site participant sends you the site's tables over a secure channel, around 15:00 on Monday 16 November 2026. Save each in your workspace under the name it has, without opening or renaming it:</p>
 <ul>
 <li><code class="file">site_a.tables.pprl</code>, from site_a</li>
@@ -388,7 +388,7 @@
 </ul>
 <p><code>person_id</code> holds each person's new id, the same in every table. Then delete each site's tables from its channel, including the service's own trash and version history.</p>
 
-<h2><span class="step">7.</span> Send the merged dataset</h2>
+<h2><span class="step">G.</span> Send the merged dataset <span class="pprl-step">(PPRL step 20)</span></h2>
 <p>Send each recipient site's merged dataset file, as it is, to its site's participant, over a secure channel:</p>
 <table>
 <tr><th>To</th><th>Contact</th><th>File</th></tr>
@@ -396,7 +396,7 @@
 </table>
 <p>Send nothing else from your workspace, and never send the hashes or the sites' tables on.</p>
 
-<h2><span class="step">8.</span> At the end of the project</h2>
+<h2><span class="step">H.</span> At the end of the project <span class="pprl-step">(PPRL steps 24 to 26)</span></h2>
 <p><strong>Do not run <code class="command">pprl destroy</code> until Jo Example tells you that the project's transfers are complete.</strong> Then delete every copy outside your workspace of a file you sent or received, emptying deleted items:</p>
 <ul>
 <li>the hashes and the sites' tables;</li>
@@ -409,11 +409,11 @@
 <p><code class="command">pprl destroy</code> cannot delete copies kept by your storage (recycle bins, version history, retention policies and backups; OneDrive keeps deleted files for up to 93 days), so follow these up. Nor can it delete files you sent on, such as hashes at the integration agent: each role that receives a file destroys its copy, and confirms that. Your drive's encryption protects data left on the drive after deletion.</p>
 <p>Send your receipt to Jo Example over a secure channel. You may then delete the folder. Delete each channel you set up, including the service's own trash and version history.</p>
 
-<h2><span class="step">9.</span> Uninstall pprl</h2>
+<h2><span class="step">I.</span> Uninstall pprl</h2>
 <p>Once your workspace is destroyed, you may uninstall pprl:</p>
 <pre><code class="command">uv tool uninstall pprl</code></pre>
 
-<h2><span class="step">10.</span> Remove uv</h2>
+<h2><span class="step">J.</span> Remove uv</h2>
 <p>You may also wish to remove uv. First run:</p>
 <pre><code class="command">uv cache clean</code>
 <code class="command">rm -r &quot;$(uv python dir)&quot;</code>

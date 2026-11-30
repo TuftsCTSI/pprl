@@ -8,6 +8,7 @@ example project's rendered guides are stored with the expected outputs.
 """
 
 import re
+import string
 from datetime import datetime
 from html.parser import HTMLParser
 
@@ -23,6 +24,8 @@ from pprl._commands import (
 )
 from pprl._config import read_config
 from pprl._destroy import RECEIPTS, receipt_name
+from pprl._diagram import step_roles
+from pprl._diagram import steps as process_steps
 from pprl._guides import (
     CHANNEL_TO_RECIPIENT,
     DEPLOYMENT_FILE,
@@ -36,9 +39,9 @@ from pprl._guides import (
     UV_REMOVE_UNIX,
     UV_REMOVE_WINDOWS,
     guide_name,
+    guide_steps,
     guides,
     render,
-    step_numbers,
     workspace_name,
 )
 from pprl._io import read_text
@@ -60,21 +63,33 @@ EVERY_ROLE = {"init", "inspect", "destroy"}
 _FILE_LIKE = re.compile(r"/|\.(csv|pprl|html|txt|log|yml|md)\b")
 WALKTHROUGH = SOURCE_ROOT / "docs" / "walkthrough.md"
 # The line under each walkthrough step's heading that names the guide steps
-# it follows, such as "> **Guide:** site guide, steps 5, 7, 8 and 9."
-_CITED = re.compile(r"^> \*\*Guide:\*\* (\w+) guide, steps? ([^.]+)\.$", re.MULTILINE)
+# it follows, such as "> **Guide:** site guide, step D; coordinator guide,
+# step F.", and each guide it names, with its steps' letters
+_CITED = re.compile(r"^> \*\*Guide:\*\* (.+)\.$", re.MULTILINE)
+_CITED_GUIDE = re.compile(r"^(\w+) guide, steps? (.+)$")
 # A walkthrough step's pprl commands, without their arguments
 _WALKTHROUGH_COMMAND = re.compile(r"^(pprl \w+)", re.MULTILINE)
-# A guide's mention of a step or two by number, such as "step 7",
-# "steps 1 to 3" or "steps 6 and 7"
-_STEP_CITED = re.compile(r"\bsteps? (\d+)(?: (to|and) (\d+))?")
-# A step number written into a template, in a heading or after "step"
-_STEP_WRITTEN = re.compile(r'class="step">\d|\bsteps? (?:\$step_\w+ (?:to|and) )?\d')
+# A guide's mention of a step or two by letter, such as "step G",
+# "steps B to D" or "steps N and O"
+_STEP_CITED = re.compile(r"\bsteps? ([A-Z])\b(?: (to|and) ([A-Z])\b)?")
+# A step letter or number written into a template, in a heading or after "step"
+_STEP_WRITTEN = re.compile(
+    r'class="step">\w|\bsteps? (?:\$step_\w+ (?:to|and) )?(?:[A-Z]\b|\d)'
+)
+# A guide step's heading: its letter, and the process steps it holds, such
+# as "(PPRL steps 4 and 5)", if any
+_HEADING = re.compile(
+    r'<h2><span class="step">([A-Z])\.</span>[^<]*'
+    r'(?:<span class="pprl-step">\(PPRL steps? ([^)]+)\)</span>)?</h2>'
+)
 
 
 def _guide_steps(page: str) -> dict[str, str]:
-    """Split a rendered guide into its numbered steps, keyed by number."""
+    """Split a rendered guide into its steps, keyed by letter."""
     found = re.findall(
-        r'<h2><span class="step">(\d+)\.</span>(.*?)(?=<h2>|<footer>)', page, re.DOTALL
+        r'<h2><span class="step">([A-Z])\.</span>(.*?)(?=<h2>|<footer>)',
+        page,
+        re.DOTALL,
     )
     return dict(found)
 
@@ -249,31 +264,57 @@ class TestGuides:
         assert sorted(p.name for p in EXAMPLE_GUIDES.iterdir()) == sorted(guides)
 
     def test_walkthrough_cites_guides(self, guides: dict) -> None:
-        """Each walkthrough step names the guide steps it follows, correctly.
+        """The walkthrough's steps are the process's, citing the guides correctly.
 
-        Every step of docs/walkthrough.md has a Guide line naming a guide and
-        some of its steps. Each named step exists, and holds each pprl
-        command the walkthrough step runs, so that the numbers stay right
-        when a guide's steps change.
+        docs/walkthrough.md has one step for each step of process.yml, under
+        its number. Each has a Guide line that names, for each role the step
+        involves, the guide and its step that holds the process step. Each
+        pprl command the walkthrough step runs is in a guide step it names.
         """
+        project = read_config(EXAMPLES / PROJECT_FILE)
         steps = read_text(WALKTHROUGH).split("\n## Step ")[1:]
-        assert steps, "The walkthrough's steps were not found"
+        numbers = [step.split(".", 1)[0] for step in steps]
+        expected = [str(n) for n in range(1, len(process_steps()) + 1)]
+        assert numbers == expected, f"The walkthrough's steps are {numbers}"
         problems = []
-        for step in steps:
+        for number, (step, process) in enumerate(
+            zip(steps, process_steps(), strict=True), 1
+        ):
             heading = step.splitlines()[0]
             cited = _CITED.search(step)
             if cited is None:
                 problems.append(f"Step {heading}: no Guide line")
                 continue
-            role, numbers = cited.group(1), re.findall(r"\d+", cited.group(2))
-            name = guide_name(role, "site_a" if role == "site" else None)
-            if name not in guides:
-                problems.append(f"Step {heading}: no {role} guide")
-                continue
-            sections = _guide_steps(guides[name])
-            if missing := [n for n in numbers if n not in sections]:
-                problems.append(f"Step {heading}: {name} has no step {missing}")
-            shown = "".join(sections.get(n, "") for n in numbers)
+            shown, roles = "", set()
+            for part in cited.group(1).split("; "):
+                guide = _CITED_GUIDE.match(part)
+                if guide is None:
+                    problems.append(f"Step {heading}: {part!r} names no guide")
+                    continue
+                who, letters = guide.group(1), re.findall(r"\b[A-Z]\b", guide.group(2))
+                site = "site_a" if who == "site" else who
+                role = "site" if site in project["sites"] else who
+                roles.add(role)
+                name = guide_name(role, site if role == "site" else None)
+                if name not in guides:
+                    problems.append(f"Step {heading}: no {who} guide")
+                    continue
+                held = guide_steps(role, recipient=site in project["recipients"])
+                holding = [
+                    letter
+                    for letter, numbers in zip(
+                        string.ascii_uppercase, held.values(), strict=False
+                    )
+                    if number in numbers
+                ]
+                if letters != holding:
+                    problems.append(
+                        f"Step {heading}: {name} holds it in {holding}, not {letters}"
+                    )
+                sections = _guide_steps(guides[name])
+                shown += "".join(sections.get(letter, "") for letter in letters)
+            if missing := set(step_roles(process)) - roles:
+                problems.append(f"Step {heading}: no guide for {sorted(missing)}")
             problems += [
                 f"Step {heading}: {command!r} is in none of the steps it names"
                 for command in _WALKTHROUGH_COMMAND.findall(step)
@@ -294,13 +335,37 @@ class TestGuides:
 
     @pytest.mark.parametrize("name", list(_example()[1]))
     def test_steps_numbered(self, guides: dict, name: str) -> None:
-        """A guide's steps are numbered 1 to N, one for each of its role's steps."""
+        """A guide's steps are lettered from A, one for each of its role's steps."""
         project, roles = _example()
         role, site = roles[name]
-        numbers = list(_guide_steps(guides[name]))
-        steps = step_numbers(role, recipient=site in project["recipients"])
-        expected = [str(n) for n in range(1, len(steps) + 1)]
-        assert numbers == expected, f"{name} numbers its steps {numbers}"
+        letters = list(_guide_steps(guides[name]))
+        steps = guide_steps(role, recipient=site in project["recipients"])
+        expected = list(string.ascii_uppercase[: len(steps)])
+        assert letters == expected, f"{name} letters its steps {letters}"
+
+    @pytest.mark.parametrize("name", list(_example()[1]))
+    def test_process_steps(self, guides: dict, name: str) -> None:
+        """A guide's steps hold, in order, each process step that involves its role.
+
+        Each heading gives the process steps its step holds, and together
+        they are every step of process.yml that involves the role, each once,
+        in order. A site that isn't a recipient has no recipient-only step.
+        """
+        project, roles = _example()
+        role, site = roles[name]
+        recipient = site in project["recipients"]
+        shown = []
+        for _, held in _HEADING.findall(guides[name]):
+            for part in re.split(r", | and ", held) if held else []:
+                first, _, last = part.partition(" to ")
+                shown += range(int(first), int(last or first) + 1)
+        expected = [
+            n
+            for n, step in enumerate(process_steps(), 1)
+            if role in step_roles(step)
+            and (recipient or role != "site" or not step.get("recipients_only"))
+        ]
+        assert shown == expected, f"{name} holds process steps {shown}"
 
     @pytest.mark.parametrize("name", list(_example()[1]))
     def test_install_and_remove(self, guides: dict, name: str) -> None:
@@ -331,7 +396,7 @@ class TestGuides:
             first, joined, last = cited.groups()
             if missing := [n for n in (first, last) if n and n not in sections]:
                 problems.append(f"{cited.group()!r}: no step {missing}")
-            elif joined == "to" and int(first) >= int(last):
+            elif joined == "to" and first >= last:
                 problems.append(f"{cited.group()!r}: not in order")
         assert not problems, "\n".join(problems)
 
@@ -342,7 +407,7 @@ class TestGuides:
         ),
     )
     def test_no_written_step_numbers(self, template: str) -> None:
-        """A template refers to each step by its name, never by a number."""
+        """A template refers to each step by its name, never by a letter or number."""
         text = read_text(TEMPLATES / template)
         written = [m.group() for m in _STEP_WRITTEN.finditer(text)]
         assert not written, f"{template} writes step numbers: {written}"

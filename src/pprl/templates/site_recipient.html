@@ -1,4 +1,4 @@
-<h2><span class="step">$step_unpack.</span> Unpack the merged dataset</h2>
+<h2><span class="step">$step_unpack.</span> Unpack the merged dataset$pprl_unpack</h2>
 <p>$site is a recipient site. $contact_integration sends you $merged, locked to your public key, over a secure channel, around $time_merge. Save it in your workspace under that name, without opening it, and run:</p>
 <pre><code class="command">pprl unpack</code></pre>
 <p>pprl needs $tables_out still in your $outbox folder. It writes the folder $merged_folder, with one CSV file for each table:</p>
@@ -7,5 +7,5 @@ $recipient_tables
 </ul>
 <p>If pprl stops instead, do what its message says. Then delete $merged from the channel, including the service's own trash and version history.</p>
 
-<h2><span class="step">$step_store.</span> Store the merged dataset</h2>
+<h2><span class="step">$step_store.</span> Store the merged dataset$pprl_store</h2>
 <p>Move $merged_folder, as it is, out of your workspace to the storage your organization has approved for the merged dataset, before you open any file in it: opening a file can leave copies elsewhere on the disk, which $destroy cannot delete. Then tell $contact_name that you have stored it, before the end of the project.</p>

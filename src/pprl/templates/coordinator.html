@@ -11,7 +11,7 @@ $part_transfers
 
 $part_install
 
-<h2><span class="step">$step_workspace.</span> Your workspace and the project's settings</h2>
+<h2><span class="step">$step_workspace.</span> Your workspace and the project's settings$pprl_workspace</h2>
 $part_workspace
 <p>In it, write $project_file, the project's settings: its sites, the recipient sites that receive the merged dataset, each site's id column, the fields to hash and their weights, the threshold, and how each table is merged. List first the site whose records for the study's tables are the most complete and current (then the enrolling site, then the one with the most patients), and note why beside it: the order of the sites breaks every tie in the merge.</p>
 <p>$disclosure</p>
@@ -19,14 +19,14 @@ $part_workspace
 <pre>$init</pre>
 <p>Open a terminal in your workspace for every step below.</p>
 
-<h2><span class="step">$step_bundles.</span> The bundles and the guides</h2>
+<h2><span class="step">$step_bundles.</span> The bundles and the guides$pprl_bundles</h2>
 <p>Choose the fields' weights, the hash length, the fill ratio and the threshold on synthetic data, with $synth and $sweep. Then write every bundle:</p>
 <pre>$bundles</pre>
 <p>Write $deployment_file beside $project_file: whom each role writes to, and the times. Then write every guide:</p>
 <pre>$guides</pre>
 <p>Read each role's guide, in its folder in $outbox, before you send it.</p>
 
-<h2><span class="step">$step_send_bundles.</span> Send the bundles and guides</h2>
+<h2><span class="step">$step_send_bundles.</span> Send the bundles and guides$pprl_send_bundles</h2>
 <p>Send the $outbox files to the correct persons using secure channels:</p>
 <table>
 <tr><th>To</th><th>Contact</th><th>Files</th></tr>
@@ -34,7 +34,7 @@ $sends
 </table>
 <p>A site's bundle holds the fields' weights, so it goes to that site's participant only. Copy your own site's between your two workspaces.</p>
 
-<h2><span class="step">$step_secrets.</span> Send each site participant the secret</h2>
+<h2><span class="step">$step_secrets.</span> Send each site participant the secret$pprl_secrets</h2>
 <p>Each site participant sends you the site's public key over a secure channel. Accept one only from the site participant you already know: pprl has no other check of whose it is. Save each in your workspace as $keys, then run:</p>
 <pre>$secrets</pre>
 <p>Check that it writes $secret_files. Send each site participant that site's file over a secure channel:</p>
@@ -44,7 +44,7 @@ $secret_sends
 </table>
 <p>Copy your own site's public key and secret file between your two workspaces.</p>
 
-<h2><span class="step">$step_end.</span> At the end of the project</h2>
+<h2><span class="step">$step_end.</span> At the end of the project$pprl_end</h2>
 <p>When the participant of every recipient site ($recipients) tells you that the merged dataset is stored, around $time_merge, tell every site participant and the integration agent that the project's transfers are complete, and that the workspaces may be destroyed. Each destroys its workspace and sends you its receipt. Save each receipt in your workspace, and read it for any sign of a problem with pprl.</p>
 <p>The integration agent's receipt also holds the linkage summary, after the line "$linkage_summary", in its last run of link that ended with exit code 0. No one waits on you to read it. Check:</p>
 <ul>

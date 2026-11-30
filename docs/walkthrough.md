@@ -8,8 +8,8 @@ Any pprl commands should be run in the role's subdirectory (which you'll create 
 
 In a real project, each person plays one role, follows their own guide, and sends files to other roles over a secure channel. Here, you play every role, so the steps come in two kinds:
 
-- **A role's step**, such as "site_a participant: creates the workspace", is what that role's guide says to do. Under its heading, a **Guide** line names the guide and its steps, so you can read along in the guide as you go.
-- **A transfer**, such as "Transfer: site_a → coordinator", stands in for a transfer over a secure channel. You simply copy the files between folders yourself.
+- **A role's step**, such as "Site participants and integration agent: create the workspaces", is what each of those roles' guides says to do.
+- **A transfer**, such as "Transfer: site participants → coordinator", would involve a transfer between 2 parties over a secure channel. To simulate this in the walkthrough, you will simply copy the files between folders on your own system.
 
 Each copy command names only the folder it copies into, ending in `/`, so the file keeps its name. The folder must already exist. The commands work in a macOS or Linux terminal, and in PowerShell on Windows.
 
@@ -21,7 +21,7 @@ Each copy command names only the folder it copies into, ending in `/`, so the fi
 
 ## Step 1. Coordinator: creates the workspace
 
-> **Guide:** coordinator guide, step 3.
+> **Guide:** coordinator guide, step C.
 
 The coordinator's workspace is a new folder holding the project's settings, in a file called `project.yml`.
 
@@ -85,11 +85,11 @@ pprl init
 
 Because the folder holds `project.yml` and no bundle, `init` makes it the coordinator's workspace for a new project.
 
-## Step 2. Coordinator: generates synthetic data
+## Step 2. Coordinator: writes the bundles
 
-> **Guide:** coordinator guide, step 4.
+> **Guide:** coordinator guide, step D.
 
-Next, the coordinator generates synthetic patient data, standing in for what each site would export, described in `synth.yml`.
+Before writing the bundles, the coordinator can try the project's settings on synthetic patient data, described in `synth.yml`. Here, the same data also stands in for what each site would export.
 
 Create `coordinator/synth.yml`:
 
@@ -121,15 +121,17 @@ In `coordinator`, run:
 
 ```text
 pprl synth
+pprl bundles
 ```
 
-`synth` reads `synth.yml` and writes a folder for each site: `coordinator/synth/site_a/` and `coordinator/synth/site_b/`. Each holds the site's patient file, `patients.csv`, and the site's OMOP tables, in `OMOP/`. They stand in for each site's exports. This project uses only `OMOP/observation_period.csv`; leave the other tables where they are.
+- `synth` reads `synth.yml` and writes a folder for each site: `coordinator/synth/site_a/` and `coordinator/synth/site_b/`. Each holds the site's patient file, `patients.csv`, and the site's OMOP tables, in `OMOP/`. They stand in for each site's exports. This project uses only `OMOP/observation_period.csv`; leave the other tables where they are. A person shared by both sites has the same `person_id` at both, which would not apply to a real project. Here, it lets you check the linkage against the truth.
+- `bundles` writes each role's bundle: `coordinator/outbox/site_a/site_a.pprl`, `coordinator/outbox/site_b/site_b.pprl` and `coordinator/outbox/integration/integration.pprl`. None of them contains the secret.
 
-A person shared by both sites has the same `person_id` at both, which would not apply to a real project. Here, it lets you check the linkage against the truth.
+A workspace's `outbox/` folder only ever holds files that its role sends to another role, in one folder for each role it sends to.
 
-## Step 3. Coordinator: writes bundles and guides
+## Step 3. Coordinator: writes the guides
 
-> **Guide:** coordinator guide, step 4.
+> **Guide:** coordinator guide, step D.
 
 Each role follows a guide written for this project, covering what to install, which files to export or expect, which commands to run, and what to send to whom, and when. The guides are generated from `project.yml`, plus a second file describing how the project runs: contacts and planned times. `contacts` names one person for each role, including each site participant; wherever a guide says to send a file, it names the person who receives it. Questions always go to the coordinator. `times` fills in the schedule in each guide, and the planned time of each step: no command reads them, so they never stop a step from running early or late. The times are planned in Eastern time, and pprl does not convert them to any other time zone.
 
@@ -154,18 +156,14 @@ times:
 In `coordinator`, run:
 
 ```text
-pprl bundles
 pprl guides
 ```
 
-- `bundles` writes each role's bundle: `coordinator/outbox/site_a/site_a.pprl`, `coordinator/outbox/site_b/site_b.pprl` and `coordinator/outbox/integration/integration.pprl`. None of them contains the secret.
-- `guides` writes a guide for each other role next to its bundle, such as `coordinator/outbox/site_a/site_a.guide.html`. The coordinator's own guide, `coordinator/coordinator.guide.html`, is never sent. Open the guides in a browser: each one lists exactly the files and commands that its role uses in the steps below.
-
-A workspace's `outbox/` folder only ever holds files that its role sends to another role, in one folder for each role it sends to.
+`guides` writes a guide for each other role next to its bundle, such as `coordinator/outbox/site_a/site_a.guide.html`. The coordinator's own guide, `coordinator/coordinator.guide.html`, is never sent. Open the guides in a browser: each one lists exactly the files and commands that its role uses in the steps below.
 
 ## Step 4. Transfer: coordinator → every role
 
-> **Guide:** coordinator guide, step 5.
+> **Guide:** coordinator guide, step E; site guide, step C; integration guide, step C.
 
 The coordinator sends each role exactly the files in the role's outbox folder: the bundle and the guide. Each role saves them in a new, empty folder: the workspace-to-be.
 
@@ -180,9 +178,9 @@ cp coordinator/outbox/site_b/* site_b/
 cp coordinator/outbox/integration/* integration/
 ```
 
-## Step 5. site_a participant: creates the workspace
+## Step 5. Site participants and integration agent: create the workspaces
 
-> **Guide:** site guide, step 3.
+> **Guide:** site guide, step C; integration guide, step C.
 
 In `site_a`, run:
 
@@ -190,48 +188,11 @@ In `site_a`, run:
 pprl init
 ```
 
-`init` reads the role and the site's name from the bundle, makes the folder a workspace, and lists the files it created. Among them is a key pair, which is used to deliver the project's secret safely:
-
-- `site_a/site_a.private_key.pprl`: the private key, which never leaves the workspace
-- `site_a/outbox/coordinator/site_a.public_key.pprl`: the public key, to send to the coordinator
-
-## Step 6. Transfer: site_a participant → coordinator
-
-> **Guide:** site guide, step 4.
-
-The sites hash with a shared secret, which must reach each site participant without anyone else being able to read it. So the site_a participant sends the site's public key to the coordinator over a secure channel, and the coordinator accepts it only from site_a's known contact.
-
-From `build/walkthrough`, run:
-
-```text
-cp site_a/outbox/coordinator/site_a.public_key.pprl coordinator/
-```
-
-## Step 7. site_b participant: creates the workspace
-
-> **Guide:** site guide, step 3.
-
 In `site_b`, run:
 
 ```text
 pprl init
 ```
-
-## Step 8. Transfer: site_b participant → coordinator
-
-> **Guide:** site guide, step 4.
-
-From `build/walkthrough`, run:
-
-```text
-cp site_b/outbox/coordinator/site_b.public_key.pprl coordinator/
-```
-
-## Step 9. Integration agent: creates the workspace
-
-> **Guide:** integration guide, step 3.
-
-The integration agent makes the workspace as soon as the bundle arrives, ready for the sites' hashes. It links and merges in this one workspace, and runs `pprl merge` once every site's tables are in (step 22).
 
 In `integration`, run:
 
@@ -239,9 +200,29 @@ In `integration`, run:
 pprl init
 ```
 
-## Step 10. Coordinator: makes the secret files
+`init` reads the role, and a site's name, from the bundle, makes the folder a workspace, and lists the files it created. At each site, among them is a key pair, which is used to deliver the project's secret safely:
 
-> **Guide:** coordinator guide, step 6.
+- `site_a/site_a.private_key.pprl`: the private key, which never leaves the workspace
+- `site_a/outbox/coordinator/site_a.public_key.pprl`: the public key, to send to the coordinator
+
+The integration agent makes the workspace as soon as the bundle arrives, ready for the sites' hashes. It links and merges in this one workspace.
+
+## Step 6. Transfer: site participants → coordinator
+
+> **Guide:** site guide, step D; coordinator guide, step F.
+
+The sites hash with a shared secret, which must reach each site participant without anyone else being able to read it. So each site participant sends the site's public key to the coordinator over a secure channel, and the coordinator accepts it only from that site's known contact.
+
+From `build/walkthrough`, run:
+
+```text
+cp site_a/outbox/coordinator/site_a.public_key.pprl coordinator/
+cp site_b/outbox/coordinator/site_b.public_key.pprl coordinator/
+```
+
+## Step 7. Coordinator: makes the secret files
+
+> **Guide:** coordinator guide, step F.
 
 In `coordinator`, run:
 
@@ -249,130 +230,145 @@ In `coordinator`, run:
 pprl secrets
 ```
 
-`secrets` creates the project's single secret, locks a copy to each site's public key, and writes `coordinator/outbox/site_a/site_a.secret.pprl` and `coordinator/outbox/site_b/site_b.secret.pprl`. It keeps no copy of the secret, so only each site can unlock that site's file. The coordinator sends each site participant that site's file over a secure channel.
+`secrets` creates the project's single secret, locks a copy to each site's public key, and writes `coordinator/outbox/site_a/site_a.secret.pprl` and `coordinator/outbox/site_b/site_b.secret.pprl`. It keeps no copy of the secret, so only each site can unlock that site's file.
 
-## Step 11. Transfer: coordinator → site participants
+## Step 8. Transfer: coordinator → site participants
 
-> **Guide:** coordinator guide, step 6.
+> **Guide:** coordinator guide, step F; site guide, step D.
 
-From `build/walkthrough`, run:
+The coordinator sends each site participant that site's secret file over a secure channel. From `build/walkthrough`, run:
 
 ```text
 cp coordinator/outbox/site_a/site_a.secret.pprl site_a/
 cp coordinator/outbox/site_b/site_b.secret.pprl site_b/
 ```
 
-## Step 12. Transfer: site_a data team → site_a participant
+## Step 9. Data teams: export the tables
 
-> **Guide:** site guide, steps 5 and 7.
+> **Guide:** site guide, step E.
 
-The site_a data team exports the patient file and the clinical tables that the guide asks for, keyed by the site's own `person_id`s. The site participant saves the patient file in the workspace as `patients.csv`, and each table in the workspace's `tables` folder. Here, the synthetic files from step 2 stand in for the exports.
+Each site's data team exports the clinical tables that the guide asks for, keyed by the site's own `person_id`s. The site participant saves each table in the workspace's `tables` folder. Here, the synthetic files from step 2 stand in for the exports.
 
 From `build/walkthrough`, run:
 
 ```text
-cp coordinator/synth/site_a/patients.csv site_a/
 mkdir site_a/tables
 cp coordinator/synth/site_a/OMOP/observation_period.csv site_a/tables/
+mkdir site_b/tables
+cp coordinator/synth/site_b/OMOP/observation_period.csv site_b/tables/
 ```
 
-## Step 13. site_a participant: selects, cleans and hashes
+## Step 10. Site participants: select
 
-> **Guide:** site guide, steps 6, 8 and 9.
+> **Guide:** site guide, step F.
 
 In `site_a`, run:
 
 ```text
 pprl select
-pprl clean
-pprl hash
 ```
-
-What each command did:
-
-- **`select`** decides who is in the study, so it comes first.
-  - It checks that each table has exactly the columns the bundle names, and that no two rows share a primary key.
-  - It keeps only the rows the project's `keep` rules allow, and reports how many rows each rule left out. Here, it keeps all 1,000 rows: every synthetic period has both dates.
-  - It empties the censored column, `observation_period_id`.
-  - It writes the kept rows to `site_a.selected.pprl`, which never leaves the workspace.
-
-  The patients with a kept row are the study's patients. Only they will be cleaned and hashed.
-- **`clean`** standardizes the patient file.
-  - It leaves out patients who aren't in the study (here, none).
-  - It replaces each `person_id` with a `study_id`: a random shuffle of 1 to 1,000, drawn separately at each site.
-  - It writes `site_a.clean.pprl`, holding the cleaned rows ready to hash and the table pairing each `person_id` with its `study_id`. This file never leaves the workspace.
-  - It also writes `site_a.set_aside.csv`, listing rows it couldn't use (here, none). It's the one file in the workspace to open.
-- **`hash`** unlocks the secret with the site's private key, and writes `outbox/integration/site_a.hashes.pprl`: each of the 1,000 records' `study_id` and its hash, and nothing else.
-All of these files are pprl files. To see what one holds, run `pprl inspect` on it.
-
-## Step 14. Transfer: site_a participant → integration
-
-> **Guide:** site guide, step 10.
-
-The site_a participant sends the hashes to the integration agent. The site's tables are packed only once its linkage file arrives (step 20), and then sent straight on (step 21).
-
-From `build/walkthrough`, run:
-
-```text
-cp site_a/outbox/integration/site_a.hashes.pprl integration/
-```
-
-## Step 15. Transfer: site_b data team → site_b participant
-
-> **Guide:** site guide, steps 5 and 7.
-
-From `build/walkthrough`, run:
-
-```text
-cp coordinator/synth/site_b/patients.csv site_b/
-mkdir site_b/tables
-cp coordinator/synth/site_b/OMOP/observation_period.csv site_b/tables/
-```
-
-## Step 16. site_b participant: selects, cleans and hashes
-
-> **Guide:** site guide, steps 6, 8 and 9.
 
 In `site_b`, run:
 
 ```text
 pprl select
-pprl clean
-pprl hash
 ```
 
-As at site_a, `select` keeps all 1,000 rows, `clean` sets none aside, and `hash` writes 1,000 hashes.
+`select` decides who is in the study, so it comes first.
 
-## Step 17. Transfer: site_b participant → integration
+- It checks that each table has exactly the columns the bundle names, and that no two rows share a primary key.
+- It keeps only the rows the project's `keep` rules allow, and reports how many rows each rule left out. Here, it keeps all 1,000 rows at each site: every synthetic period has both dates.
+- It empties the censored column, `observation_period_id`.
+- It writes the kept rows to `site_a.selected.pprl` (or site_b's), which never leaves the workspace.
 
-> **Guide:** site guide, step 10.
+The patients with a kept row are the study's patients. Only they will be cleaned and hashed.
+
+## Step 11. Data teams: export the patient files
+
+> **Guide:** site guide, step G.
+
+Each site's data team exports the patient file, with the identifying details the guide asks for. The site participant saves it in the workspace as `patients.csv`.
 
 From `build/walkthrough`, run:
 
 ```text
+cp coordinator/synth/site_a/patients.csv site_a/
+cp coordinator/synth/site_b/patients.csv site_b/
+```
+
+## Step 12. Site participants: clean
+
+> **Guide:** site guide, step H.
+
+In `site_a`, run:
+
+```text
+pprl clean
+```
+
+In `site_b`, run:
+
+```text
+pprl clean
+```
+
+`clean` standardizes the patient file.
+
+- It leaves out patients who aren't in the study (here, none).
+- It replaces each `person_id` with a `study_id`: a random shuffle of 1 to 1,000, drawn separately at each site.
+- It writes `site_a.clean.pprl` (or site_b's), holding the cleaned rows ready to hash and the table pairing each `person_id` with its `study_id`. This file never leaves the workspace.
+- It also writes `site_a.set_aside.csv`, listing rows it couldn't use (here, none). It's the one file in the workspace to open.
+
+## Step 13. Site participants: hash
+
+> **Guide:** site guide, step I.
+
+In `site_a`, run:
+
+```text
+pprl hash
+```
+
+In `site_b`, run:
+
+```text
+pprl hash
+```
+
+`hash` unlocks the secret with the site's private key, and writes `outbox/integration/site_a.hashes.pprl` (or site_b's): each of the 1,000 records' `study_id` and its hash, and nothing else.
+
+All of the files these steps write are pprl files. To see what one holds, run `pprl inspect` on it.
+
+## Step 14. Transfer: site participants → integration
+
+> **Guide:** site guide, step J; integration guide, step D.
+
+Each site participant sends the hashes to the integration agent. The site's tables are packed only once its linkage file arrives (step 17), and then sent straight on (step 18).
+
+From `build/walkthrough`, run:
+
+```text
+cp site_a/outbox/integration/site_a.hashes.pprl integration/
 cp site_b/outbox/integration/site_b.hashes.pprl integration/
 ```
 
-## Step 18. Integration agent: links
+## Step 15. Integration agent: links
 
-> **Guide:** integration guide, steps 3 and 4.
+> **Guide:** integration guide, step D.
 
 In `integration`, run:
 
 ```text
 pprl link
-pprl inspect outbox/site_a/site_a.linkage.pprl
 ```
 
-`link` compares the two sites' hashes and writes a linkage file for each site, `outbox/site_a/site_a.linkage.pprl` and `outbox/site_b/site_b.linkage.pprl`. Each gives every one of its site's 1,000 `study_id`s a random group id. It links 100 pairs, one record from each site: the two records of a pair share a group id, and every other record has one of its own.
+`link` compares the two sites' hashes and writes a linkage file for each site, `outbox/site_a/site_a.linkage.pprl` and `outbox/site_b/site_b.linkage.pprl`. Each gives every one of its site's 1,000 `study_id`s a random group id. It links 100 pairs, one record from each site: the two records of a pair share a group id, and every other record has one of its own. Then it deletes the hash files. To see what site_a's linkage file holds, and which hash files it was made from, run `pprl inspect outbox/site_a/site_a.linkage.pprl`.
 
-`inspect` shows what site_a's linkage file holds, and which hash files it was made from.
+`link` also writes the linkage summary to the integration agent's log, and only there: the same-secret check, the count of linked records for each pair of sites, the best scores, the estimate of false pairs, the expected overlap, any findings, such as a pair of sites that linked no records, and a histogram of best scores. It holds counts only, never a record or a hash. The integration agent can act on none of it, so `link` doesn't show it: the coordinator reads it in the integration agent's receipt (step 27).
 
-`link` also writes the linkage summary to the integration agent's log, and only there: the same-secret check, the count of linked records for each pair of sites, the best scores, the estimate of false pairs, the expected overlap, any findings, such as a pair of sites that linked no records, and a histogram of best scores. It holds counts only, never a record or a hash. The integration agent can act on none of it, so `link` doesn't show it: the coordinator reads it in the integration agent's receipt (step 28).
+## Step 16. Transfer: integration → site participants
 
-## Step 19. Transfer: integration → site participants
-
-> **Guide:** integration guide, step 5.
+> **Guide:** integration guide, step E; site guide, step K.
 
 The integration agent sends each site participant the site's linkage file.
 
@@ -383,13 +379,11 @@ cp integration/outbox/site_a/site_a.linkage.pprl site_a/
 cp integration/outbox/site_b/site_b.linkage.pprl site_b/
 ```
 
-## Step 20. Site participants: pack
+## Step 17. Site participants: pack
 
-> **Guide:** site guide, steps 11 and 12.
+> **Guide:** site guide, step L.
 
-Each site participant packs the site's tables once its linkage file is in.
-
-In `site_a`, run:
+Each site participant packs the site's tables once its linkage file is in. In `site_a`, run:
 
 ```text
 pprl pack
@@ -403,9 +397,9 @@ pprl pack
 
 `pack` checks that the linkage file was linked from the hashes the site sent, still in `outbox/integration/`. It re-checks the rows `select` kept against the project's rules, and writes them to `outbox/integration/site_a.tables.pprl` (or site_b's), with each `person_id` replaced by a person key. The person key is made with the project's secret from the group id that the linkage file gives the patient's `study_id`, so a linked person's rows have the same person key at both sites. Neither the site's own ids nor its `study_id`s leave the site.
 
-## Step 21. Transfer: site participants → integration
+## Step 18. Transfer: site participants → integration
 
-> **Guide:** site guide, step 13.
+> **Guide:** site guide, step M; integration guide, step F.
 
 From `build/walkthrough`, run:
 
@@ -414,11 +408,11 @@ cp site_a/outbox/integration/site_a.tables.pprl integration/
 cp site_b/outbox/integration/site_b.tables.pprl integration/
 ```
 
-## Step 22. Integration agent: merges
+## Step 19. Integration agent: merges
 
-> **Guide:** integration guide, step 6.
+> **Guide:** integration guide, step F.
 
-In `integration`, run:
+Once every site's tables are in, the integration agent merges them. In `integration`, run:
 
 ```text
 pprl merge
@@ -438,19 +432,19 @@ Now open `integration/integration.log`. It holds every run in this workspace sin
 - the folder's name, and anything else you typed, are written as `<withheld>`
 - technical details, marked `[INFO]`, help the coordinator find what went wrong if there's a problem
 
-## Step 23. Transfer: integration → site_a
+## Step 20. Transfer: integration → site_a
 
-> **Guide:** integration guide, step 7.
+> **Guide:** integration guide, step G; site_a guide, step N.
 
-The integration agent sends site_a its merged dataset file. From `build/walkthrough`, run:
+Steps 20 to 23 are for recipient sites only: here, site_a. The integration agent sends site_a its merged dataset file. From `build/walkthrough`, run:
 
 ```text
 cp integration/outbox/site_a/site_a.merged.pprl site_a/
 ```
 
-## Step 24. site_a participant: unpacks and stores the merged dataset
+## Step 21. site_a participant: unpacks the merged dataset
 
-> **Guide:** site guide, steps 14 and 15.
+> **Guide:** site_a guide, step N.
 
 In `site_a`, run:
 
@@ -460,17 +454,27 @@ pprl unpack
 
 `unpack` checks that the merged file was made from the tables that site_a sent, `site_a/outbox/integration/site_a.tables.pprl`, and unlocks it with site_a's private key. It writes the folder `site_a/merged/`, with one CSV file for each table: here, `merged/observation_period.csv`, with the 1,900 merged rows.
 
-In a real project, the site_a participant now moves `merged/` to the storage the organization has approved for the merged dataset, before opening any file in it, and tells the coordinator that the dataset is stored. Here, the data is made up, so open `merged/observation_period.csv` where it is. site_a's `pprl destroy`, in step 26, deletes it.
+## Step 22. site_a participant: stores the merged dataset
 
-## Step 25. Coordinator: tells the roles to destroy the workspaces
+> **Guide:** site_a guide, step O.
 
-> **Guide:** coordinator guide, step 7.
+In a real project, the site_a participant now moves `merged/` to the storage the organization has approved for the merged dataset, before opening any file in it. Here, the data is made up, so open `merged/observation_period.csv` where it is. site_a's `pprl destroy`, in step 25, deletes it.
 
-Once site_a says that the merged dataset is stored, the coordinator tells each site participant and the integration agent that the project's transfers are complete, and that the workspaces may be destroyed. No role destroys a workspace before this. There is no command for this; in a real project, it's a message.
+## Step 23. Transfer: site_a participant → coordinator
 
-## Step 26. site_a participant: destroys the workspace and sends the receipt
+> **Guide:** site_a guide, step O; coordinator guide, step G.
 
-> **Guide:** site_a guide, step 16.
+The site_a participant tells the coordinator that the merged dataset is stored. There is no file to copy; in a real project, it's a message.
+
+## Step 24. Transfer: coordinator → every role
+
+> **Guide:** coordinator guide, step G; site_a guide, step P; site_b guide, step N; integration guide, step H.
+
+Once every recipient site says that the merged dataset is stored, the coordinator signals each site participant and the integration agent to wrap up: the project's transfers are complete, and the workspaces may be destroyed. No role destroys a workspace before this. There is no file to copy; in a real project, it's a message.
+
+## Step 25. Site participants and integration agent: destroy the workspaces
+
+> **Guide:** site_a guide, step P; site_b guide, step N; integration guide, step H.
 
 In `site_a`, run:
 
@@ -478,39 +482,11 @@ In `site_a`, run:
 pprl destroy
 ```
 
-This deletes every file in the workspace, the hashes, the secret file, the private key and `merged/` included. Then the site_a participant sends the receipt to the coordinator.
-
-From `build/walkthrough`, run:
-
-```text
-cp site_a/outbox/coordinator/site_a.receipt_*.txt coordinator/
-```
-
-The coordinator saves the receipt in the coordinator workspace, like every file received, and reads it: does anything in it, such as its log, suggest a usability problem or a pprl bug worth reporting?
-
-The coordinator doesn't keep the receipts after the project: the coordinator's own `pprl destroy`, in step 29, deletes them with everything else.
-
-## Step 27. site_b participant: destroys the workspace and sends the receipt
-
-> **Guide:** site_b guide, step 14.
-
 In `site_b`, run:
 
 ```text
 pprl destroy
 ```
-
-From `build/walkthrough`, run:
-
-```text
-cp site_b/outbox/coordinator/site_b.receipt_*.txt coordinator/
-```
-
-The coordinator reads the receipt, as in step 26.
-
-## Step 28. Integration agent: destroys the workspace and sends the receipt
-
-> **Guide:** integration guide, step 8.
 
 In `integration`, run:
 
@@ -518,17 +494,29 @@ In `integration`, run:
 pprl destroy
 ```
 
-From `build/walkthrough`, run:
+At each site, this deletes every file in the workspace. Each workspace keeps only its receipt, in `outbox/coordinator/`.
+
+## Step 26. Transfer: every role → coordinator
+
+> **Guide:** site_a guide, step P; site_b guide, step N; integration guide, step H; coordinator guide, step G.
+
+Each site participant and the integration agent sends their receipt to the coordinator. From `build/walkthrough`, run:
 
 ```text
+cp site_a/outbox/coordinator/site_a.receipt_*.txt coordinator/
+cp site_b/outbox/coordinator/site_b.receipt_*.txt coordinator/
 cp integration/outbox/coordinator/integration.receipt_*.txt coordinator/
 ```
 
-The coordinator reviews the receipt, as in step 26.
+## Step 27. Coordinator: reads the linkage summary
 
-## Step 29. Coordinator: destroys the workspace
+> **Guide:** coordinator guide, step G.
 
-> **Guide:** coordinator guide, step 7.
+The coordinator reviews the receipts for any issues. The integration agent's receipt includes a summary of the linkage quality. If something looks wrong, the project is reviewed.
+
+## Step 28. Coordinator: destroys the workspace
+
+> **Guide:** coordinator guide, step G.
 
 With every receipt read, the coordinator destroys the coordinator workspace.
 

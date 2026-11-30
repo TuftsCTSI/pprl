@@ -707,7 +707,7 @@ class TestMaintainability:
                 where = TRANSFER
             elif step := re.search(r"In `([^`]+)`, run:", line):
                 where = step.group(1)
-        assert n_run["pprl"] >= 24, "The walkthrough's pprl commands were not found"
+        assert n_run["pprl"] >= 23, "The walkthrough's pprl commands were not found"
         assert n_run[TRANSFER] >= 26, "The walkthrough's copy commands were not found"
         _assert_own_receipts_alone(root)
 
