@@ -53,7 +53,9 @@ above it. The log, and output that is not a terminal, keep one line per
 line of the message.
 
 ``with silenced():`` hides all output. Commands that run other commands as
-steps of their own (sweep, check) use it.
+steps of their own (sweep, check) use it. ``with logged_only():`` logs the
+lines it would show, and shows none: pprl link uses it for the linkage
+summary, which is for the coordinator, who reads it in the receipt.
 
 The run log
 -----------
@@ -132,6 +134,7 @@ class _Output:
     """
 
     silent: bool = False  # Whether to show nothing (see silenced)
+    log_only: bool = False  # Whether to log lines without showing them
     log: TextIO | None = None  # The open log, while a run is logged (see run_log)
     log_name: str = ""  # The open log's file name, for messages
     held: list | None = None  # Lines shown before a log exists (see held)
@@ -155,6 +158,16 @@ def silenced() -> Generator[None]:
         yield
     finally:
         _state.silent = before
+
+
+@contextlib.contextmanager
+def logged_only() -> Generator[None]:
+    """Log every line shown in the block, but show none of them."""
+    before, _state.log_only = _state.log_only, True
+    try:
+        yield
+    finally:
+        _state.log_only = before
 
 
 # ---------------------------------------------------------------------------
@@ -229,9 +242,11 @@ def _emit(text: str, *, error: bool = False, hang: int = 0) -> None:
     """Log ``text``, then show it, on stderr if ``error`` is true.
 
     In a terminal, a line that is too long is wrapped, and each wrapped line
-    is indented by ``hang``.
+    is indented by ``hang``. Inside ``logged_only``, the line is logged only.
     """
     _log_line(text)
+    if _state.log_only:
+        return
     stream = sys.stderr if error else sys.stdout
     shown = colored(_fitted(_wording.shown_text(text), hang, _wrap_width(stream)))
     bar = _state.on_screen

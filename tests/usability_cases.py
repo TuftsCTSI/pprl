@@ -1893,15 +1893,15 @@ LINK = [
         "link",
         "different-secrets",
         "linked a site's hashes made with another secret (nothing links)",
-        (msg.LINKED_PAIR, "site_a and site_b: 0 records linked"),
+        LINKED,
         **site_b_hashes(copied("other_secret.hashes.pprl")),
         accepted=True,
     ),
     Case(
         "link",
         "different-secrets",
-        "linked hashes made with one secret (each pair's count shown)",
-        (msg.LINKED_PAIR, "site_a and site_b: 8 records linked"),
+        "linked hashes made with one secret",
+        LINKED,
         accepted=True,
     ),
     Case(

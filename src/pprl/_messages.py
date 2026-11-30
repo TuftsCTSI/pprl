@@ -74,8 +74,6 @@ HASHES_LEFT = Message(
     "Could not delete {names}, which hold a site's hashes.",
     "Close any program that has them open, and delete them permanently.",
 )
-# What link found for each pair of sites.
-LINKED_PAIR = Message("{first} and {second}: {count:record(s)} linked")
 # Findings about a linkage, which link writes into the linkage report for the
 # coordinator, who weighs them. They stop nothing, so they have no fix.
 LINK_MOST = Message(
@@ -563,16 +561,7 @@ INFO_CRASH_FRAME = Message("{file}, line {line}, in {function}")
 INFO_CRASH_CAUSE = Message(" · raised while handling {kind}")
 INFO_OTHER_BUNDLES = Message("other bundles here: {names}")
 INFO_FINISHED = Message("finished: {seconds:.2f} s · peak memory {memory}")
-INFO_LINK_SECRET = Message(
-    "link same secret, {first} and {second}: bit correlation {correlation}"
-)
-INFO_LINK_PAIR = Message(
-    "link pair {first} and {second}: {linked:,} linked, of {first_records:,} and "
-    "{second_records:,} records"
-)
 INFO_LINK_BEST = Message("link best scores of every site's sample, by 0.01: {counts}")
-INFO_LINK_WARNING = Message("link warning: {text}")
-INFO_LINK_BAND = Message("link threshold {threshold}, review band {low} to {high}")
 INFO_LINK_FALSE = Message(
     "link false pairs of {first} and {second}: {estimate}, from {low} to {high}; "
     "{several} records with several candidates, of {candidates} with any"
@@ -586,8 +575,6 @@ INFO_MERGE_COLUMN = Message(
 )
 INFO_PARTITION = Message(", partition {value}")
 INFO_UNKNOWN = "unknown"
-# The bit correlation in the log when the bundle turned the same-secret check off.
-INFO_OFF = "not checked"
 ENCODINGS = {
     "utf-8": "UTF-8",
     "utf-8-sig": "UTF-8 with a byte-order mark",
@@ -1872,7 +1859,10 @@ HELP_EXAMPLES = {
     "default": Message("pprl {command}"),
 }
 
-# What pprl inspect shows of a linkage report.
+# What pprl inspect shows of a linkage report. pprl link writes the same
+# checklist to the integration agent's log, after this heading, for the
+# coordinator, who reads it in the receipt.
+LINKAGE_SUMMARY = "Linkage summary, for the coordinator:"
 REPORT_UNREADABLE = Message(
     "{name} holds no linkage that pprl inspect can read.",
     "Ask the integration agent to send {name} again, as pprl link wrote it.",
@@ -1920,3 +1910,12 @@ HISTOGRAM_SCORE = "Dice similarity"
 HISTOGRAM_RECORDS = Message("Records (≤{sample:,} per site, log scale)")
 HISTOGRAM_THRESHOLD = Message("Threshold {threshold:.2f}")
 HISTOGRAM_BAND = Message("Review band {low:.2f} to {high:.2f}")
+# The text histogram that link writes to the integration agent's log, after
+# the linkage summary.
+HISTOGRAM_TEXT_TITLE = (
+    "Best scores, every site, by the lowest score in each row (log scale):"
+)
+HISTOGRAM_TEXT_KEY = Message(
+    "{threshold_mark} threshold {threshold:.2f}; {band_mark} review band "
+    "{low:.2f}-{high:.2f}."
+)

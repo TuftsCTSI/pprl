@@ -413,6 +413,13 @@ class TestProjects:
         roles = (*SITES, "integration", "coordinator")
         for role in roles:
             project.finish(role)
+        receipt = read_text(next((tmp_path / "integration").glob(RECEIPT_GLOB)))
+        for text in (
+            msg.LINKAGE_SUMMARY,
+            msg.REPORT_PAIR_EXPECTED,
+            msg.HISTOGRAM_TEXT_TITLE,
+        ):
+            assert shows(text, receipt), "The receipt holds the linkage summary"
         assert project.transfers == {
             *(
                 (name, "coordinator", who)

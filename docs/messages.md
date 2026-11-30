@@ -17,7 +17,6 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | Wrote {output}, the report's histogram of best scores, for the coordinator. |  |
 | Deleted every site's hashes from the workspace: {names}. |  |
 | Could not delete {names}, which hold a site's hashes. | Close any program that has them open, and delete them permanently. |
-| {first} and {second}: {count:record(s)} linked |  |
 | {first} and {second} linked {share:.0%} of the records of {smaller}, the smaller site. This can be right, if nearly every patient of one site is the other's too. |  |
 | {first} and {second}: roughly {share:.0%} of the linked pairs may be false, from the records with two or more candidates. |  |
 | {first} and {second}: about half or more of the linked pairs may be false, from the records with two or more candidates. |  |
@@ -153,11 +152,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 |  · raised while handling {kind} |  |
 | other bundles here: {names} |  |
 | finished: {seconds:.2f} s · peak memory {memory} |  |
-| link same secret, {first} and {second}: bit correlation {correlation} |  |
-| link pair {first} and {second}: {linked:,} linked, of {first_records:,} and {second_records:,} records |  |
 | link best scores of every site's sample, by 0.01: {counts} |  |
-| link warning: {text} |  |
-| link threshold {threshold}, review band {low} to {high} |  |
 | link false pairs of {first} and {second}: {estimate}, from {low} to {high}; {several} records with several candidates, of {candidates} with any |  |
 | merged {table}{part}: {rows_in:row(s)} in, {rows_out:row(s)} out |  |
 | merged {table}{part}, {column}: {conflicts:,} differed{how}, {changed:,} not kept, {empty:,} with no value |  |
@@ -448,6 +443,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | Records (≤{sample:,} per site, log scale) |  |
 | Threshold {threshold:.2f} |  |
 | Review band {low:.2f} to {high:.2f} |  |
+| {threshold_mark} threshold {threshold:.2f}; {band_mark} review band {low:.2f}-{high:.2f}. |  |
 
 ## Words used inside messages
 

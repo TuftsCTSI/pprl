@@ -37,7 +37,9 @@ width BIN, combining all sites, which link also draws (see _histogram).
 
 ``pprl inspect`` shows what a linkage report holds as a checklist (see
 ``show_checklist``), for the coordinator to judge whether the linkage is
-plausible. It decides nothing itself.
+plausible. It decides nothing itself. pprl link writes the same checklist to
+the integration agent's log only, as the linkage summary, and the receipt
+carries it to the coordinator.
 """
 
 import itertools
@@ -393,27 +395,15 @@ def findings(quality: dict) -> list:
 def info_lines(quality: dict) -> list:
     """Write the [INFO] lines for a linkage's ``quality``.
 
-    They go to the integration agent's own log, for troubleshooting. ``pprl
-    inspect`` reads the linkage report instead.
+    They go to the integration agent's own log, for troubleshooting, after
+    the linkage summary (see ``show_checklist``). They hold only what the
+    summary leaves out: what each estimate of false pairs was made from,
+    and the count in every bin of best scores.
     """
-    low, high = quality["review_band"]
-    lines = [msg.INFO_LINK_BAND(threshold=quality["threshold"], low=low, high=high)]
+    lines = []
     for pair in quality["pairs"]:
         first, second = pair["sites"]
-        correlation = pair["bit_correlation"]
-        if not quality["secret_check"]:
-            correlation = msg.INFO_OFF
-        elif correlation is None:
-            correlation = msg.INFO_UNKNOWN
-        lines += [
-            msg.INFO_LINK_SECRET(first=first, second=second, correlation=correlation),
-            msg.INFO_LINK_PAIR(
-                first=first,
-                second=second,
-                linked=pair["linked"],
-                first_records=pair["records"][first],
-                second_records=pair["records"][second],
-            ),
+        lines.append(
             msg.INFO_LINK_FALSE(
                 first=first,
                 second=second,
@@ -423,11 +413,9 @@ def info_lines(quality: dict) -> list:
                 },
                 several=sum(pair["ambiguous"].values()),
                 candidates=sum(pair["candidates"].values()),
-            ),
-        ]
+            )
+        )
     lines.append(msg.INFO_LINK_BEST(counts=_wording.listed(quality["best"])))
-    for finding in quality["findings"]:
-        lines.append(msg.INFO_LINK_WARNING(text=finding))
     return lines
 
 

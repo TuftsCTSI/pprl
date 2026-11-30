@@ -42,8 +42,11 @@ from ._ui import (
     advance,
     finish_progress,
     info_log,
+    logged_only,
+    note_user,
     ok_user,
     plan_steps,
+    show,
     step,
     stoppable,
     warn_user,
@@ -473,7 +476,6 @@ def link(
             )
     finish_progress()
     _report_written(len(groups), linkage_paths, report_path, histogram_path)
-    _report_pairs(linked, site_values)
     if quality is not None:
         _log_quality(quality)
     if delete_hashes:
@@ -803,22 +805,19 @@ def best_scores(
     return best
 
 
-def _report_pairs(linked: list, sites: list[str]) -> None:
-    """Report how many records each pair of sites linked.
-
-    ``linked`` gives each group's datasets. A pair of sites that linked no
-    records is shown too, and is a finding in the linkage report.
-    """
-    for i, j in combinations(range(len(sites)), 2):
-        count = _quality.linked_between(linked, i, j)
-        ok_user(msg.LINKED_PAIR(count=count, first=sites[i], second=sites[j]))
-
-
 def _log_quality(quality: dict) -> None:
-    """Write the [INFO] lines for what link found to the integration agent's log.
+    """Write the linkage summary to the integration agent's log, and show nothing.
 
-    They are for troubleshooting. pprl inspect reads the same figures from the
-    linkage report, never from the log.
+    The summary is the checklist that pprl inspect shows of the linkage
+    report, then the text histogram of best scores. The integration agent
+    can act on none of it, so it is never shown. The receipt carries the log
+    to the coordinator. The [INFO] lines that follow hold the figures for
+    troubleshooting that the summary leaves out.
     """
+    with logged_only():
+        note_user(msg.LINKAGE_SUMMARY)
+        _quality.show_checklist(quality)
+        note_user(msg.HISTOGRAM_TEXT_TITLE)
+        show(_histogram.histogram_text(quality))
     for line in _quality.info_lines(quality):
         info_log(line)

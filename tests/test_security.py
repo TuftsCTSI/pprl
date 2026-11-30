@@ -147,9 +147,7 @@ class TestSecurity:
     # GUARANTEE: Secret Sensitivity
     # =========================================================================
 
-    def test_secret_sensitivity(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-    ) -> None:
+    def test_secret_sensitivity(self, tmp_path: Path) -> None:
         """Hashes made with different secrets are unrelated, and never link.
 
         Even secrets one character apart give hashes that agree no more than
@@ -261,7 +259,6 @@ class TestSecurity:
             [_pprl_file.read(tmp_path / f"{s}.linkage.pprl") for s in ("x", "y")]
         )
         assert len(linked) == 0
-        assert shows(msg.LINKED_PAIR, capsys.readouterr().out)
         [finding] = members(tmp_path / "linkage_report_sens.pprl", "quality")[
             "findings"
         ]

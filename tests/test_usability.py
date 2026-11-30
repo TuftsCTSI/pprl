@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING
 import pandas as pd
 import pytest
 
-from pprl import _hash, _pprl_file, _ui, _wording, cli
+from pprl import _hash, _histogram, _pprl_file, _ui, _wording, cli
 from pprl import _messages as msg
 from pprl._io import read_csv_frame, read_text, write_text
 from pprl._ui import ANSI
@@ -91,12 +91,27 @@ def _logged(case: Case) -> bool:
     return not (not argv or any(a in ("-h", "--help", "--version") for a in argv))
 
 
+def _without_summary(body: str) -> str:
+    """Return a log's body without link's linkage summary, which is logged only.
+
+    The summary runs from its heading to the key under its text histogram.
+    """
+    lines = body.split("\n")
+    heading = f"[NOTE] {msg.LINKAGE_SUMMARY}"
+    if heading not in lines:
+        return body
+    first = lines.index(heading)
+    key = " " * _ui.TEXT_COLUMN + _histogram.THRESHOLD_MARK
+    last = next(i for i in range(first, len(lines)) if lines[i].startswith(key))
+    return "\n".join(lines[:first] + lines[last + 1 :])
+
+
 def log_problems(case: Case, result: object, output: str, folder: Path) -> list[str]:
     """Find every way a case's log differs from what the run showed.
 
     Return the differences as sentences. A logged run must be one section,
-    whose body is the output, line for line, and whose footer gives the exit
-    code.
+    whose body is the output, line for line, apart from link's linkage
+    summary, which is logged only, and whose footer gives the exit code.
     """
     sections = log_sections(folder)
     if not _logged(case):
@@ -112,7 +127,7 @@ def log_problems(case: Case, result: object, output: str, folder: Path) -> list[
         problems.append(f"the header does not name the command: {header!r}")
     if not system or " · Python " not in system:
         problems.append(f"the second line is not the system: {system!r}")
-    if body != output:
+    if _without_summary(body) != output:
         problems.append(f"the log's body differs from the output:\n{body}")
     if footer != f"----- exit code {result} -----":
         problems.append(f"the footer is {footer!r}, not exit code {result}")

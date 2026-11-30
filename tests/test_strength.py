@@ -23,6 +23,7 @@ from pprl._io import read_text
 from pprl._link import _comparing, best_scores
 from pprl._pprl_file import file_name
 from pprl._shared import outbox
+from pprl._ui import TEXT_COLUMN, held
 from tests.helpers import (
     HASH_SIZES,
     SITES,
@@ -322,10 +323,73 @@ class TestLinkageFile:
         [finding] = quality["findings"]
         assert shows(msg.LINK_MOST, finding), finding
         captured = capsys.readouterr()
-        assert shows(msg.LINKED_PAIR, captured.out), captured.out
         for output in (captured.out, captured.err):
             assert "[WARN]" not in output, output
             assert not shows(msg.LINK_MOST, output), output
+
+    def test_summary_logged(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Link logs the linkage summary and its text histogram, and shows neither.
+
+        The summary is the checklist that pprl inspect shows of the report.
+        Every line of the histogram fits in 80 columns, and none holds a hash.
+        """
+        with held() as lines:
+            _linked(tmp_path, report=True)
+        shown = capsys.readouterr().out
+        logged = "\n".join(lines)
+        with held() as checklist:
+            _quality.show_checklist(_reported(tmp_path))
+        capsys.readouterr()
+        assert "\n".join(checklist) in logged, logged
+        histogram = _histogram.histogram_text(_reported(tmp_path))
+        assert histogram.split("\n")[0] in logged, logged
+        for text in (msg.LINKAGE_SUMMARY, msg.HISTOGRAM_TEXT_TITLE):
+            assert shows(text, logged), logged
+            assert not shows(text, shown), shown
+        assert "[WARN]" in logged, "The finding is logged"
+        assert "[WARN]" not in shown, shown
+        for line in histogram.split("\n"):
+            assert f"{' ' * TEXT_COLUMN}{line}" in logged, line
+            assert TEXT_COLUMN + len(line) <= 80, line
+        for site in SITES:
+            hashes = _pprl_file.read(tmp_path / file_name("hashes", site))
+            for value in hashes.members["hashes"]["hash"]:
+                assert str(value) not in histogram, "A hash"
+
+    def test_histogram_text(self) -> None:
+        """The text histogram's rows, markers and counts, for a known linkage.
+
+        Rows are one bin wide from 0.05 below the review band to 0.05 above
+        it, and five bins wide below that, down to the lowest score found.
+        """
+        best = [0] * 70 + [3] + [0] * 16 + [4, 0, 0, 12] + [0] * 4
+        best += [145, 0, 0, 0, 188]
+        quality = {"best": best, "review_band": [0.85, 0.95], "threshold": 0.9}
+        *rows, key = _histogram.histogram_text(quality).split("\n")
+        edges = [row[:4] for row in rows]
+        assert edges == ["0.70", "0.75", *(f"0.{n}" for n in range(80, 100))], edges
+        marks = {row[:4]: row[6] for row in rows}
+        assert marks["0.90"] == _histogram.THRESHOLD_MARK, marks
+        for n in (*range(85, 90), *range(91, 95)):
+            assert marks[f"0.{n}"] == _histogram.BAND_MARK, marks
+        for edge in ("0.70", "0.75", "0.80", "0.84", "0.95", "0.99"):
+            assert marks[edge] == " ", marks
+        counts = [int(row.split()[-1].replace(",", "")) for row in rows]
+        assert counts[0] == 3, rows
+        assert sum(counts) == sum(best), rows
+        assert rows[1].split()[-1] == "0", "An empty row has no bar"
+        assert "█" not in rows[1], rows[1]
+        longest = max(row.count("█") for row in rows)
+        assert rows[-1].count("█") == longest, "The largest count's bar"
+        assert key == msg.HISTOGRAM_TEXT_KEY(
+            threshold_mark=_histogram.THRESHOLD_MARK,
+            threshold=0.9,
+            band_mark=_histogram.BAND_MARK,
+            low=0.85,
+            high=0.95,
+        )
 
     def test_histogram(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
@@ -628,7 +692,6 @@ class TestSameSecret:
         assert rc == 1
         assert shows(msg.LINK_OTHER_SECRET, captured.err), captured.err
         assert shows(msg.NOTHING_WRITTEN, captured.err), captured.err
-        assert not shows(msg.LINKED_PAIR, captured.out), "Nothing was compared"
         assert not any((cleaned / name).exists() for name in linkage_names())
         assert not (cleaned / REPORT).exists()
         assert not (cleaned / HISTOGRAM).exists()
