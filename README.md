@@ -8,8 +8,12 @@
 This software is used to perform privacy-preserving record linkage (PPRL) to determine whether the same individual has records across different datasets without sharing any patient identifiers:
 
 1. Each participating site (a hospital or health system) hashes patient identifiers. Similar records yield similar hashes, but the hashes can't be converted back to identifiers.
-2. Hashes are sent only to a linkage agent, who compares the hashes to detect any likely matches.
-3. Clinical data and linkages are sent to the merge agent, who produces a consolidated dataset.
+2. Hashes are sent only to the integration agent, who compares the hashes to detect any likely matches, and sends each site its linkage file.
+3. Each site packs its clinical data with its linkage file and sends it to the integration agent, who merges it into a consolidated dataset.
+
+Before the first step, each pair's channel is set up and tested.
+
+![The steps of a project: one lane each for the coordinator, the site participants and the integration agent, and one row for each step, from pprl init to pprl destroy](docs/process.svg)
 
 ## Quick start
 

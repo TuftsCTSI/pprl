@@ -51,6 +51,7 @@ from ._commands import FILES, ROLE_FILES, SITE
 from ._config import load_config
 from ._dates import as_datetime
 from ._destroy import RECEIPTS, receipt_name
+from ._diagram import before, draw
 from ._io import display_name, for_writing, read_text
 from ._merge import column_rules, merged_columns, table_columns
 from ._messages import Label
@@ -529,6 +530,8 @@ def _values(
             f"install, write to {_person(contact)}."
         ),
         "may_open": "",
+        "diagram": draw(role, recipient=recipient),
+        "before_diagram": _e(before()),
         **_channel_values(role, site, project, contacts),
     }
     if role in (Role.SITE, *AGENTS):

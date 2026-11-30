@@ -8,11 +8,13 @@
   :root {
     --text: #1d1d1f; --muted: #5c5c66; --background: #ffffff;
     --panel: #f4f4f7; --rule: #d9d9e0; --accent: #2b5a9e; --warning: #8a4b00;
+    --transfer: #1f6aa5; --command: #7a3d99; --shade: #f0f0f4;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --text: #e8e8ed; --muted: #a5a5b0; --background: #17171a;
       --panel: #222227; --rule: #3a3a42; --accent: #8fb4ec; --warning: #f0b46a;
+      --transfer: #7fb2ea; --command: #d3a4f0; --shade: #232329;
     }
   }
   body {
@@ -67,6 +69,254 @@
 <p>All times are Eastern time.</p>
 
 <h2>Who sends what</h2>
+<p>Before the first step, each pair&#x27;s channel is set up and tested.</p>
+<svg xmlns="http://www.w3.org/2000/svg" class="pprl-process" role="img" viewBox="0 0 680 752" aria-labelledby="process-title process-desc">
+<title id="process-title">The steps of a project, with the site participant&#x27;s steps highlighted</title>
+<desc id="process-desc">1. The coordinator: pprl init.
+2. The coordinator: pprl bundles.
+3. The coordinator: pprl guides.
+4. Bundle and guide, by email, from the coordinator to each site participant and the integration agent.
+5. Each site participant and the integration agent: pprl init.
+6. Public key, by email, from each site participant to the coordinator.
+7. The coordinator: pprl secrets.
+8. Secret file, by email, from the coordinator to each site participant.
+9. Each site participant: Data team exports tables.
+10. Each site participant: pprl select.
+11. Each site participant: Data team exports patient file.
+12. Each site participant: pprl clean.
+13. Each site participant: pprl hash.
+14. Hashes, through the pair&#x27;s channel, from each site participant to the integration agent.
+15. The integration agent: pprl link.
+16. Linkage file, through the pair&#x27;s channel, from the integration agent to each site participant.
+17. Each site participant: pprl pack.
+18. Tables, through the pair&#x27;s channel, from each site participant to the integration agent.
+19. The integration agent: pprl merge.
+20. Merged dataset, through the pair&#x27;s channel, from the integration agent to each site participant (recipient sites only).
+21. Each site participant: pprl unpack (recipient sites only).
+22. Each site participant: Move dataset to approved storage (recipient sites only).
+23. Confirmation, by email, from each site participant to the coordinator (recipient sites only).
+24. Signal to wrap up, by email, from the coordinator to each site participant and the integration agent.
+25. Each site participant and the integration agent: pprl destroy.
+26. Receipt, by email, from each site participant and the integration agent to the coordinator.
+27. The coordinator: Read linkage summary.
+28. The coordinator: pprl destroy.</desc>
+<style>
+.pprl-process { width: 100%; height: auto; max-width: 680px; }
+.pprl-process text { font: 11px system-ui, sans-serif; fill: var(--text); }
+.pprl-process .band.shaded { fill: var(--shade); }
+.pprl-process .band { fill: none; }
+.pprl-process .number { fill: var(--muted); text-anchor: end; }
+.pprl-process .bracket-name { fill: var(--muted); font-style: italic; }
+.pprl-process .lane rect { fill: none; stroke: var(--text); stroke-width: 1; }
+.pprl-process .lane text { font-size: 12px; font-weight: 600; text-anchor: middle; }
+.pprl-process .lane.own rect { fill: var(--accent); stroke-width: 3; }
+.pprl-process .lane.own text { fill: var(--background); }
+.pprl-process .lifeline { stroke: var(--muted); stroke-width: 1; }
+.pprl-process .lifeline.own { stroke: var(--text); stroke-width: 3; }
+.pprl-process .pill rect { fill: none; stroke: var(--command); stroke-width: 1.5; }
+.pprl-process .pill.command rect { stroke-dasharray: 4 3; }
+.pprl-process .pill text, .pprl-process .label, .pprl-process .bracket-name {
+  text-anchor: middle;
+}
+.pprl-process .arrow line { stroke: var(--transfer); }
+.pprl-process .arrow polygon { fill: var(--transfer); }
+.pprl-process .bracket {
+  fill: none; stroke: var(--muted); stroke-width: 1; stroke-dasharray: 6 4;
+}
+.pprl-process .faded { opacity: 0.2; }
+</style>
+<g class="lane" data-role="coordinator"><rect x="30" y="2" width="160" height="32" rx="4"/><text x="110" y="22">Coordinator</text></g>
+<g class="lane own" data-role="site"><rect x="260" y="2" width="160" height="32" rx="4"/><text x="340" y="22">Site participant</text></g>
+<g class="lane" data-role="integration"><rect x="490" y="2" width="160" height="32" rx="4"/><text x="570" y="22">Integration agent</text></g>
+<g class="bands">
+<rect class="band" data-step="1" x="0" y="42" width="680" height="24"/>
+<rect class="band shaded" data-step="2" x="0" y="66" width="680" height="24"/>
+<rect class="band" data-step="3" x="0" y="90" width="680" height="24"/>
+<rect class="band shaded" data-step="4" x="0" y="114" width="680" height="24"/>
+<rect class="band" data-step="5" x="0" y="138" width="680" height="24"/>
+<rect class="band shaded" data-step="6" x="0" y="162" width="680" height="24"/>
+<rect class="band" data-step="7" x="0" y="186" width="680" height="24"/>
+<rect class="band shaded" data-step="8" x="0" y="210" width="680" height="24"/>
+<rect class="band" data-step="9" x="0" y="234" width="680" height="24"/>
+<rect class="band shaded" data-step="10" x="0" y="258" width="680" height="24"/>
+<rect class="band" data-step="11" x="0" y="282" width="680" height="24"/>
+<rect class="band shaded" data-step="12" x="0" y="306" width="680" height="24"/>
+<rect class="band" data-step="13" x="0" y="330" width="680" height="24"/>
+<rect class="band shaded" data-step="14" x="0" y="354" width="680" height="24"/>
+<rect class="band" data-step="15" x="0" y="378" width="680" height="24"/>
+<rect class="band shaded" data-step="16" x="0" y="402" width="680" height="24"/>
+<rect class="band" data-step="17" x="0" y="426" width="680" height="24"/>
+<rect class="band shaded" data-step="18" x="0" y="450" width="680" height="24"/>
+<rect class="band" data-step="19" x="0" y="474" width="680" height="24"/>
+<rect class="band shaded" data-step="20" x="0" y="498" width="680" height="24"/>
+<rect class="band" data-step="21" x="0" y="522" width="680" height="24"/>
+<rect class="band shaded" data-step="22" x="0" y="546" width="680" height="24"/>
+<rect class="band" data-step="23" x="0" y="570" width="680" height="24"/>
+<rect class="band shaded" data-step="24" x="0" y="594" width="680" height="24"/>
+<rect class="band" data-step="25" x="0" y="618" width="680" height="24"/>
+<rect class="band shaded" data-step="26" x="0" y="642" width="680" height="24"/>
+<rect class="band" data-step="27" x="0" y="666" width="680" height="24"/>
+<rect class="band shaded" data-step="28" x="0" y="690" width="680" height="24"/>
+</g>
+<line class="lifeline" data-role="coordinator" x1="110" y1="34" x2="110" y2="45"/>
+<line class="lifeline" data-role="coordinator" x1="110" y1="63" x2="110" y2="69"/>
+<line class="lifeline" data-role="coordinator" x1="110" y1="87" x2="110" y2="93"/>
+<line class="lifeline" data-role="coordinator" x1="110" y1="111" x2="110" y2="189"/>
+<line class="lifeline" data-role="coordinator" x1="110" y1="207" x2="110" y2="669"/>
+<line class="lifeline" data-role="coordinator" x1="110" y1="687" x2="110" y2="693"/>
+<line class="lifeline" data-role="coordinator" x1="110" y1="711" x2="110" y2="714"/>
+<line class="lifeline own" data-role="site" x1="340" y1="34" x2="340" y2="141"/>
+<line class="lifeline own" data-role="site" x1="340" y1="159" x2="340" y2="237"/>
+<line class="lifeline own" data-role="site" x1="340" y1="255" x2="340" y2="261"/>
+<line class="lifeline own" data-role="site" x1="340" y1="279" x2="340" y2="285"/>
+<line class="lifeline own" data-role="site" x1="340" y1="303" x2="340" y2="309"/>
+<line class="lifeline own" data-role="site" x1="340" y1="327" x2="340" y2="333"/>
+<line class="lifeline own" data-role="site" x1="340" y1="351" x2="340" y2="429"/>
+<line class="lifeline own" data-role="site" x1="340" y1="447" x2="340" y2="525"/>
+<line class="lifeline own" data-role="site" x1="340" y1="543" x2="340" y2="549"/>
+<line class="lifeline own" data-role="site" x1="340" y1="567" x2="340" y2="621"/>
+<line class="lifeline own" data-role="site" x1="340" y1="639" x2="340" y2="714"/>
+<line class="lifeline" data-role="integration" x1="570" y1="34" x2="570" y2="141"/>
+<line class="lifeline" data-role="integration" x1="570" y1="159" x2="570" y2="381"/>
+<line class="lifeline" data-role="integration" x1="570" y1="399" x2="570" y2="477"/>
+<line class="lifeline" data-role="integration" x1="570" y1="495" x2="570" y2="621"/>
+<line class="lifeline" data-role="integration" x1="570" y1="639" x2="570" y2="714"/>
+<g class="faded"><rect class="bracket" x="26" y="499" width="650" height="94" rx="6"/><text class="bracket-name" x="570" y="538">Recipient sites only</text></g>
+<g class="row faded" data-step="1">
+<text class="number" x="20" y="58">1</text>
+<g class="pill command" data-role="coordinator"><rect x="72.3" y="45" width="75.4" height="18" rx="9"/><text x="110" y="58">pprl init</text></g>
+</g>
+<g class="row faded" data-step="2">
+<text class="number" x="20" y="82">2</text>
+<g class="pill command" data-role="coordinator"><rect x="62.4" y="69" width="95.2" height="18" rx="9"/><text x="110" y="82">pprl bundles</text></g>
+</g>
+<g class="row faded" data-step="3">
+<text class="number" x="20" y="106">3</text>
+<g class="pill command" data-role="coordinator"><rect x="65.7" y="93" width="88.6" height="18" rx="9"/><text x="110" y="106">pprl guides</text></g>
+</g>
+<g class="row" data-step="4">
+<text class="number" x="20" y="130">4</text>
+<g class="arrow email" data-from="coordinator" data-to="site"><line x1="113" y1="121" x2="124" y2="121" stroke-width="1.5"/><line x1="239.6" y1="121" x2="329" y2="121" stroke-width="1.5"/><polygon points="337,121 329,117 329,125"/></g>
+<g class="arrow email" data-from="coordinator" data-to="integration"><line x1="113" y1="131" x2="124" y2="131" stroke-width="1.5"/><line x1="239.6" y1="131" x2="559" y2="131" stroke-width="1.5"/><polygon points="567,131 559,127 559,135"/></g>
+<text class="label" x="181.8" y="130">Bundle and guide</text>
+</g>
+<g class="row" data-step="5">
+<text class="number" x="20" y="154">5</text>
+<g class="pill command" data-role="site"><rect x="302.3" y="141" width="75.4" height="18" rx="9"/><text x="340" y="154">pprl init</text></g>
+<g class="pill command" data-role="integration"><rect x="532.3" y="141" width="75.4" height="18" rx="9"/><text x="570" y="154">pprl init</text></g>
+</g>
+<g class="row" data-step="6">
+<text class="number" x="20" y="178">6</text>
+<g class="arrow email" data-from="site" data-to="coordinator"><line x1="121" y1="174" x2="187" y2="174" stroke-width="1.5"/><line x1="263" y1="174" x2="337" y2="174" stroke-width="1.5"/><polygon points="113,174 121,170 121,178"/></g>
+<text class="label" x="225" y="178">Public key</text>
+</g>
+<g class="row faded" data-step="7">
+<text class="number" x="20" y="202">7</text>
+<g class="pill command" data-role="coordinator"><rect x="62.4" y="189" width="95.2" height="18" rx="9"/><text x="110" y="202">pprl secrets</text></g>
+</g>
+<g class="row" data-step="8">
+<text class="number" x="20" y="226">8</text>
+<g class="arrow email" data-from="coordinator" data-to="site"><line x1="113" y1="222" x2="183.7" y2="222" stroke-width="1.5"/><line x1="266.3" y1="222" x2="329" y2="222" stroke-width="1.5"/><polygon points="337,222 329,218 329,226"/></g>
+<text class="label" x="225" y="226">Secret file</text>
+</g>
+<g class="row" data-step="9">
+<text class="number" x="20" y="250">9</text>
+<g class="pill action" data-role="site"><rect x="252.8" y="237" width="174.4" height="18" rx="9"/><text x="340" y="250">Data team exports tables</text></g>
+</g>
+<g class="row" data-step="10">
+<text class="number" x="20" y="274">10</text>
+<g class="pill command" data-role="site"><rect x="295.7" y="261" width="88.6" height="18" rx="9"/><text x="340" y="274">pprl select</text></g>
+</g>
+<g class="row" data-step="11">
+<text class="number" x="20" y="298">11</text>
+<g class="pill action" data-role="site"><rect x="233" y="285" width="214" height="18" rx="9"/><text x="340" y="298">Data team exports patient file</text></g>
+</g>
+<g class="row" data-step="12">
+<text class="number" x="20" y="322">12</text>
+<g class="pill command" data-role="site"><rect x="299" y="309" width="82" height="18" rx="9"/><text x="340" y="322">pprl clean</text></g>
+</g>
+<g class="row" data-step="13">
+<text class="number" x="20" y="346">13</text>
+<g class="pill command" data-role="site"><rect x="302.3" y="333" width="75.4" height="18" rx="9"/><text x="340" y="346">pprl hash</text></g>
+</g>
+<g class="row" data-step="14">
+<text class="number" x="20" y="370">14</text>
+<g class="arrow channel" data-from="site" data-to="integration"><line x1="343" y1="366" x2="430.2" y2="366" stroke-width="4"/><line x1="479.8" y1="366" x2="556" y2="366" stroke-width="4"/><polygon points="567,366 556,359.5 556,372.5"/></g>
+<text class="label" x="455" y="370">Hashes</text>
+</g>
+<g class="row faded" data-step="15">
+<text class="number" x="20" y="394">15</text>
+<g class="pill command" data-role="integration"><rect x="532.3" y="381" width="75.4" height="18" rx="9"/><text x="570" y="394">pprl link</text></g>
+</g>
+<g class="row" data-step="16">
+<text class="number" x="20" y="418">16</text>
+<g class="arrow channel" data-from="integration" data-to="site"><line x1="354" y1="414" x2="410.4" y2="414" stroke-width="4"/><line x1="499.6" y1="414" x2="567" y2="414" stroke-width="4"/><polygon points="343,414 354,407.5 354,420.5"/></g>
+<text class="label" x="455" y="418">Linkage file</text>
+</g>
+<g class="row" data-step="17">
+<text class="number" x="20" y="442">17</text>
+<g class="pill command" data-role="site"><rect x="302.3" y="429" width="75.4" height="18" rx="9"/><text x="340" y="442">pprl pack</text></g>
+</g>
+<g class="row" data-step="18">
+<text class="number" x="20" y="466">18</text>
+<g class="arrow channel" data-from="site" data-to="integration"><line x1="343" y1="462" x2="430.2" y2="462" stroke-width="4"/><line x1="479.8" y1="462" x2="556" y2="462" stroke-width="4"/><polygon points="567,462 556,455.5 556,468.5"/></g>
+<text class="label" x="455" y="466">Tables</text>
+</g>
+<g class="row faded" data-step="19">
+<text class="number" x="20" y="490">19</text>
+<g class="pill command" data-role="integration"><rect x="529" y="477" width="82" height="18" rx="9"/><text x="570" y="490">pprl merge</text></g>
+</g>
+<g class="row faded" data-step="20">
+<text class="number" x="20" y="514">20</text>
+<g class="arrow channel" data-from="integration" data-to="site"><line x1="354" y1="510" x2="403.8" y2="510" stroke-width="4"/><line x1="506.2" y1="510" x2="567" y2="510" stroke-width="4"/><polygon points="343,510 354,503.5 354,516.5"/></g>
+<text class="label" x="455" y="514">Merged dataset</text>
+</g>
+<g class="row faded" data-step="21">
+<text class="number" x="20" y="538">21</text>
+<g class="pill command" data-role="site"><rect x="295.7" y="525" width="88.6" height="18" rx="9"/><text x="340" y="538">pprl unpack</text></g>
+</g>
+<g class="row faded" data-step="22">
+<text class="number" x="20" y="562">22</text>
+<g class="pill action" data-role="site"><rect x="226.4" y="549" width="227.2" height="18" rx="9"/><text x="340" y="562">Move dataset to approved storage</text></g>
+</g>
+<g class="row faded" data-step="23">
+<text class="number" x="20" y="586">23</text>
+<g class="arrow email" data-from="site" data-to="coordinator"><line x1="121" y1="582" x2="180.4" y2="582" stroke-width="1.5"/><line x1="269.6" y1="582" x2="337" y2="582" stroke-width="1.5"/><polygon points="113,582 121,578 121,586"/></g>
+<text class="label" x="225" y="586">Confirmation</text>
+</g>
+<g class="row" data-step="24">
+<text class="number" x="20" y="610">24</text>
+<g class="arrow email" data-from="coordinator" data-to="site"><line x1="113" y1="601" x2="124" y2="601" stroke-width="1.5"/><line x1="246.2" y1="601" x2="329" y2="601" stroke-width="1.5"/><polygon points="337,601 329,597 329,605"/></g>
+<g class="arrow email" data-from="coordinator" data-to="integration"><line x1="113" y1="611" x2="124" y2="611" stroke-width="1.5"/><line x1="246.2" y1="611" x2="559" y2="611" stroke-width="1.5"/><polygon points="567,611 559,607 559,615"/></g>
+<text class="label" x="185.1" y="610">Signal to wrap up</text>
+</g>
+<g class="row" data-step="25">
+<text class="number" x="20" y="634">25</text>
+<g class="pill command" data-role="site"><rect x="292.4" y="621" width="95.2" height="18" rx="9"/><text x="340" y="634">pprl destroy</text></g>
+<g class="pill command" data-role="integration"><rect x="522.4" y="621" width="95.2" height="18" rx="9"/><text x="570" y="634">pprl destroy</text></g>
+</g>
+<g class="row" data-step="26">
+<text class="number" x="20" y="658">26</text>
+<g class="arrow email" data-from="site" data-to="coordinator"><line x1="121" y1="649" x2="269.8" y2="649" stroke-width="1.5"/><line x1="326" y1="649" x2="337" y2="649" stroke-width="1.5"/><polygon points="113,649 121,645 121,653"/></g>
+<g class="arrow email" data-from="integration" data-to="coordinator"><line x1="121" y1="659" x2="269.8" y2="659" stroke-width="1.5"/><line x1="326" y1="659" x2="567" y2="659" stroke-width="1.5"/><polygon points="113,659 121,655 121,663"/></g>
+<text class="label" x="297.9" y="658">Receipt</text>
+</g>
+<g class="row faded" data-step="27">
+<text class="number" x="20" y="682">27</text>
+<g class="pill action" data-role="coordinator"><rect x="36" y="669" width="148" height="18" rx="9"/><text x="110" y="682">Read linkage summary</text></g>
+</g>
+<g class="row faded" data-step="28">
+<text class="number" x="20" y="706">28</text>
+<g class="pill command" data-role="coordinator"><rect x="62.4" y="693" width="95.2" height="18" rx="9"/><text x="110" y="706">pprl destroy</text></g>
+</g>
+<g class="key">
+<g class="arrow channel"><line x1="40" y1="733" x2="68" y2="733" stroke-width="4"/></g><text x="76" y="737">Channel</text>
+<g class="arrow email"><line x1="200" y1="733" x2="228" y2="733" stroke-width="1.5"/></g><text x="236" y="737">Email</text>
+<g class="pill command"><rect x="360" y="726" width="28" height="14" rx="7"/></g><text x="396" y="737">pprl command</text>
+<g class="pill action"><rect x="520" y="726" width="28" height="14" rx="7"/></g><text x="556" y="737">Other action</text>
+</g>
+</svg>
+
 <p>Large files go through a secure channel between each site participant and the integration agent, shared by those two people only. Yours is with the integration agent:</p>
 <table>
 <tr><th>With</th><th>Contact</th><th>You send</th><th>You receive</th><th>Set up by</th></tr>

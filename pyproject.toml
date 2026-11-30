@@ -61,6 +61,7 @@ include = ["pprl*"]
 
 [tool.setuptools.package-data]
 pprl = [
+  "process.yml",
   "py.typed",
   "synth/cdm/*",
   "templates/*.html",
