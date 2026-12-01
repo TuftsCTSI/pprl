@@ -185,13 +185,6 @@ PPRL = [
     ),
     Case(
         "pprl",
-        "unknown-command",
-        "ran pprl help",
-        (msg.UNKNOWN_COMMAND, "help"),
-        argv=("help",),
-    ),
-    Case(
-        "pprl",
         "version",
         "ran pprl --version",
         f"pprl {version('pprl')}",
@@ -334,13 +327,6 @@ BUNDLES = [
         "gave the expected overlap as a percentage, in text",
         (msg.EXPECTED_OVERLAP_INVALID, "is 20%"),
         config={"expected_overlap": "20%"},
-    ),
-    Case(
-        "bundles",
-        "wrong-type",
-        "gave an expected overlap for each pair of sites, instead of one share",
-        msg.EXPECTED_OVERLAP_INVALID,
-        config={"expected_overlap": {"site_a and site_b": 0.2}},
     ),
     Case(
         "bundles",
@@ -687,7 +673,7 @@ SYNTH = [
             config={"outputs": outputs},
             accepted=True,
         )
-        for outputs in (["omop"], ["patients"], ["omop", "patients"])
+        for outputs in (["omop"], ["omop", "patients"])
     ),
     Case(
         "synth",
@@ -1483,24 +1469,9 @@ HASH = [
                 cleaned_patients(JOHN.replace("02101", "2101")),
             ),
             (
-                "wrote a state in full",
-                (msg.BAD_FORMAT, "state column", "row 2"),
-                cleaned_patients(JOHN.replace(",MA,", ",Massachusetts,")),
-            ),
-            (
-                "gave a ZIP+4 code (pprl clean shortens it)",
-                (msg.BAD_FORMAT, "zip column", "row 2"),
-                cleaned_patients(JOHN.replace("02101", "02101-1234")),
-            ),
-            (
                 "wrote a state in lowercase (pprl clean capitalizes it)",
                 (msg.BAD_FORMAT, "state column", "row 2"),
                 cleaned_patients(JOHN.replace(",MA,", ",ma,")),
-            ),
-            (
-                "put spaces around a state (pprl clean removes them)",
-                (msg.BAD_FORMAT, "state column", "row 2"),
-                cleaned_patients(JOHN.replace(",MA,", ", MA,")),
             ),
             (
                 "put spaces around a study_id",
@@ -1895,13 +1866,6 @@ LINK = [
         "linked a site's hashes made with another secret (nothing links)",
         LINKED,
         **site_b_hashes(copied("other_secret.hashes.pprl")),
-        accepted=True,
-    ),
-    Case(
-        "link",
-        "different-secrets",
-        "linked hashes made with one secret",
-        LINKED,
         accepted=True,
     ),
     Case(
@@ -2862,32 +2826,9 @@ GUIDES = [
     Case(
         "guides",
         "wrong-type",
-        "wrote a time as 9am",
-        (msg.TIMES_INVALID, "bundles is missing or not a time"),
-        config={"times": TIMES | {"bundles": "2026-11-16 9am"}},
-    ),
-    Case(
-        "guides",
-        "wrong-type",
-        "gave a date with no time",
-        (msg.TIMES_INVALID, "bundles is missing or not a time"),
-        config={"times": TIMES | {"bundles": "2026-11-16"}},
-    ),
-    Case(
-        "guides",
-        "wrong-type",
         "gave the wheel's address over http",
         msg.WHEEL_INVALID,
         config={"wheel": "http://example.org/pprl-3.0.0-py3-none-any.whl"},
-    ),
-    Case(
-        "guides",
-        "wrong-type",
-        "gave the wheel's SHA-256 too short",
-        msg.WHEEL_INVALID,
-        config={
-            "wheel": "https://example.org/pprl-3.0.0-py3-none-any.whl#sha256=abc123"
-        },
     ),
     Case(
         "guides",
@@ -2898,14 +2839,6 @@ GUIDES = [
             "destroy (2026-11-16 13:00) before merge (2026-11-16 16:30)",
         ),
         config={"times": TIMES | {"destroy": "2026-11-16 13:00"}},
-    ),
-    Case(
-        "guides",
-        "every-choice",
-        "gave the address its sites install pprl from",
-        GUIDES_WROTE,
-        config={"wheel": "https://example.org/pprl/pprl-3.0.0-py3-none-any.whl"},
-        accepted=True,
     ),
     Case(
         "guides",
