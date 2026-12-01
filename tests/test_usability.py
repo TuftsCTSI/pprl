@@ -469,9 +469,7 @@ class TestLayout:
         )
         text = ("word " * 40).strip()
         ctx = _ui.ValidationContext()
-        with _ui.run_log(
-            tmp_path / "integration.log", "integration agent", "pprl link"
-        ):
+        with _ui.run_log(tmp_path / "link.log", "link agent", "pprl link"):
             _ui.warn_user(_wording.Message(text, "Do this.")())
             ctx.fail("output file", _wording.Message(text, "Move it.")())
             ctx.conclude()
@@ -491,7 +489,7 @@ class TestLayout:
         assert all(shown[i].startswith(" " * _ui.TEXT_COLUMN) for i in wrapped), shown
         assert shown[tagged[1]] == "[IDEA] Do this.", shown
         assert shown[-1] == "[IDEA] output file: Move it.", shown
-        logged = read_text(tmp_path / "integration.log").splitlines()
+        logged = read_text(tmp_path / "link.log").splitlines()
         assert f"[WARN] {text}" in logged, logged
         assert f"[FAIL] output file: {text}" in logged, logged
 

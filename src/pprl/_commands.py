@@ -7,9 +7,9 @@ each role's guide can name them exactly. These rules hold for every file:
 1. Generated files never change names. A file is saved under the same name
    by the role that writes it and by every role that receives it.
 2. Everything a role must send is written to outbox/<role>/, where the role
-   that receives it is the coordinator, the integration agent or a site. A
-   log file may be shared if required for troubleshooting. All other files
-   must never be shared.
+   that receives it is the coordinator, the link agent, the merge agent or a
+   site. A log file may be shared if required for troubleshooting. All other
+   files must never be shared.
 3. No generated file or folder name has a space. Names use underscores and
    dots.
 4. Commands take no file argument. They read fixed names in the workspace.
@@ -25,19 +25,18 @@ folder itself. For site_a:
                         -> site_a.clean.pprl, site_a.set_aside.csv
              hash   site_a.clean.pprl, site_a.private_key.pprl,
                     site_a.secret.pprl
-                        -> outbox/integration/site_a.hashes.pprl
+                        -> outbox/link/site_a.hashes.pprl
              pack   site_a.selected.pprl, site_a.clean.pprl,
                     site_a.private_key.pprl, site_a.secret.pprl,
                     site_a.linkage.pprl,
-                    outbox/integration/site_a.hashes.pprl
-                        -> outbox/integration/site_a.tables.pprl
+                    outbox/link/site_a.hashes.pprl
+                        -> outbox/merge/site_a.tables.pprl
              unpack site_a.merged.pprl, site_a.private_key.pprl,
-                    outbox/integration/site_a.tables.pprl
+                    outbox/merge/site_a.tables.pprl
                         -> merged/<table>.csv
-    integration
-             link   site_X.hashes.pprl for every site
+    link     link   site_X.hashes.pprl for every site
                         -> outbox/site_X/site_X.linkage.pprl for each site
-             merge  site_X.tables.pprl for every site
+    merge    merge  site_X.tables.pprl for every site
                         -> outbox/site_X/site_X.merged.pprl for each
                            recipient site
 
@@ -124,7 +123,7 @@ class File:
         """Return where the writing role keeps the file: in its outbox, if sent.
 
         >>> FILES["hashes"].written("site_a"), FILES["secret"].written("site_a")
-        ('outbox/integration/site_a.hashes.pprl', 'outbox/site_a/site_a.secret.pprl')
+        ('outbox/link/site_a.hashes.pprl', 'outbox/site_a/site_a.secret.pprl')
         """
         name = self.named(site)
         if self.sent_to is None:
@@ -166,9 +165,9 @@ FILES = {
     "selected": File(file_name("selected", SITE)),
     "cleaned": File(file_name("clean", SITE)),
     "set_aside": File(f"{SITE}.set_aside.csv"),
-    "hashes": File(file_name("hashes", SITE), Role.INTEGRATION),
+    "hashes": File(file_name("hashes", SITE), Role.LINK),
     "linkage": File(file_name("linkage", SITE), SITE),
-    "tables": File(file_name("tables", SITE), Role.INTEGRATION),
+    "tables": File(file_name("tables", SITE), Role.MERGE),
     "merged": File(file_name("merged", SITE), SITE, recipients_only=True),
     "merged_folder": File("merged", folder=True),
 }
@@ -370,7 +369,7 @@ COMMANDS = {
         ((msg.STEP_UNLOCKING, 1),),
     ),
     "link": Command(
-        Role.INTEGRATION,
+        Role.LINK,
         "_link",
         "link",
         ("hashes",),
@@ -392,7 +391,7 @@ COMMANDS = {
         ((msg.STEP_READING_HASHES, 2), (msg.STEP_COMPARING, 98)),
     ),
     "merge": Command(
-        Role.INTEGRATION,
+        Role.MERGE,
         "_merge",
         "merge",
         ("tables",),

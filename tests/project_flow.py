@@ -25,6 +25,9 @@ if TYPE_CHECKING:
 # them easy to tell apart from the study_ids that replace them: a study_id is a
 # number, and a hyphen never appears in a hash (base64), a name or a setting.
 SITE_ID = "local-"
+# The roles other than the coordinator and the sites, each with its own
+# workspace, named for the role.
+AGENTS = ("link", "merge")
 
 
 def _say_nothing(_text: str) -> None:
@@ -63,8 +66,8 @@ class Flow:
 
 
 def _bundle_of(name: str) -> str:
-    """Return the bundle name for ``name``, which is a site or the agent's role."""
-    if name == "integration":
+    """Return the bundle name for ``name``, which is a site or an agent's role."""
+    if name in AGENTS:
         return _bundle.bundle_name(name)
     return _bundle.bundle_name("site", name)
 
@@ -109,8 +112,8 @@ def workspaces(flow: Flow) -> dict[str, Path]:
     Return each workspace, by name.
     """
     made = {}
-    for name in (*flow.sites, "integration"):
-        role, site = ("integration", None) if name == "integration" else ("site", name)
+    for name in (*flow.sites, *AGENTS):
+        role, site = (name, None) if name in AGENTS else ("site", name)
         flow.say(f"{msg.owner(role, site)} creates a workspace from its bundle")
         made[name] = flow.workspace(name)
         made[name].mkdir()
@@ -175,14 +178,14 @@ def site_commands(flow: Flow) -> None:
         flow.say(f"{site} cleans and hashes its patient file")
         flow.pprl(site, "clean")
         flow.pprl(site, "hash")
-        flow.send(site, "integration", f"{site}.hashes.pprl")
+        flow.send(site, "link", f"{site}.hashes.pprl")
 
 
 def link(flow: Flow) -> Path:
-    """Have the integration agent link the hash files. Return its workspace."""
-    flow.say("The integration agent links the hash files")
-    flow.pprl("integration", "link")
-    return flow.workspace("integration")
+    """Have the link agent link the hash files. Return its workspace."""
+    flow.say("The link agent links the hash files")
+    flow.pprl("link", "link")
+    return flow.workspace("link")
 
 
 def pack(flow: Flow) -> None:
@@ -192,27 +195,26 @@ def pack(flow: Flow) -> None:
     """
     for site in flow.sites:
         flow.say(f"{site} receives its linkage file, and packs its tables")
-        flow.send("integration", site, f"{site}.linkage.pprl")
+        flow.send("link", site, f"{site}.linkage.pprl")
         flow.pprl(site, "pack")
-        sent = flow.workspace(site) / OUTBOX / "integration"
-        assert sorted(p.name for p in sent.iterdir()) == [
-            f"{site}.hashes.pprl",
-            f"{site}.tables.pprl",
-        ], "The hashes and the tables are both for the integration agent"
-        flow.send(site, "integration", f"{site}.tables.pprl")
+        sent = flow.workspace(site) / OUTBOX / "merge"
+        assert [p.name for p in sent.iterdir()] == [f"{site}.tables.pprl"], (
+            "The tables are for the merge agent alone"
+        )
+        flow.send(site, "merge", f"{site}.tables.pprl")
 
 
 def merge(flow: Flow) -> list[str]:
-    """Have the integration agent merge the sites' tables, and send each merged file.
+    """Have the merge agent merge the sites' tables, and send each merged file.
 
     Return the recipient sites, which each receive their merged dataset file.
     """
-    flow.say("The integration agent merges the sites' tables")
-    flow.pprl("integration", "merge")
-    outbox = flow.workspace("integration") / OUTBOX
+    flow.say("The merge agent merges the sites' tables")
+    flow.pprl("merge", "merge")
+    outbox = flow.workspace("merge") / OUTBOX
     recipients = sorted(p.parent.name for p in outbox.glob("*/*.merged.pprl"))
     for site in recipients:
-        flow.send("integration", site, f"{site}.merged.pprl")
+        flow.send("merge", site, f"{site}.merged.pprl")
     return recipients
 
 

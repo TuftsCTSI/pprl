@@ -27,7 +27,7 @@ from pprl._destroy import RECEIPTS, receipt_name
 from pprl._diagram import step_roles
 from pprl._diagram import steps as process_steps
 from pprl._guides import (
-    CHANNEL_TO_RECIPIENT,
+    CHANNELS,
     DEPLOYMENT_FILE,
     GUIDE_ROLES,
     TEMPLATES,
@@ -45,7 +45,7 @@ from pprl._guides import (
     workspace_name,
 )
 from pprl._io import read_text
-from pprl._project import roles_sent_to
+from pprl._project import AGENTS, roles_sent_to
 from pprl._shared import OUTBOX, PROJECT_FILE, RELEASE, log_name, outbox, owner_name
 from pprl._workspace import MARKER_NAME
 from pprl.cli import PROJECT_COMMANDS
@@ -132,7 +132,7 @@ def _example() -> tuple[dict, dict]:
     project = read_config(EXAMPLES / PROJECT_FILE)
     roles = {
         **{guide_name("site", site): ("site", site) for site in _stored_sites(project)},
-        **{guide_name(role): (role, None) for role in ("integration", "coordinator")},
+        **{guide_name(role): (role, None) for role in (*AGENTS, "coordinator")},
     }
     return project, roles
 
@@ -175,22 +175,26 @@ def _known_files(project: dict, role: str, site: str) -> set[str]:
                 files["cleaned"],
                 files["set_aside"],
                 files["linkage"],
-                outbox("integration", files["hashes"]),
-                outbox("integration", files["tables"]),
+                outbox("link", files["hashes"]),
+                outbox("merge", files["tables"]),
             }
         )
-    if role == "integration":
+    if role == "link":
         return common | {
             bundle_name(role),
             *(site_files(s)["hashes"] for s in sites),
             *(FILES["linkage"].written(s) for s in sites),
+        }
+    if role == "merge":
+        return common | {
+            bundle_name(role),
             *(site_files(s)["tables"] for s in sites),
             *(FILES["merged"].written(s) for s in project["recipients"]),
         }
     sent = [outbox(s, bundle_name("site", s)) for s in sites]
     sent += [outbox(s, guide_name("site", s)) for s in sites]
-    sent += [outbox("integration", bundle_name("integration"))]
-    sent += [outbox("integration", guide_name("integration"))]
+    sent += [outbox(agent, bundle_name(agent)) for agent in AGENTS]
+    sent += [outbox(agent, guide_name(agent)) for agent in AGENTS]
     return common | {
         PROJECT_FILE,
         DEPLOYMENT_FILE,
@@ -450,22 +454,27 @@ class TestGuides:
     def test_channels(self, guides: dict, name: str) -> None:
         """A guide's table of channels lists every pair its role is in, and no other.
 
-        Each pair is a site participant and the integration agent: a site's
-        guide lists its own, and the integration agent's and the
-        coordinator's list one for each site. The merged dataset goes back
-        through a recipient site's channel only.
+        Each pair is a site participant and an agent: a site's guide lists
+        its own with each agent, an agent's lists its own with each site,
+        and the coordinator's lists every pair. The merged dataset goes back
+        through the merge agent's channel with a recipient site only.
         """
         project, roles = _example()
         role, site = roles[name]
         deployment = read_config(EXAMPLES / DEPLOYMENT_FILE)
         contacts = deployment["contacts"]
         rows = _channel_rows(guides[name])
-        pairs = [site] if role == "site" else project["sites"]
+        if role == "site":
+            pairs = [(site, agent) for agent in AGENTS]
+        elif role in AGENTS:
+            pairs = [(s, role) for s in project["sites"]]
+        else:
+            pairs = [(s, agent) for s in project["sites"] for agent in AGENTS]
         assert len(rows) == len(pairs), f"{name} lists {len(rows)} channels"
-        for row, pair in zip(rows, pairs, strict=True):
-            other = "integration" if role == "site" else pair
+        for row, (pair, agent) in zip(rows, pairs, strict=True):
+            other = agent if role == "site" else pair
             assert contacts[other]["email"] in row, f"{name}: {row}"
             others = set(project["sites"]) - {pair}
             assert not any(contacts[s]["email"] in row for s in others), row
-            recipient = pair in project["recipients"]
-            assert (CHANNEL_TO_RECIPIENT in row) == recipient, f"{name}: {row}"
+            merged = agent == "merge" and pair in project["recipients"]
+            assert (CHANNELS["merge"][1] in row) == merged, f"{name}: {row}"

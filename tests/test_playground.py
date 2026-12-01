@@ -28,5 +28,5 @@ class TestPlayground:
         monkeypatch.setattr(playground, "PLAYGROUND", folder)
         monkeypatch.setattr(playground, "OURS", folder / ".playground")
         playground.demo("small", messy=True, keep=False)
-        for role in ("coordinator", "site_a", "site_b", "integration"):
+        for role in ("coordinator", "site_a", "site_b", "link", "merge"):
             assert len(list((folder / role).glob(RECEIPT_GLOB))) == 1, role

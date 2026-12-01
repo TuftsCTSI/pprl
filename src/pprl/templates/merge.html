@@ -1,0 +1,52 @@
+<p>You are <strong>the merge agent</strong> of $project: you merge the tables of its sites, $sites, into one dataset for the recipient sites, $recipients. You never see a name, nor any hash.</p>
+<p>$disclosure</p>
+
+$part_times
+
+$part_transfers
+
+$part_install
+
+<h2><span class="step">$step_workspace.</span> Create your workspace$pprl_workspace</h2>
+<p>$contact_name sends you your bundle, $bundle, over a secure channel. Create your workspace at any time before merging.</p>
+$part_workspace
+<p>Put the bundle in the folder, with any tables files you have, open a terminal there, and run:</p>
+<pre>$init</pre>
+<p>Check that it shows your role. You use this one workspace for merging: open a terminal in it for every step below.</p>
+<div class="note"><p>If you ever receive a file meant for a site participant, such as a site's bundle, secret file or private key, do not open it: delete it, and tell $contact_name.</p></div>
+
+<h2><span class="step">$step_merge.</span> Merge the sites' tables$pprl_merge</h2>
+<p>Each site participant sends you the site's tables over a secure channel, around $time_pack. Save each in your workspace under the name it has, without opening or renaming it:</p>
+<ul>
+$tables_received
+</ul>
+<p>Only once every site's tables are in, run:</p>
+<pre><code class="command">pprl merge</code></pre>
+<p>pprl writes a merged dataset file for each recipient site, which only that site can open. Each holds every table, as a CSV file:</p>
+<ul>
+$merged_tables
+</ul>
+<p>$id holds each person's new id, the same in every table. Then delete each site's tables from its channel, including the service's own trash and version history.</p>
+
+<h2><span class="step">$step_send_merged.</span> Send the merged dataset$pprl_send_merged</h2>
+<p>Send each recipient site's merged dataset file, as it is, to its site's participant, over a secure channel:</p>
+<table>
+<tr><th>To</th><th>Contact</th><th>File</th></tr>
+$merged_sends
+</table>
+<p>Send nothing else from your workspace, and never send the sites' tables on.</p>
+
+<h2><span class="step">$step_end.</span> At the end of the project$pprl_end</h2>
+<p><strong>Do not run $destroy until $contact_name tells you that the project's transfers are complete.</strong> Then delete every copy outside your workspace of a file you sent or received, emptying deleted items:</p>
+<ul>
+<li>the sites' tables;</li>
+<li>the merged dataset;</li>
+<li>any in your downloads folder or in messages.</li>
+</ul>
+<p>Then, in your workspace, run:</p>
+$part_destroy
+<p>Send your receipt to $contact_name over a secure channel. You may then delete the folder. Delete each channel you set up, including the service's own trash and version history.</p>
+
+$part_uninstall
+
+$part_questions

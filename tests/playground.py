@@ -10,7 +10,7 @@ Each command really runs pprl, in your terminal, so you see what a user sees:
 progress bars, colors, and the messages for every problem.
 
 The playground lives in build/playground/. It holds one workspace for each
-role (coordinator, site_a, site_b and integration), all in one project.
+role (coordinator, site_a, site_b, link and merge), all in one project.
 The playground deletes that folder only if it made the folder itself, so it
 never deletes anything else.
 """
@@ -39,7 +39,8 @@ OURS = PLAYGROUND / ".playground"  # Marks the folder as made by the playground
 ROLE_WORKSPACES = {
     "coordinator": "coordinator",
     "site": "site_a",
-    "integration": "integration",
+    "link": "link",
+    "merge": "merge",
 }
 # The project that the playground's workspaces belong to.
 PROJECT = "00000000-0000-4000-8000-00000000abcd"
@@ -256,9 +257,9 @@ def demo(size: str, *, messy: bool, keep: bool = False) -> None:
     2. Each role creates its workspace from its bundle.
     3. The coordinator locks the secret to each site's public key.
     4. site_a and site_b select, clean and hash.
-    5. The integration agent links, and sends each site its linkage file.
+    5. The link agent links, and sends each site its linkage file.
     6. site_a and site_b pack their tables.
-    7. The integration agent merges the sites' score tables.
+    7. The merge agent merges the sites' score tables.
     8. site_a, the recipient site, unpacks the merged dataset.
     9. Each role destroys its workspace (unless ``keep``), leaving its
        receipt.
@@ -286,7 +287,7 @@ def demo(size: str, *, messy: bool, keep: bool = False) -> None:
         _demo_messy(flow)
     steps.site_commands(flow)
     steps.link(flow)
-    flow.pprl("integration", "inspect", f"{OUTBOX}/site_a/site_a.linkage.pprl")
+    flow.pprl("link", "inspect", f"{OUTBOX}/site_a/site_a.linkage.pprl")
     steps.pack(flow)
     for recipient in steps.merge(flow):
         steps.unpack(flow, recipient)
@@ -296,7 +297,7 @@ def demo(size: str, *, messy: bool, keep: bool = False) -> None:
             "`uv run python -m tests.playground reset` empties it."
         )
         return
-    for role in (*flow.sites, "integration", "coordinator"):
+    for role in (*flow.sites, *steps.AGENTS, "coordinator"):
         steps.destroy(flow, role)
     print(
         f"\nEach role's receipt is in its outbox/coordinator/, in "

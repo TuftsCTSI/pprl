@@ -474,7 +474,7 @@ def _assert_own_receipts_alone(root: Path) -> None:
     The receipts the coordinator received are gone too: its own destroy
     deleted them.
     """
-    owners = ["coordinator", "integration", "site_a", "site_b"]
+    owners = ["coordinator", "link", "merge", "site_a", "site_b"]
     assert sorted(p.name for p in root.iterdir()) == owners, (
         "Every folder is a workspace"
     )

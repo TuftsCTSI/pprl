@@ -79,7 +79,8 @@ class TestBundleContents:
             "site_a.pprl",
             "site_b.pprl",
             "site_c.pprl",
-            "integration.pprl",
+            "link.pprl",
+            "merge.pprl",
         }
         assert not list(tmp_path.glob("*.pprl")), "Every bundle is in the outbox"
         common = {"project", "set", "release", "role"}
@@ -96,18 +97,23 @@ class TestBundleContents:
         for name in bundles:
             data = _pprl_file.read(_bundle_path(tmp_path, name)).members["settings"]
             assert "secret" not in data, f"{name} has no secret"
-        agent = bundles["integration.pprl"]
-        assert agent["threshold"] == 0.95
-        assert agent["secret_check"] is True
-        assert agent["expected_overlap"] == 0.20
-        assert agent["sites"] == ["site_a", "site_b", "site_c"]
-        assert agent["recipients"] == ["site_a"]
+        link = bundles["link.pprl"]
+        assert link["threshold"] == 0.95
+        assert link["secret_check"] is True
+        assert link["expected_overlap"] == 0.20
+        assert link["sites"] == ["site_a", "site_b", "site_c"]
+        assert "tables" not in link, "The link agent sees no table"
+        assert "id" not in link, "The link agent never learns the sites' id column"
+        merge = bundles["merge.pprl"]
+        assert merge["sites"] == ["site_a", "site_b", "site_c"]
+        assert merge["recipients"] == ["site_a"]
         assert [b["recipient"] for b in site_bundles] == [True, False, False], (
             "Each site's bundle says whether the site receives the merged dataset"
         )
-        assert agent["tables"] == MERGE_TABLES
+        assert merge["tables"] == MERGE_TABLES
         assert all(b["id"] == "person_id" for b in site_bundles)
-        assert agent["id"] == "person_id"
+        assert merge["id"] == "person_id"
+        assert "threshold" not in merge, "The merge agent does not link"
         assert all(b["tables"] == SITE_TABLES for b in site_bundles), (
             "Each site's bundle gives the columns, primary key and "
             "selection rules of each table it sends"
@@ -158,33 +164,33 @@ class TestBundleContents:
                     expected = given.get(key) if site else None
                     assert bundle.get(key) == expected, (project, path.name, key)
 
-    def test_expected_overlap_to_integration_agent_only(self, tmp_path: Path) -> None:
-        """project.yml's expected_overlap reaches only the integration agent."""
+    def test_expected_overlap_to_link_agent_only(self, tmp_path: Path) -> None:
+        """project.yml's expected_overlap reaches only the link agent."""
         _coordinator(tmp_path, expected_overlap=0.35)
         for path in _outbox(tmp_path).glob("*/*.pprl"):
             bundle = _bundle.read(path)
-            agent = bundle["role"] == "integration"
+            agent = bundle["role"] == "link"
             assert bundle.get("expected_overlap") == (0.35 if agent else None), path
 
-    def test_secret_check_to_integration_agent_only(self, tmp_path: Path) -> None:
-        """project.yml's secret_check reaches only the integration agent, which links.
+    def test_secret_check_to_link_agent_only(self, tmp_path: Path) -> None:
+        """project.yml's secret_check reaches only the link agent, which links.
 
         It is set on its own, whatever the project's salts.
         """
         _coordinator(tmp_path, secret_check=False)
         for path in _outbox(tmp_path).glob("*/*.pprl"):
             bundle = _bundle.read(path)
-            agent = bundle["role"] == "integration"
+            agent = bundle["role"] == "link"
             assert bundle.get("secret_check") == (False if agent else None), path
-            if agent:
+            if bundle["role"] != "site":
                 assert set(bundle) & set(_bundle.HASHING_KEYS) == set(), (
-                    "The integration agent learns nothing about hashing"
+                    "Neither agent learns anything about hashing"
                 )
 
     def test_selection_rules_to_sites_only(self, tmp_path: Path) -> None:
         """Every site gets the same rules for pprl select to apply.
 
-        The integration agent never gets them. Its bundle holds only how to merge.
+        The merge agent never gets them. Its bundle holds only how to merge.
         """
         rules = {
             "keep": [{"not_empty": "score"}, {"one_of": {"score": ["5", "7"]}}],
@@ -194,7 +200,7 @@ class TestBundleContents:
         sites = [_bundle.read(_bundle_path(tmp_path, f"{site}.pprl")) for site in SITES]
         expected = SITE_TABLES["scores"] | rules
         assert all(b["tables"] == {"scores": expected} for b in sites)
-        agent = _bundle.read(_bundle_path(tmp_path, "integration.pprl"))
+        agent = _bundle.read(_bundle_path(tmp_path, "merge.pprl"))
         assert agent["tables"] == MERGE_TABLES, "No selection rule"
 
     def test_nothing_derived_from_the_secret(self, tmp_path: Path) -> None:
@@ -242,7 +248,7 @@ class TestReadingBundles:
         read as it was.
         """
         _coordinator(tmp_path)
-        for name in ("site_a", "site_b", "site_c", "integration"):
+        for name in ("site_a", "site_b", "site_c", "link", "merge"):
             path = _bundle_path(tmp_path, f"{name}.pprl")
             expected = _bundle.read(path)
             path.write_bytes(path.read_bytes().replace(b"\n", b"\r\n"))
@@ -403,7 +409,8 @@ class TestProjectCommands:
         write_text(tmp_path / "project.yml", read_text(example))
         rc, output = run_in(tmp_path, ["bundles"])
         assert rc == 0, output
-        assert (_bundle_path(tmp_path, "integration.pprl")).exists()
+        assert (_bundle_path(tmp_path, "link.pprl")).exists()
+        assert (_bundle_path(tmp_path, "merge.pprl")).exists()
         assert (_bundle_path(tmp_path, "site_b.pprl")).exists()
 
     def test_rules_as_written(self, tmp_path: Path) -> None:

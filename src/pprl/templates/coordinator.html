@@ -1,13 +1,13 @@
 <p>You are <strong>the coordinator</strong> of $project: you choose its settings, and write and send every role's bundle and guide. This guide stays in your workspace, and is never sent.</p>
 <p>You are also one of the sites, with a separate workspace for your site, where you follow your site's guide.</p>
-<div class="note"><p>Through your site you hold the project's secret, so never have access to another site's hashes, nor set up a place to share them or the linkage files. Someone else holds the integration agent's role, and no site participant holds it.</p></div>
+<div class="note"><p>Through your site you hold the project's secret, so never have access to another site's hashes, nor set up a place to share them or the linkage files. Someone else holds the link agent's role, and no site participant holds it or the merge agent's.</p></div>
 
 $part_times
 
 $part_transfers
 
 <h2>Before the project: the channels</h2>
-<p>Ask the integration agent, $contact_integration, to set up secure channels for the project's data. Participants should verify that they have access.</p>
+<p>Ask the link agent, $contact_link, and the merge agent, $contact_merge, to set up secure channels for the project's data. Participants should verify that they have access.</p>
 
 $part_install
 
@@ -45,8 +45,8 @@ $secret_sends
 <p>Copy your own site's public key and secret file between your two workspaces.</p>
 
 <h2><span class="step">$step_end.</span> At the end of the project$pprl_end</h2>
-<p>When the participant of every recipient site ($recipients) tells you that the merged dataset is stored, around $time_merge, tell every site participant and the integration agent that the project's transfers are complete, and that the workspaces may be destroyed. Each destroys its workspace and sends you its receipt. Save each receipt in your workspace, and read it for any sign of a problem with pprl.</p>
-<p>The integration agent's receipt also holds the linkage summary, after the line "$linkage_summary", in its last run of link that ended with exit code 0. No one waits on you to read it. Check:</p>
+<p>When the participant of every recipient site ($recipients) tells you that the merged dataset is stored, around $time_merge, tell every site participant and both agents that the project's transfers are complete, and that the workspaces may be destroyed. Each destroys its workspace and sends you its receipt. Save each receipt in your workspace, and read it for any sign of a problem with pprl.</p>
+<p>The link agent's receipt also holds the linkage summary, after the line "$linkage_summary", in its last run of link that ended with exit code 0. No one waits on you to read it. Check:</p>
 <ul>
 <li>each pair of sites: same secret, or not checked, and why;</li>
 <li>each pair's linked records, beside the expected overlap in $project_file;</li>
@@ -55,7 +55,7 @@ $secret_sends
 <li>each finding, and the count of groups whose combination of sites few groups share.</li>
 </ul>
 <p>If something looks wrong, the project is reviewed.</p>
-<p>Delete any copy of the bundles and guides you shared. The integration agent deletes each channel. Then, in your workspace, run:</p>
+<p>Delete any copy of the bundles and guides you shared. Each agent deletes its channels. Then, in your workspace, run:</p>
 $part_destroy
 <p>Uninstall pprl (step $step_uninstall) only once both of your workspaces, this one and your site's, are destroyed.</p>
 

@@ -48,11 +48,11 @@ $patient_columns
 <p>pprl writes $hashes_out. Check that it hashes every patient <code class="command">pprl clean</code> kept, and do what each warning says.</p>
 
 <h2><span class="step">$step_send_hashes.</span> Send your hashes$pprl_send_hashes</h2>
-<p>Send $hashes_out, as it is, to the integration agent, $contact_integration, over a secure channel. Send nothing else. Never open it, and leave it in your $outbox folder: <code class="command">pprl pack</code> checks it.</p>
+<p>Send $hashes_out, as it is, to the link agent, $contact_link, over a secure channel. Send nothing else. Never open it, and leave it in your $outbox folder: <code class="command">pprl pack</code> checks it.</p>
 <p>Never run <code class="command">pprl clean</code> again: the study ids would no longer match your linkage file.</p>
 
 <h2><span class="step">$step_wait_linkage.</span> Wait for your linkage file$pprl_wait_linkage</h2>
-<p>$contact_integration sends you your linkage file, $linkage, over a secure channel, around $time_link. Save it in your workspace under that name, without opening it. Then delete it from the channel, including the service's own trash and version history.</p>
+<p>$contact_link sends you your linkage file, $linkage, over a secure channel, around $time_link. Save it in your workspace under that name, without opening it. Then delete it from the channel, including the service's own trash and version history.</p>
 
 <h2><span class="step">$step_pack.</span> Pack your tables$pprl_pack</h2>
 <p>Once your linkage file is in your workspace, run:</p>
@@ -60,7 +60,7 @@ $patient_columns
 <p>pprl needs the linkage file to key each person's rows the same way at every site. It writes $tables_out. Do what each warning says.</p>
 
 <h2><span class="step">$step_send_tables.</span> Send your tables$pprl_send_tables</h2>
-<p>Send $tables_out, as it is, to $contact_integration over a secure channel. Send nothing else from your workspace, and leave every file in it as it is.</p>
+<p>Send $tables_out, as it is, to the merge agent, $contact_merge, over a secure channel. Send nothing else from your workspace, and leave every file in it as it is.</p>
 
 $recipient_steps<h2><span class="step">$step_end.</span> At the end of the project$pprl_end</h2>
 <p><strong>Do not run $destroy until $contact_name tells you that the project's transfers are complete.</strong> Then delete every copy outside your workspace of a file you sent or received, emptying deleted items:</p>

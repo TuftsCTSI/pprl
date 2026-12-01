@@ -321,18 +321,17 @@ class TestInit:
         ]
         assert keys[0] != keys[1]
 
-    def test_agents_have_no_keys(self, tmp_path: Path) -> None:
+    @pytest.mark.parametrize("agent", ["link", "merge"])
+    def test_agents_have_no_keys(self, tmp_path: Path, agent: str) -> None:
         """Only a site has a key pair."""
         coordinator_workspace(tmp_path / "coordinator")
-        folder = tmp_path / "integration"
+        folder = tmp_path / agent
         folder.mkdir()
-        shutil.copy(
-            tmp_path / "coordinator/outbox/integration/integration.pprl", folder
-        )
+        shutil.copy(tmp_path / f"coordinator/outbox/{agent}/{agent}.pprl", folder)
         rc, output = run_in(folder, ["init"])
         assert rc == 0, output
         assert not (folder / "outbox").exists()
-        assert [p.name for p in folder.glob("*.pprl")] == ["integration.pprl"]
+        assert [p.name for p in folder.glob("*.pprl")] == [f"{agent}.pprl"]
 
     def test_inspect_shows_no_key(self, tmp_path: Path) -> None:
         """Pprl inspect names what a key file holds, but never shows it."""
@@ -523,7 +522,7 @@ def _pack_refused(folder: Path, says: Message) -> str:
     assert rc == 1, output
     assert shows(says, output), output
     assert not shows(msg.UNEXPECTED, output), output
-    assert not (folder / "outbox" / "integration" / "site_a.tables.pprl").exists()
+    assert not (folder / "outbox" / "merge" / "site_a.tables.pprl").exists()
     return output
 
 
@@ -538,7 +537,7 @@ class TestPack:
         _ready_to_pack(tmp_path)
         rc, output = run_in(tmp_path, ["pack"])
         assert rc == 0, output
-        packed = tmp_path / "outbox" / "integration" / "site_a.tables.pprl"
+        packed = tmp_path / "outbox" / "merge" / "site_a.tables.pprl"
         tables = _pprl_file.read(packed)
         public = tmp_path / "outbox" / "coordinator" / "site_a.public_key.pprl"
         assert (
@@ -573,7 +572,7 @@ class TestPack:
         keys = {}
         for site, folder in folders.items():
             scores = members(
-                folder / "outbox" / "integration" / f"{site}.tables.pprl", "scores"
+                folder / "outbox" / "merge" / f"{site}.tables.pprl", "scores"
             )
             assert list(scores.columns) == [PERSON_KEY, "score"]
             assert list(scores[PERSON_KEY]) == sorted(scores[PERSON_KEY]), (
@@ -595,7 +594,7 @@ class TestPack:
         public.unlink()
         rc, output = run_in(tmp_path, ["pack"])
         assert rc == 0, output
-        packed = tmp_path / "outbox" / "integration" / "site_a.tables.pprl"
+        packed = tmp_path / "outbox" / "merge" / "site_a.tables.pprl"
         assert _pprl_file.read(packed).members[Member.PUBLIC_KEY] == expected
 
     def test_lost_private_key(self, tmp_path: Path) -> None:
@@ -699,7 +698,7 @@ class TestHash:
             rc, output = run_in(folder, ["hash"])
             assert rc == 0, output
             assert shows(msg.WROTE_HASHES, output), output
-            path = folder / "outbox" / "integration" / f"{site}.hashes.pprl"
+            path = folder / "outbox" / "link" / f"{site}.hashes.pprl"
             hashes.append(_pprl_file.read(path).members[Member.HASHES])
             secret = _unlocked(folder, site)
             assert secret not in output
@@ -714,7 +713,7 @@ class TestHash:
         assert rc == 1, output
         assert shows(msg.FILE_NOT_FOUND, output), output
         assert "site_a.secret.pprl" in output, output
-        assert not (folder / "outbox" / "integration" / "site_a.hashes.pprl").exists()
+        assert not (folder / "outbox" / "link" / "site_a.hashes.pprl").exists()
 
     def test_wrong_sites_file(self, project: Path) -> None:
         """Another site's secret file, under this site's name, is refused."""
@@ -729,7 +728,7 @@ class TestHash:
         rc, output = run_in(folder, ["hash"])
         assert rc == 1, output
         assert shows(msg.FILE_OF_OTHER_SITE, output), output
-        assert not (folder / "outbox" / "integration" / "site_a.hashes.pprl").exists()
+        assert not (folder / "outbox" / "link" / "site_a.hashes.pprl").exists()
 
     def test_damaged_file(self, project: Path) -> None:
         """A secret file cut short is refused as damaged."""
@@ -742,7 +741,7 @@ class TestHash:
         rc, output = run_in(folder, ["hash"])
         assert rc == 1, output
         assert shows(msg.FILE_DAMAGED, output), output
-        assert not (folder / "outbox" / "integration" / "site_a.hashes.pprl").exists()
+        assert not (folder / "outbox" / "link" / "site_a.hashes.pprl").exists()
 
     def test_lost_private_key(self, project: Path) -> None:
         """Without the private key, hash stops and names the missing file."""
@@ -776,7 +775,7 @@ class TestHash:
         rc, output = run_in(new, ["hash"])
         assert rc == 1, output
         assert shows(msg.SECRET_OTHER_KEY, output), output
-        assert not (new / "outbox" / "integration" / "site_a.hashes.pprl").exists()
+        assert not (new / "outbox" / "link" / "site_a.hashes.pprl").exists()
 
 
 # The tables of a test's merged dataset file, in order. Each is long enough to
@@ -1121,7 +1120,7 @@ class TestMerged:
 
     def test_inspect_shows_no_counts(self, tmp_path: Path) -> None:
         """Pprl inspect names each encrypted table, and shows no rows or columns."""
-        make_workspace(tmp_path, role="integration")
+        make_workspace(tmp_path, role="merge")
         _key_pair(tmp_path)
         _merged(tmp_path)
         rc, output = run_in(tmp_path, ["inspect", "site_a.merged.pprl"])
@@ -1137,14 +1136,14 @@ def _ready_to_unpack(folder: Path, *, recipient: bool = True) -> PprlFile:
     """Make site_a's workspace ``folder``, as it is once its tables are sent.
 
     Its bundle makes it a ``recipient`` site, or not. The workspace holds its
-    tables file, in outbox/integration/, with its public key. Return the tables
+    tables file, in outbox/merge/, with its public key. Return the tables
     file.
     """
     make_workspace(folder, recipient=recipient)
     public = _pprl_file.read(
         folder / "outbox" / "coordinator" / "site_a.public_key.pprl"
     )
-    path = folder / "outbox" / "integration" / "site_a.tables.pprl"
+    path = folder / "outbox" / "merge" / "site_a.tables.pprl"
     _pprl_file.write(
         path,
         "tables",
@@ -1254,11 +1253,11 @@ class TestUnpack:
         """A merged dataset file made from another tables file is refused.
 
         Here pprl pack ran again after the tables were sent, so the tables
-        file in the outbox is not the one the integration agent merged.
+        file in the outbox is not the one the merge agent merged.
         """
         folder = tmp_path / "site_a"
         _sent(folder, _ready_to_unpack(folder))
-        tables = folder / "outbox" / "integration" / "site_a.tables.pprl"
+        tables = folder / "outbox" / "merge" / "site_a.tables.pprl"
         sent = _pprl_file.read(tables)
         tables.unlink()
         _pprl_file.write(
@@ -1270,9 +1269,9 @@ class TestUnpack:
         """The tables file the site sent is needed, to check the merged file."""
         folder = tmp_path / "site_a"
         _sent(folder, _ready_to_unpack(folder))
-        (folder / "outbox" / "integration" / "site_a.tables.pprl").unlink()
+        (folder / "outbox" / "merge" / "site_a.tables.pprl").unlink()
         output = _unpack_refused(folder, msg.FILE_NOT_FOUND)
-        assert "outbox/integration/site_a.tables.pprl" in output, output
+        assert "outbox/merge/site_a.tables.pprl" in output, output
 
     def test_other_key(self, tmp_path: Path) -> None:
         """A merged dataset file locked to another key is refused."""

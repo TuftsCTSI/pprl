@@ -11,7 +11,8 @@ deployment.yml, next to project.yml:
       coordinator: {name: Jo Example, email: jo@example.org}
       site_a: {name: Ana Example, email: ana@example.org}
       site_b: {name: Ben Example, email: ben@example.org}
-      integration: {name: Lee Example, email: lee@example.org}
+      link: {name: Lee Example, email: lee@example.org}
+      merge: {name: Max Example, email: max@example.org}
     times:  # planned times, for scheduling; no command reads them
       bundles: 2026-11-16 09:00  # bundles and guides sent
       secrets: 2026-11-16 09:30  # secrets generated and sent
@@ -25,7 +26,7 @@ deployment.yml, next to project.yml:
 
 ``pprl guides`` writes every other role's guide into that role's outbox
 folder, next to its bundle: outbox/site_a/site_a.guide.html and one for each other
-site, and outbox/integration/integration.guide.html.
+site, outbox/link/link.guide.html and outbox/merge/merge.guide.html.
 The coordinator's own guide, coordinator.guide.html, is never sent, so it
 goes in the workspace itself. Every guide names the installed pprl release, as the
 bundles do. A guide holds nothing from another role's bundle unless its own
@@ -88,8 +89,8 @@ DEPLOYMENT_KEYS = ("contacts", "times", "wheel")
 # The project's planned times, in the order the project runs, for scheduling.
 # Each is named for a command. No command reads these times.
 TIMES = ("bundles", "secrets", "hash", "link", "pack", "merge", "destroy")
-# Every role other than the sites that gets a guide: the integration agent,
-# and the coordinator, last.
+# Every role other than the sites that gets a guide: the agents, and the
+# coordinator, last.
 GUIDE_ROLES = (*AGENTS, Role.COORDINATOR)
 # The roles other than the sites that each name a contact in deployment.yml.
 CONTACT_ROLES = (Role.COORDINATOR, *AGENTS)
@@ -118,12 +119,20 @@ GUIDE_STEPS: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
         ("uninstall", ()),
         ("remove_uv", ()),
     ),
-    Role.INTEGRATION: (
+    Role.LINK: (
         ("install_uv", ()),
         ("install", ()),
         ("workspace", ("send_bundles", "init")),
         ("link", ("hashes", "link")),
         ("send_linkage", ("linkage",)),
+        ("end", ("end", "destroy", "receipts")),
+        ("uninstall", ()),
+        ("remove_uv", ()),
+    ),
+    Role.MERGE: (
+        ("install_uv", ()),
+        ("install", ()),
+        ("workspace", ("send_bundles", "init")),
         ("merge", ("tables", "merge")),
         ("send_merged", ("merged",)),
         ("end", ("end", "destroy", "receipts")),
@@ -159,12 +168,14 @@ PARTS = (
     "uninstall",
     "questions",
 )
-# What goes through each site participant's channel with the integration
-# agent: to the agent, and back to the site, whose merged dataset goes back
-# only if it is a recipient.
-CHANNEL_TO_AGENT = "Hashes and tables"
-CHANNEL_TO_SITE = "Linkage file"
-CHANNEL_TO_RECIPIENT = "Linkage file and merged dataset"
+# What goes through each site participant's channel with each agent: to the
+# agent, and back to the site. The merged dataset goes back only to a
+# recipient site, and nothing to any other.
+CHANNELS = {
+    Role.LINK: ("Hashes", "Linkage file"),
+    Role.MERGE: ("Tables", "Merged dataset"),
+}
+CHANNEL_TO_OTHER_SITE = "Nothing"
 # The commands outside pprl that every guide shows, as uv's documentation
 # gives them: installing uv, checking it, putting its tools on the PATH,
 # uninstalling pprl, then removing uv's data and uv itself.
@@ -214,8 +225,8 @@ _FIELD_FORMATS = {
 def guide_name(role: str, site: str | None = None) -> str:
     """Return the file name of a role's guide.
 
-    >>> guide_name(Role.SITE, "site_a"), guide_name(Role.INTEGRATION)
-    ('site_a.guide.html', 'integration.guide.html')
+    >>> guide_name(Role.SITE, "site_a"), guide_name(Role.LINK)
+    ('site_a.guide.html', 'link.guide.html')
     """
     return f"{site or role}.guide.html"
 
@@ -235,10 +246,10 @@ def workspace_name(project_name: str, role: str, site: str | None = None) -> str
 
     >>> workspace_name("Study 2026", Role.SITE, "site_a")
     'study-2026-site_a'
-    >>> workspace_name("Étude 2026", Role.INTEGRATION)
-    'etude-2026-integration'
-    >>> workspace_name("!", Role.INTEGRATION)
-    'project-integration'
+    >>> workspace_name("Étude 2026", Role.LINK)
+    'etude-2026-link'
+    >>> workspace_name("!", Role.MERGE)
+    'project-merge'
     """
     ascii_name = anyascii(project_name).lower()
     slug = re.sub(r"[^a-z0-9]+", "-", ascii_name).strip("-") or "project"
@@ -254,7 +265,7 @@ def contact_names(sites: list[str]) -> list[str]:
     """List whom deployment.yml names a contact for, in the order it shows them.
 
     >>> contact_names(["site_a", "site_b"])
-    ['coordinator', 'site_a', 'site_b', 'integration']
+    ['coordinator', 'site_a', 'site_b', 'link', 'merge']
     """
     first, *others = CONTACT_ROLES
     return [str(first), *sites, *map(str, others)]
@@ -497,9 +508,9 @@ def step_numbers(role: str, *, recipient: bool = True) -> dict[str, str]:
     Each step's letter is keyed by step_<name>, and the process steps it
     holds, ready to follow its heading, by pprl_<name>.
 
-    >>> agent = step_numbers(Role.INTEGRATION)
+    >>> agent = step_numbers(Role.MERGE)
     >>> agent["step_merge"], agent["step_end"], agent["pprl_merge"]
-    ('F', 'H', ' <span class="pprl-step">(PPRL steps 18 and 19)</span>')
+    ('D', 'F', ' <span class="pprl-step">(PPRL steps 19 and 20)</span>')
     >>> site = step_numbers(Role.SITE)
     >>> site["step_end"], step_numbers(Role.SITE, recipient=False)["step_end"]
     ('P', 'N')
@@ -599,8 +610,9 @@ def _values(
         }
         values["may_open"] = f" but {values['set_aside']} (step {values['step_clean']})"
         values |= _recipient_values(values, recipient=recipient)
-    if role == Role.INTEGRATION:
+    if role == Role.LINK:
         values["linkage_sends"] = _sends("linkage", sites, contacts)
+    if role == Role.MERGE:
         values["merged_tables"] = _merged_tables(project["tables"])
         values["merged_sends"] = _sends("merged", project["recipients"], contacts)
     if role == Role.COORDINATOR:
@@ -690,15 +702,16 @@ def _file_values(role: str, site: str | None, project: dict) -> dict:
 def _channel_values(role: str, site: str | None, project: dict, contacts: dict) -> dict:
     """Return the table of a role's channels, and the lines around it.
 
-    Each channel is between a site participant and the integration agent,
-    who sets it up. A site's guide lists its own channel, and the
-    integration agent's and the coordinator's list every site's.
+    Each site participant has a channel with each agent, who sets it up. A
+    site's guide lists its own channels, an agent's guide lists its channel
+    with every site, and the coordinator's lists every channel.
     """
     recipients = project["recipients"]
-    agent = msg.SENT_TO[Role.INTEGRATION]
 
-    def back(s: str | None) -> str:
-        return CHANNEL_TO_RECIPIENT if s in recipients else CHANNEL_TO_SITE
+    def back(agent: str, s: str) -> str:
+        if agent == Role.MERGE and s not in recipients:
+            return CHANNEL_TO_OTHER_SITE
+        return CHANNELS[agent][1]
 
     def row(*cells: str, tag: str = "td") -> str:
         return "<tr>" + "".join(f"<{tag}>{c}</{tag}>" for c in cells) + "</tr>"
@@ -706,40 +719,46 @@ def _channel_values(role: str, site: str | None, project: dict, contacts: dict) 
     def site_cells(s: str) -> tuple[str, str]:
         return _e(msg.owner(Role.SITE, s)), _person(contacts[s])
 
+    def agent_cells(agent: str) -> tuple[str, str]:
+        return _e(msg.SENT_TO[agent]), _person(contacts[agent])
+
     help_line = (
         f" If one stops working, write to {_person(contacts[Role.COORDINATOR])}."
     )
-    if role == Role.SITE:
-        lead = "Yours is with the integration agent:"
+    if role == Role.SITE and site is not None:
+        lead = "Yours are with the link agent and the merge agent:"
         header = ("With", "Contact", "You send", "You receive", "Set up by")
         rows = [
-            row(
-                agent,
-                _person(contacts[Role.INTEGRATION]),
-                CHANNEL_TO_AGENT,
-                back(site),
-                agent,
-            )
+            row(*agent_cells(a), CHANNELS[a][0], back(a, site), _e(msg.SENT_TO[a]))
+            for a in AGENTS
         ]
-    elif role == Role.INTEGRATION:
+    elif role in AGENTS:
         lead = "You have one with each site participant:"
         header = ("With", "Contact", "You send", "You receive", "Set up by")
         rows = [
-            row(*site_cells(s), back(s), CHANNEL_TO_AGENT, "you")
+            row(*site_cells(s), back(role, s), CHANNELS[role][0], "you")
             for s in project["sites"]
         ]
     else:
-        lead = "The project has one for each site:"
+        lead = "The project has one for each site and agent:"
         header = (
             "Site participant",
             "Contact",
-            "To the integration agent",
+            "Agent",
+            "To the agent",
             "To the site participant",
             "Set up by",
         )
         rows = [
-            row(*site_cells(s), CHANNEL_TO_AGENT, back(s), agent)
+            row(
+                *site_cells(s),
+                _e(msg.SENT_TO[a]),
+                CHANNELS[a][0],
+                back(a, s),
+                _e(msg.SENT_TO[a]),
+            )
             for s in project["sites"]
+            for a in AGENTS
         ]
         help_line = " If one stops working, its pair writes to you."
     return {

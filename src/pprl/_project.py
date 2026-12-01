@@ -18,16 +18,17 @@ there to make the folder their workspace:
     secret_check: true               # whether link runs the same-secret check
     tables: {...}                    # each table's selection and merge rules
 
-``pprl bundles`` then writes one bundle for each site and for the
-integration agent into the workspace's outbox, in the folder of the role it
-is for: outbox/site_a/site_a.pprl, outbox/integration/integration.pprl and
-so on. Each
-bundle is named only for that role, and holds only its role's settings:
+``pprl bundles`` then writes one bundle for each site and agent into the
+workspace's outbox, in the folder of the role it is for:
+outbox/site_a/site_a.pprl, outbox/link/link.pprl, outbox/merge/merge.pprl
+and so on. Each bundle is named only for that role, and holds only its
+role's settings:
 
 - A site's bundle gives each table's columns, its primary key, and the rules that
   ``pprl select`` applies. It also says whether the site is a recipient.
-- The integration agent's bundle gives the merge rules, without those, and
-  lists the recipients.
+- The link agent's bundle gives the linkage settings, and no tables.
+- The merge agent's bundle gives the merge rules, without the selection
+  rules, and lists the recipients.
 
 The project's id is the workspace's. The bundle set is a new id on each
 run. The release is the installed pprl's.
@@ -99,7 +100,7 @@ PROJECT_KEYS = (
     "tables",
 )
 # The roles other than the sites that get a bundle.
-AGENTS = (Role.INTEGRATION,)
+AGENTS = (Role.LINK, Role.MERGE)
 # The table settings that pprl select applies. Only the sites' bundles hold
 # them.
 SELECTION_KEYS = ("keep", "censor")
@@ -147,7 +148,7 @@ def roles_sent_to(sites: list[str], roles: Iterable[str] = AGENTS) -> list:
     By default, ``roles`` is the agents, which get one bundle each.
 
     >>> [(str(role), site) for role, site in roles_sent_to(["site_a"])]
-    [('site', 'site_a'), ('integration', None)]
+    [('site', 'site_a'), ('link', None), ('merge', None)]
     """
     return [(Role.SITE, site) for site in sites] + [(r, None) for r in roles]
 
@@ -177,7 +178,7 @@ def _site_tables(tables: dict) -> dict:
 
 
 def _merge_tables(tables: dict) -> dict:
-    """Return each table's merge rules, for the integration agent's bundle."""
+    """Return each table's merge rules, for the merge agent's bundle."""
     return {
         name: {key: value for key, value in rules.items() if key not in SELECTION_KEYS}
         for name, rules in tables.items()
@@ -198,7 +199,7 @@ def _bundles(project: dict, sites: list[str], project_id: str) -> dict[str, dict
     }
     tables = {
         Role.SITE: _site_tables(project["tables"]),
-        Role.INTEGRATION: _merge_tables(project["tables"]),
+        Role.MERGE: _merge_tables(project["tables"]),
     }
     bundles = {}
     for role, site in roles_sent_to(sites):

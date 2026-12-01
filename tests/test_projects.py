@@ -33,7 +33,7 @@ from tests.helpers import (
     run_in,
     shows,
 )
-from tests.project_flow import SITE_ID, Flow
+from tests.project_flow import AGENTS, SITE_ID, Flow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -132,8 +132,8 @@ class Project:
 
 
 def _bundle_of(who: str) -> str:
-    """Return the bundle name for ``who``, which is a site or the agent's role."""
-    if who == "integration":
+    """Return the bundle name for ``who``, which is a site or an agent's role."""
+    if who in AGENTS:
         return _bundle.bundle_name(who)
     return _bundle.bundle_name("site", who)
 
@@ -179,8 +179,10 @@ def _linked_truly(project: Project, agent: Path) -> None:
 def _separation(project: Project, secret: str, names: set) -> None:
     """Check that no workspace holds anything its role must not have.
 
-    - The integration agent's never holds the secret, patient data or a
-      site's ids, and holds no hashes once the tables are in.
+    - Neither agent's ever holds the secret, patient data or a site's ids.
+    - The link agent's never holds a site's tables, and holds no hashes once
+      it has linked them.
+    - The merge agent's never holds a hash.
     - The coordinator's never holds the secret.
     - No site's holds another site's files.
     """
@@ -203,11 +205,14 @@ def _separation(project: Project, secret: str, names: set) -> None:
                 found[p.relative_to(workspace).as_posix()] = text
         return found
 
-    agent = texts(project.folder / "integration")
-    assert not any(secret in text for text in agent.values()), "No secret"
-    assert not any(".hashes." in name for name in agent), "No hashes"
-    assert not any(n in text for n in names for text in agent.values()), "No names"
-    assert not any(SITE_ID in text for text in agent.values()), "No site's ids"
+    for role in AGENTS:
+        agent = texts(project.folder / role)
+        assert not any(secret in text for text in agent.values()), "No secret"
+        assert not any(".hashes." in name for name in agent), "No hashes"
+        assert not any(n in t for n in names for t in agent.values()), "No names"
+        assert not any(SITE_ID in text for text in agent.values()), "No site's ids"
+    linker = texts(project.folder / "link")
+    assert not any(".tables." in name for name in linker), "No tables"
     coordinator = texts(project.folder / "coordinator")
     assert not any(secret in text for text in coordinator.values()), "No secret"
     for site in SITES:
@@ -223,8 +228,9 @@ class TestProjects:
     def test_project(self, tmp_path: Path) -> None:
         """A project, with each role doing its part, ends with only the merged dataset.
 
-        The integration agent links the sites' hashes, and then merges their
-        tables, in one workspace. Each recipient site receives the merged
+        The link agent links the sites' hashes, and the merge agent merges
+        their tables, each in a workspace of its own. Each recipient site
+        receives the merged
         dataset, locked to its own key, with new ids and none of the sites'
         ids. No other site receives it.
         """
@@ -237,13 +243,13 @@ class TestProjects:
         )
         coordinator = steps.coordinator(flow, SCENARIO, guides=True)
         outbox = coordinator / "outbox"
-        for who in (*SITES, "integration"):
+        for who in (*SITES, *AGENTS):
             project.upload("coordinator", outbox / who / f"{who}.guide.html", who)
         guides = [
             *outbox.glob("*/*.guide.html"),
             coordinator / "coordinator.guide.html",
         ]
-        assert len(guides) == len(SITES) + 2, "A guide for every role"
+        assert len(guides) == len(SITES) + len(AGENTS) + 1, "A guide for every role"
         steps.workspaces(flow)
         secret = steps.key_exchange(flow)
         names = steps.site_exports(flow, id_prefix=SITE_ID)
@@ -285,10 +291,10 @@ class TestProjects:
             str(i) for i in range(1, len(scores) + 1)
         ], "New ids, 1 to M"
 
-        roles = (*SITES, "integration", "coordinator")
+        roles = (*SITES, *AGENTS, "coordinator")
         for role in roles:
             project.finish(role)
-        receipt = read_text(next((tmp_path / "integration").glob(RECEIPT_GLOB)))
+        receipt = read_text(next((tmp_path / "link").glob(RECEIPT_GLOB)))
         for text in (
             msg.LINKAGE_SUMMARY,
             msg.REPORT_PAIR_EXPECTED,
@@ -298,15 +304,15 @@ class TestProjects:
         assert project.transfers == {
             *(
                 (name, "coordinator", who)
-                for who in (*SITES, "integration")
+                for who in (*SITES, *AGENTS)
                 for name in (_bundle_of(who), f"{who}.guide.html")
             ),
             *((f"{site}.public_key.pprl", site, "coordinator") for site in SITES),
             *((f"{site}.secret.pprl", "coordinator", site) for site in SITES),
-            *((f"{site}.hashes.pprl", site, "integration") for site in SITES),
-            *((f"{site}.linkage.pprl", "integration", site) for site in SITES),
-            *((f"{site}.tables.pprl", site, "integration") for site in SITES),
-            *((f"{site}.merged.pprl", "integration", site) for site in RECIPIENTS),
+            *((f"{site}.hashes.pprl", site, "link") for site in SITES),
+            *((f"{site}.linkage.pprl", "link", site) for site in SITES),
+            *((f"{site}.tables.pprl", site, "merge") for site in SITES),
+            *((f"{site}.merged.pprl", "merge", site) for site in RECIPIENTS),
             *(
                 (
                     next((tmp_path / role).glob(RECEIPT_GLOB)).name,

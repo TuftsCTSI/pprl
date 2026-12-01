@@ -33,9 +33,9 @@ STEPS = {
     "select": ("site", ["select"]),
     "clean": ("site", ["clean"]),
     "hash": ("site", ["hash"]),
-    "link": ("integration", ["link"]),
+    "link": ("link", ["link"]),
     "pack": ("site", ["pack"]),
-    "merge": ("integration", ["merge"]),
+    "merge": ("merge", ["merge"]),
 }
 _PEAK = re.compile(r"peak memory (.+)$")
 
@@ -87,11 +87,8 @@ class Project:
             write_csv_frame(files[site], workspace / "patients.csv")
             (workspace / "tables").mkdir()
             records.write_tables(files[site], workspace / "tables", _append, seed=i)
-        make_workspace(
-            self.folder / "integration",
-            role="integration",
-            tables=records.MERGE_TABLES,
-        )
+        make_workspace(self.folder / "link", role="link")
+        make_workspace(self.folder / "merge", role="merge", tables=records.MERGE_TABLES)
 
     def prepare(self, step: str) -> None:
         """Run every step before ``step`` that has not run yet."""
@@ -114,16 +111,16 @@ class Project:
             else [self.folder / where]
         )
         if step == "link":
-            self._receive("integration", [file_name("hashes", s) for s in SITES])
+            self._receive("link", [file_name("hashes", s) for s in SITES])
         if step == "pack":
             for site in SITES:
                 name = file_name("linkage", site)
                 shutil.copy(
-                    self.folder / "integration" / "outbox" / site / name,
+                    self.folder / "link" / "outbox" / site / name,
                     self.folder / site / name,
                 )
         if step == "merge":
-            self._receive("integration", [file_name("tables", s) for s in SITES])
+            self._receive("merge", [file_name("tables", s) for s in SITES])
         self.done[step] = max(
             (self._timed(folder, argv) for folder in folders),
             key=lambda m: m.seconds,

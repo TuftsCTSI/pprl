@@ -33,7 +33,8 @@ from ._wording import ESCALATES, SETTINGS, Message, begin_section
 # Whose workspace it is, for each role except a site.
 _OWNERS = {
     "coordinator": "the coordinator",
-    "integration": "the integration agent",
+    "link": "the link agent",
+    "merge": "the merge agent",
 }
 
 
@@ -42,8 +43,8 @@ def owner(role: str, site: str | None = None) -> str:
 
     A site with no name given is "a site participant".
 
-    >>> owner("site", "site_a"), owner("site"), owner("integration")
-    ('the site_a participant', 'a site participant', 'the integration agent')
+    >>> owner("site", "site_a"), owner("site"), owner("link")
+    ('the site_a participant', 'a site participant', 'the link agent')
     """
     if role == "site":
         return f"the {site} participant" if site else "a site participant"
@@ -267,7 +268,8 @@ DESTROY_NOTE_RELEASE = Message(
 )
 # Who receives what each role sends.
 SENT_TO = {
-    "integration": "the integration agent",
+    "link": "the link agent",
+    "merge": "the merge agent",
     "coordinator": "the coordinator",
 }
 DESTROY_PROMPT = 'To delete these files permanently, type "yes": '
@@ -470,7 +472,8 @@ LOG_FOOTER = Message("----- exit code {code} -----")
 LOG_ROLES = {
     "coordinator": Message("coordinator"),
     "site": Message("{site}"),
-    "integration": Message("integration agent"),
+    "link": Message("link agent"),
+    "merge": Message("merge agent"),
 }
 
 LOG_OPEN_FAILED = Message(
@@ -1757,7 +1760,8 @@ HELP_GROUPS = (
     ("Workspace", ("init", "inspect <file>", "destroy")),
     ("Coordinator", ("synth", "sweep", "bundles", "secrets", "guides")),
     ("Site", ("select", "clean", "hash", "pack", "unpack")),
-    ("Integration", ("link", "merge")),
+    ("Link", ("link",)),
+    ("Merge", ("merge",)),
 )
 HELP_FOOTER = "Run pprl <command> in your workspace folder, or pprl <command> --help."
 # Each command's description, which its own help shows.

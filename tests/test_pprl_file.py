@@ -495,7 +495,7 @@ class TestMembersOfEachKind:
 
         It does not fail with an unexpected error.
         """
-        make_workspace(tmp_path, role="integration")
+        make_workspace(tmp_path, role="link")
         for site in SITES:
             header, _parts = _valid(tmp_path)
             header |= {
@@ -608,24 +608,26 @@ def written(tmp_path_factory: pytest.TempPathFactory) -> list[Path]:
     """Return every pprl file that a project's roles write, as the commands write it."""
     root = tmp_path_factory.mktemp("project")
     coordinator_workspace(root / "coordinator")
-    agent = root / "integration"
-    make_workspace(agent, role="integration")
+    linker = root / "link"
+    make_workspace(linker, role="link")
+    merger = root / "merge"
+    make_workspace(merger, role="merge")
     for site in SITES:
         folder = root / site
         _site_workspace(folder, site)
         for command in ("select", "clean", "hash"):
             rc, output = run_in(folder, [command])
             assert rc == 0, output
-        shutil.copy(folder / "outbox" / "integration" / f"{site}.hashes.pprl", agent)
-    rc, output = run_in(agent, ["link"])
+        shutil.copy(folder / "outbox" / "link" / f"{site}.hashes.pprl", linker)
+    rc, output = run_in(linker, ["link"])
     assert rc == 0, output
     for site in SITES:
         folder = root / site
-        shutil.copy(agent / "outbox" / site / f"{site}.linkage.pprl", folder)
+        shutil.copy(linker / "outbox" / site / f"{site}.linkage.pprl", folder)
         rc, output = run_in(folder, ["pack"])
         assert rc == 0, output
-        shutil.copy(folder / "outbox" / "integration" / f"{site}.tables.pprl", agent)
-    rc, output = run_in(agent, ["merge"])
+        shutil.copy(folder / "outbox" / "merge" / f"{site}.tables.pprl", merger)
+    rc, output = run_in(merger, ["merge"])
     assert rc == 0, output
     return sorted(root.rglob("*.pprl"))
 

@@ -485,7 +485,7 @@ class TestSecurity:
                         )
                         for s in ("a", "b")
                     },
-                    role="integration",
+                    role="link",
                 ),
                 ["link"],
             ),
@@ -512,7 +512,7 @@ class TestSecurity:
                 rules["date"] = {"tether": "score"}
             folder = workspace(
                 tables,
-                role="integration",
+                role="merge",
                 tables={"scores": {"primary_key": ["person_id"], "column": rules}},
             )
             runs.append((folder, ["merge"]))

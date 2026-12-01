@@ -98,7 +98,7 @@ class TestCreating:
     def test_other_pprl_files(self, downloads: Path) -> None:
         """Init finds the bundle among other pprl files, and leaves them be.
 
-        The integration agent, for example, may receive hash files before it
+        The link agent, for example, may receive hash files before it
         makes its workspace.
         """
         bundle = _pprl_file.read_header(downloads / "site_a.pprl")
@@ -149,7 +149,8 @@ class TestCreating:
         ("role", "file"),
         [
             ("site", "site_b.pprl"),
-            ("integration", "integration.pprl"),
+            ("link", "link.pprl"),
+            ("merge", "merge.pprl"),
         ],
     )
     def test_each_role(self, tmp_path: Path, role: str, file: str) -> None:
