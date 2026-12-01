@@ -504,11 +504,21 @@ class TestMaintainability:
             f"ruff format --check failed:\n{result.stdout}{result.stderr}"
         )
 
-    @pytest.mark.parametrize("platform", ["linux", "darwin", "win32"])
+    @pytest.mark.parametrize(
+        "platform",
+        [
+            platform
+            if platform == sys.platform
+            else pytest.param(platform, marks=pytest.mark.extended)
+            for platform in ("linux", "darwin", "win32")
+        ],
+    )
     def test_type_check(self, platform: str) -> None:
         """The code type-checks for every platform pprl runs on.
 
-        This holds whichever platform the tests are running on.
+        This holds whichever platform the tests are running on. Only the
+        platform the tests run on is checked with the normal suite; the others
+        are marked extended.
         """
         result = run_text(
             [sys.executable, "-m", "ty", "check", "--python-platform", platform],
