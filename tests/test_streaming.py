@@ -313,8 +313,9 @@ class TestPackInBuckets:
     def test_same_file(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """Packing in many small buckets gives the same table as one bucket.
 
-        Rows are in person key order, and rows with the same person key stay
-        in the order select wrote them. No working file is left behind.
+        Rows are in person key order, and rows with the same person key are
+        in order of their values as text, not the order select wrote them
+        in. No working file is left behind.
         """
         _site_with_tables(tmp_path)
         packed_file = tmp_path / "outbox" / "integration" / "site_a.tables.pprl"
@@ -330,9 +331,12 @@ class TestPackInBuckets:
         assert packed["many"]["person_key"].is_monotonic_increasing
         assert len(packed["many"]) == 1200
         scores = packed["many"].groupby("person_key", sort=False)["score"]
-        assert all(s.astype(int).is_monotonic_increasing for _, s in scores), (
-            "Each person's rows in the order select wrote them"
+        assert all(s.is_monotonic_increasing for _, s in scores), (
+            "Each person's rows in order of their values as text"
         )
+        # Select writes scores in numeric order, which differs from text order
+        # for some people (5 before 305), so this data tells the two apart.
+        assert not all(s.astype(int).is_monotonic_increasing for _, s in scores)
 
     def test_problem_writes_nothing(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

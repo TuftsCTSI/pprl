@@ -24,8 +24,9 @@ secret can make.
 - A row whose id has no study_id is left out. This happens for a patient
   that clean set aside, or one that is not in the patient file at all.
   Clean has already reported both.
-- Rows are written in person key order, so their order reveals nothing
-  about the order of the site's export, or of its study_ids.
+- Rows are written in person key order, and rows with the same person key
+  are ordered by their values, so their order reveals nothing about the
+  order of the site's export, or of its study_ids.
 
 A table can be far larger than memory (tens of millions of rows), so pack
 never holds a whole table in memory. It reads each table in chunks and
@@ -475,15 +476,16 @@ def _sorted(table: _Table, spool: Path, id_column: str) -> Spooled:
     """Write a table's rows to ``spool`` in person key order, as the packed member.
 
     Work from the table's buckets, one bucket at a time. Rows with the same
-    person key keep the order select wrote them in. The person key replaces
-    the id column.
+    person key are ordered by their values, compared as text, so identical
+    rows are interchangeable and the order select wrote them in is lost.
+    The person key replaces the id column.
     """
     columns = [PERSON_KEY if c == id_column else c for c in table.settings["columns"]]
 
     def in_order(part: pd.DataFrame) -> pd.DataFrame:
         advance(len(part))
-        order = part[id_column].sort_values(kind="stable").index
-        return part.loc[order].set_axis(columns, axis="columns")
+        by = [id_column, *(c for c in part.columns if c != id_column)]
+        return part.sort_values(by).set_axis(columns, axis="columns")
 
     rows = table.buckets.spool(spool, columns, in_order)
     return _pprl_file.Spooled(spool, rows, columns)
