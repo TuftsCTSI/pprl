@@ -679,6 +679,7 @@ class TestMaintainability:
             message_catalog.render_markdown(), message_catalog.DOC_PATH, "messages doc"
         )
 
+    @pytest.mark.extended
     def test_walkthrough_runs(self, tmp_path: Path) -> None:
         """Every step of the walkthrough works as written.
 
