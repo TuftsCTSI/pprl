@@ -22,30 +22,19 @@ import signal
 import sys
 from pathlib import Path
 
-from pprl import _bundle, _workspace
-from pprl import _messages as msg
-from pprl._io import read_csv_frame, write_csv_frame, write_text
-from pprl._shared import OUTBOX, log_name
+from pprl import _workspace
+from pprl._io import read_csv_frame, write_text
+from pprl._shared import OUTBOX
 from pprl._ui import silenced
-from tests.commands import DESTROY_YES, run_text
-from tests.helpers import (
-    PROJECT_SETTINGS,
-    SOURCE_ROOT,
-    make_workspace,
-    write_yaml,
-)
+from tests import project_flow as steps
+from tests.commands import run_text
+from tests.helpers import SOURCE_ROOT, make_workspace
+from tests.project_flow import Flow
 from tests.usability_cases import CASES
 from tests.usability_grid import build_inputs, prepare_case, role_of
 
 PLAYGROUND = SOURCE_ROOT / "build" / "playground"
 OURS = PLAYGROUND / ".playground"  # Marks the folder as made by the playground
-# Each role's workspace in the playground, by name: (role, site).
-WORKSPACES = {
-    "coordinator": ("coordinator", None),
-    "site_a": ("site", "site_a"),
-    "site_b": ("site", "site_b"),
-    "integration": ("integration", None),
-}
 # The workspace that each role's usability cases run in.
 ROLE_WORKSPACES = {
     "coordinator": "coordinator",
@@ -98,10 +87,14 @@ def reset() -> None:
     write_text(OURS, "This folder is the playground's: see tests/playground.py\n")
 
 
-def _run(folder: Path, *argv: str, answers: str | None = None) -> str:
+def _run(
+    folder: Path, *argv: str, answers: str | None = None, stop: bool = False
+) -> str:
     """Run pprl with ``argv`` in ``folder``, as a user would.
 
-    Type ``answers`` if pprl asks. Return the command as shown.
+    Type ``answers`` if pprl asks. With ``stop``, stop the playground if pprl
+    fails, with pprl's exit code, once pprl has said why. Return the command
+    as shown.
     """
     shown = " ".join(str(a).replace(str(folder), ".") for a in argv)
     pprl = shutil.which("pprl", path=str(Path(sys.executable).parent))
@@ -124,12 +117,9 @@ def _run(folder: Path, *argv: str, answers: str | None = None) -> str:
         signal.signal(signal.SIGINT, previous)
     if result.returncode in (INTERRUPTED, -signal.SIGINT):  # Stopped either way
         sys.exit(INTERRUPTED)
+    if stop and result.returncode != 0:
+        sys.exit(result.returncode)
     return typed
-
-
-def _pprl(name: str, *argv: str) -> str:
-    """Run pprl in the workspace ``name``."""
-    return _run(PLAYGROUND / name, *argv)
 
 
 # ---------------------------------------------------------------------------
@@ -226,6 +216,39 @@ def _messy(path: Path, seed: int, *, windows_text: bool) -> None:
     )
 
 
+def _scenario(size: str, sites: list[str]) -> dict:
+    """Return the test data to make for the demo, of ``size``."""
+    shared, only_one = SIZES[size]
+    return {
+        "seed": f"playground-{size}",
+        "sites": sites,
+        "outputs": ["patients"],
+        "generated_individuals": [
+            {"sites": sites, "count": shared},
+            *({"sites": [site], "count": only_one} for site in sites),
+        ],
+        "pii": {
+            "name": {"typos": {"rate": 0.05, "max_edits": 1}},
+            "address": {"typos": {"rate": 0.05, "max_edits": 1}},
+        },
+    }
+
+
+def _demo_run(folder: Path, argv: list[str], answers: str) -> str:
+    """Run one step of the demo, and stop the demo if it fails."""
+    return _run(folder, *argv, answers=answers or None, stop=True)
+
+
+def _copy(_sender: str, path: Path, folder: Path) -> None:
+    """Move a file from one role to another, by copying it."""
+    shutil.copy(path, folder)
+
+
+def _say(text: str) -> None:
+    """Show the heading of a step of the demo."""
+    print(f"\n== {text}")
+
+
 def demo(size: str, *, messy: bool, keep: bool = False) -> None:
     """Run a project, with each role in its own workspace.
 
@@ -239,167 +262,63 @@ def demo(size: str, *, messy: bool, keep: bool = False) -> None:
     8. site_a, the recipient site, unpacks the merged dataset.
     9. Each role destroys its workspace (unless ``keep``), leaving its
        receipt.
+
+    If a step fails, the demo stops there, after pprl says why.
     """
     reset()
-    sites = ["site_a", "site_b"]
-    if not (_demo_coordinator(size, sites) and _demo_workspaces(sites)):
-        return
-    _demo_secrets(sites)
-    _demo_site_data(sites, messy=messy)
-    _demo_sites(sites)
-    print("\n== The integration agent links the hash files")
-    _pprl("integration", "link")
-    _pprl("integration", "inspect", f"{OUTBOX}/site_a/site_a.linkage.pprl")
-    _demo_packs(sites)
-    print("\n== The integration agent merges the sites' tables")
-    _pprl("integration", "merge")
-    print("\n== site_a, the recipient site, unpacks the merged dataset")
-    shutil.copy(
-        PLAYGROUND / "integration" / OUTBOX / "site_a" / "site_a.merged.pprl",
-        PLAYGROUND / "site_a",
+    flow = Flow(
+        folder=PLAYGROUND,
+        sites=["site_a", "site_b"],
+        run=_demo_run,
+        transfer=_copy,
+        say=_say,
     )
-    _pprl("site_a", "unpack")
+    steps.coordinator(
+        flow,
+        _scenario(size, flow.sites),
+        guides=False,
+        name=f"Playground ({size})",
+    )
+    steps.workspaces(flow)
+    steps.key_exchange(flow)
+    steps.site_exports(flow)
+    if messy:
+        _demo_messy(flow)
+    steps.site_commands(flow)
+    steps.link(flow)
+    flow.pprl("integration", "inspect", f"{OUTBOX}/site_a/site_a.linkage.pprl")
+    steps.pack(flow)
+    for recipient in steps.merge(flow):
+        steps.unpack(flow, recipient)
     if keep:
         print(
             f"\nEvery workspace is in {_shown(PLAYGROUND)}/; "
             "`uv run python -m tests.playground reset` empties it."
         )
         return
-    print("\n== At the end of the project, each role destroys its workspace")
-    for name in (*sites, "integration", "coordinator"):
-        _run(PLAYGROUND / name, "destroy", answers=DESTROY_YES)
+    for role in (*flow.sites, "integration", "coordinator"):
+        steps.destroy(flow, role)
     print(
         f"\nEach role's receipt is in its outbox/coordinator/, in "
         f"{_shown(PLAYGROUND)}/."
     )
 
 
-def _demo_coordinator(size: str, sites: list[str]) -> bool:
-    """Make the coordinator's workspace, test data and bundles.
-
-    Return False if a step failed (after reporting it).
-    """
-    coordinator = PLAYGROUND / "coordinator"
-    shared, only_one = SIZES[size]
-    print("\n== The coordinator writes project.yml, and creates its workspace")
-    coordinator.mkdir()
-    # The test project's settings, as examples. A real project chooses its own.
-    write_yaml(
-        coordinator / "project.yml",
-        PROJECT_SETTINGS | {"name": f"Playground ({size})", "sites": sites},
-    )
-    _pprl("coordinator", "init")
-    if not (coordinator / "coordinator.log").exists():
-        return False
-    write_yaml(
-        coordinator / "synth.yml",
-        {
-            "seed": f"playground-{size}",
-            "sites": sites,
-            "outputs": ["patients"],
-            "generated_individuals": [
-                {"sites": sites, "count": shared},
-                {"sites": ["site_a"], "count": only_one},
-                {"sites": ["site_b"], "count": only_one},
-            ],
-            "pii": {
-                "name": {"typos": {"rate": 0.05, "max_edits": 1}},
-                "address": {"typos": {"rate": 0.05, "max_edits": 1}},
-            },
-        },
-    )
-
-    print(f"\n== The coordinator makes test data ({size}) and every bundle")
-    _pprl("coordinator", "synth")
-    if not (coordinator / "synth").exists():
-        return False
-    _pprl("coordinator", "bundles")
-    return (coordinator / OUTBOX / "integration" / "integration.pprl").exists()
-
-
-def _demo_workspaces(sites: list[str]) -> bool:
-    """Make each other role's workspace from its bundle. Return False if one fails."""
-    coordinator = PLAYGROUND / "coordinator"
-    for name in (*sites, "integration"):
-        role, site = WORKSPACES[name]
-        print(f"\n== {msg.owner(role, site)} creates a workspace from its bundle")
-        bundle = _bundle.bundle_name(role, site)
-        (PLAYGROUND / name).mkdir()
-        shutil.copy(coordinator / OUTBOX / name / bundle, PLAYGROUND / name / bundle)
-        _pprl(name, "init")
-        if not (PLAYGROUND / name / log_name(role, site)).exists():
-            return False
-    return True
-
-
-def _demo_secrets(sites: list[str]) -> None:
-    """Send the sites' public keys, and lock the secret to each one."""
-    coordinator = PLAYGROUND / "coordinator"
-    print("\n== Each site sends its public key, and the coordinator locks the secret")
-    for site in sites:
-        shutil.copy(
-            PLAYGROUND / site / OUTBOX / "coordinator" / f"{site}.public_key.pprl",
-            coordinator,
+def _demo_messy(flow: Flow) -> None:
+    """Make each site's patient file a messy raw export, and hash one uncleaned."""
+    for i, site in enumerate(flow.sites):
+        _messy(
+            flow.workspace(site) / "patients.csv",
+            seed=i,
+            windows_text=site == "site_b",
         )
-    _pprl("coordinator", "secrets")
-    for site in sites:
-        shutil.copy(
-            coordinator / OUTBOX / site / f"{site}.secret.pprl", PLAYGROUND / site
-        )
-
-
-def _demo_site_data(sites: list[str], *, messy: bool) -> None:
-    """Make each site's patient file and score table, made messy if ``messy``."""
-    coordinator = PLAYGROUND / "coordinator"
-    for i, site in enumerate(sites):
-        folder = PLAYGROUND / site
-        export = coordinator / "synth" / site / "patients.csv"
-        shutil.copy(export, folder / "patients.csv")
-        # The clinical table that each site exports for merging: one
-        # score per person, keyed by the site's own person_id.
-        patients = read_csv_frame(export)
-        scores = patients[["person_id"]].copy()
-        scores["score"] = [str(len(name)) for name in patients["name"]]
-        (folder / "tables").mkdir()
-        write_csv_frame(scores, folder / "tables" / "scores.csv")
-        if messy:
-            _messy(folder / "patients.csv", seed=i, windows_text=site == "site_b")
-    if messy:
-        print("\n(Each site's patient file is now a messy raw export.)")
-        print("\n== What if site_a hashed its raw export without cleaning it?")
-        raw = PLAYGROUND / "site_a" / "site_a.clean.pprl"
-        shutil.copy(PLAYGROUND / "site_a" / "patients.csv", raw)
-        _pprl("site_a", "hash")
-        raw.unlink()
-
-
-def _demo_sites(sites: list[str]) -> None:
-    """Run each site's select, clean and hash, and send its hashes on."""
-    for site in sites:
-        print(f"\n== {site} selects the study's rows of its tables")
-        _pprl(site, "select")
-        print(f"\n== {site} cleans and hashes its patient file")
-        _pprl(site, "clean")
-        _pprl(site, "hash")
-        outbox = PLAYGROUND / site / OUTBOX
-        shutil.copy(
-            outbox / "integration" / f"{site}.hashes.pprl", PLAYGROUND / "integration"
-        )
-
-
-def _demo_packs(sites: list[str]) -> None:
-    """Send each site its linkage file, then pack its tables and send them on."""
-    for site in sites:
-        print(f"\n== {site} receives its linkage file, and packs its tables")
-        name = f"{site}.linkage.pprl"
-        shutil.copy(
-            PLAYGROUND / "integration" / OUTBOX / site / name, PLAYGROUND / site
-        )
-        _pprl(site, "pack")
-        outbox = PLAYGROUND / site / OUTBOX
-        shutil.copy(
-            outbox / "integration" / f"{site}.tables.pprl", PLAYGROUND / "integration"
-        )
+    print("\n(Each site's patient file is now a messy raw export.)")
+    _say("What if site_a hashed its raw export without cleaning it?")
+    site_a = flow.workspace("site_a")
+    raw = site_a / "site_a.clean.pprl"
+    shutil.copy(site_a / "patients.csv", raw)
+    _run(site_a, "hash")
+    raw.unlink()
 
 
 def main(argv: list[str] | None = None) -> None:
