@@ -35,6 +35,7 @@ _OWNERS = {
     "coordinator": "the coordinator",
     "link": "the link agent",
     "merge": "the merge agent",
+    "recipient": "the recipient",
 }
 
 
@@ -149,8 +150,7 @@ MERGE_CHECKS = {
     ),
 }
 WROTE_MERGED = Message(
-    "Wrote {count:merged table(s)}, locked to each recipient site's public key, "
-    "to {names}."
+    "Wrote {count:merged table(s)}, locked to the recipient's public key, to {name}."
 )
 WROTE_DATASET = Message(
     "Wrote the dataset to the folder {output}: {individuals:individual(s)} at "
@@ -270,6 +270,7 @@ DESTROY_NOTE_RELEASE = Message(
 SENT_TO = {
     "link": "the link agent",
     "merge": "the merge agent",
+    "recipient": "the recipient",
     "coordinator": "the coordinator",
 }
 DESTROY_PROMPT = 'To delete these files permanently, type "yes": '
@@ -331,22 +332,6 @@ SITES_REPEATED = Message(
 SITES_RESERVED = Message(
     "`sites` lists {sites}, which would name a site's bundle as another file.",
     "Name each site anything but {names}.",
-)
-RECIPIENTS_NOT_LIST = Message(
-    "`recipients` should list the sites that receive the merged dataset, but "
-    "is {value}.",
-    "Write 1 or more of the sites as a list, such as `recipients: [site_a]`.",
-    kind=SETTINGS,
-)
-RECIPIENTS_REPEATED = Message(
-    "`recipients` lists {sites} more than once.",
-    "List each site once.",
-    kind=SETTINGS,
-)
-RECIPIENTS_NOT_SITES = Message(
-    "`recipients` lists {names}, which `sites` does not.",
-    "List only sites that `sites` lists.",
-    kind=SETTINGS,
 )
 # What pprl says about a file or folder it would otherwise overwrite.
 _EXISTS = "{name} already exists, and pprl never replaces a file or folder."
@@ -474,6 +459,7 @@ LOG_ROLES = {
     "site": Message("{site}"),
     "link": Message("link agent"),
     "merge": Message("merge agent"),
+    "recipient": Message("recipient"),
 }
 
 LOG_OPEN_FAILED = Message(
@@ -711,6 +697,7 @@ FILE_KINDS = {
     "private_key": "private key file",
     "public_key": "public key file",
     "secret": "secret file",
+    "keys": "key file",
     "selected": "selected tables file",
     "clean": "cleaned patient file",
     "hashes": "hash file",
@@ -1370,21 +1357,13 @@ begin_section("Unpacking the merged dataset")
 # ---------------------------------------------------------------------------
 
 UNPACK_NOT_RECIPIENT = Message(
-    "{site} is not a recipient site: its bundle says that it does not receive "
-    "the merged dataset, so it has nothing to unpack.",
-    "If {site} should receive the merged dataset, write to the coordinator.",
+    "pprl unpack runs only in the recipient's workspace, and this is another role's.",
+    "If you are the recipient, run pprl unpack in your own workspace.",
 )
 MERGED_OTHER_KEY = Message(
     "{name} was not locked to this workspace's public key.",
-    "Ask the integration agent for your site's own merged dataset file, sent "
-    "over a secure channel.",
-)
-UNPACK_OTHER_TABLES = Message(
-    "{merged} was not made from {tables}, the tables file this site sent to the "
-    "integration agent.",
-    "Ask the integration agent whether {merged} is the file made from the "
-    "tables you sent.",
-    kind=ESCALATES,
+    "Ask the merge agent for the merged dataset file made for this project's "
+    "recipient, sent over a secure channel.",
 )
 UNPACKED = Message("Unlocked {name}, and wrote {count:table(s)} to {output}.")
 
@@ -1618,7 +1597,6 @@ class Label:
     PATIENTS_FILE = "patients file"
     PATIENTS_CONTENT = "patients content"
     SITES = "sites"
-    RECIPIENTS = "recipients"
     RECIPIENT = "recipient"
     PROJECT_NAME = "name"
     BUNDLE = Message("{who} bundle")
@@ -1657,7 +1635,7 @@ class Label:
     LINKAGE_FILE = "linkage file"
     SENT_HASHES = "sent hash file"
     MERGED_FILE = "merged dataset file"
-    TABLES_FILE = "tables file"
+    KEY_FILE = "key file"
     TABLES = "tables"
     OUTPUT = "output"
     SETTINGS = "settings"
@@ -1759,9 +1737,10 @@ HELP_TITLE = Message("pprl {version} · Privacy-Preserving Record Linkage")
 HELP_GROUPS = (
     ("Workspace", ("init", "inspect <file>", "destroy")),
     ("Coordinator", ("synth", "sweep", "bundles", "secrets", "guides")),
-    ("Site", ("select", "clean", "hash", "pack", "unpack")),
+    ("Site", ("select", "clean", "hash", "pack")),
     ("Link", ("link",)),
     ("Merge", ("merge",)),
+    ("Recipient", ("unpack",)),
 )
 HELP_FOOTER = "Run pprl <command> in your workspace folder, or pprl <command> --help."
 # Each command's description, which its own help shows.
@@ -1778,7 +1757,7 @@ HELP_DESCRIPTIONS = {
     "clean": "Filter and validate patient identifiers for hashing",
     "hash": "Hash a set of patient identifiers",
     "pack": "Consolidate data files for the integration agent",
-    "unpack": "Unlock the merged dataset that the integration agent sent",
+    "unpack": "Unlock the merged dataset that the merge agent sent",
     "link": "Link the sites' hash files",
     "merge": "Merge the sites' data based on linkages",
 }
@@ -1821,7 +1800,7 @@ HELP_FILES = {
     "inspect": ("the file you name", "nothing"),
     "init": (
         "the bundle in this folder",
-        "pprl-workspace.yml, the log and a site's keys, in this folder",
+        "pprl-workspace.yml, the log and any key pair, in this folder",
     ),
     "synth": ("synth.yml", "synth/, a folder of CSV files per site"),
     "sweep": (

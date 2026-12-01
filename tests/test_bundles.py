@@ -81,6 +81,7 @@ class TestBundleContents:
             "site_c.pprl",
             "link.pprl",
             "merge.pprl",
+            "recipient.pprl",
         }
         assert not list(tmp_path.glob("*.pprl")), "Every bundle is in the outbox"
         common = {"project", "set", "release", "role"}
@@ -106,14 +107,13 @@ class TestBundleContents:
         assert "id" not in link, "The link agent never learns the sites' id column"
         merge = bundles["merge.pprl"]
         assert merge["sites"] == ["site_a", "site_b", "site_c"]
-        assert merge["recipients"] == ["site_a"]
-        assert [b["recipient"] for b in site_bundles] == [True, False, False], (
-            "Each site's bundle says whether the site receives the merged dataset"
-        )
         assert merge["tables"] == MERGE_TABLES
         assert all(b["id"] == "person_id" for b in site_bundles)
         assert merge["id"] == "person_id"
         assert "threshold" not in merge, "The merge agent does not link"
+        assert set(bundles["recipient.pprl"]) == common, (
+            "The recipient's bundle holds no settings of its own"
+        )
         assert all(b["tables"] == SITE_TABLES for b in site_bundles), (
             "Each site's bundle gives the columns, primary key and "
             "selection rules of each table it sends"
@@ -248,7 +248,7 @@ class TestReadingBundles:
         read as it was.
         """
         _coordinator(tmp_path)
-        for name in ("site_a", "site_b", "site_c", "link", "merge"):
+        for name in ("site_a", "site_b", "site_c", "link", "merge", "recipient"):
             path = _bundle_path(tmp_path, f"{name}.pprl")
             expected = _bundle.read(path)
             path.write_bytes(path.read_bytes().replace(b"\n", b"\r\n"))
@@ -411,6 +411,7 @@ class TestProjectCommands:
         assert rc == 0, output
         assert (_bundle_path(tmp_path, "link.pprl")).exists()
         assert (_bundle_path(tmp_path, "merge.pprl")).exists()
+        assert (_bundle_path(tmp_path, "recipient.pprl")).exists()
         assert (_bundle_path(tmp_path, "site_b.pprl")).exists()
 
     def test_rules_as_written(self, tmp_path: Path) -> None:

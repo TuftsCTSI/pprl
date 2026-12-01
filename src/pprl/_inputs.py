@@ -293,33 +293,6 @@ def check_sites(
     return True
 
 
-def check_recipients(
-    ctx: ValidationContext, value: object, sites: list[str] | None
-) -> bool:
-    """Check `recipients`, the sites that receive the merged dataset.
-
-    It must list one or more sites, each once. ``sites`` is the project's
-    list of sites, or None if that list is unusable, in which case the
-    names are not checked against it. Return whether `recipients` is usable.
-    """
-    if not (isinstance(value, list) and value and all(is_text(name) for name in value)):
-        ctx.fail(Label.RECIPIENTS, msg.RECIPIENTS_NOT_LIST(value=_wording.shown(value)))
-        return False
-    usable = True
-    if twice := repeated(value):
-        ctx.fail(
-            Label.RECIPIENTS, msg.RECIPIENTS_REPEATED(sites=_wording.listed(twice))
-        )
-        usable = False
-    if sites is not None and (other := [n for n in value if n not in sites]):
-        ctx.fail(
-            Label.RECIPIENTS,
-            msg.RECIPIENTS_NOT_SITES(names=_wording.listed(dict.fromkeys(other))),
-        )
-        usable = False
-    return usable
-
-
 def check_columns(
     ctx: ValidationContext,
     label: str,

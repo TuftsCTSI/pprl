@@ -26,7 +26,6 @@ from pprl._shared import Member
 from tests.helpers import (
     MERGE_TABLES,
     PROJECT_SETTINGS,
-    RECIPIENTS,
     SITE_TABLES,
     SITES,
     SYNTH_ID,
@@ -242,7 +241,6 @@ BUNDLES = [
             ("name", "the project's name", (msg.PROJECT_NAME_INVALID, "is missing")),
             ("id", "the id column", msg.ID_COLUMN_MISSING),
             ("sites", "sites", (msg.SITES_NOT_LIST, "is missing")),
-            ("recipients", "recipients", (msg.RECIPIENTS_NOT_LIST, "is missing")),
             ("fields", "fields", msg.FIELDS_MISSING),
             ("hash_length", "the hash length", msg.HASH_LENGTH_INVALID),
             ("fill_ratio", "the fill ratio", msg.FILL_RATIO_INVALID),
@@ -269,34 +267,6 @@ BUNDLES = [
         "gave a site name with a space",
         (msg.INVALID_SITE, '"site a"'),
         config={"sites": ["site a", "site_b"]},
-    ),
-    Case(
-        "bundles",
-        "too-few",
-        "gave an empty list of recipients",
-        (msg.RECIPIENTS_NOT_LIST, "is empty"),
-        config={"recipients": []},
-    ),
-    Case(
-        "bundles",
-        "wrong-type",
-        "gave one recipient as a name, instead of a list",
-        (msg.RECIPIENTS_NOT_LIST, "is site_a"),
-        config={"recipients": "site_a"},
-    ),
-    Case(
-        "bundles",
-        "project",
-        "listed a recipient twice",
-        (msg.RECIPIENTS_REPEATED, "lists site_a more"),
-        config={"recipients": ["site_a", "site_a"]},
-    ),
-    Case(
-        "bundles",
-        "project",
-        "listed a recipient that is not one of the sites",
-        (msg.RECIPIENTS_NOT_SITES, "lists site_z,"),
-        config={"recipients": ["site_a", "site_z"]},
     ),
     Case(
         "bundles",
@@ -592,9 +562,12 @@ BUNDLES = [
         "bundles",
         "valid",
         "made a project with two sites",
-        (BUNDLES_WROTE, "outbox/link/link.pprl, outbox/merge/merge.pprl."),
+        (
+            BUNDLES_WROTE,
+            "outbox/merge/merge.pprl, outbox/recipient/recipient.pprl.",
+        ),
         accepted=True,
-        creates="outbox/merge/merge.pprl",
+        creates="outbox/recipient/recipient.pprl",
     ),
 ]
 
@@ -902,7 +875,6 @@ def _bundle_bytes(folder: Path) -> bytes:
             "id": SYNTH_ID,
             "sites": list(SITES),
             "tables": MERGE_TABLES,
-            "recipients": list(RECIPIENTS),
         },
     )
     data = staged.read_bytes()
@@ -1777,11 +1749,10 @@ PACK = [
 # unpack
 # ---------------------------------------------------------------------------
 
-MERGED_FILE = "site_a.merged.pprl"
-SENT_TABLES = "outbox/merge/site_a.tables.pprl"
+MERGED_FILE = "merged.pprl"
+PRIVATE_KEY = "recipient.private_key.pprl"
 
 UNPACK = [
-    setting_case("unpack"),
     Case(
         "unpack",
         "input-missing",
@@ -1792,16 +1763,9 @@ UNPACK = [
     Case(
         "unpack",
         "input-missing",
-        "has no tables file in its outbox (it was moved after it was sent)",
-        (msg.FILE_NOT_FOUND, SENT_TABLES),
-        files={SENT_TABLES: DROP},
-    ),
-    Case(
-        "unpack",
-        "input-missing",
         "has no private key (it was deleted)",
-        (msg.FILE_NOT_FOUND, "site_a.private_key.pprl"),
-        files={"site_a.private_key.pprl": DROP},
+        (msg.FILE_NOT_FOUND, PRIVATE_KEY),
+        files={PRIVATE_KEY: DROP},
     ),
     Case(
         "unpack",
@@ -1817,19 +1781,15 @@ UNPACK = [
         (msg.OUTPUT_EXISTS, "merged"),
         files={"merged/scores.csv": "earlier output\n"},
     ),
-    Case(
-        "unpack",
-        "not-recipient",
-        "ran it at a site that is not a recipient",
-        (msg.UNPACK_NOT_RECIPIENT, "site_a is not a recipient site"),
-        bundle={"recipient": False},
-    ),
-    Case(
-        "unpack",
-        "other-tables",
-        "ran pprl pack again after the tables were sent",
-        (msg.UNPACK_OTHER_TABLES, f"{MERGED_FILE} was not made from {SENT_TABLES}"),
-        files={SENT_TABLES: repacked(SENT_TABLES)},
+    *(
+        Case(
+            "unpack",
+            "not-recipient",
+            f"ran it in {msg.owner(role, site)}'s workspace",
+            (msg.UNPACK_NOT_RECIPIENT, "runs only in the recipient's workspace"),
+            role=role,
+        )
+        for role, site in (("site", "site_a"), ("merge", None))
     ),
     Case(
         "unpack",
@@ -2301,6 +2261,13 @@ MERGE = [
     ),
     Case(
         "merge",
+        "input-missing",
+        "has not received the key file (the coordinator has not sent it)",
+        (msg.FILE_NOT_FOUND, "merge.keys.pprl"),
+        files={"merge.keys.pprl": DROP},
+    ),
+    Case(
+        "merge",
         "input-empty",
         "gave an empty tables file",
         msg.NOT_A_PPRL_FILE,
@@ -2317,9 +2284,9 @@ MERGE = [
     Case(
         "merge",
         "output-exists",
-        "already has site_a's merged dataset file",
-        (msg.OUTPUT_EXISTS, "outbox/site_a/site_a.merged.pprl"),
-        files={"outbox/site_a/site_a.merged.pprl": "earlier output\n"},
+        "already has the merged dataset file",
+        (msg.OUTPUT_EXISTS, "outbox/recipient/merged.pprl"),
+        files={"outbox/recipient/merged.pprl": "earlier output\n"},
     ),
     Case(
         "merge",
@@ -2471,7 +2438,7 @@ MERGE = [
         "merged the scores table",
         MERGED,
         accepted=True,
-        creates="outbox/site_a/site_a.merged.pprl",
+        creates="outbox/recipient/merged.pprl",
     ),
 ]
 

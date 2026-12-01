@@ -34,7 +34,15 @@ from . import _messages as msg
 from . import _wording, _workspace
 from ._commands import FILES, ROLE_FILES, SITE, workspace_bundle
 from ._io import read_text, remove, workspace, write_text
-from ._shared import OUTBOX, RELEASE, Role, is_other_release, now, owner_name
+from ._shared import (
+    KEY_ROLES,
+    OUTBOX,
+    RELEASE,
+    Role,
+    is_other_release,
+    now,
+    owner_name,
+)
 from ._ui import (
     add_work,
     advance,
@@ -105,8 +113,14 @@ def known_names(marker: Marker | None, settings: dict | None) -> set:
     settings = settings or {}
     files = ROLE_FILES[marker.role]
     site = marker.site
+    owner = owner_name(marker.role, site)
+    key_pair = (
+        [FILES["private_key"].named(owner), FILES["public_key"].written(owner)]
+        if marker.role in KEY_ROLES
+        else []
+    )
     names = [
-        *([FILES["public_key"].written(site)] if site else []),
+        *key_pair,
         *(
             name
             for key in files.uploads

@@ -43,7 +43,7 @@ SCENARIO = {
     "outputs": ["patients"],
     "generated_individuals": [{"sites": ["site_a", "site_b"], "count": 5}],
 }
-ROLES = ("site", "link", "merge")
+ROLES = ("site", "link", "merge", "recipient")
 
 
 def _run(

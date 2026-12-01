@@ -6,7 +6,6 @@
 name: Example project
 id: person_id  # the column of each site's patient file and tables that holds its id
 sites: [site_a, site_b]  # also merge's tie-breaking order: the definitive site first
-recipients: [site_a]  # the sites that receive the merged dataset
 fields:
   name: 0.45
   city: 0.10

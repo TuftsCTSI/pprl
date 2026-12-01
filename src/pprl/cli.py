@@ -31,7 +31,7 @@ from ._commands import run as run_role_command
 from ._io import display_name, validated_file_path, workspace
 from ._messages import Kind, Label
 from ._runs import guarded, in_workspace, prepare_terminal
-from ._shared import RELEASE, Member, UserFacingError
+from ._shared import RELEASE, Member, Role, UserFacingError, owner_name
 from ._ui import (
     ValidationContext,
     colored,
@@ -358,7 +358,10 @@ def _command_help(name: str, parser: argparse.ArgumentParser) -> str:
     marker = _here()
     site = marker.site if marker and marker.site else msg.HELP_SOME_SITE
     if name in ROLE_COMMANDS:
-        reads, writes = _files_help(ROLE_COMMANDS[name], site)
+        command = ROLE_COMMANDS[name]
+        if command.role != Role.SITE:  # Its own files are named for its role.
+            site = owner_name(command.role)
+        reads, writes = _files_help(command, site)
     else:
         reads, writes = msg.HELP_FILES[name]
     return colored(

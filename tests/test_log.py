@@ -690,7 +690,7 @@ class TestProgress:
         terminal = _in_terminal(monkeypatch)
         monkeypatch.setenv("NO_COLOR", "1")
         with _ui.progress("hash", ((msg.STEP_HASHING, 1),)):
-            _ui.ok_user(msg.WROTE_MERGED(count=2, names="site_a.merged.pprl"))
+            _ui.ok_user(msg.WROTE_MERGED(count=2, name="merged.pprl"))
         assert not any(ANSI.search(write) for write in terminal.writes)
 
     def test_counts_bold_in_results_only(
@@ -701,7 +701,7 @@ class TestProgress:
         Other lines' counts are not bold.
         """
         terminal = _in_terminal(monkeypatch)
-        message = msg.WROTE_MERGED(count=1200, names="site_a.merged.pprl")
+        message = msg.WROTE_MERGED(count=1200, name="merged.pprl")
         assert ANSI.search(message) is None
         with _ui.run_log(tmp_path / "site_a.log", "site", "pprl test"):
             _ui.ok_user(message)

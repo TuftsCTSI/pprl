@@ -13,8 +13,9 @@ does the following:
    folder's files that aren't pprl files.
 2. Check the bundle: it must be readable, complete, and meant for this
    release. If not, create nothing.
-3. For a site, make its key pair. The private key stays in the workspace.
-   The public key goes to outbox/coordinator/, to be sent to the coordinator.
+3. For a site or the recipient, make its key pair. The private key stays
+   in the workspace. The public key goes to outbox/coordinator/, to be sent
+   to the coordinator.
 4. Rename the bundle to its role's name if it has a different name. Write
    the workspace marker last.
 5. Report each file it created, and record the same list in the log's first
@@ -36,7 +37,7 @@ from . import _messages as msg
 from ._commands import FILES, provenance
 from ._io import workspace
 from ._runs import in_workspace
-from ._shared import PROJECT_FILE, Role, log_name
+from ._shared import KEY_ROLES, PROJECT_FILE, Role, log_name, owner_name
 from ._ui import fail, finish_progress, info_block, note_user, ok_user
 
 if TYPE_CHECKING:
@@ -58,10 +59,11 @@ def _files(role: str, site: str | None, statuses: dict) -> None:
         "marker": _workspace.MARKER_NAME,
         "log": log_name(role, site),
     }
-    if role == Role.SITE:
+    if role in KEY_ROLES:
+        owner = owner_name(role, site)
         names = {
-            "private_key": FILES["private_key"].named(site),
-            "public_key": FILES["public_key"].written(site),
+            "private_key": FILES["private_key"].named(owner),
+            "public_key": FILES["public_key"].written(owner),
             **names,
         }
     if role != Role.COORDINATOR:
@@ -116,13 +118,14 @@ def _create(
     owner = msg.owner(role, site)
     name = bundle["project"]["name"] if bundle else None
     statuses = dict.fromkeys(_STATUS_KEYS, msg.INIT_STATUS["created"]())
-    if role == Role.SITE:
+    if role in KEY_ROLES:
         if bundle is None:  # Only the coordinator's workspace has no bundle.
             raise AssertionError
+        own = owner_name(role, site)
         try:
             _locking.write_key_pair(
-                folder / FILES["private_key"].named(site),
-                folder / FILES["public_key"].written(site),
+                folder / FILES["private_key"].named(own),
+                folder / FILES["public_key"].written(own),
                 provenance(bundle),
             )
         except FileExistsError as e:

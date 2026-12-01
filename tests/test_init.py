@@ -151,6 +151,7 @@ class TestCreating:
             ("site", "site_b.pprl"),
             ("link", "link.pprl"),
             ("merge", "merge.pprl"),
+            ("recipient", "recipient.pprl"),
         ],
     )
     def test_each_role(self, tmp_path: Path, role: str, file: str) -> None:

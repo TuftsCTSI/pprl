@@ -93,7 +93,7 @@ TIMES = ("bundles", "secrets", "hash", "link", "pack", "merge", "destroy")
 # coordinator, last.
 GUIDE_ROLES = (*AGENTS, Role.COORDINATOR)
 # The roles other than the sites that each name a contact in deployment.yml.
-CONTACT_ROLES = (Role.COORDINATOR, *AGENTS)
+CONTACT_ROLES = (Role.COORDINATOR, *AGENTS, Role.RECIPIENT)
 # Each role's steps, in the order its guide shows them, each with the steps
 # of the process (process.yml) that it holds, by name. A guide letters its
 # steps from A, and gives each the numbers of the process steps it holds. A
@@ -265,7 +265,7 @@ def contact_names(sites: list[str]) -> list[str]:
     """List whom deployment.yml names a contact for, in the order it shows them.
 
     >>> contact_names(["site_a", "site_b"])
-    ['coordinator', 'site_a', 'site_b', 'link', 'merge']
+    ['coordinator', 'site_a', 'site_b', 'link', 'merge', 'recipient']
     """
     first, *others = CONTACT_ROLES
     return [str(first), *sites, *map(str, others)]
@@ -542,7 +542,7 @@ def _values(
     """Return every placeholder value a template may use, escaped or as HTML."""
     times = {f"time_{k}": _when(deployment["times"][k]) for k in TIMES}
     sites = project["sites"]
-    recipient = site in project["recipients"]
+    recipient = False
     wheel = deployment.get("wheel") or WHEEL_URL.format(release=release)
     contacts = deployment["contacts"]
     contact = contacts[Role.COORDINATOR]
@@ -578,7 +578,7 @@ def _values(
         "marker": code(MARKER_NAME, "file"),
         "outbox": code(f"{OUTBOX}/", "file"),
         "sites": _listed(_e(s) for s in sites),
-        "recipients": _listed(_e(s) for s in project["recipients"]),
+        "recipients": "",
         "site_count": len(sites),
         "id": code(project["id"]),
         **times,
@@ -614,7 +614,7 @@ def _values(
         values["linkage_sends"] = _sends("linkage", sites, contacts)
     if role == Role.MERGE:
         values["merged_tables"] = _merged_tables(project["tables"])
-        values["merged_sends"] = _sends("merged", project["recipients"], contacts)
+        values["merged_sends"] = _sends("merged", [], contacts)
     if role == Role.COORDINATOR:
         values |= _coordinator_values(sites, contacts)
         values |= {
@@ -706,10 +706,9 @@ def _channel_values(role: str, site: str | None, project: dict, contacts: dict) 
     site's guide lists its own channels, an agent's guide lists its channel
     with every site, and the coordinator's lists every channel.
     """
-    recipients = project["recipients"]
 
-    def back(agent: str, s: str) -> str:
-        if agent == Role.MERGE and s not in recipients:
+    def back(agent: str, _s: str) -> str:
+        if agent == Role.MERGE:
             return CHANNEL_TO_OTHER_SITE
         return CHANNELS[agent][1]
 

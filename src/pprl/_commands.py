@@ -7,15 +7,15 @@ each role's guide can name them exactly. These rules hold for every file:
 1. Generated files never change names. A file is saved under the same name
    by the role that writes it and by every role that receives it.
 2. Everything a role must send is written to outbox/<role>/, where the role
-   that receives it is the coordinator, the link agent, the merge agent or a
-   site. A log file may be shared if required for troubleshooting. All other
-   files must never be shared.
+   that receives it is the coordinator, the link agent, the merge agent, the
+   recipient or a site. A log file may be shared if required for
+   troubleshooting. All other files must never be shared.
 3. No generated file or folder name has a space. Names use underscores and
    dots.
 4. Commands take no file argument. They read fixed names in the workspace.
 
 Every other file, including inputs and received files, is in the workspace
-folder itself. For site_a:
+folder itself. For site_a, and the other roles:
 
     site     init   site_a.pprl
                         -> site_a.private_key.pprl,
@@ -31,17 +31,20 @@ folder itself. For site_a:
                     site_a.linkage.pprl,
                     outbox/link/site_a.hashes.pprl
                         -> outbox/merge/site_a.tables.pprl
-             unpack site_a.merged.pprl, site_a.private_key.pprl,
-                    outbox/merge/site_a.tables.pprl
-                        -> merged/<table>.csv
     link     link   site_X.hashes.pprl for every site
                         -> outbox/site_X/site_X.linkage.pprl for each site
-    merge    merge  site_X.tables.pprl for every site
-                        -> outbox/site_X/site_X.merged.pprl for each
-                           recipient site
+    merge    merge  site_X.tables.pprl for every site, merge.keys.pprl
+                        -> outbox/recipient/merged.pprl
+    recipient
+             init   recipient.pprl
+                        -> recipient.private_key.pprl,
+                           outbox/coordinator/recipient.public_key.pprl
+             unpack merged.pprl, recipient.private_key.pprl
+                        -> merged/<table>.csv
 
 The coordinator writes the rest: each role's bundle and guide, in
-outbox/<role>/, and each site's secret, in outbox/<site>/.
+outbox/<role>/, each site's secret, in outbox/<site>/, and the merge
+agent's key file, in outbox/merge/.
 
 ``FILES`` names each file once, along with the role it is sent to. Each
 command names the files it reads and writes. Each role's files
@@ -64,7 +67,7 @@ from . import _bundle, _wording
 from . import _messages as msg
 from ._config import run_command
 from ._pprl_file import file_name
-from ._shared import OUTBOX, Role, outbox
+from ._shared import OUTBOX, Role, outbox, owner_name
 from ._ui import fail, info_log, progress
 from ._workspace import WorkspaceError
 
@@ -146,9 +149,8 @@ class File:
         These are the recipients for a file that only they have a copy of,
         and every site for any other.
 
-        >>> settings = {"sites": ["site_a", "site_b"], "recipients": ["site_a"]}
-        >>> FILES["merged"].sites(settings), FILES["tables"].sites(settings)
-        (['site_a'], ['site_a', 'site_b'])
+        >>> FILES["tables"].sites({"sites": ["site_a", "site_b"]})
+        ['site_a', 'site_b']
         """
         return list(
             settings.get("recipients" if self.recipients_only else "sites") or ()
@@ -168,7 +170,8 @@ FILES = {
     "hashes": File(file_name("hashes", SITE), Role.LINK),
     "linkage": File(file_name("linkage", SITE), SITE),
     "tables": File(file_name("tables", SITE), Role.MERGE),
-    "merged": File(file_name("merged", SITE), SITE, recipients_only=True),
+    "keys": File(file_name("keys", Role.MERGE), Role.MERGE),
+    "merged": File(file_name("merged"), Role.RECIPIENT),
     "merged_folder": File("merged", folder=True),
 }
 
@@ -239,6 +242,15 @@ def _files(bundle: dict) -> dict[str, str]:
 def _written(key: str, bundle: dict) -> str:
     """Return where FILES[key] is written in the workspace of ``bundle``'s role."""
     return FILES[key].written(bundle.get("site"))
+
+
+def _own(key: str, bundle: dict) -> str:
+    """Return the name of FILES[key] as the owner of ``bundle``'s workspace has it.
+
+    A file of the workspace's own, such as its private key, is named for the
+    site, or else for the role.
+    """
+    return FILES[key].named(owner_name(bundle["role"], bundle.get("site")))
 
 
 @dataclass(frozen=True)
@@ -353,21 +365,6 @@ COMMANDS = {
             (msg.STEP_WRITING_PACKED, 16),
         ),
     ),
-    "unpack": Command(
-        Role.SITE,
-        "_unpack",
-        "unpack",
-        ("merged", "private_key", "tables"),
-        ("merged_folder",),
-        lambda bundle: {
-            "recipient": bundle["recipient"],
-            "merged": _files(bundle)["merged"],
-            "private_key": _files(bundle)["private_key"],
-            "tables": _written("tables", bundle),
-            "output": FILES["merged_folder"].name,
-        },
-        ((msg.STEP_UNLOCKING, 1),),
-    ),
     "link": Command(
         Role.LINK,
         "_link",
@@ -394,15 +391,14 @@ COMMANDS = {
         Role.MERGE,
         "_merge",
         "merge",
-        ("tables",),
+        ("tables", "keys"),
         ("merged",),
         lambda bundle: {
             "sites": bundle["sites"],
             "id_column": bundle["id"],
             "tables": bundle["tables"],
-            "outputs": {
-                site: FILES["merged"].written(site) for site in bundle["recipients"]
-            },
+            "keys": FILES["keys"].named(),
+            "output": FILES["merged"].written(),
         },
         (
             (msg.STEP_READING_SITES, 2),
@@ -410,6 +406,23 @@ COMMANDS = {
             (msg.STEP_MERGING, 58),
             (msg.STEP_WRITING_MERGED, 10),
         ),
+    ),
+    # unpack takes the bundle's role, and runs only in the recipient's
+    # workspace: the recipient's bundle has no setting of its own that
+    # another bundle lacks.
+    "unpack": Command(
+        Role.RECIPIENT,
+        "_unpack",
+        "unpack",
+        ("merged", "private_key"),
+        ("merged_folder",),
+        lambda bundle: {
+            "role": bundle["role"],
+            "merged": FILES["merged"].named(),
+            "private_key": _own("private_key", bundle),
+            "output": FILES["merged_folder"].name,
+        },
+        ((msg.STEP_UNLOCKING, 1),),
     ),
 }
 

@@ -15,7 +15,13 @@ from pprl._guides import DEPLOYMENT_FILE
 from pprl._io import read_csv_frame, write_csv_frame
 from pprl._shared import OUTBOX
 from tests.commands import DESTROY_YES
-from tests.helpers import EXAMPLES, PROJECT_SETTINGS, RECEIPT_GLOB, write_yaml
+from tests.helpers import (
+    EXAMPLES,
+    PROJECT_SETTINGS,
+    RECEIPT_GLOB,
+    write_key_file,
+    write_yaml,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -25,9 +31,11 @@ if TYPE_CHECKING:
 # them easy to tell apart from the study_ids that replace them: a study_id is a
 # number, and a hyphen never appears in a hash (base64), a name or a setting.
 SITE_ID = "local-"
+# The agents, each with its own workspace, named for the role.
+AGENTS = ("link", "merge")
 # The roles other than the coordinator and the sites, each with its own
 # workspace, named for the role.
-AGENTS = ("link", "merge")
+OTHER_ROLES = (*AGENTS, "recipient")
 
 
 def _say_nothing(_text: str) -> None:
@@ -66,8 +74,8 @@ class Flow:
 
 
 def _bundle_of(name: str) -> str:
-    """Return the bundle name for ``name``, which is a site or an agent's role."""
-    if name in AGENTS:
+    """Return the bundle name for ``name``, which is a site or another role."""
+    if name in OTHER_ROLES:
         return _bundle.bundle_name(name)
     return _bundle.bundle_name("site", name)
 
@@ -112,8 +120,8 @@ def workspaces(flow: Flow) -> dict[str, Path]:
     Return each workspace, by name.
     """
     made = {}
-    for name in (*flow.sites, *AGENTS):
-        role, site = (name, None) if name in AGENTS else ("site", name)
+    for name in (*flow.sites, *OTHER_ROLES):
+        role, site = (name, None) if name in OTHER_ROLES else ("site", name)
         flow.say(f"{msg.owner(role, site)} creates a workspace from its bundle")
         made[name] = flow.workspace(name)
         made[name].mkdir()
@@ -123,11 +131,12 @@ def workspaces(flow: Flow) -> dict[str, Path]:
 
 
 def key_exchange(flow: Flow) -> str:
-    """Exchange each site's public key for its secret file.
+    """Exchange each site's public key for its secret file, and deliver the key file.
 
     Each site participant sends the site's public key to the coordinator, who
-    replies with the site's secret file. Return the secret, as the sites
-    unlock it.
+    replies with the site's secret file. The recipient sends its public key
+    too, and the coordinator sends the merge agent a key file that holds it.
+    Return the secret, as the sites unlock it.
     """
     flow.say("Each site sends its public key, and the coordinator locks the secret")
     for site in flow.sites:
@@ -144,6 +153,14 @@ def key_exchange(flow: Flow) -> str:
             )
         )
     assert len(secrets) == 1, "One secret"
+    flow.say("The recipient sends its public key, and the merge agent gets it")
+    flow.send("recipient", "coordinator", "recipient.public_key.pprl")
+    coordinator = flow.workspace("coordinator")
+    write_key_file(
+        coordinator / OUTBOX / "merge" / "merge.keys.pprl",
+        coordinator / "recipient.public_key.pprl",
+    )
+    flow.send("coordinator", "merge", "merge.keys.pprl")
     [secret] = secrets
     return secret
 
@@ -205,24 +222,24 @@ def pack(flow: Flow) -> None:
 
 
 def merge(flow: Flow) -> list[str]:
-    """Have the merge agent merge the sites' tables, and send each merged file.
+    """Have the merge agent merge the sites' tables, and send the merged file.
 
-    Return the recipient sites, which each receive their merged dataset file.
+    Return the names of the files in the merge agent's outbox, which it
+    sends to the recipient.
     """
     flow.say("The merge agent merges the sites' tables")
     flow.pprl("merge", "merge")
     outbox = flow.workspace("merge") / OUTBOX
-    recipients = sorted(p.parent.name for p in outbox.glob("*/*.merged.pprl"))
-    for site in recipients:
-        flow.send("merge", site, f"{site}.merged.pprl")
-    return recipients
+    sent = sorted(p.relative_to(outbox).as_posix() for p in outbox.glob("*/*"))
+    flow.send("merge", "recipient", "merged.pprl")
+    return sent
 
 
-def unpack(flow: Flow, recipient: str) -> Path:
-    """Have ``recipient`` unpack its merged dataset. Return the folder it is in."""
-    flow.say(f"{recipient}, a recipient site, unpacks the merged dataset")
-    flow.pprl(recipient, "unpack")
-    return flow.workspace(recipient) / "merged"
+def unpack(flow: Flow) -> Path:
+    """Have the recipient unpack the merged dataset. Return the folder it is in."""
+    flow.say("The recipient unpacks the merged dataset")
+    flow.pprl("recipient", "unpack")
+    return flow.workspace("recipient") / "merged"
 
 
 def destroy(flow: Flow, role: str) -> Path:

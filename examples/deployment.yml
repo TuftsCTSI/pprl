@@ -10,6 +10,7 @@ contacts:
   site_b: {name: Ben Example, email: ben@example.org}
   link: {name: Lee Example, email: lee@example.org}
   merge: {name: Max Example, email: max@example.org}
+  recipient: {name: Rae Example, email: rae@example.org}
 # Planned times, for scheduling, on a 24-hour clock. No command reads them.
 times:
   bundles: 2026-11-16 09:00  # bundles and guides sent

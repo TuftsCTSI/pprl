@@ -107,10 +107,9 @@ SITE_TABLES = {
 }
 
 
-# The sites of a test project, the sites that receive its merged dataset,
-# and its link agent's threshold and expected overlap.
+# The sites of a test project, and its link agent's threshold and expected
+# overlap.
 SITES = ("site_a", "site_b")
-RECIPIENTS = ("site_a",)
 THRESHOLD = 0.95
 EXPECTED_OVERLAP = 0.20
 
@@ -120,7 +119,6 @@ PROJECT_SETTINGS = {
     "name": "Test project",
     "id": SYNTH_ID,
     "sites": list(SITES),
-    "recipients": list(RECIPIENTS),
     "fields": SYNTH_FIELDS,
     **HASH_SIZES,
     "threshold": THRESHOLD,
@@ -166,7 +164,6 @@ def write_bundle(folder: Path, **settings: object) -> dict:
     defaults = {
         "site": {
             "site": marker.site,
-            "recipient": marker.site in RECIPIENTS,
             "id": SYNTH_ID,
             "fields": SYNTH_FIELDS,
             **HASH_SIZES,
@@ -185,8 +182,8 @@ def write_bundle(folder: Path, **settings: object) -> dict:
             "id": SYNTH_ID,
             "sites": list(SITES),
             "tables": MERGE_TABLES,
-            "recipients": list(RECIPIENTS),
         },
+        "recipient": {},
     }[marker.role]
     contents = {
         "project": {"id": marker.project, "name": PROJECT_SETTINGS["name"]},
@@ -225,6 +222,36 @@ def write_site_keys(folder: Path, secret: str = SYNTH_SECRET) -> None:
         "secret",
         {Member.KEY: _locking.lock(secret, _pprl_file.read(public))},
         provenance=of_site,
+    )
+
+
+def recipient_key_pair(folder: Path) -> Path:
+    """Make the recipient's key pair in ``folder``, once, as pprl init names it.
+
+    Return the path of the public key file.
+    """
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    public = folder / file_name("public_key", "recipient")
+    if not public.exists():
+        _locking.write_key_pair(
+            folder / file_name("private_key", "recipient"), public, provenance()
+        )
+    return public
+
+
+def write_key_file(path: Path, public_key: Path) -> None:
+    """Write the merge agent's key file at ``path``, as the coordinator sends it.
+
+    It holds the recipient's public key, from the public key file at
+    ``public_key``, and belongs to that file's project and bundle set.
+    """
+    public = _pprl_file.read(public_key)
+    _pprl_file.write(
+        path,
+        "keys",
+        {Member.KEY: public.members[Member.KEY]},
+        provenance={**public.header, "site": None},
     )
 
 
@@ -367,7 +394,9 @@ def make_workspace(
 
     Create the folder, write its marker, and put the role's bundle there (see
     ``write_bundle``). For a site, also add its keys and secret file (see
-    ``write_site_keys``).
+    ``write_site_keys``). For the recipient, add its keys, as pprl init
+    writes them. For the merge agent, add its key file, with the public key
+    of a recipient's key pair made in the folder's keys/ folder.
     """
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
@@ -384,6 +413,16 @@ def make_workspace(
         write_bundle(folder, **settings)
     if role == "site":
         write_site_keys(folder)
+    if role == "recipient":
+        _locking.write_key_pair(
+            folder / file_name("private_key", "recipient"),
+            folder / "outbox" / "coordinator" / file_name("public_key", "recipient"),
+            provenance(),
+        )
+    if role == "merge":
+        write_key_file(
+            folder / file_name("keys", "merge"), recipient_key_pair(folder / "keys")
+        )
     return read_workspace(folder)
 
 

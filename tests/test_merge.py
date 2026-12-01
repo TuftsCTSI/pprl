@@ -29,15 +29,16 @@ from tests.helpers import (
     files_in,
     provenance,
     public_key_member,
+    recipient_key_pair,
     seeds,
     shows,
     strip_ansi,
+    write_key_file,
 )
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from pprl._pprl_file import PprlFile
     from pprl._wording import Message
 
 # ---------------------------------------------------------------------------
@@ -52,16 +53,16 @@ class MergeCase:
     tables (``table``), then the merge rules and the order of the sites
     (``run``), and finally what merge wrote (``output``). The id column is
     person_id. By default the sites are site_a and site_b, in that order,
-    the first site is the one recipient, and its merged dataset file is
-    written in the folder output.
+    and the recipient's merged dataset file is written in the folder output.
 
     Tables are given with study_ids. When the merge runs, each site's
     tables are written into site_X.tables.pprl, as pprl pack writes them,
     with the public key of a key pair made for the site in keys/; a site
     with no tables gets a file with only its key. Each study_id becomes a
     person key (see ``person_key``), and each file names, as its input, a
-    linkage file of the case's one run of link (see ``lineage``). A file
-    that already exists is kept.
+    linkage file of the case's one run of link (see ``lineage``). The merge
+    agent's key file, merge.keys.pprl, holds the public key of a key pair
+    made for the recipient in keys/. A file that already exists is kept.
     """
 
     def __init__(self, folder: Path, sites: Iterable[str] = SITES) -> None:
@@ -135,13 +136,13 @@ class MergeCase:
         *,
         sites: list[str] | None = None,
         output: str = "output",
-        recipients: Iterable[str] | None = None,
+        keys: str = file_name("keys", "merge"),
     ) -> int:
         """Merge with the rules in ``tables``, into the folder ``output``.
 
         The sites are in the order given, or the case's order by default.
-        Each of ``recipients`` (the case's first site by default) gets its
-        own merged dataset file in the folder. Return the exit code.
+        The recipient's merged dataset file is written in the folder, locked
+        to the key in the key file named ``keys``. Return the exit code.
         """
         for site, members in self.tables.items():
             tables_file = self.folder / file_name("tables", site)
@@ -155,40 +156,39 @@ class MergeCase:
                     provenance=provenance(site),
                     inputs=[self.lineage(site)],
                 )
+        key_file = self.folder / file_name("keys", "merge")
+        if not key_file.exists():
+            write_key_file(key_file, recipient_key_pair(self.folder / "keys"))
         return _merge.merge(
             sites=self.sites if sites is None else sites,
             id_column="person_id",
             tables=tables,
-            outputs={
-                site: f"{output}/{file_name('merged', site)}"
-                for site in (self.sites[:1] if recipients is None else recipients)
-            },
+            keys=keys,
+            output=f"{output}/{file_name('merged')}",
             provenance=provenance(),
             data_folder=self.folder,
             output_folder=self.folder,
         )
 
-    def unlocked(self, output: str = "output", site: str | None = None) -> Path:
-        """Return the folder of ``site``'s merged tables, from the folder ``output``.
+    def unlocked(self, output: str = "output") -> Path:
+        """Return the folder of the merged tables, from the folder ``output``.
 
-        The site is the case's first by default. Its merged dataset file is
-        unlocked with the site's private key, into a folder beside it, once.
+        The merged dataset file is unlocked with the recipient's private
+        key, into a folder beside it, once.
         """
-        site = site or self.sites[0]
-        folder = self.folder / output / f"{site}.unlocked"
+        folder = self.folder / output / "unlocked"
         if not folder.exists():
+            private = file_name("private_key", "recipient")
             _locking.unlock_merged(
-                _pprl_file.read(self.folder / output / file_name("merged", site)),
-                _pprl_file.read(self.folder / "keys" / file_name("private_key", site)),
+                _pprl_file.read(self.folder / output / file_name("merged")),
+                _pprl_file.read(self.folder / "keys" / private),
                 folder,
             )
         return folder
 
-    def output(
-        self, name: str, output: str = "output", site: str | None = None
-    ) -> pd.DataFrame:
-        """Read the merged table ``name`` that ``site`` receives (see unlocked)."""
-        return read_csv_frame(self.unlocked(output, site) / f"{name}.csv")
+    def output(self, name: str, output: str = "output") -> pd.DataFrame:
+        """Read the merged table ``name`` that the recipient receives (see unlocked)."""
+        return read_csv_frame(self.unlocked(output) / f"{name}.csv")
 
 
 def ranked(strategy: str, **settings: object) -> dict:
@@ -207,6 +207,9 @@ def by_person(columns: dict, *key: str) -> dict:
 # ---------------------------------------------------------------------------
 # Strategy tests
 # ---------------------------------------------------------------------------
+
+# The id of a different project, or of a different bundle set.
+OTHER_ID = "11111111-1111-4111-8111-111111111111"
 
 # One linked person: study_id p1 at site_a and p2 at site_b.
 ONE_PERSON = (("1", "site_a", "p1"), ("1", "site_b", "p2"))
@@ -966,14 +969,14 @@ class TestPeopleAcrossTables:
 
 
 @pytest.mark.security
-class TestRecipients:
-    """Merge writes a merged dataset file for each recipient site, and only for them.
+class TestMergedFile:
+    """Merge writes one merged dataset file, for the recipient.
 
-    Each file is locked to its site's public key, from the site's tables file.
+    The file is locked to the recipient's public key, from the merge agent's
+    key file.
     """
 
     SITES: ClassVar = ["site_a", "site_b", "site_c"]
-    RECIPIENTS: ClassVar = ["site_a", "site_c"]
     RULES: ClassVar = {
         "scores": by_person({"score": ranked("take_highest", column="score")})
     }
@@ -987,36 +990,21 @@ class TestRecipients:
             case.table("scores", site, study_id=["p1", "p2"], score=[str(n), "9"])
         return case
 
-    def _run(self, case: MergeCase) -> int:
-        return case.run(self.RULES, recipients=self.RECIPIENTS)
-
-    def test_one_file_each(self, tmp_path: Path) -> None:
-        """Each recipient site gets a file of its own, and no other site gets one.
-
-        Each file is for its site, and every file holds the same tables.
-        """
+    def test_one_file(self, tmp_path: Path) -> None:
+        """The recipient gets one file, which belongs to no site."""
         case = self._case(tmp_path)
-        assert self._run(case) == 0
-        assert files_in(tmp_path / "output") == [
-            file_name("merged", site) for site in self.RECIPIENTS
-        ]
-        for site in self.RECIPIENTS:
-            path = tmp_path / "output" / file_name("merged", site)
-            assert _pprl_file.read_header(path)["site"] == site
-        first, other = (case.unlocked(site=site) for site in self.RECIPIENTS)
-        assert read_text(first / "scores.csv") == read_text(other / "scores.csv")
+        assert case.run(self.RULES) == 0
+        assert files_in(tmp_path / "output") == [file_name("merged")]
+        path = tmp_path / "output" / file_name("merged")
+        assert _pprl_file.read_header(path)["site"] is None
         assert len(case.output("scores")) == len(self.SITES) + 1, "One row a person"
 
-    def test_only_its_own_key(self, tmp_path: Path) -> None:
-        """A recipient's file opens with no other site's private key."""
-        assert self._run(self._case(tmp_path)) == 0
-        for site, other in (
-            ("site_a", "site_c"),
-            ("site_c", "site_a"),
-            ("site_a", "site_b"),
-        ):
-            merged = tmp_path / "output" / file_name("merged", site)
-            private = tmp_path / "keys" / file_name("private_key", other)
+    def test_only_the_recipient_key(self, tmp_path: Path) -> None:
+        """The file opens with no site's private key."""
+        assert self._case(tmp_path).run(self.RULES) == 0
+        merged = tmp_path / "output" / file_name("merged")
+        for site in self.SITES:
+            private = tmp_path / "keys" / file_name("private_key", site)
             with pytest.raises(PprlFileError) as problem:
                 _locking.unlock_merged(
                     _pprl_file.read(merged),
@@ -1027,74 +1015,79 @@ class TestRecipients:
             assert not (tmp_path / "opened").exists()
 
     def test_nothing_in_the_clear(self, tmp_path: Path) -> None:
-        """No merged table is left as a CSV file, in the outputs' folder or anywhere.
+        """No merged table is left as a CSV file, in the output's folder or anywhere.
 
         Merge leaves no working file either.
         """
-        assert self._run(self._case(tmp_path)) == 0
+        assert self._case(tmp_path).run(self.RULES) == 0
         assert not list(tmp_path.rglob("*.csv"))
         assert not list(tmp_path.rglob(".tmp.*"))
 
     def test_made_from_every_file(self, tmp_path: Path) -> None:
-        """Each file is made from every site's tables file, and nothing else."""
-        assert self._run(self._case(tmp_path)) == 0
+        """The file is made from every site's tables file, and nothing else."""
+        assert self._case(tmp_path).run(self.RULES) == 0
         expected = [
             _pprl_file.read_header(tmp_path / file_name("tables", site))["id"]
             for site in self.SITES
         ]
-        for site in self.RECIPIENTS:
-            path = tmp_path / "output" / file_name("merged", site)
-            inputs = _pprl_file.read_header(path)["inputs"]
-            assert [found["id"] for found in inputs] == expected, site
+        path = tmp_path / "output" / file_name("merged")
+        inputs = _pprl_file.read_header(path)["inputs"]
+        assert [found["id"] for found in inputs] == expected
 
     def test_unusable_key(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """A recipient's tables file without a usable public key is damaged.
+        """A key file without a usable public key is damaged.
 
         Merge says so with its other checks, before merging, and writes
         nothing.
         """
         case = self._case(tmp_path)
         _pprl_file.write(
-            tmp_path / file_name("tables", "site_c"),
-            "tables",
-            {Member.PUBLIC_KEY: {"public": "00" * 32}} | case.tables["site_c"],
-            provenance=provenance("site_c"),
+            tmp_path / file_name("keys", "merge"),
+            "keys",
+            {Member.KEY: {"public": "00" * 32}},
+            provenance=provenance(),
         )
-        assert self._run(case) == 1
+        assert case.run(self.RULES) == 1
         assert _said(capsys, msg.FILE_DAMAGED)
         assert not (tmp_path / "output").exists()
 
-    def test_every_file_or_none(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    def test_no_key_file(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """If one recipient's file cannot be written, no other recipient's is left.
+        """Merge needs the key file, and writes nothing without it."""
+        assert self._case(tmp_path).run(self.RULES, keys="other.keys.pprl") == 1
+        assert _said(capsys, msg.FILE_NOT_FOUND)
+        assert not (tmp_path / "output").exists()
 
-        Here the last recipient's file appears while merge writes the files.
-        """
+    @pytest.mark.parametrize(
+        ("header", "says"),
+        [
+            ({"project": OTHER_ID}, msg.FILE_OTHER_PROJECT),
+            ({"set": OTHER_ID}, msg.FILE_OTHER_SET),
+        ],
+        ids=["project", "set"],
+    )
+    def test_other_key_file(
+        self,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+        header: dict,
+        says: Message,
+    ) -> None:
+        """A key file of another project or bundle set is refused."""
         case = self._case(tmp_path)
-        write_merged = _locking.write_merged
-        late = file_name("merged", self.RECIPIENTS[-1])
-
-        def appearing(
-            path: Path,
-            tables: dict,
-            tables_file: PprlFile,
-            *,
-            provenance: dict,
-            inputs: list,
-        ) -> dict:
-            if path.name == late:  # As another program would write it
-                path.write_bytes(b"written meanwhile\n")
-            return write_merged(
-                path, tables, tables_file, provenance=provenance, inputs=inputs
-            )
-
-        monkeypatch.setattr(_locking, "write_merged", appearing)
-        with pytest.raises(FileExistsError):
-            self._run(case)
-        assert files_in(tmp_path / "output") == [late]
+        public = _pprl_file.read(recipient_key_pair(tmp_path / "keys"))
+        _pprl_file.write(
+            tmp_path / file_name("keys", "merge"),
+            "keys",
+            {Member.KEY: public.members[Member.KEY]},
+            provenance=provenance() | header,
+        )
+        assert case.run(self.RULES) == 1
+        assert _said(capsys, says)
+        assert not (tmp_path / "output").exists()
 
 
 @pytest.mark.reliability

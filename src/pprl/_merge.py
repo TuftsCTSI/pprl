@@ -5,8 +5,8 @@ table. Each row carries the person key that pprl pack gave it, and rows
 with the same person key, at any site, belong to the same person. Every
 site's tables must have been packed with linkage files from the same run of
 pprl link. merge writes the merged tables into one merged dataset file for
-each recipient site, locked to that site's public key, which is in the
-site's tables file. When several sites' records belong to the same person,
+the recipient, locked to the recipient's public key, which is in the merge
+agent's key file. When several sites' records belong to the same person,
 strategies resolve the conflicts. A column's ``rank_by`` lists
 strategies in order, each comparing a column it names. A tie under one
 strategy goes to the next. Tethered columns take their values from the same
@@ -34,10 +34,9 @@ from ._inputs import (
     check_id_column,
     check_output,
     check_pprl_input,
-    check_recipients,
     check_sites,
 )
-from ._io import CHUNK_ROWS, PLAIN_NAME, Buckets, for_writing_together, scratch
+from ._io import CHUNK_ROWS, PLAIN_NAME, Buckets, scratch
 from ._messages import Label
 from ._pprl_file import PprlFileError, Spooled, file_name, lineage_ids
 from ._shared import PERSON_KEY
@@ -80,7 +79,8 @@ def merge(
     sites: list[str] | None = None,
     id_column: str | None = None,
     tables: dict | None = None,
-    outputs: dict[str, str] | None = None,
+    keys: str | None = None,
+    output: str | None = None,
     *,
     provenance: dict,
     data_folder: Path | str,
@@ -89,9 +89,8 @@ def merge(
     """Merge linked records from multiple sites into one dataset.
 
     Read each site's packed tables. Resolve conflicts with the declared
-    strategies, and write the merged tables, one per table, into a merged
-    dataset file for each recipient site. Either every recipient's file is
-    written, or none is.
+    strategies, and write the merged tables, one per table, into the
+    recipient's merged dataset file.
 
     Parameters
     ----------
@@ -104,10 +103,12 @@ def merge(
         tables.
     tables : dict
         Per-table merge configuration (primary keys, strategies, tethers).
-    outputs : dict
-        The name of each recipient site's merged dataset file (within
-        output_folder), keyed by the site. Each file is locked to the public
-        key in the site's tables file.
+    keys : str
+        Filename of the merge agent's key file (in data_folder), which holds
+        the recipient's public key.
+    output : str
+        Filename of the recipient's merged dataset file (in output_folder),
+        locked to the recipient's public key.
     provenance : dict
         The ``project`` and bundle ``set`` that every file must belong to.
 
@@ -117,19 +118,19 @@ def merge(
         0 on success, 1 on validation failure.
     """
     ctx = ValidationContext()
-    sites_ok = check_sites(ctx, sites, msg.MERGE_SITES_NOT_LIST)
+    check_sites(ctx, sites, msg.MERGE_SITES_NOT_LIST)
     id_ok = check_id_column(ctx, id_column)
     check_tables(ctx, tables, id_column if id_ok else None)
-    out_paths = _check_outputs(ctx, outputs, sites if sites_ok else None, output_folder)
+    out_path = check_output(ctx, Label.OUTPUT, "output", output, output_folder)
     site_files = _site_files(ctx, sites, data_folder, provenance)
     _check_same_linkage(ctx, site_files)
-    _check_public_keys(ctx, site_files, out_paths or {})
+    key_file = _check_key_file(ctx, keys, data_folder, provenance)
     if ctx.conclude():
         return 1
     # These are None only after a failure, which conclude has reported.
     if id_column is None or tables is None or sites is None:
         raise AssertionError
-    if outputs is None or out_paths is None:
+    if output is None or out_path is None or key_file is None:
         raise AssertionError
     site_files = _present(site_files)
     stoppable("merge", _rows_to_merge(site_files, tables))
@@ -154,77 +155,38 @@ def merge(
             return fail(
                 msg.MERGE_INCONSISTENT(table=problem.table, check=problem.check)
             )
-        _write_merged(
-            out_paths,
+        step(msg.STEP_WRITING_MERGED)
+        _locking.write_merged(
+            out_path,
             compressed,
-            site_files,
+            key_file,
             provenance=provenance,
             inputs=list(site_files.values()),
         )
     finish_progress()
-    _report_merged(reports, list(outputs.values()))
+    _report_merged(reports, output)
     return 0
 
 
-def _check_outputs(
+def _check_key_file(
     ctx: ValidationContext,
-    outputs: object,
-    sites: list[str] | None,
-    folder: Path | str,
-) -> dict[str, Path] | None:
-    """Check ``outputs``, each recipient site's merged dataset file, keyed by site.
-
-    The recipients must be sites (of ``sites``, unless they are unusable and
-    None), and none of the files may exist yet. Return each file's path,
-    keyed by site, or None.
-    """
-    recipients = list(outputs) if isinstance(outputs, dict) else None
-    if not check_recipients(ctx, recipients, sites) or not isinstance(outputs, dict):
-        return None
-    paths = {
-        site: check_output(ctx, Label.OUTPUT, "outputs", name, folder)
-        for site, name in outputs.items()
-    }
-    found = {site: path for site, path in paths.items() if path is not None}
-    return found if len(found) == len(paths) else None
-
-
-def _check_public_keys(
-    ctx: ValidationContext,
-    site_files: dict[str, PprlFile | None],
-    out_paths: dict[str, Path],
-) -> None:
-    """Check that each recipient's tables file holds a usable public key."""
-    for site in out_paths:
-        site_file = site_files.get(site)
-        if site_file is not None:
-            with ctx.attempt(Label.SITE_FILE(site=site), PprlFileError):
-                _locking.check_public_key(site_file)
-
-
-def _write_merged(
-    out_paths: dict[str, Path],
-    compressed: dict[str, Compressed],
-    site_files: dict[str, PprlFile],
-    *,
+    keys: object,
+    data_folder: Path | str,
     provenance: dict,
-    inputs: list[PprlFile],
-) -> None:
-    """Write each recipient's merged dataset file, at its place in ``out_paths``.
+) -> PprlFile | None:
+    """Check the merge agent's key file. Return the PprlFile, or None.
 
-    Each file is locked to the public key in its site's tables file, and is
-    for that site. Either every file is written, or none is.
+    The file must be complete, belong to this project and bundle set, and
+    hold a usable public key for the recipient.
     """
-    step(msg.STEP_WRITING_MERGED)
-    with for_writing_together(*out_paths.values()):
-        for site, path in out_paths.items():
-            _locking.write_merged(
-                path,
-                compressed,
-                site_files[site],
-                provenance={**provenance, "site": site},
-                inputs=inputs,
-            )
+    key_file = check_pprl_input(
+        ctx, Label.KEY_FILE, keys, data_folder, "keys", provenance=provenance
+    )
+    if key_file is None:
+        return None
+    with ctx.attempt(Label.KEY_FILE, PprlFileError) as attempt:
+        _locking.check_public_key(key_file)
+    return None if attempt.failed else key_file
 
 
 def _site_files(
@@ -346,14 +308,14 @@ def _merged_tables(
     return reports, compressed
 
 
-def _report_merged(reports: dict, written: list[str]) -> None:
-    """Report what merging each table did, and the files ``written``.
+def _report_merged(reports: dict, written: str) -> None:
+    """Report what merging each table did, and the file ``written``.
 
     See _show_report.
     """
     for name, report in reports.items():
         _show_report(name, report)
-    ok_user(msg.WROTE_MERGED(count=len(reports), names=_wording.listed(written)))
+    ok_user(msg.WROTE_MERGED(count=len(reports), name=written))
 
 
 # A bucket holds about this many rows of a table, from all sites together.

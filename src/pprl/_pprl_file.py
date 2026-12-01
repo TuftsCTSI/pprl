@@ -76,6 +76,7 @@ KINDS = (
     "private_key",
     "public_key",
     "secret",
+    "keys",
     "selected",
     "clean",
     "hashes",
@@ -89,6 +90,7 @@ _REQUIRED_MEMBERS = {
     "private_key": {Member.KEY: ()},
     "public_key": {Member.KEY: ()},
     "secret": {Member.KEY: ()},
+    "keys": {Member.KEY: ()},
     "selected": {Member.COHORT: ()},
     "clean": {Member.PATIENTS: ()},
     "hashes": {Member.HASHES: HASH_COLUMNS},
@@ -102,6 +104,7 @@ _JSON_MEMBERS = {
     "private_key": {Member.KEY},
     "public_key": {Member.KEY},
     "secret": {Member.KEY},
+    "keys": {Member.KEY},
     "tables": {Member.PUBLIC_KEY},
     "merged": {Member.KEY},
 }

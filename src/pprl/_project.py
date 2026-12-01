@@ -7,8 +7,6 @@ there to make the folder their workspace:
     id: person_id                    # each site's id column
     sites: [site_a, site_b, site_c]  # also merge's tie-breaking order,
                                      # the definitive site first
-    recipients: [site_a]             # the sites that receive the merged
-                                     # dataset
     fields: {name: 0.5, dob: {weight: 0.25, type: date}}
     hash_length: 1024                # bits in each hash
     fill_ratio: 1.0                  # bits set by all fields / hash_length
@@ -18,17 +16,18 @@ there to make the folder their workspace:
     secret_check: true               # whether link runs the same-secret check
     tables: {...}                    # each table's selection and merge rules
 
-``pprl bundles`` then writes one bundle for each site and agent into the
-workspace's outbox, in the folder of the role it is for:
-outbox/site_a/site_a.pprl, outbox/link/link.pprl, outbox/merge/merge.pprl
-and so on. Each bundle is named only for that role, and holds only its
-role's settings:
+``pprl bundles`` then writes one bundle for each site, each agent and the
+recipient into the workspace's outbox, in the folder of the role it is for:
+outbox/site_a/site_a.pprl, outbox/link/link.pprl, outbox/merge/merge.pprl,
+outbox/recipient/recipient.pprl and so on. Each bundle is named only for
+that role, and holds only its role's settings:
 
 - A site's bundle gives each table's columns, its primary key, and the rules that
-  ``pprl select`` applies. It also says whether the site is a recipient.
+  ``pprl select`` applies.
 - The link agent's bundle gives the linkage settings, and no tables.
 - The merge agent's bundle gives the merge rules, without the selection
-  rules, and lists the recipients.
+  rules.
+- The recipient's bundle holds no settings of its own.
 
 The project's id is the workspace's. The bundle set is a new id on each
 run. The release is the installed pprl's.
@@ -55,7 +54,6 @@ from ._inputs import (
     check_number_in_range,
     check_pprl_input,
     check_project_salt,
-    check_recipients,
     check_record_salt,
     check_sites,
     check_xor_folds,
@@ -87,7 +85,6 @@ PROJECT_KEYS = (
     "name",
     "id",
     "sites",
-    "recipients",
     "fields",
     "hash_length",
     "fill_ratio",
@@ -99,8 +96,10 @@ PROJECT_KEYS = (
     "secret_check",
     "tables",
 )
-# The roles other than the sites that get a bundle.
+# The agents, who link and merge the sites' data.
 AGENTS = (Role.LINK, Role.MERGE)
+# The roles other than the sites that get a bundle.
+BUNDLE_ROLES = (*AGENTS, Role.RECIPIENT)
 # The table settings that pprl select applies. Only the sites' bundles hold
 # them.
 SELECTION_KEYS = ("keep", "censor")
@@ -141,20 +140,21 @@ def _check_secret_check(ctx: ValidationContext, value: object) -> None:
         )
 
 
-def roles_sent_to(sites: list[str], roles: Iterable[str] = AGENTS) -> list:
+def roles_sent_to(sites: list[str], roles: Iterable[str] = BUNDLE_ROLES) -> list:
     """List the roles the coordinator sends files to, as (role, site).
 
     The list has each site first, then each of ``roles``, which have no site.
-    By default, ``roles`` is the agents, which get one bundle each.
+    By default, ``roles`` is the agents and the recipient, which get one
+    bundle each.
 
     >>> [(str(role), site) for role, site in roles_sent_to(["site_a"])]
-    [('site', 'site_a'), ('link', None), ('merge', None)]
+    [('site', 'site_a'), ('link', None), ('merge', None), ('recipient', None)]
     """
     return [(Role.SITE, site) for site in sites] + [(r, None) for r in roles]
 
 
 def _bundle_names(sites: list[str]) -> dict[str, str]:
-    """Map each role to its bundle's file name: the sites, then the agents."""
+    """Map each role to its bundle's file name: the sites, then the others."""
     return {
         site or role: bundle_name(role, site) for role, site in roles_sent_to(sites)
     }
@@ -209,7 +209,6 @@ def _bundles(project: dict, sites: list[str], project_id: str) -> dict[str, dict
             | {
                 "sites": sites,
                 "site": site,
-                "recipient": site in project["recipients"],
                 "tables": tables.get(role),
             }
         )
@@ -226,9 +225,6 @@ def check_project(ctx: ValidationContext, project: dict) -> bool:
     id_ok = check_id_column(ctx, project.get("id"), project.get("fields"))
     sites_ok = check_sites(
         ctx, project.get("sites"), msg.SITES_NOT_LIST, 2, RESERVED_SITES
-    )
-    check_recipients(
-        ctx, project.get("recipients"), project["sites"] if sites_ok else None
     )
     check_fields(ctx, project.get("fields"))
     check_hash_length(ctx, project.get("hash_length"), project.get("fields"))

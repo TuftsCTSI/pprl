@@ -1,8 +1,8 @@
-"""Lock the project's secret, and the merged dataset, to a site's public key.
+"""Lock the secret to a site's key, and the merged dataset to the recipient's.
 
-``pprl init`` makes a key pair for a site. ``pprl secrets`` holds no key: it
-locks the secret to each site's public key and keeps no copy. ``pprl hash``
-then unlocks the secret with the site's private key.
+``pprl init`` makes a key pair for a site or the recipient. ``pprl secrets``
+holds no key: it locks the secret to each site's public key and keeps no
+copy. ``pprl hash`` then unlocks the secret with the site's private key.
 
 Locking uses HPKE (RFC 9180) in its base mode, with X25519, HKDF-SHA256 and
 AES-256-GCM. The project, bundle set and site from the file's header are
@@ -15,10 +15,11 @@ bytes written in hexadecimal:
     private_key   site_a.private_key.pprl   {"private": "..."}
     public_key    site_a.public_key.pprl    {"public": "..."}
     secret        site_a.secret.pprl        {"locked": "..."}
+    keys          merge.keys.pprl           {"public": "..."}
 
-A merged dataset file, ``site_a.merged.pprl``, is locked to the public key
-that ``pprl pack`` put in the site's tables file. It is too large to lock
-the same way as a secret. Its ``key`` member, {"locked": "..."}, holds an
+The merge agent's key file holds the recipient's public key. The merged
+dataset file, ``merged.pprl``, is locked to that key. It is too large to
+lock the same way as a secret. Its ``key`` member, {"locked": "..."}, holds an
 HPKE seal, with the same suite, of a random file key and each table's rows
 and columns. The ``info``
 binds the seal to the project, bundle set, site, inputs and table names in
@@ -284,19 +285,20 @@ def compress(table: Spooled, path: Path | str) -> Compressed:
 def write_merged(
     path: Path | str,
     tables: dict[str, Compressed],
-    tables_file: PprlFile,
+    key_file: PprlFile,
     *,
     provenance: dict,
     inputs: Iterable[PprlFile | dict],
 ) -> dict:
-    """Write a merged dataset file at ``path``, locked to a site's public key.
+    """Write a merged dataset file at ``path``, locked to the recipient's public key.
 
-    ``tables`` are the compressed tables, by name, in order. ``tables_file``
-    is the site's tables file, which holds its public key. ``provenance`` is
-    the project, bundle set and site the file is for, as ``_pprl_file.write``
-    takes it, and ``inputs`` are the files it was made from. Each table is
-    encrypted from its compressed file a chunk at a time. Return the file's
-    header. Raise PprlFileError if ``tables_file`` holds no usable public key.
+    ``tables`` are the compressed tables, by name, in order. ``key_file`` is
+    the merge agent's key file, which holds the recipient's public key.
+    ``provenance`` is the project and bundle set the file is for, as
+    ``_pprl_file.write`` takes it, and ``inputs`` are the files it was made
+    from. Each table is encrypted from its compressed file a chunk at a
+    time. Return the file's header. Raise PprlFileError if ``key_file``
+    holds no usable public key.
     """
     lineage = [f.lineage if isinstance(f, _pprl_file.PprlFile) else f for f in inputs]
     bound = {
@@ -314,7 +316,7 @@ def write_merged(
         ],
     }
     locked = _sealed(
-        tables_file,
+        key_file,
         json.dumps(sealed).encode("utf-8"),
         _merged_info(bound, list(tables)),
     )
@@ -332,27 +334,25 @@ def write_merged(
     )
 
 
-def check_public_key(tables_file: PprlFile) -> None:
-    """Check that the tables file ``tables_file`` holds a usable public key.
+def check_public_key(key_file: PprlFile) -> None:
+    """Check that the key file ``key_file`` holds a usable public key.
 
     Some keys read as keys but cannot be locked to, so this locks nothing to
     the key. Raise PprlFileError if it fails.
     """
-    _sealed(tables_file, b"", b"")
+    _sealed(key_file, b"", b"")
 
 
-def _sealed(tables_file: PprlFile, data: bytes, info: bytes) -> bytes:
-    """Seal ``data`` with HPKE, bound to ``info``, to the key in ``tables_file``.
+def _sealed(key_file: PprlFile, data: bytes, info: bytes) -> bytes:
+    """Seal ``data`` with HPKE, bound to ``info``, to the key in ``key_file``.
 
-    Raise PprlFileError if the tables file holds no usable public key.
+    Raise PprlFileError if the key file holds no usable public key.
     """
     try:
-        public_key = X25519PublicKey.from_public_bytes(
-            _value(tables_file, "public", Member.PUBLIC_KEY)
-        )
+        public_key = X25519PublicKey.from_public_bytes(_value(key_file, "public"))
         return _SUITE.encrypt(data, public_key, info=info)
     except ValueError:
-        raise _damaged(tables_file) from None
+        raise _damaged(key_file) from None
 
 
 def unlock_merged(
@@ -405,7 +405,8 @@ def unlock_merged(
 def _merged_info(header: dict, tables: list[str]) -> bytes:
     """Return the HPKE ``info`` bytes that a merged dataset file's key is bound to.
 
-    They hold pprl's own label, and the project, bundle set, site and inputs
+    They hold pprl's own label, and the project, bundle set, site (none, for
+    the recipient's file) and inputs
     from the file's header with the names of its ``tables``, in order.
     """
     fields = {key: header[key] for key in ("project", "set", "site", "inputs")}

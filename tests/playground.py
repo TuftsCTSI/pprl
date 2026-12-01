@@ -255,12 +255,13 @@ def demo(size: str, *, messy: bool, keep: bool = False) -> None:
 
     1. The coordinator makes test data and the bundles.
     2. Each role creates its workspace from its bundle.
-    3. The coordinator locks the secret to each site's public key.
+    3. The coordinator locks the secret to each site's public key, and
+       sends the merge agent the recipient's public key.
     4. site_a and site_b select, clean and hash.
     5. The link agent links, and sends each site its linkage file.
     6. site_a and site_b pack their tables.
     7. The merge agent merges the sites' score tables.
-    8. site_a, the recipient site, unpacks the merged dataset.
+    8. The recipient unpacks the merged dataset.
     9. Each role destroys its workspace (unless ``keep``), leaving its
        receipt.
 
@@ -289,15 +290,15 @@ def demo(size: str, *, messy: bool, keep: bool = False) -> None:
     steps.link(flow)
     flow.pprl("link", "inspect", f"{OUTBOX}/site_a/site_a.linkage.pprl")
     steps.pack(flow)
-    for recipient in steps.merge(flow):
-        steps.unpack(flow, recipient)
+    steps.merge(flow)
+    steps.unpack(flow)
     if keep:
         print(
             f"\nEvery workspace is in {_shown(PLAYGROUND)}/; "
             "`uv run python -m tests.playground reset` empties it."
         )
         return
-    for role in (*flow.sites, *steps.AGENTS, "coordinator"):
+    for role in (*flow.sites, *steps.OTHER_ROLES, "coordinator"):
         steps.destroy(flow, role)
     print(
         f"\nEach role's receipt is in its outbox/coordinator/, in "

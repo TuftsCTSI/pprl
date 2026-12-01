@@ -35,20 +35,20 @@ class Role(StrEnum):
     taking part from a separate workspace, but nothing here assumes that.
     The link agent links the sites' hashes, and the merge agent merges
     their tables. Each is kept apart from the sites for security, and never
-    has the secret.
+    has the secret. The recipient unpacks the merged dataset and hosts it.
     """
 
     COORDINATOR = "coordinator"
     SITE = "site"
     LINK = "link"
     MERGE = "merge"
+    RECIPIENT = "recipient"
 
 
 # The settings that each role's bundle holds, beyond those every bundle holds.
 ROLE_KEYS = {
     Role.SITE: (
         "site",
-        "recipient",
         "id",
         "fields",
         "hash_length",
@@ -59,8 +59,12 @@ ROLE_KEYS = {
         "tables",
     ),
     Role.LINK: ("sites", "threshold", "expected_overlap", "secret_check"),
-    Role.MERGE: ("id", "sites", "tables", "recipients"),
+    Role.MERGE: ("id", "sites", "tables"),
+    Role.RECIPIENT: (),
 }
+
+# The roles whose ``pprl init`` makes a key pair.
+KEY_ROLES = (Role.SITE, Role.RECIPIENT)
 
 
 class Member(StrEnum):
@@ -71,7 +75,7 @@ class Member(StrEnum):
 
     # The only member of a bundle: the project's name and the role's settings.
     SETTINGS = "settings"
-    # The only member of a private key, public key or secret file.
+    # The only member of a private key, public key, secret or key file.
     KEY = "key"
     # The member of a tables file (written by pprl pack) that holds the
     # site's public key, as a public key file's ``key`` member holds it. The
@@ -124,8 +128,8 @@ OUTBOX = "outbox"
 def outbox(role: str, name: str = "") -> str:
     """Return the workspace path where a file to be sent to ``role`` is written.
 
-    The role is the coordinator, the link agent, the merge agent or a site.
-    Without ``name``, return the role's folder.
+    The role is the coordinator, the link agent, the merge agent, the
+    recipient or a site. Without ``name``, return the role's folder.
 
     >>> outbox("merge", "site_a.tables.pprl"), outbox("site_a")
     ('outbox/merge/site_a.tables.pprl', 'outbox/site_a')

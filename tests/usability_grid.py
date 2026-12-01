@@ -55,12 +55,14 @@ from tests.helpers import (
     markdown_cell,
     markdown_page,
     provenance,
+    recipient_key_pair,
     run_scenario,
     strip_ansi,
     two_site_scenario,
     write_again,
     write_bundle,
     write_cleaned,
+    write_key_file,
     write_packed,
     write_selected,
     write_yaml,
@@ -166,7 +168,7 @@ COMMANDS = {
         ),
         _command(
             "unpack",
-            "Unlock the merged dataset (a recipient site)",
+            "Unlock the merged dataset (the recipient)",
             "bundle",
             "files",
             "pprl-files",
@@ -235,9 +237,9 @@ _TAKES = {
     "bundle": "reads no bundle",
 }
 
-# The private key of site_a's tables file in the inputs (see build_inputs).
-# Every site workspace has a key pair of its own, which this replaces for
-# unpack.
+# The recipient's private key, which unlocks the merged dataset file in the
+# inputs (see build_inputs). The recipient's workspace has a key pair of its
+# own, which this replaces for unpack.
 RECIPIENT_KEY = "recipient_key.pprl"
 
 # The role whose workspace each pprl command runs in. Also the inputs it reads
@@ -246,6 +248,7 @@ RECIPIENT_KEY = "recipient_key.pprl"
 ROLES = {
     "link": "link",
     "merge": "merge",
+    "unpack": "recipient",
     **dict.fromkeys(("synth", "bundles", "guides", "sweep"), "coordinator"),
 }
 FIXED_INPUTS = {
@@ -253,12 +256,8 @@ FIXED_INPUTS = {
     # The hash file as the site keeps it once sent, which its linkage file
     # was linked from.
     "pack": {"outbox/link/site_a.hashes.pprl": file_name("hashes", "site_a")},
-    # The private key that site_a.tables.pprl holds the public key of, and
-    # the tables file as the site keeps it once sent.
-    "unpack": {
-        "site_a.private_key.pprl": RECIPIENT_KEY,
-        "outbox/merge/site_a.tables.pprl": file_name("tables", "site_a"),
-    },
+    # The private key that the merged dataset file is locked to.
+    "unpack": {file_name("private_key", "recipient"): RECIPIENT_KEY},
 }
 LEFT_OUT = {"select": ("site_a.selected.pprl",), "clean": ("site_a.clean.pprl",)}
 
@@ -445,13 +444,7 @@ INPUTS = {
         Input(
             "not-recipient",
             "Command-specific",
-            "A site that does not receive the merged dataset",
-            "unpack",
-        ),
-        Input(
-            "other-tables",
-            "Command-specific",
-            "Merged dataset made from another tables file",
+            "A workspace other than the recipient's",
             "unpack",
         ),
         Input("merge-config", "Command-specific", "Table config mistakes", "merge"),
@@ -518,6 +511,12 @@ NOT_APPLICABLE = {
     ),
     **_na("too-few", "no list settings", "synth"),
     **_na("setting-missing", "reads no settings", "inspect"),
+    **_na(
+        "setting-missing",
+        "reads no setting of its own: not-recipient runs it in another "
+        "role's workspace",
+        "unpack",
+    ),
     **_na(
         "bad-format",
         "reads no dates, ZIP codes or states",
@@ -654,9 +653,11 @@ def build_inputs(folder: Path) -> None:
     site_a.linkage.pprl, site_b...  each site's linkage file, the two sites
                                     linked
     site_a.tables.pprl, site_b...   each site's table as pack writes it
-    site_a.merged.pprl              the merged dataset, as merge writes it
-                                    for site_a
-    recipient_key.pprl              site_a's private key, which unlocks it
+    merge.keys.pprl                 the merge agent's key file, with the
+                                    recipient's public key
+    merged.pprl                     the merged dataset, as merge writes it
+    recipient_key.pprl              the recipient's private key, which
+                                    unlocks it
     """
     folder = Path(folder)
     staging = folder.parent / f"{folder.name}_staging"
@@ -723,17 +724,22 @@ def build_inputs(folder: Path) -> None:
             _pprl_file.read(folder / file_name("linkage", site)),
             staging / "keys",
         )
+    write_key_file(
+        folder / file_name("keys", "merge"), recipient_key_pair(staging / "keys")
+    )
     rc = _merge.merge(
         sites=["site_a", "site_b"],
         id_column=SYNTH_ID,
         tables=MERGE_TABLES,
-        outputs={"site_a": file_name("merged", "site_a")},
+        keys=file_name("keys", "merge"),
+        output=file_name("merged"),
         provenance=provenance(),
         **call_kwargs(folder),
     )
     assert rc == 0, "Could not merge the inputs"
     shutil.copy(
-        staging / "keys" / file_name("private_key", "site_a"), folder / RECIPIENT_KEY
+        staging / "keys" / file_name("private_key", "recipient"),
+        folder / RECIPIENT_KEY,
     )
     shutil.rmtree(staging)
 
