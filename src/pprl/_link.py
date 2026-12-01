@@ -568,17 +568,27 @@ def _grouped(
     return candidate_pairs, groups, best
 
 
+def _group_numbers(groups: list, sizes: list[int]) -> list[np.ndarray]:
+    """Give each record of each file the number of its group, or -1 if it has none.
+
+    A group's number is its place in ``groups``. Return each file's numbers,
+    in its order.
+    """
+    numbers, datasets, records = _quality.group_members(groups)
+    places = [np.full(size, -1, np.int64) for size in sizes]
+    for dataset, found in enumerate(places):
+        at = datasets == dataset
+        found[records[at]] = numbers[at]
+    return places
+
+
 def _group_ids(hash_files: list[HashFile], groups: list) -> list[np.ndarray]:
     """Give every record of every file its group id, file by file.
 
     The records of a group share one random group id. Each record in no
     group gets one of its own. Return each file's group ids, in its order.
     """
-    sizes = [len(hash_file.rows) for hash_file in hash_files]
-    places = [np.full(size, -1, np.int64) for size in sizes]
-    for place, group in enumerate(groups):
-        for dataset, record in group:
-            places[dataset][record] = place
+    places = _group_numbers(groups, [len(hash_file.rows) for hash_file in hash_files])
     count = len(groups)
     for found in places:
         unlinked = found < 0
@@ -653,18 +663,19 @@ def _sampled_best(
     is linked to a record there. Return {(site, other): (records, scores,
     linked)}.
     """
-    group_sites = {}
-    for group in groups:
-        held = _quality.datasets_in(group)
-        for dataset, record in group:
-            group_sites[(dataset, record)] = held
+    places = _group_numbers(groups, sizes)
+    # held[g, d] tells whether group g has a record in dataset d. The last
+    # row, which group number -1 picks, is for the records in no group.
+    numbers, datasets, _ = _quality.group_members(groups)
+    held = np.zeros((len(groups) + 1, len(sizes)), bool)
+    held[numbers, datasets] = True
     rng = np.random.default_rng()
     best = {}
     for a, b in permutations(range(len(sizes)), 2):
         size = sizes[a]
         records = np.sort(rng.choice(size, min(size, _quality.SAMPLE), replace=False))
         scores = best_scores(compare, a, records, b, sizes[b], workers=workers)
-        linked = np.array([b in group_sites.get((a, r), ()) for r in records])
+        linked = held[places[a][records], b]
         best[(a, b)] = (records, scores, linked)
     return best
 

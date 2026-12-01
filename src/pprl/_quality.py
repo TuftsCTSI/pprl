@@ -155,6 +155,24 @@ def datasets_in(group: Iterable[tuple[int, int]]) -> set:
     return {dataset for dataset, _ in group}
 
 
+def group_members(groups: list) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Lay out every record of ``groups`` as (group number, dataset, record).
+
+    ``groups`` holds each group's (dataset, record) pairs. Each of the three
+    arrays has one entry per record, group after group.
+
+    >>> [a.tolist() for a in group_members([((0, 12), (2, 5)), ((1, 3),)])]
+    [[0, 0, 1], [0, 2, 1], [12, 5, 3]]
+    """
+    lengths = np.fromiter(map(len, groups), np.int64, len(groups))
+    flat = np.fromiter(
+        itertools.chain.from_iterable(itertools.chain.from_iterable(groups)),
+        np.int64,
+        2 * int(lengths.sum()),
+    )
+    return np.repeat(np.arange(len(groups)), lengths), flat[0::2], flat[1::2]
+
+
 def linked_between(linked: list[set[int]], first: int, second: int) -> int:
     """Count the groups that link the datasets ``first`` and ``second``.
 
@@ -193,9 +211,8 @@ def group_strengths(pairs: tuple, groups: list, sizes: list[int]) -> tuple:
     d0, d1, r0, r1 = (np.asarray(a, dtype=np.int64) for a in (d0, d1, r0, r1))
     width = max(sizes, default=0) + 1
     group_of = np.full(len(sizes) * width, -1, dtype=np.int64)
-    for number, group in enumerate(groups):
-        for dataset, record in group:
-            group_of[dataset * width + record] = number
+    numbers, datasets, records = group_members(groups)
+    group_of[datasets * width + records] = numbers
     first, second = group_of[d0 * width + r0], group_of[d1 * width + r1]
     within = (first >= 0) & (first == second)
     strengths = np.full(len(groups), np.inf)
