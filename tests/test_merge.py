@@ -1172,6 +1172,7 @@ def _random_rank_by(rng: np.random.Generator) -> list:
     choices = [
         {"take_highest": {"column": "score"}},
         {"take_latest": {"column": "date"}},
+        {"take_earliest": {"column": "date"}},
         {"take_top_ordinal": {"column": "level", "scale": _SCALE}},
         {"take_first_site": {}},
     ]
