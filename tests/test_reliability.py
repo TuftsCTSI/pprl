@@ -670,6 +670,7 @@ class TestReliability:
             densities.append(float(assessed["density_mean"][0]))
         assert densities[1] < densities[0] - 0.1, densities
 
+    @pytest.mark.slow
     def test_sweep_of_salted_hashes(self, tmp_path: Path) -> None:
         """A grid sweep uses the project's salts.
 

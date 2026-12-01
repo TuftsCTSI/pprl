@@ -206,6 +206,7 @@ class TestStrength:
 class TestBestScores:
     """Each sampled record's best score at another site."""
 
+    @pytest.mark.slow
     def test_against_every_pair(self) -> None:
         """Each sampled hash's best score is its highest Dice similarity.
 
@@ -675,6 +676,7 @@ class TestSameSecret:
         for site in SITES:
             (cleaned / file_name("hashes", site)).unlink()  # Each is still there
 
+    @pytest.mark.slow
     def test_turned_off(
         self, cleaned: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:

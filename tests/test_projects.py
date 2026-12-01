@@ -219,6 +219,7 @@ def _separation(project: Project, secret: str, names: set) -> None:
 class TestProjects:
     """Whole projects, each role in its own workspace."""
 
+    @pytest.mark.slow
     def test_project(self, tmp_path: Path) -> None:
         """A project, with each role doing its part, ends with only the merged dataset.
 

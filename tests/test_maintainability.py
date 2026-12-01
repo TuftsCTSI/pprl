@@ -504,6 +504,7 @@ class TestMaintainability:
             f"ruff format --check failed:\n{result.stdout}{result.stderr}"
         )
 
+    @pytest.mark.slow
     @pytest.mark.parametrize(
         "platform",
         [

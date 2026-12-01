@@ -1483,6 +1483,7 @@ def _at_sites(case: MergeCase, table: pd.DataFrame) -> MergeCase:
 class TestBuckets:
     """Merging in buckets of people."""
 
+    @pytest.mark.slow
     @pytest.mark.parametrize("seed", seeds(4, quick=1))
     def test_same_as_one_bucket(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, seed: int
