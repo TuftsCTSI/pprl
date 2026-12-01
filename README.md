@@ -17,7 +17,10 @@ PPRL allows us determine whether the same individual has records across differen
 
 The following diagram shows each step of the process:
 
-![The steps of a project: one lane each for the coordinator, the site participants and the integration agent, and one row for each step, from pprl init to pprl destroy](docs/process.svg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/process-dark.svg">
+  <img alt="The steps of a project: one lane each for the coordinator, the site participants and the integration agent, and one row for each step, from pprl init to pprl destroy" src="docs/process.svg">
+</picture>
 
 ## Quick start
 

@@ -1,8 +1,8 @@
 """Test the steps of a project, in process.yml, and the diagram drawn from them.
 
-The README shows the diagram as docs/process.svg, and every guide shows it
-inline, with its own role highlighted and the rows that don't involve that
-role faded.
+The README shows the diagram as docs/process.svg, or docs/process-dark.svg
+under a dark theme, and every guide shows it inline, with its own role
+highlighted and the rows that don't involve that role faded.
 """
 
 import re
@@ -40,7 +40,11 @@ from tests.test_guides import EVERY_ROLE, render_examples
 
 pytestmark = pytest.mark.maintainability
 
-README_DIAGRAM = SOURCE_ROOT / "docs" / "process.svg"
+# The README's diagram in each colour scheme
+README_DIAGRAMS = {
+    "light": SOURCE_ROOT / "docs" / "process.svg",
+    "dark": SOURCE_ROOT / "docs" / "process-dark.svg",
+}
 _SVG = "{http://www.w3.org/2000/svg}"
 # The files that go through a channel between a site participant and the agent
 _CHANNEL_FILES = f"{CHANNEL_TO_AGENT} {CHANNEL_TO_SITE} {CHANNEL_TO_RECIPIENT}".lower()
@@ -189,8 +193,10 @@ class TestDiagram:
     """The diagram, in the README and in every guide."""
 
     def test_readme_diagram_current(self) -> None:
-        """docs/process.svg is what pprl draws now."""
-        assert_text_matches(draw(standalone=True), README_DIAGRAM, "diagram")
+        """The README's diagrams, light and dark, are what pprl draws now."""
+        for scheme, path in README_DIAGRAMS.items():
+            drawn = draw(standalone=True, scheme=scheme)
+            assert_text_matches(drawn, path, f"{scheme} diagram")
 
     def test_colours(self) -> None:
         """The guides' page defines each of the diagram's colours, light and dark."""
