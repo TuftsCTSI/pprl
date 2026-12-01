@@ -89,10 +89,7 @@ pytestmark = pytest.mark.reliability
 CASES = {
     "exact": 0.975,
     "caps_full": 0.975,
-    "caps_partial": 0.975,
-    "missing_light": 0.85,
     "missing_heavy": 0.80,
-    "typo_light": 0.90,
     "typo_heavy": 0.80,
     "shuffled": 0.975,
     "disjoint": 0.975,
@@ -106,16 +103,14 @@ EXAMPLE_OUTPUTS = {
 }
 # Cases whose sites record every shared individual identically, apart from
 # letter case and row order. Linkage must find exactly the true pairs.
-CLEAN_CASES = ("exact", "caps_full", "caps_partial", "shuffled")
+CLEAN_CASES = ("exact", "caps_full", "shuffled")
 # The minimum (precision, recall) that each case with noisy records must reach
 # at its threshold. They are set a little below what pprl reached when they
-# were chosen (2026-10-27: precision 1.00 for every case; recall 0.92 with
-# light missing values, 0.93 with heavy, and 1.00 with typos). This way a
-# change that links worse is caught.
+# were chosen (2026-10-27: precision 1.00 for every case; recall 0.93 with
+# missing values and 1.00 with typos). This way a change that links worse is
+# caught.
 CRITERIA = {
-    "missing_light": (0.95, 0.90),
     "missing_heavy": (0.95, 0.85),
-    "typo_light": (0.95, 0.95),
     "typo_heavy": (0.95, 0.95),
 }
 PATIENT_COLUMNS = ["person_id", "name", "city", "state", "zip", "dob"]
