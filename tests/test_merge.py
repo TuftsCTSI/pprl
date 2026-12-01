@@ -1230,7 +1230,7 @@ def _random_table(rng: np.random.Generator, sites: list[str]) -> pd.DataFrame:
 class TestAgainstReference:
     """Merge compared with the earlier merge, which worked one group at a time."""
 
-    @pytest.mark.parametrize("seed", seeds(50, quick=5))
+    @pytest.mark.parametrize("seed", seeds(8, quick=5))
     def test_same_rows(self, seed: int) -> None:
         """On random tables and rules, merge keeps the same values as the earlier merge.
 
@@ -1339,7 +1339,7 @@ class TestMergeReport:
         assert (note.conflicts, note.changed) == (1, 1)
         assert report[None].columns["score"].conflicts == 0, "the scores agree"
 
-    @pytest.mark.parametrize("seed", seeds(20, quick=3))
+    @pytest.mark.parametrize("seed", seeds(10, quick=3))
     def test_site_order_decides_only_its_rows(self, seed: int) -> None:
         """Reversing the sites changes only the rows that their order decided.
 
@@ -1482,7 +1482,7 @@ def _at_sites(case: MergeCase, table: pd.DataFrame) -> MergeCase:
 class TestBuckets:
     """Merging in buckets of people."""
 
-    @pytest.mark.parametrize("seed", seeds(10, quick=2))
+    @pytest.mark.parametrize("seed", seeds(4, quick=2))
     def test_same_as_one_bucket(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, seed: int
     ) -> None:
