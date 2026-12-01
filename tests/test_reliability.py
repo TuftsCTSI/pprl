@@ -94,6 +94,19 @@ CASES = {
     "shuffled": 0.975,
     "disjoint": 0.975,
 }
+
+
+def _with_pipeline(case: str) -> pytest.MarkDecorator:
+    """Run a test on the worker that runs ``case`` through the pipeline fixture.
+
+    Each worker runs a case through the pipeline the first time one of its
+    tests asks for it, so the tests of one case share one run this way.
+    """
+    return pytest.mark.xdist_group(f"pipeline_{case}")
+
+
+# CASES as test parameters, each run with the other tests of its case.
+CASE_PARAMS = [pytest.param(case, marks=_with_pipeline(case)) for case in CASES]
 # Each example scenario (in examples/scenarios), and the folder its dataset is
 # written to and stored under (in expected/examples).
 EXAMPLE_OUTPUTS = {
@@ -255,7 +268,7 @@ def _events(dataset: Path, site: str, individual_of: dict | None = None) -> list
 class TestReliability:
     """The pipeline gives the same results every time."""
 
-    @pytest.mark.parametrize("case", CASES)
+    @pytest.mark.parametrize("case", CASE_PARAMS)
     def test_synth(
         self,
         pipeline: Callable[[str], tuple[Path, list[Path], pd.DataFrame]],
@@ -320,7 +333,7 @@ class TestReliability:
         )
         assert_output_matches(tmp_path / "hashes.csv", EXPECTED_DIR / "same_hashes.csv")
 
-    @pytest.mark.parametrize("case", CASES)
+    @pytest.mark.parametrize("case", CASE_PARAMS)
     def test_hash(
         self,
         pipeline: Callable[[str], tuple[Path, list[Path], pd.DataFrame]],
@@ -339,7 +352,7 @@ class TestReliability:
                 f"{case}: hash rows do not follow the patient file at {site}"
             )
 
-    @pytest.mark.parametrize("case", CASES)
+    @pytest.mark.parametrize("case", CASE_PARAMS)
     def test_link(
         self,
         pipeline: Callable[[str], tuple[Path, list[Path], pd.DataFrame]],
@@ -379,6 +392,7 @@ class TestReliability:
             _numbered(linkages), EXPECTED_DIR / f"link_{case}.csv", "output"
         )
 
+    @_with_pipeline("exact")
     def test_long_steps_say_how_to_stop(
         self,
         pipeline: Callable[[str], tuple[Path, list[Path], pd.DataFrame]],
@@ -413,6 +427,7 @@ class TestReliability:
         long = link("long.pprl")
         assert shows(msg.STOPPABLE, long), long
 
+    @_with_pipeline("typo_heavy")
     def test_parallel_linkage(
         self, pipeline: Callable[[str], tuple[Path, list[Path], pd.DataFrame]]
     ) -> None:

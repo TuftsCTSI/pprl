@@ -122,9 +122,11 @@ check-hidden = false
 
 [tool.pytest.ini_options]
 # Run on every core, and skip the exhaustive tests
-# (`uv run pytest -m "extended or not extended"` runs them). Benchmark results
-# go to build/benchmarks, not pytest-benchmark's hidden .benchmarks folder.
-addopts = "--doctest-modules --strict-markers -n auto -m 'not extended' --benchmark-storage=build/benchmarks"
+# (`uv run pytest -m "extended or not extended"` runs them). Tests marked with
+# one xdist_group run on one worker, so a fixture they share is built once.
+# Benchmark results go to build/benchmarks, not pytest-benchmark's hidden
+# .benchmarks folder.
+addopts = "--doctest-modules --strict-markers -n auto --dist loadgroup -m 'not extended' --benchmark-storage=build/benchmarks"
 testpaths = ["src/pprl", "tests"]
 # The benchmarks take minutes; tests/benchmarks/test_benchmarks.py says how to
 # run them.

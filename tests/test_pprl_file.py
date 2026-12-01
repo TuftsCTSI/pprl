@@ -630,6 +630,8 @@ def written(tmp_path_factory: pytest.TempPathFactory) -> list[Path]:
     return sorted(root.rglob("*.pprl"))
 
 
+# One worker runs these, so it writes the project's files once.
+@pytest.mark.xdist_group("round_trip")
 class TestRoundTrip:
     """A pprl file reads back as it was written."""
 
