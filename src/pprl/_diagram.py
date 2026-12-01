@@ -2,15 +2,17 @@
 
 process.yml lists the steps of a project in order, and a step's number is
 its place in the list. The diagram has one lane for each role (the
-coordinator, each site participant and the integration agent) and one row
-for each step, read from top to bottom:
+coordinator, each site participant, the link agent, the merge agent and the
+recipient) and one row for each step, read from top to bottom:
 
 - a pprl command is a pill with a dashed outline in each lane that runs it,
   and any other action a pill with a solid one;
 - a transfer is an arrow from each role that sends to each role that
-  receives, thick for a channel and thin for email, with its text on the
-  arrow, in a gap left in the line. A step with two arrows has one label,
-  on both lines, at the senders' end of the stretch they share.
+  receives, thick for a secure channel and thin for encrypted email, each
+  in its own colour, with its text on the arrow, in a gap left in the line.
+  A step with several arrows has one label, on all their lines, at the
+  senders' end of the stretch they share. An arrow hops over each lane it
+  passes that has no part in its step.
 
 The README shows the diagram as a file of its own, ``docs/process.svg``. A
 guide shows it inline, with its own role's lane highlighted and every row
@@ -18,55 +20,69 @@ that doesn't involve that role faded.
 """
 
 import html
+import re
 from functools import cache
 from pathlib import Path
 
 from ._io import load_yaml
 
 PROCESS_FILE = Path(__file__).parent / "process.yml"
-ROLES = ("coordinator", "site", "integration")
+ROLES = ("coordinator", "site", "link", "merge", "recipient")
 KINDS = ("command", "action", "transfer")
 METHODS = ("email", "channel")
 # How each lane is headed, and how a step's description names its role.
 LANE_NAMES = {
     "coordinator": "Coordinator",
     "site": "Site participant",
-    "integration": "Integration agent",
+    "link": "Link agent",
+    "merge": "Merge agent",
+    "recipient": "Recipient",
 }
 ROLE_WORDS = {
     "coordinator": "the coordinator",
     "site": "each site participant",
-    "integration": "the integration agent",
+    "link": "the link agent",
+    "merge": "the merge agent",
+    "recipient": "the recipient",
 }
-METHOD_WORDS = {"email": "by email", "channel": "through the pair's channel"}
+METHOD_WORDS = {
+    "email": "by encrypted email",
+    "channel": "through the pair's secure channel",
+}
 
 # The layout, in the view box's units.
-WIDTH = 680
-LANE_X = {"coordinator": 110, "site": 340, "integration": 570}
+WIDTH = 950
+LANE_X = {"coordinator": 140, "site": 318, "link": 496, "merge": 674, "recipient": 852}
 # The widest that any pill or label may be: the distance between two lanes.
-LANE_WIDTH = 230
+LANE_WIDTH = 178
 HEADER_WIDTH, HEADER_HEIGHT = 160, 32
 HEADER_TOP = 2
 ROWS_TOP = 42
-ROW = 24
+ROW = 30
 PILL_HEIGHT = 18
 PILL_PADDING = 8
-NUMBER_X = 20
-BRACKET_LEFT = 26
+# The centre of the column of step numbers, under its heading
+NUMBER_X = 28
 KEY_HEIGHT = 38
 FONT_SIZE = 11
 # An estimate of the width of a character at FONT_SIZE, on the wide side.
 CHAR_WIDTH = 0.6 * FONT_SIZE
-# How far an arrow's line stops short of a lane, and how far a shared label
-# is from the senders' end of the arrows.
+# How far an arrow's line stops short of a lane, how far a shared label is
+# from the senders' end of the arrows, and how far the arrows of a step
+# with several keep from the top and bottom of its row.
 ARROW_INSET = 3
 LABEL_OFFSET = 14
 LABEL_PADDING = 5
-# The length and half width of an arrowhead, and the line's width.
-HEADS = {"email": (8, 4), "channel": (11, 6.5)}
-STROKES = {"email": 1.5, "channel": 4}
+ARROWS_MARGIN = 5
+# The length and half width of an arrowhead, the line's width, and the half
+# width and height of the hop it makes over a lane it passes.
+HEADS = {"email": (9, 3.5), "channel": (14, 8.5)}
+STROKES = {"email": 2.25, "channel": 6.5}
+HOPS = {"email": (7, 5), "channel": (12, 8)}
 # The diagram's colours, light and dark. A guide's page defines them, and
-# the README's file defines them for itself.
+# follows the reader's light or dark setting. The README's file defines
+# only the light ones, on a white background of its own, so that every
+# viewer shows it the same.
 COLOURS = {
     "light": {
         "--text": "#1d1d1f",
@@ -74,7 +90,9 @@ COLOURS = {
         "--background": "#ffffff",
         "--accent": "#2b5a9e",
         "--transfer": "#1f6aa5",
+        "--email": "#2a7f62",
         "--command": "#7a3d99",
+        "--command-fill": "#f3e9f8",
         "--shade": "#f0f0f4",
     },
     "dark": {
@@ -83,33 +101,35 @@ COLOURS = {
         "--background": "#17171a",
         "--accent": "#8fb4ec",
         "--transfer": "#7fb2ea",
+        "--email": "#72cfa9",
         "--command": "#d3a4f0",
+        "--command-fill": "#33253d",
         "--shade": "#232329",
     },
 }
 _RULES = """\
-.pprl-process { width: 100%; height: auto; max-width: 680px; }
+.pprl-process { width: 100%; height: auto; max-width: 950px; }
 .pprl-process text { font: 11px system-ui, sans-serif; fill: var(--text); }
 .pprl-process .band.shaded { fill: var(--shade); }
 .pprl-process .band { fill: none; }
-.pprl-process .number { fill: var(--muted); text-anchor: end; }
-.pprl-process .bracket-name { fill: var(--muted); font-style: italic; }
+.pprl-process .number, .pprl-process .number-heading {
+  font-size: 12px; font-weight: 600; text-anchor: middle;
+}
 .pprl-process .lane rect { fill: none; stroke: var(--text); stroke-width: 1; }
 .pprl-process .lane text { font-size: 12px; font-weight: 600; text-anchor: middle; }
 .pprl-process .lane.own rect { fill: var(--accent); stroke-width: 3; }
 .pprl-process .lane.own text { fill: var(--background); }
 .pprl-process .lifeline { stroke: var(--muted); stroke-width: 1; }
 .pprl-process .lifeline.own { stroke: var(--text); stroke-width: 3; }
-.pprl-process .pill rect { fill: none; stroke: var(--command); stroke-width: 1.5; }
-.pprl-process .pill.command rect { stroke-dasharray: 4 3; }
-.pprl-process .pill text, .pprl-process .label, .pprl-process .bracket-name {
-  text-anchor: middle;
-}
-.pprl-process .arrow line { stroke: var(--transfer); }
+.pprl-process .pill rect { fill: var(--background); stroke: var(--command); }
+.pprl-process .pill rect { stroke-width: 1.5; }
+.pprl-process .pill.command rect { fill: var(--command-fill); stroke-dasharray: 4 3; }
+.pprl-process .pill text, .pprl-process .label { text-anchor: middle; }
+.pprl-process .arrow line, .pprl-process .arrow path { stroke: var(--transfer); }
+.pprl-process .arrow path { fill: none; }
 .pprl-process .arrow polygon { fill: var(--transfer); }
-.pprl-process .bracket {
-  fill: none; stroke: var(--muted); stroke-width: 1; stroke-dasharray: 6 4;
-}
+.pprl-process .email line, .pprl-process .email path { stroke: var(--email); }
+.pprl-process .email polygon { fill: var(--email); }
 .pprl-process .faded { opacity: 0.2; }"""
 
 
@@ -135,7 +155,7 @@ def step_roles(step: dict) -> list[str]:
     """List every role that runs a step, sends in it or receives in it.
 
     >>> step_roles(steps()[3])
-    ['coordinator', 'site', 'integration']
+    ['coordinator', 'site', 'link', 'merge']
     """
     named = step.get("roles", []) + step.get("from", []) + step.get("to", [])
     return [role for role in ROLES if role in named]
@@ -177,6 +197,44 @@ def _lanes_used(step: dict) -> set[str]:
     return {r for r, x in LANE_X.items() if min(xs) <= x <= max(xs)}
 
 
+def passed_lanes(step: dict, sender: str, receiver: str) -> list[str]:
+    """List the lanes that an arrow passes over, which have no part in its step.
+
+    >>> tables = next(s for s in steps() if s["name"] == "tables")
+    >>> passed_lanes(tables, "site", "merge")
+    ['link']
+    """
+    low, high = sorted((LANE_X[sender], LANE_X[receiver]))
+    return [
+        role
+        for role in ROLES
+        if low < LANE_X[role] < high and role not in step_roles(step)
+    ]
+
+
+def _line(low: float, high: float, y: float, hops: list[float], size: tuple) -> str:
+    """Return the path of a line from ``low`` to ``high``, with a hop over each lane.
+
+    A hop is a smooth hump, level where it meets the line, so that a thick
+    line hops as cleanly as a thin one.
+    """
+    half, height = size
+    top, quarter = y - height, half / 2
+
+    def point(x: float, at: float) -> str:
+        return f"{_n(x)} {_n(at)}"
+
+    d = [f"M {point(low, y)}"]
+    for x in sorted(h for h in hops if low < h < high):
+        d += [
+            f"L {point(x - half, y)}",
+            f"C {point(x - quarter, y)} {point(x - quarter, top)} {point(x, top)}",
+            f"C {point(x + quarter, top)} {point(x + quarter, y)} {point(x + half, y)}",
+        ]
+    d.append(f"L {point(high, y)}")
+    return " ".join(d)
+
+
 def _pill(role: str, text: str, kind: str, top: float) -> str:
     width = pill_width(text)
     x = LANE_X[role]
@@ -189,48 +247,57 @@ def _pill(role: str, text: str, kind: str, top: float) -> str:
 
 
 def _transfer(step: dict, top: float) -> list[str]:
-    """Draw a transfer's arrows, shortest first, and its one label."""
+    """Draw a transfer's arrows and its one label.
+
+    The arrows are spread evenly down the row, with the arrow at the
+    rightmost lane on top when they run right to left, and at the leftmost
+    when they run left to right. A single arrow's label is in
+    the gap next to its receiver's lane, even if the arrow passes over
+    other lanes.
+    """
     method = step["method"]
     pairs = sorted(
         ((f, t) for f in step["from"] for t in step["to"]),
         key=lambda pair: abs(LANE_X[pair[1]] - LANE_X[pair[0]]),
     )
-    ys = [top + ROW / 2] if len(pairs) == 1 else [top + 7, top + ROW - 7]
-    spans = [sorted((LANE_X[f], LANE_X[t])) for f, t in pairs]
-    shared = (max(s[0] for s in spans), min(s[1] for s in spans))
+    if LANE_X[pairs[0][1]] < LANE_X[pairs[0][0]]:
+        pairs.reverse()
+    if len(pairs) == 1:
+        ys = [top + ROW / 2]
+    else:
+        first, last = top + ARROWS_MARGIN, top + ROW - ARROWS_MARGIN
+        spacing = (last - first) / (len(pairs) - 1)
+        ys = [first + n * spacing for n in range(len(pairs))]
     direction = 1 if LANE_X[pairs[0][1]] > LANE_X[pairs[0][0]] else -1
     half = label_gap(step["text"]) / 2
     if len(pairs) == 1:
-        if shared[1] - shared[0] > LANE_WIDTH:
-            # Across the site's lane: over the gap between the site and the agent
-            middle = (LANE_X["site"] + LANE_X["integration"]) / 2
-        else:
-            middle = sum(shared) / 2
+        middle = LANE_X[pairs[0][1]] - direction * LANE_WIDTH / 2
     else:
+        spans = [sorted((LANE_X[f], LANE_X[t])) for f, t in pairs]
+        shared = (max(s[0] for s in spans), min(s[1] for s in spans))
         start = shared[0] if direction == 1 else shared[1]
         middle = start + direction * (LABEL_OFFSET + half)
-    gap = (middle - half, middle + half)
     length, width = HEADS[method]
+    stroke = STROKES[method]
     parts = []
     for (sender, receiver), y in zip(pairs, ys, strict=True):
         start = LANE_X[sender] + direction * ARROW_INSET
         tip = LANE_X[receiver] - direction * ARROW_INSET
         end = tip - direction * length
         low, high = sorted((start, end))
-        lines = "".join(
-            f'<line x1="{_n(a)}" y1="{_n(y)}" x2="{_n(b)}" y2="{_n(y)}" '
-            f'stroke-width="{STROKES[method]:g}"/>'
-            for a, b in ((low, gap[0]), (gap[1], high))
+        hops = [LANE_X[role] for role in passed_lanes(step, sender, receiver)]
+        paths = "".join(
+            f'<path d="{_line(a, b, y, hops, HOPS[method])}" '
+            f'stroke-width="{stroke:g}"/>'
+            for a, b in ((low, middle - half), (middle + half, high))
         )
         head = f"{_n(tip)},{_n(y)} {_n(end)},{_n(y - width)} {_n(end)},{_n(y + width)}"
         parts.append(
             f'<g class="arrow {method}" data-from="{sender}" data-to="{receiver}">'
-            f'{lines}<polygon points="{head}"/></g>'
+            f'{paths}<polygon points="{head}"/></g>'
         )
-    parts.append(
-        f'<text class="label" x="{_n(middle)}" y="{_n(top + ROW / 2 + 4)}">'
-        f"{_e(step['text'])}</text>"
-    )
+    label = f'x="{_n(middle)}" y="{_n(top + ROW / 2 + 4)}"'
+    parts.append(f'<text class="label" {label}>{_e(step["text"])}</text>')
     return parts
 
 
@@ -246,8 +313,6 @@ def _description(number: int, step: dict) -> str:
     else:
         who = " and ".join(ROLE_WORDS[r] for r in step["roles"])
         text = f"{who[0].upper()}{who[1:]}: {step['text']}"
-    if step.get("recipients_only"):
-        text += " (recipient sites only)"
     return f"{number}. {text}."
 
 
@@ -273,38 +338,14 @@ def _lifelines(highlight: str | None, rows_bottom: float) -> list[str]:
     return parts
 
 
-def _bracket(faded: set[int]) -> list[str]:
-    """Draw the dashed box around the recipient-only steps, named in the agent's lane.
-
-    The name goes on the first of its rows after the first where the
-    agent's lane is empty.
-    """
-    rows = [i for i, s in enumerate(steps()) if s.get("recipients_only")]
-    if not rows:
-        return []
-    top, bottom = _row_top(rows[0]), _row_top(rows[-1]) + ROW
-    named = next(i for i in rows[1:] if "integration" not in _lanes_used(steps()[i]))
-    fade = ' class="faded"' if set(rows) <= faded else ""
-    return [
-        (
-            f"<g{fade}>"
-            f'<rect class="bracket" x="{BRACKET_LEFT}" y="{_n(top + 1)}" '
-            f'width="{WIDTH - BRACKET_LEFT - 4}" height="{_n(bottom - top - 2)}" '
-            'rx="6"/>'
-            f'<text class="bracket-name" x="{LANE_X["integration"]}" '
-            f'y="{_n(_row_top(named) + ROW / 2 + 4)}">Recipient sites only</text></g>'
-        )
-    ]
-
-
 def _key(top: float) -> list[str]:
-    """Draw the key: channel, email, pprl command and other action."""
+    """Draw the key: secure channel, encrypted email, pprl command and other action."""
     y = top + KEY_HEIGHT / 2
     parts = []
     for n, (kind, name) in enumerate(
         (
-            ("channel", "Channel"),
-            ("email", "Email"),
+            ("channel", "Secure channel"),
+            ("email", "Encrypted email"),
             ("command", "pprl command"),
             ("action", "Other action"),
         )
@@ -325,26 +366,23 @@ def _key(top: float) -> list[str]:
 
 
 def _style(*, standalone: bool) -> str:
-    """Return the diagram's style, with its colours if it stands alone."""
+    """Return the diagram's style: with its light colours if it stands alone.
+
+    A diagram that stands alone has each colour written in place of its
+    variable, since some viewers, such as those built on librsvg, don't
+    read CSS variables.
+    """
     if not standalone:
         return _RULES
-
-    def variables(scheme: str) -> str:
-        return " ".join(f"{k}: {v};" for k, v in COLOURS[scheme].items())
-
-    return (
-        f"svg {{ {variables('light')} }}\n"
-        "@media (prefers-color-scheme: dark) {\n"
-        f"  svg {{ {variables('dark')} }}\n"
-        "}\n" + _RULES
-    )
+    rules = ".pprl-process .backdrop { fill: var(--background); }\n" + _RULES
+    light = COLOURS["light"]
+    return re.sub(r"var\((--[a-z-]+)\)", lambda m: light[m.group(1)], rules)
 
 
-def faded_steps(highlight: str | None, *, recipient: bool = True) -> set[int]:
+def faded_steps(highlight: str | None) -> set[int]:
     """Return the numbers of the steps a role's diagram fades.
 
-    These are the steps that don't involve the role, and in a site that
-    isn't a recipient, the recipient-only steps too.
+    These are the steps that don't involve the role.
 
     >>> sorted(faded_steps("coordinator"))[:4]
     [5, 9, 10, 11]
@@ -357,21 +395,17 @@ def faded_steps(highlight: str | None, *, recipient: bool = True) -> set[int]:
         number
         for number, step in enumerate(steps(), 1)
         if highlight not in step_roles(step)
-        or (highlight == "site" and not recipient and step.get("recipients_only"))
     }
 
 
-def draw(
-    highlight: str | None = None, *, recipient: bool = True, standalone: bool = False
-) -> str:
+def draw(highlight: str | None = None, *, standalone: bool = False) -> str:
     """Draw the process as SVG, with ``highlight``'s lane highlighted.
 
-    ``recipient`` says whether a site is a recipient: if not, a site's
-    diagram fades the recipient-only steps too. A ``standalone`` diagram is
-    a file of its own, with its colours, light and dark.
+    A ``standalone`` diagram is a file of its own, in its light colours, on
+    a white background.
     """
     all_steps = steps()
-    faded = faded_steps(highlight, recipient=recipient)
+    faded = faded_steps(highlight)
     rows_bottom = _row_top(len(all_steps))
     height = rows_bottom + KEY_HEIGHT
     size = f' width="{WIDTH}" height="{_n(height)}"' if standalone else ""
@@ -389,6 +423,15 @@ def draw(
         f'<desc id="process-desc">{_e(desc)}</desc>',
         f"<style>\n{_style(standalone=standalone)}\n</style>",
     ]
+    if standalone:
+        parts.append(
+            f'<rect class="backdrop" x="0" y="0" width="{WIDTH}" '
+            f'height="{_n(height)}"/>'
+        )
+    parts.append(
+        f'<text class="number-heading" x="{NUMBER_X}" '
+        f'y="{HEADER_TOP + HEADER_HEIGHT // 2 + 4}">Step</text>'
+    )
     for role, x in LANE_X.items():
         own = " own" if role == highlight else ""
         parts.append(
@@ -407,7 +450,6 @@ def draw(
         )
     parts.append("</g>")
     parts += _lifelines(highlight, rows_bottom)
-    parts += _bracket({n - 1 for n in faded})
     for index, step in enumerate(all_steps):
         number = index + 1
         top = _row_top(index)

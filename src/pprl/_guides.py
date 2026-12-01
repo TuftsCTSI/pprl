@@ -579,7 +579,7 @@ def _values(
             f"install, write to {_person(contact)}."
         ),
         "may_open": "",
-        "diagram": draw(role, recipient=recipient),
+        "diagram": draw(role),
         "before_diagram": _e(before()),
         **_channel_values(role, site, project, contacts),
     }

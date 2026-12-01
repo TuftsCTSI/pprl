@@ -20,6 +20,7 @@ from pprl._diagram import (
     ROLES,
     draw,
     label_gap,
+    passed_lanes,
     pill_width,
     step_roles,
     steps,
@@ -80,25 +81,38 @@ def _method(arrow: ET.Element) -> str:
     return next(c for c in _classes(arrow) if c in METHODS)
 
 
-def _guide_diagrams() -> dict[str, tuple[str, bool, ET.Element]]:
-    """Return each example guide's diagram, its role, and if it is a recipient's."""
+def _guide_diagrams() -> dict[str, tuple[str, ET.Element]]:
+    """Return each example guide's diagram, with its role."""
     project = read_config(EXAMPLES / PROJECT_FILE)
     found = {}
     for name, page in render_examples(RELEASE).items():
         svg = re.search(r"<svg .*?</svg>", page, re.DOTALL)
         assert svg, f"{name} holds no diagram"
         role = name.removesuffix(".guide.html")
-        site = role if role in project["sites"] else None
-        recipient = site in project["recipients"]
-        found[name] = ("site" if site else role, recipient, _parsed(svg.group()))
+        found[name] = (
+            "site" if role in project["sites"] else role,
+            _parsed(svg.group()),
+        )
     return found
 
 
 @pytest.fixture(name="diagrams", scope="module")
-def _diagrams() -> dict[str, tuple[str | None, bool, ET.Element]]:
+def _diagrams() -> dict[str, tuple[str | None, ET.Element]]:
     """Draw the README's diagram, and render every example guide's, by where shown."""
     readme = _parsed(draw(standalone=True))
-    return {"README": (None, True, readme), **_guide_diagrams()}
+    return {"README": (None, readme), **_guide_diagrams()}
+
+
+def _path(path: ET.Element) -> tuple[float, float, list[float]]:
+    """Read a transfer's path: where it starts and ends, and where it hops.
+
+    A path is drawn from left to right with M, L and C commands. Each hop
+    is two C commands, the first ending at the top of the hump.
+    """
+    commands = re.findall(r"([MLC])([^MLC]*)", _attr(path, "d"))
+    ends = [[float(v) for v in values.split()][-2] for _, values in commands]
+    curves = [x for (letter, _), x in zip(commands, ends, strict=True) if letter == "C"]
+    return ends[0], ends[-1], curves[::2]
 
 
 def _rows(svg: ET.Element) -> list[ET.Element]:
@@ -122,7 +136,7 @@ class TestProcess:
                 assert not set(step["from"]) & set(step["to"]), name
             else:
                 expected = {"name", "kind", "text", "roles"}
-            assert set(step) - {"recipients_only"} == expected, name
+            assert set(step) == expected, name
             assert step_roles(step), f"{name} involves no role"
             assert all(r in ROLES for r in step.get("roles", [])), name
             assert all(r in ROLES for r in step.get("from", [])), name
@@ -162,12 +176,6 @@ class TestProcess:
             own = [n for n, c in _commands.COMMANDS.items() if c.role == role]
             assert [c for c in commands if c in own] == own, f"{role} runs {own}"
 
-    def test_recipient_steps_together(self) -> None:
-        """The recipient-only steps come one after another."""
-        numbers = [n for n, s in enumerate(steps(), 1) if s.get("recipients_only")]
-        assert numbers, "No step is for recipients only"
-        assert numbers == list(range(numbers[0], numbers[-1] + 1)), numbers
-
     def test_fits_lanes(self) -> None:
         """Every pill and label fits within a lane's width."""
         for step in steps():
@@ -194,7 +202,7 @@ class TestDiagram:
 
     def test_described(self, diagrams: dict) -> None:
         """Each diagram is an image, with a title, and a desc that names every step."""
-        for where, (_, _, svg) in diagrams.items():
+        for where, (_, svg) in diagrams.items():
             assert svg.get("role") == "img", where
             title, desc = svg.find(_tag("title")), svg.find(_tag("desc"))
             assert title is not None, f"{where} has no title"
@@ -208,7 +216,7 @@ class TestDiagram:
 
     def test_rows(self, diagrams: dict) -> None:
         """The rows are numbered 1 to N in order, one to a row, all one height."""
-        for where, (_, _, svg) in diagrams.items():
+        for where, (_, svg) in diagrams.items():
             rows = _rows(svg)
             numbers = [
                 next(t.text for t in row.iter(_tag("text")) if "number" in _classes(t))
@@ -224,75 +232,66 @@ class TestDiagram:
 
     def test_lanes(self, diagrams: dict) -> None:
         """Each guide highlights its own role's lane, and the README none."""
-        for where, (role, _, svg) in diagrams.items():
+        for where, (role, svg) in diagrams.items():
             lanes = [g for g in svg.iter(_tag("g")) if "lane" in _classes(g)]
             assert [g.get("data-role") for g in lanes] == list(ROLES), where
             own = [g.get("data-role") for g in lanes if "own" in _classes(g)]
             assert own == ([role] if role else []), f"{where} highlights {own}"
 
     def test_faded(self, diagrams: dict) -> None:
-        """A guide fades exactly the rows that don't involve its role.
-
-        A site that isn't a recipient fades the recipient-only rows too.
-        """
-        for where, (role, recipient, svg) in diagrams.items():
+        """A guide fades exactly the rows that don't involve its role."""
+        for where, (role, svg) in diagrams.items():
             faded = [r.get("data-step") for r in _rows(svg) if "faded" in _classes(r)]
             expected = [
                 str(n)
                 for n, step in enumerate(steps(), 1)
-                if role is not None
-                and (
-                    role not in step_roles(step)
-                    or (
-                        role == "site" and not recipient and step.get("recipients_only")
-                    )
-                )
+                if role is not None and role not in step_roles(step)
             ]
             assert faded == expected, f"{where} fades {faded}"
-        site_b = diagrams["site_b.guide.html"]
-        assert not site_b[1], "The example's site_b is not a recipient"
 
     def test_arrows(self, diagrams: dict) -> None:
         """Each arrow runs from a lane that sends to just before one that receives.
 
         Each arrow's line has one gap, which holds its step's label, and
-        each step has one label.
+        each step has one label. The line hops over each lane it passes
+        that has no part in its step.
         """
-        _, _, svg = diagrams["README"]
+        _, svg = diagrams["README"]
         for row, step in zip(_rows(svg), steps(), strict=True):
             arrows = [g for g in row.iter(_tag("g")) if "arrow" in _classes(g)]
             labels = [t for t in row.iter(_tag("text")) if "label" in _classes(t)]
+            name = step["name"]
             if step["kind"] != "transfer":
-                assert not arrows, step["name"]
-                assert not labels, step["name"]
+                assert not arrows, name
+                assert not labels, name
                 continue
-            assert len(arrows) == len(step["from"]) * len(step["to"]), step["name"]
-            assert [t.text for t in labels] == [step["text"]], step["name"]
+            assert len(arrows) == len(step["from"]) * len(step["to"]), name
+            assert [t.text for t in labels] == [step["text"]], name
             middle = _number(labels[0], "x")
             half = text_width(step["text"]) / 2
             for arrow in arrows:
                 sender, receiver = _attr(arrow, "data-from"), _attr(arrow, "data-to")
-                assert sender in step["from"], step["name"]
-                assert receiver in step["to"], step["name"]
-                assert _method(arrow) == step["method"], step["name"]
-                lines = sorted(
-                    sorted((_number(line, "x1"), _number(line, "x2")))
-                    for line in arrow.iter(_tag("line"))
-                )
-                assert len(lines) == 2, step["name"]
-                (left, gap_start), (gap_end, right) = lines
+                assert sender in step["from"], name
+                assert receiver in step["to"], name
+                assert _method(arrow) == step["method"], name
+                pieces = sorted(_path(p) for p in arrow.iter(_tag("path")))
+                assert len(pieces) == 2, name
+                (left, gap_start, _), (gap_end, right, _) = pieces
+                assert left < gap_start <= middle - half, name
+                assert middle + half <= gap_end < right, name
+                hops = sorted(x for piece in pieces for x in piece[2])
+                passed = passed_lanes(step, sender, receiver)
+                assert hops == sorted(LANE_X[r] for r in passed), name
                 direction = 1 if LANE_X[receiver] > LANE_X[sender] else -1
                 start = left if direction == 1 else right
-                assert abs(start - LANE_X[sender]) <= _diagram.ARROW_INSET, step["name"]
+                assert abs(start - LANE_X[sender]) <= _diagram.ARROW_INSET, name
                 points = _attr(_child(arrow, "polygon"), "points").split()
                 tip = float(points[0].split(",")[0])
-                assert (LANE_X[receiver] - tip) * direction > 0, step["name"]
-                assert left < gap_start <= middle - half, step["name"]
-                assert middle + half <= gap_end < right, step["name"]
+                assert (LANE_X[receiver] - tip) * direction > 0, name
 
     def test_pills_fit(self, diagrams: dict) -> None:
         """Every pill sits in its lane, within the lane's width."""
-        _, _, svg = diagrams["README"]
+        _, svg = diagrams["README"]
         for row, step in zip(_rows(svg), steps(), strict=True):
             pills = [g for g in row.iter(_tag("g")) if "pill" in _classes(g)]
             if step["kind"] == "transfer":

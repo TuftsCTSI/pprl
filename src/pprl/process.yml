@@ -8,9 +8,8 @@
 #   action    anything else that a role does as a step of its own
 #   transfer  a file or a message sent from each role in "from" to each
 #             role in "to", by email or through the pair's channel
-# Roles are coordinator, site (each site participant) and integration (the
-# integration agent). A step that only a recipient site takes part in has
-# recipients_only: true.
+# Roles are coordinator, site (each site participant), link (the link
+# agent), merge (the merge agent) and recipient.
 
 # The sentence shown just before the diagram, in the README and the guides
 before: "Before the first step, each pair's channel is set up and tested."
@@ -22,13 +21,13 @@ steps:
   - name: send_bundles
     kind: transfer
     from: [coordinator]
-    to: [site, integration]
+    to: [site, link, merge, recipient]
     method: email
     text: Bundle and guide
-  - {name: init, kind: command, roles: [site, integration], text: pprl init}
+  - {name: init, kind: command, roles: [site, link, merge, recipient], text: pprl init}
   - name: public_key
     kind: transfer
-    from: [site]
+    from: [site, link, merge, recipient]
     to: [coordinator]
     method: email
     text: Public key
@@ -39,24 +38,27 @@ steps:
     to: [site]
     method: email
     text: Secret file
-  - {name: export_tables, kind: action, roles: [site], text: Data team exports tables}
+  - name: key_file
+    kind: transfer
+    from: [coordinator]
+    to: [merge, recipient]
+    method: email
+    text: Key file
+  - {name: export_tables, kind: action, roles: [site], text: Export tables}
   - {name: select, kind: command, roles: [site], text: pprl select}
-  - name: export_patients
-    kind: action
-    roles: [site]
-    text: Data team exports patient file
+  - {name: export_patients, kind: action, roles: [site], text: Export identifiers}
   - {name: clean, kind: command, roles: [site], text: pprl clean}
   - {name: hash, kind: command, roles: [site], text: pprl hash}
   - name: hashes
     kind: transfer
     from: [site]
-    to: [integration]
+    to: [link]
     method: channel
     text: Hashes
-  - {name: link, kind: command, roles: [integration], text: pprl link}
+  - {name: link, kind: command, roles: [link], text: pprl link}
   - name: linkage
     kind: transfer
-    from: [integration]
+    from: [link]
     to: [site]
     method: channel
     text: Linkage file
@@ -64,44 +66,34 @@ steps:
   - name: tables
     kind: transfer
     from: [site]
-    to: [integration]
+    to: [merge]
     method: channel
     text: Tables
-  - {name: merge, kind: command, roles: [integration], text: pprl merge}
+  - {name: merge, kind: command, roles: [merge], text: pprl merge}
   - name: merged
     kind: transfer
-    from: [integration]
-    to: [site]
+    from: [merge]
+    to: [recipient]
     method: channel
     text: Merged dataset
-    recipients_only: true
-  - name: unpack
-    kind: command
-    roles: [site]
-    text: pprl unpack
-    recipients_only: true
-  - name: store
-    kind: action
-    roles: [site]
-    text: Move dataset to approved storage
-    recipients_only: true
+  - {name: unpack, kind: command, roles: [recipient], text: pprl unpack}
+  - {name: store, kind: action, roles: [recipient], text: Move to approved storage}
   - name: confirmation
     kind: transfer
-    from: [site]
+    from: [recipient]
     to: [coordinator]
     method: email
     text: Confirmation
-    recipients_only: true
   - name: end
     kind: transfer
     from: [coordinator]
-    to: [site, integration]
+    to: [site, link, merge, recipient]
     method: email
     text: Signal to wrap up
-  - {name: destroy, kind: command, roles: [site, integration], text: pprl destroy}
+  - {name: destroy, kind: command, roles: [site, link, merge, recipient], text: pprl destroy}
   - name: receipts
     kind: transfer
-    from: [site, integration]
+    from: [site, link, merge, recipient]
     to: [coordinator]
     method: email
     text: Receipt
