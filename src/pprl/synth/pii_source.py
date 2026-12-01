@@ -9,13 +9,15 @@ provides the same three functions with the same meaning:
 - ``draw_name(seed)``: a first and last name
 - ``draw_address(seed)``: a city, state and ZIP code
 
-Names and addresses come from Mimesis (US English locale). Each draw uses a
-new provider seeded from the scenario seed,
-so nothing depends on global random state. The output is fixed by the
-pinned Mimesis version.
+Names and addresses come from Mimesis (US English locale). Each draw reseeds
+the provider from the scenario seed, so nothing depends on global random
+state or on earlier draws. There is one provider of each kind, since reading
+its data takes far longer than a draw. The output is fixed by the pinned
+Mimesis version.
 """
 
 import calendar
+import functools
 from datetime import date
 from typing import TYPE_CHECKING
 
@@ -45,9 +47,22 @@ def draw_birth_date(
     return date(year, month, day)
 
 
+@functools.cache
+def _person() -> Person:
+    """Return the name provider, made the first time a name is drawn."""
+    return Person(Locale.EN)
+
+
+@functools.cache
+def _address() -> Address:
+    """Return the address provider, made the first time an address is drawn."""
+    return Address(Locale.EN)
+
+
 def draw_name(seed: int) -> tuple[str, str]:
     """Draw a first and last name."""
-    person = Person(Locale.EN, seed=seed)
+    person = _person()
+    person.reseed(seed)
     return person.first_name(), person.last_name()
 
 
@@ -56,5 +71,6 @@ def draw_address(seed: int) -> tuple[str, str, str]:
 
     The three are drawn independently, so they don't agree with each other.
     """
-    address = Address(Locale.EN, seed=seed)
+    address = _address()
+    address.reseed(seed)
     return address.city(), address.state(abbr=True), address.zip_code()
