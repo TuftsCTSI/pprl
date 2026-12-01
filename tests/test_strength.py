@@ -591,6 +591,7 @@ class TestSameSecret:
         assert _quality.same_secret(correlation), correlation
         assert correlation < self._correlation(cleaned, {}), correlation
 
+    @pytest.mark.extended
     @pytest.mark.parametrize("xor_folds", [1, 2, 3])
     def test_folded(self, cleaned: Path, xor_folds: int) -> None:
         """With folds and new weights, the check still tells one secret from two."""
