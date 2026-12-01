@@ -223,14 +223,17 @@ def _tracked_files() -> list[str]:
 # writes), and the OMOP CDM files (copied unchanged from their source).
 _WHITESPACE_SKIPPED = ("*.py", "*.csv", "tests/expected/*", "src/pprl/synth/cdm/*")
 
+# The tracked text files whose format requires tabs.
+_TABS_ALLOWED = ("Makefile",)
+
 
 def text_layout_problems() -> list[str]:
     r"""Find whitespace and encoding faults in the tracked text files.
 
     Each file must be UTF-8 without a byte order mark, have \n line endings,
-    no trailing spaces or tabs, no tabs at all, and end with a single \n (an
-    empty file is allowed). Each problem is reported as "file:line: fault", or
-    "file: fault" for the whole file.
+    no trailing spaces or tabs, no tabs at all (but in _TABS_ALLOWED), and end
+    with a single \n (an empty file is allowed). Each problem is reported as
+    "file:line: fault", or "file: fault" for the whole file.
     """
     problems = []
     for name in _tracked_files():
@@ -263,7 +266,7 @@ def _layout_faults(name: str, text: str) -> Iterator[str]:
             yield f"{name}:{number}: carriage return"
         if content != content.rstrip(" \t"):
             yield f"{name}:{number}: trailing whitespace"
-        if "\t" in content.rstrip(" \t"):
+        if "\t" in content.rstrip(" \t") and name not in _TABS_ALLOWED:
             yield f"{name}:{number}: tab"
 
 
@@ -543,9 +546,9 @@ class TestMaintainability:
         r"""The tracked text files that ruff does not format are tidy.
 
         Each is UTF-8 with no byte order mark, has \n line endings, no
-        trailing whitespace and no tabs, and ends with one newline. Python,
-        CSV data, stored outputs and the OMOP CDM files are left out (see
-        _WHITESPACE_SKIPPED).
+        trailing whitespace and no tabs (but in _TABS_ALLOWED), and ends with
+        one newline. Python, CSV data, stored outputs and the OMOP CDM files
+        are left out (see _WHITESPACE_SKIPPED).
         """
         problems = text_layout_problems()
         assert not problems, "Untidy text files:\n" + "\n".join(
