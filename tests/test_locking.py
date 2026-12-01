@@ -556,26 +556,7 @@ def _pack_refused(folder: Path, says: Message) -> str:
 
 
 class TestPack:
-    """The site's public key, which pprl pack writes into its tables file."""
-
-    def test_public_key_in_tables(self, tmp_path: Path) -> None:
-        """The tables file holds the site's public key, and not its private key.
-
-        The key is the one in the public key file that init wrote.
-        """
-        _ready_to_pack(tmp_path)
-        rc, output = run_in(tmp_path, ["pack"])
-        assert rc == 0, output
-        packed = tmp_path / "outbox" / "merge" / "site_a.tables.pprl"
-        tables = _pprl_file.read(packed)
-        public = tmp_path / "outbox" / "coordinator" / "site_a.public_key.pprl"
-        assert (
-            tables.members[Member.PUBLIC_KEY]
-            == _pprl_file.read(public).members[Member.KEY]
-        )
-        private = _pprl_file.read(tmp_path / "site_a.private_key.pprl")
-        assert private.members[Member.KEY]["private"] not in str(tables.members)
-        assert set(tables.members) == {Member.PUBLIC_KEY, "scores"}
+    """The person keys pprl pack makes, and the private key that unlocks its secret."""
 
     def test_person_keys(self, tmp_path: Path) -> None:
         """A linked person's rows get the same person key at each site.
@@ -614,17 +595,6 @@ class TestPack:
         ]
         assert len(set(others)) == len(others) == 8, "Everyone else apart"
         assert keys["site_a"]["1"] not in others
-
-    def test_key_without_public_key_file(self, tmp_path: Path) -> None:
-        """Pack derives the key from the private key, so the public key file may go."""
-        _ready_to_pack(tmp_path)
-        public = tmp_path / "outbox" / "coordinator" / "site_a.public_key.pprl"
-        expected = _pprl_file.read(public).members[Member.KEY]
-        public.unlink()
-        rc, output = run_in(tmp_path, ["pack"])
-        assert rc == 0, output
-        packed = tmp_path / "outbox" / "merge" / "site_a.tables.pprl"
-        assert _pprl_file.read(packed).members[Member.PUBLIC_KEY] == expected
 
     def test_lost_private_key(self, tmp_path: Path) -> None:
         """Without the private key, pack stops and names the missing file."""

@@ -27,7 +27,6 @@ from pprl._destroy import RECEIPTS, receipt_name
 from pprl._diagram import step_roles
 from pprl._diagram import steps as process_steps
 from pprl._guides import (
-    CHANNELS,
     DEPLOYMENT_FILE,
     GUIDE_ROLES,
     TEMPLATES,
@@ -118,14 +117,8 @@ class _Code(HTMLParser):
 
 
 def _stored_sites(project: dict) -> list[str]:
-    """List the sites whose guides are stored: a recipient site, and one that isn't.
-
-    The example project's first site is a recipient, and its second is not.
-    """
-    first, second = project["sites"][:2]
-    assert first in project["recipients"], "The first site is a recipient"
-    assert second not in project["recipients"], "The second site is not"
-    return [first, second]
+    """List the sites whose guides are stored: the example project's first site."""
+    return project["sites"][:1]
 
 
 def _example() -> tuple[dict, dict]:
@@ -152,33 +145,21 @@ def _known_files(project: dict, role: str, site: str) -> set[str]:
     common.add(f"{RECEIPTS}/{receipt_name(owner_name(role, site), '<date>', 1)}")
     if role == "site":
         files = site_files(site)
-        received = set()
-        if site in project["recipients"]:
-            merged = FILES["merged_folder"].named()
-            received = {
-                files["merged"],
-                merged,
-                *(f"{merged}{t}.csv" for t in tables),
-            }
-        return (
-            common
-            | received
-            | {
-                files["bundle"],
-                files["private_key"],
-                files["secret"],
-                outbox("coordinator", files["public_key"]),
-                PATIENTS,
-                f"{TABLES}/",
-                *(f"{TABLES}/{t}.csv" for t in tables),
-                files["selected"],
-                files["cleaned"],
-                files["set_aside"],
-                files["linkage"],
-                outbox("link", files["hashes"]),
-                outbox("merge", files["tables"]),
-            }
-        )
+        return common | {
+            files["bundle"],
+            files["private_key"],
+            files["secret"],
+            outbox("coordinator", files["public_key"]),
+            PATIENTS,
+            f"{TABLES}/",
+            *(f"{TABLES}/{t}.csv" for t in tables),
+            files["selected"],
+            files["cleaned"],
+            files["set_aside"],
+            files["linkage"],
+            outbox("link", files["hashes"]),
+            outbox("merge", files["tables"]),
+        }
     if role == "link":
         return common | {
             bundle_name(role),
@@ -189,7 +170,7 @@ def _known_files(project: dict, role: str, site: str) -> set[str]:
         return common | {
             bundle_name(role),
             *(site_files(s)["tables"] for s in sites),
-            *(FILES["merged"].written(s) for s in project["recipients"]),
+            FILES["merged"].written(),
         }
     sent = [outbox(s, bundle_name("site", s)) for s in sites]
     sent += [outbox(s, guide_name("site", s)) for s in sites]
@@ -239,8 +220,8 @@ def _command_problems(command: str, role: str) -> str | None:
 def render_examples(release: str) -> dict:
     """Render the example project's guides, keyed by file name.
 
-    Render them the way the stored copies hold them: the guides of a site
-    that is a recipient and of one that isn't, and every other role's.
+    Render them the way the stored copies hold them: the first site's
+    guide, and every other role's.
     """
     project = read_config(EXAMPLES / PROJECT_FILE)
     deployment = read_config(EXAMPLES / DEPLOYMENT_FILE)
@@ -303,7 +284,7 @@ class TestGuides:
                 if name not in guides:
                     problems.append(f"Step {heading}: no {who} guide")
                     continue
-                held = guide_steps(role, recipient=site in project["recipients"])
+                held = guide_steps(role)
                 holding = [
                     letter
                     for letter, numbers in zip(
@@ -340,10 +321,10 @@ class TestGuides:
     @pytest.mark.parametrize("name", list(_example()[1]))
     def test_steps_numbered(self, guides: dict, name: str) -> None:
         """A guide's steps are lettered from A, one for each of its role's steps."""
-        project, roles = _example()
-        role, site = roles[name]
+        _, roles = _example()
+        role, _ = roles[name]
         letters = list(_guide_steps(guides[name]))
-        steps = guide_steps(role, recipient=site in project["recipients"])
+        steps = guide_steps(role)
         expected = list(string.ascii_uppercase[: len(steps)])
         assert letters == expected, f"{name} letters its steps {letters}"
 
@@ -353,21 +334,17 @@ class TestGuides:
 
         Each heading gives the process steps its step holds, and together
         they are every step of process.yml that involves the role, each once,
-        in order. A site that isn't a recipient has no recipient-only step.
+        in order.
         """
-        project, roles = _example()
-        role, site = roles[name]
-        recipient = site in project["recipients"]
+        _, roles = _example()
+        role, _ = roles[name]
         shown = []
         for _, held in _HEADING.findall(guides[name]):
             for part in re.split(r", | and ", held) if held else []:
                 first, _, last = part.partition(" to ")
                 shown += range(int(first), int(last or first) + 1)
         expected = [
-            n
-            for n, step in enumerate(process_steps(), 1)
-            if role in step_roles(step)
-            and (recipient or role != "site" or not step.get("recipients_only"))
+            n for n, step in enumerate(process_steps(), 1) if role in step_roles(step)
         ]
         assert shown == expected, f"{name} holds process steps {shown}"
 
@@ -421,9 +398,8 @@ class TestGuides:
         """Every command and file a guide shows matches the code.
 
         Each command a guide shows can be run by its role, and the role's
-        commands appear in the order the role runs them. Only a recipient
-        site runs pprl unpack. Each file and folder is named the way pprl
-        names it.
+        commands appear in the order the role runs them. Each file and
+        folder is named the way pprl names it.
         """
         project, roles = _example()
         role, site = roles[name]
@@ -445,8 +421,6 @@ class TestGuides:
         commands = [t.split()[1] for k, t in found if k == "command" and " " in t]
         commands = [c for c in commands if c in _commands.COMMANDS]
         own = [c for c, cmd in _commands.COMMANDS.items() if cmd.role == role]
-        if role == "site" and site not in project["recipients"]:
-            own.remove("unpack")
         if role != "coordinator":
             assert list(dict.fromkeys(commands)) == own, f"{role} runs {own}, in order"
 
@@ -456,8 +430,8 @@ class TestGuides:
 
         Each pair is a site participant and an agent: a site's guide lists
         its own with each agent, an agent's lists its own with each site,
-        and the coordinator's lists every pair. The merged dataset goes back
-        through the merge agent's channel with a recipient site only.
+        and the coordinator's lists every pair. No site receives the merged
+        dataset.
         """
         project, roles = _example()
         role, site = roles[name]
@@ -476,5 +450,4 @@ class TestGuides:
             assert contacts[other]["email"] in row, f"{name}: {row}"
             others = set(project["sites"]) - {pair}
             assert not any(contacts[s]["email"] in row for s in others), row
-            merged = agent == "merge" and pair in project["recipients"]
-            assert (CHANNELS["merge"][1] in row) == merged, f"{name}: {row}"
+            assert "merged" not in row.lower(), f"{name}: {row}"

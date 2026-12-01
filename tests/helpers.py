@@ -255,23 +255,6 @@ def write_key_file(path: Path, public_key: Path) -> None:
     )
 
 
-def public_key_member(folder: Path, site: str) -> dict:
-    """Make a key pair for ``site`` in ``folder``, and return a tables file's key.
-
-    The folder gets the site's private key file and public key file, as
-    pprl init names them. Return the ``public key`` member that pprl pack
-    writes into the site's tables file.
-    """
-    folder = Path(folder)
-    folder.mkdir(parents=True, exist_ok=True)
-    public = folder / file_name("public_key", site)
-    if not public.exists():
-        _locking.write_key_pair(
-            folder / file_name("private_key", site), public, provenance(site)
-        )
-    return {Member.PUBLIC_KEY: _pprl_file.read(public).members[Member.KEY]}
-
-
 def linkage_names(sites: Sequence[str] = SITES) -> list[str]:
     """Name each of ``sites``' linkage files, as pprl link names them."""
     return [file_name("linkage", site) for site in sites]
@@ -363,22 +346,18 @@ def write_packed(
     path: Path,
     tables: dict[str, pd.DataFrame],
     linkage_file: PprlFile,
-    keys: Path,
     secret: str = SYNTH_SECRET,
 ) -> None:
     """Write ``tables``, keyed by study_id, as the tables file pprl pack writes.
 
     The file is for ``linkage_file``'s site, keyed by person keys (see
-    ``person_keyed``), and names the linkage file as its input. It holds the
-    public key of a key pair made for the site in the folder ``keys`` (see
-    ``public_key_member``).
+    ``person_keyed``), and names the linkage file as its input.
     """
     site = linkage_file.header["site"]
     _pprl_file.write(
         path,
         "tables",
-        public_key_member(keys, site)
-        | {
+        {
             name: person_keyed(rows, linkage_file, secret)
             for name, rows in tables.items()
         },

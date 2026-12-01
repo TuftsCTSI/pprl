@@ -2143,7 +2143,6 @@ def _tables_without_scores(folder: Path) -> bytes:
         staged,
         "tables",
         {
-            Member.PUBLIC_KEY: original.members[Member.PUBLIC_KEY],
             "visits": original.members["scores"].rename(columns={"score": "visit"}),
         },
         provenance=provenance("site_b"),

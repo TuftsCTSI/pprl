@@ -44,7 +44,6 @@ from tests.helpers import (
     make_workspace,
     members,
     provenance,
-    public_key_member,
     run_in,
     shows,
     synthesize_patients,
@@ -423,7 +422,6 @@ class TestSecurity:
                 }
                 inputs = []
                 if kind == "tables":
-                    frames = public_key_member(tmp_path / "keys", site) | frames
                     inputs = [
                         {
                             "kind": "linkage",

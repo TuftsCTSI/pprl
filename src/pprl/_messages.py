@@ -1793,7 +1793,6 @@ HELP_WRITES = {
     "kept": Message("{names}, kept in this workspace"),
     "sent": Message("{names}, for {role}"),
     "each site": Message("{names}, for each site"),
-    "each recipient": Message("{names}, for each recipient site"),
 }
 # The files that the other commands read and write.
 HELP_FILES = {

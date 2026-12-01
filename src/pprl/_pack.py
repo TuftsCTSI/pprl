@@ -39,11 +39,6 @@ bucket in turn and writes the buckets in order (see ``_bucketed`` and
 The packed file names the linkage file it took the group ids from as its
 input. Its lineage holds every site's hash file, which lets merge confirm
 that every site packed with linkage files from the same run of pprl link.
-
-The packed file also holds the site's public key, in its ``public key``
-member, so that the integration agent can lock the merged dataset to it.
-pack derives the key from the site's private key file, and never writes the
-private key.
 """
 
 import math
@@ -149,8 +144,7 @@ def pack(
     secret_file : str
         Filename of the site's secret file. The secret makes the person keys.
     private_key : str
-        Filename of the site's private key file. It unlocks the secret, and
-        the tables file holds its public key.
+        Filename of the site's private key file. It unlocks the secret.
     output : str
         Filename of the pprl file to write the tables to (in output_folder).
     provenance : dict
@@ -188,10 +182,7 @@ def pack(
     linkage_file = _linkage(
         ctx, (linkage, hashes, cleaned), clean_file, data_folder, provenance
     )
-    secret, private = unlocked_secret(
-        ctx, secret_file, private_key, data_folder, provenance
-    )
-    public_key = _public_key(ctx, private)
+    secret, _ = unlocked_secret(ctx, secret_file, private_key, data_folder, provenance)
     if (
         selected_file
         and clean_file
@@ -231,12 +222,7 @@ def pack(
         if ctx.conclude():
             return 1
         # These are None only after a failure, which conclude has reported.
-        if (
-            id_column is None
-            or out_path is None
-            or linkage_file is None
-            or public_key is None
-        ):
+        if id_column is None or out_path is None or linkage_file is None:
             raise AssertionError
 
         step(msg.STEP_SORTING, sum(t.buckets.rows for t in packed.values()))
@@ -248,7 +234,7 @@ def pack(
         _pprl_file.write(
             out_path,
             "tables",
-            {Member.PUBLIC_KEY: public_key, **spooled},
+            spooled,
             provenance=provenance,
             inputs=[linkage_file],
         )
@@ -361,19 +347,6 @@ def _person_keys(
         index=mapping[id_column].to_numpy(),
         dtype=object,
     )
-
-
-def _public_key(ctx: ValidationContext, private: PprlFile | None) -> dict | None:
-    """Return the site's public key, derived from its private key file ``private``.
-
-    Return None if the file is missing or unusable; ``ctx`` records the
-    problem.
-    """
-    if private is None:
-        return None
-    with ctx.attempt(Label.PRIVATE_KEY, PprlFileError):
-        return _locking.public_key_of(private)
-    return None
 
 
 @dataclass

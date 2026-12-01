@@ -722,7 +722,6 @@ def build_inputs(folder: Path) -> None:
             folder / file_name("tables", site),
             {"scores": rows},
             _pprl_file.read(folder / file_name("linkage", site)),
-            staging / "keys",
         )
     write_key_file(
         folder / file_name("keys", "merge"), recipient_key_pair(staging / "keys")

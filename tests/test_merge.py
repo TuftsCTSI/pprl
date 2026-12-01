@@ -28,7 +28,6 @@ from tests.helpers import (
     SITES,
     files_in,
     provenance,
-    public_key_member,
     recipient_key_pair,
     seeds,
     shows,
@@ -56,9 +55,8 @@ class MergeCase:
     and the recipient's merged dataset file is written in the folder output.
 
     Tables are given with study_ids. When the merge runs, each site's
-    tables are written into site_X.tables.pprl, as pprl pack writes them,
-    with the public key of a key pair made for the site in keys/; a site
-    with no tables gets a file with only its key. Each study_id becomes a
+    tables are written into site_X.tables.pprl, as pprl pack writes them;
+    a site with no tables gets a file with none. Each study_id becomes a
     person key (see ``person_key``), and each file names, as its input, a
     linkage file of the case's one run of link (see ``lineage``). The merge
     agent's key file, merge.keys.pprl, holds the public key of a key pair
@@ -147,12 +145,11 @@ class MergeCase:
         for site, members in self.tables.items():
             tables_file = self.folder / file_name("tables", site)
             if not tables_file.exists():
-                key = public_key_member(self.folder / "keys", site)
                 keyed = {name: self.keyed(site, rows) for name, rows in members.items()}
                 _pprl_file.write(
                     tables_file,
                     "tables",
-                    key | keyed,
+                    keyed,
                     provenance=provenance(site),
                     inputs=[self.lineage(site)],
                 )
@@ -1118,8 +1115,7 @@ class TestRuns:
         _pprl_file.write(
             tmp_path / file_name("tables", "site_b"),
             "tables",
-            public_key_member(tmp_path / "keys", "site_b")
-            | {"scores": case.keyed("site_b", pd.DataFrame({STUDY_ID: ["1"]}))},
+            {"scores": case.keyed("site_b", pd.DataFrame({STUDY_ID: ["1"]}))},
             provenance=provenance("site_b"),
             inputs=[case.lineage("site_b", other)],
         )
@@ -1142,8 +1138,7 @@ class TestRuns:
             _pprl_file.write(
                 tmp_path / file_name("tables", site),
                 "tables",
-                public_key_member(tmp_path / "keys", site)
-                | {"scores": case.keyed(site, pd.DataFrame({STUDY_ID: ["1"]}))},
+                {"scores": case.keyed(site, pd.DataFrame({STUDY_ID: ["1"]}))},
                 provenance=provenance(site),
                 inputs=[case.lineage(site, only)],
             )

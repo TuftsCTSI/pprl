@@ -26,12 +26,7 @@ from pprl._diagram import (
     steps,
     text_width,
 )
-from pprl._guides import (
-    CHANNEL_TO_AGENT,
-    CHANNEL_TO_RECIPIENT,
-    CHANNEL_TO_SITE,
-    TEMPLATES,
-)
+from pprl._guides import CHANNELS, TEMPLATES
 from pprl._io import read_text
 from pprl._shared import PROJECT_FILE, RELEASE
 from pprl.cli import PROJECT_COMMANDS
@@ -46,8 +41,11 @@ README_DIAGRAMS = {
     "dark": SOURCE_ROOT / "docs" / "process-dark.svg",
 }
 _SVG = "{http://www.w3.org/2000/svg}"
-# The files that go through a channel between a site participant and the agent
-_CHANNEL_FILES = f"{CHANNEL_TO_AGENT} {CHANNEL_TO_SITE} {CHANNEL_TO_RECIPIENT}".lower()
+# The files that go through a channel: between a site participant and an
+# agent, and from the merge agent to the recipient
+_CHANNEL_FILES = {f.lower() for files in CHANNELS.values() for f in files} | {
+    "merged dataset"
+}
 
 
 def _tag(name: str) -> str:

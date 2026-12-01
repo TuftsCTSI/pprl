@@ -329,8 +329,7 @@ def _files_help(command: Command, site: str) -> tuple[str, str]:
             name = msg.HELP_WRITES["folder"](name=name)
         if file.sent_to == SITE:
             name = file.written(msg.HELP_SOME_SITE)
-            each = "each recipient" if file.recipients_only else "each site"
-            return msg.HELP_WRITES[each](names=name)
+            return msg.HELP_WRITES["each site"](names=name)
         role = msg.SENT_TO[file.sent_to or ""]
         return msg.HELP_WRITES["sent"](names=name, role=role)
 

@@ -406,7 +406,6 @@ NEEDED = {
     "secret": (Member.KEY, "json"),
     "selected": (Member.COHORT, "csv"),
     "clean": (Member.PATIENTS, "csv"),
-    "tables": (Member.PUBLIC_KEY, "json"),
     "hashes": (Member.HASHES, "csv"),
     "linkage": (Member.LINKAGE, "csv"),
     "merged": (Member.KEY, "json"),

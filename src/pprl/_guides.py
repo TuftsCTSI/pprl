@@ -113,8 +113,6 @@ GUIDE_STEPS: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
         ("wait_linkage", ("linkage",)),
         ("pack", ("pack",)),
         ("send_tables", ("tables",)),
-        ("unpack", ("merged", "unpack")),
-        ("store", ("store", "confirmation")),
         ("end", ("end", "destroy", "receipts")),
         ("uninstall", ()),
         ("remove_uv", ()),
@@ -154,8 +152,6 @@ GUIDE_STEPS: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
         ("remove_uv", ()),
     ),
 }
-# The steps that only a recipient site's guide has.
-RECIPIENT_STEPS = ("unpack", "store")
 TEMPLATES = Path(__file__).parent / "templates"
 # The parts shared by the guides, in templates/parts/. Each renders as the
 # value part_<name>, which a role's template places.
@@ -169,13 +165,11 @@ PARTS = (
     "questions",
 )
 # What goes through each site participant's channel with each agent: to the
-# agent, and back to the site. The merged dataset goes back only to a
-# recipient site, and nothing to any other.
+# agent, and back to the site.
 CHANNELS = {
     Role.LINK: ("Hashes", "Linkage file"),
-    Role.MERGE: ("Tables", "Merged dataset"),
+    Role.MERGE: ("Tables", "Nothing"),
 }
-CHANNEL_TO_OTHER_SITE = "Nothing"
 # The commands outside pprl that every guide shows, as uv's documentation
 # gives them: installing uv, checking it, putting its tools on the PATH,
 # uninstalling pprl, then removing uv's data and uv itself.
@@ -468,22 +462,14 @@ def _merged_tables(rules: dict, folder: str | None = None) -> str:
     return "\n".join(items)
 
 
-def guide_steps(role: str, *, recipient: bool = True) -> dict[str, tuple[int, ...]]:
+def guide_steps(role: str) -> dict[str, tuple[int, ...]]:
     """Return a role's steps, in order, each with the process steps it holds.
-
-    A site that is not a ``recipient`` has no RECIPIENT_STEPS.
 
     >>> guide_steps(Role.COORDINATOR)["secrets"]
     (6, 7, 8)
-    >>> "unpack" in guide_steps(Role.SITE, recipient=False)
-    False
     """
     numbers = {step["name"]: n for n, step in enumerate(process_steps(), 1)}
-    return {
-        name: tuple(numbers[p] for p in held)
-        for name, held in GUIDE_STEPS[role]
-        if recipient or role != Role.SITE or name not in RECIPIENT_STEPS
-    }
+    return {name: tuple(numbers[p] for p in held) for name, held in GUIDE_STEPS[role]}
 
 
 def pprl_steps(numbers: Iterable[int]) -> str:
@@ -502,7 +488,7 @@ def pprl_steps(numbers: Iterable[int]) -> str:
     return f"(PPRL steps {_listed(map(str, [*rest, last]))})"
 
 
-def step_numbers(role: str, *, recipient: bool = True) -> dict[str, str]:
+def step_numbers(role: str) -> dict[str, str]:
     """Return each of a role's steps' letter, from A, and its process steps.
 
     Each step's letter is keyed by step_<name>, and the process steps it
@@ -512,16 +498,12 @@ def step_numbers(role: str, *, recipient: bool = True) -> dict[str, str]:
     >>> agent["step_merge"], agent["step_end"], agent["pprl_merge"]
     ('D', 'F', ' <span class="pprl-step">(PPRL steps 19 and 20)</span>')
     >>> site = step_numbers(Role.SITE)
-    >>> site["step_end"], step_numbers(Role.SITE, recipient=False)["step_end"]
-    ('P', 'N')
-    >>> site["pprl_install"]
-    ''
+    >>> site["step_end"], site["pprl_install"]
+    ('N', '')
     """
     values = {}
     for letter, (name, held) in zip(
-        string.ascii_uppercase,
-        guide_steps(role, recipient=recipient).items(),
-        strict=False,
+        string.ascii_uppercase, guide_steps(role).items(), strict=False
     ):
         values[f"step_{name}"] = letter
         values[f"pprl_{name}"] = (
@@ -542,7 +524,6 @@ def _values(
     """Return every placeholder value a template may use, escaped or as HTML."""
     times = {f"time_{k}": _when(deployment["times"][k]) for k in TIMES}
     sites = project["sites"]
-    recipient = False
     wheel = deployment.get("wheel") or WHEEL_URL.format(release=release)
     contacts = deployment["contacts"]
     contact = contacts[Role.COORDINATOR]
@@ -578,11 +559,10 @@ def _values(
         "marker": code(MARKER_NAME, "file"),
         "outbox": code(f"{OUTBOX}/", "file"),
         "sites": _listed(_e(s) for s in sites),
-        "recipients": "",
         "site_count": len(sites),
         "id": code(project["id"]),
         **times,
-        **step_numbers(role, recipient=recipient),
+        **step_numbers(role),
         "install_help": (
             ""
             if role == Role.COORDINATOR
@@ -604,12 +584,8 @@ def _values(
             "patient_columns": _patient_columns(project["id"], project["fields"]),
             "site_tables": _site_tables(project["tables"]),
             "key_out": code(FILES["public_key"].written(site), "file"),
-            "recipient_tables": _merged_tables(
-                project["tables"], FILES["merged_folder"].name
-            ),
         }
         values["may_open"] = f" but {values['set_aside']} (step {values['step_clean']})"
-        values |= _recipient_values(values, recipient=recipient)
     if role == Role.LINK:
         values["linkage_sends"] = _sends("linkage", sites, contacts)
     if role == Role.MERGE:
@@ -640,27 +616,6 @@ def _parts(role: str, values: dict) -> dict:
     """
     values = values | {"time_rows": _fragment(f"{role}_times.html", values)}
     return {f"part_{name}": _fragment(f"parts/{name}.html", values) for name in PARTS}
-
-
-def _recipient_values(values: dict, *, recipient: bool) -> dict:
-    """Return the parts of a site's guide that depend on whether it is a recipient.
-
-    A recipient site's guide has the steps that receive and store the merged
-    dataset, and their row in the times table. Any other site's says that
-    it does not receive the merged dataset. Each part goes where its
-    placeholder is, at the end of a line, and an empty part leaves no line.
-    """
-    if recipient:
-        return {
-            "recipient_steps": _fragment("site_recipient.html", values) + "\n\n",
-            "recipient_time": "\n" + _fragment("site_recipient_time.html", values),
-            "not_recipient": "",
-        }
-    return {
-        "recipient_steps": "",
-        "recipient_time": "",
-        "not_recipient": "\n" + _fragment("site_not_recipient.html", values),
-    }
 
 
 def _file_values(role: str, site: str | None, project: dict) -> dict:
@@ -707,11 +662,6 @@ def _channel_values(role: str, site: str | None, project: dict, contacts: dict) 
     with every site, and the coordinator's lists every channel.
     """
 
-    def back(agent: str, _s: str) -> str:
-        if agent == Role.MERGE:
-            return CHANNEL_TO_OTHER_SITE
-        return CHANNELS[agent][1]
-
     def row(*cells: str, tag: str = "td") -> str:
         return "<tr>" + "".join(f"<{tag}>{c}</{tag}>" for c in cells) + "</tr>"
 
@@ -727,15 +677,12 @@ def _channel_values(role: str, site: str | None, project: dict, contacts: dict) 
     if role == Role.SITE and site is not None:
         lead = "Yours are with the link agent and the merge agent:"
         header = ("With", "Contact", "You send", "You receive", "Set up by")
-        rows = [
-            row(*agent_cells(a), CHANNELS[a][0], back(a, site), _e(msg.SENT_TO[a]))
-            for a in AGENTS
-        ]
+        rows = [row(*agent_cells(a), *CHANNELS[a], _e(msg.SENT_TO[a])) for a in AGENTS]
     elif role in AGENTS:
         lead = "You have one with each site participant:"
         header = ("With", "Contact", "You send", "You receive", "Set up by")
         rows = [
-            row(*site_cells(s), back(role, s), CHANNELS[role][0], "you")
+            row(*site_cells(s), CHANNELS[role][1], CHANNELS[role][0], "you")
             for s in project["sites"]
         ]
     else:
@@ -752,8 +699,7 @@ def _channel_values(role: str, site: str | None, project: dict, contacts: dict) 
             row(
                 *site_cells(s),
                 _e(msg.SENT_TO[a]),
-                CHANNELS[a][0],
-                back(a, s),
+                *CHANNELS[a],
                 _e(msg.SENT_TO[a]),
             )
             for s in project["sites"]

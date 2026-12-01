@@ -22,7 +22,6 @@ from tests.helpers import (
     make_workspace,
     person_keyed,
     provenance,
-    public_key_member,
     run_in,
     shows,
     write_bundle,
@@ -124,9 +123,8 @@ class TestCsvChunks:
 
 
 def _written(path: Path, members: dict) -> None:
-    """Write a tables file at ``path`` with ``members``, and a site's public key."""
-    key = public_key_member(path.parent / "keys", "site_a")
-    _pprl_file.write(path, "tables", key | members, provenance=provenance())
+    """Write a tables file at ``path`` with ``members``."""
+    _pprl_file.write(path, "tables", members, provenance=provenance())
 
 
 class TestPprlFileStreaming:
@@ -148,7 +146,7 @@ class TestPprlFileStreaming:
         pd.testing.assert_frame_equal(a.members["t"], b.members["t"])
 
     def test_lazy_chunks(self, tmp_path: Path) -> None:
-        """Read lazily, a file has only its JSON members loaded.
+        """Read lazily, a file has none of its CSV members loaded.
 
         Chunks give a CSV member's rows, in order.
         """
@@ -159,7 +157,7 @@ class TestPprlFileStreaming:
         }
         _written(tmp_path / "t.pprl", tables)
         lazy = _pprl_file.read(tmp_path / "t.pprl", lazy=True)
-        assert set(lazy.members) == {Member.PUBLIC_KEY}
+        assert not lazy.members
         chunks = list(lazy.chunks("second", 10))
         assert [len(c) for c in chunks] == [10, 10, 5]
         assert pd.concat(chunks)["y"].tolist() == tables["second"]["y"].tolist()

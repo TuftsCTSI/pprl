@@ -92,17 +92,14 @@ class File:
     It records the file's name in a workspace, with SITE where the name
     contains a site. It also records the role it is sent to, if any (SITE
     for the site the file is for), and whether it is a folder holding one
-    CSV file per table. A file with a copy for each site has one only for
-    each recipient site if ``recipients_only``. The role that writes a file
-    to be sent writes it to outbox/<role>/, for the role it is sent to. The
-    role that receives it keeps it in its own workspace folder, under the
-    same name.
+    CSV file per table. The role that writes a file to be sent writes it to
+    outbox/<role>/, for the role it is sent to. The role that receives it
+    keeps it in its own workspace folder, under the same name.
     """
 
     name: str
     sent_to: str | None = None
     folder: bool = False
-    recipients_only: bool = False
 
     @property
     def sent_to_role(self) -> str | None:
@@ -146,15 +143,10 @@ class File:
     def sites(self, settings: dict) -> list:
         """Return the sites with a copy of the file, from a bundle's ``settings``.
 
-        These are the recipients for a file that only they have a copy of,
-        and every site for any other.
-
         >>> FILES["tables"].sites({"sites": ["site_a", "site_b"]})
         ['site_a', 'site_b']
         """
-        return list(
-            settings.get("recipients" if self.recipients_only else "sites") or ()
-        )
+        return list(settings.get("sites") or ())
 
 
 # Every file the roles' commands read and write, keyed by what it is.

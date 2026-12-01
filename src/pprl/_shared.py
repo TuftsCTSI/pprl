@@ -77,10 +77,6 @@ class Member(StrEnum):
     SETTINGS = "settings"
     # The only member of a private key, public key, secret or key file.
     KEY = "key"
-    # The member of a tables file (written by pprl pack) that holds the
-    # site's public key, as a public key file's ``key`` member holds it. The
-    # name contains a space, so it can never clash with a table's name.
-    PUBLIC_KEY = "public key"
     # The member of a selected tables file (written by pprl select) that lists
     # the study's patients by their site id, for pprl clean to use. The name
     # contains a space, so it can never clash with a table's name.

@@ -38,7 +38,7 @@ from pprl._io import (
 from pprl._link import _candidate_pairs, _comparing
 from pprl._metrics import count_true_pairs, precision_recall
 from pprl._rules import in_order
-from pprl._shared import PERSON_KEY, STUDY_ID, Member
+from pprl._shared import PERSON_KEY, STUDY_ID
 from pprl._workers import worker_pool
 from pprl.synth import synthesize
 from pprl.synth.clinical_modules import MODULE_CONCEPTS, MODULES
@@ -989,7 +989,6 @@ class TestSelection:
                 (person[r[PERSON_KEY]], *r.drop(PERSON_KEY)) for _, r in df.iterrows()
             )
             for name, df in packed.items()
-            if name != Member.PUBLIC_KEY
         }
         assert rows == {
             "demographics": [("1", ""), ("3", "")],

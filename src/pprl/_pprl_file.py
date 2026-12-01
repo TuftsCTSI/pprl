@@ -94,7 +94,7 @@ _REQUIRED_MEMBERS = {
     "selected": {Member.COHORT: ()},
     "clean": {Member.PATIENTS: ()},
     "hashes": {Member.HASHES: HASH_COLUMNS},
-    "tables": {Member.PUBLIC_KEY: ()},
+    "tables": {},
     "linkage": {Member.LINKAGE: LINKAGE_COLUMNS},
     "merged": {Member.KEY: ()},
 }
@@ -105,7 +105,6 @@ _JSON_MEMBERS = {
     "public_key": {Member.KEY},
     "secret": {Member.KEY},
     "keys": {Member.KEY},
-    "tables": {Member.PUBLIC_KEY},
     "merged": {Member.KEY},
 }
 # The kinds whose members other than the JSON ones are locked. All other
