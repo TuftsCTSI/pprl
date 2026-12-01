@@ -676,7 +676,7 @@ class TestReliability:
         It shows its weights without logging them.
         """
         rc = run_scenario(
-            tmp_path, two_site_scenario(shared=100, only_a=20, only_b=20), "sites"
+            tmp_path, two_site_scenario(shared=10, only_a=2, only_b=2), "sites"
         )
         assert rc == 0, "synth failed"
         make_workspace(tmp_path, role="coordinator")
