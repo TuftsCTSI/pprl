@@ -19,7 +19,6 @@ from tests import message_catalog, pins
 from tests import test_reliability as reliability
 from tests.commands import DESTROY_YES, run_text
 from tests.helpers import (
-    OBJECTIVES,
     RECEIPT_GLOB,
     SOURCE_ROOT,
     TEST_DIR,
@@ -28,6 +27,7 @@ from tests.helpers import (
     python_files,
     run_in,
 )
+from tests.objectives import OBJECTIVES
 from tests.usability_cases import CASES
 from tests.usability_grid import grid_problems
 
