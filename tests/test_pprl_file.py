@@ -76,12 +76,26 @@ HEADER_KEYS = (
 CSV_MEMBER_KEYS = ("name", "type", "rows", "columns")
 JSON_MEMBER_KEYS = ("name", "type")
 INPUT_KEYS = ("kind", "id", "site", "inputs")
-# Values that these keys accept, even though they appear in VALUES above.
-ALLOWED = {
-    "header": {("site", "none"), ("inputs", "no_items")},
-    "csv member": {("rows", "zero")},
-    "json member": set(),
-    "input": {("site", "none"), ("inputs", "no_items")},
+# The names in VALUES of the wrong values each key is set to: one for each
+# check of that key that no hand-written case in BROKEN or BROKEN_JSON
+# reaches, and at least one for each key that no hand-written case covers.
+WRONG = {
+    "header": {
+        "id": ("none",),
+        "site": ("long",),
+        "release": ("none",),
+        "created": ("none",),
+        "members": ("no_items",),
+        "inputs": ("none",),
+    },
+    "csv member": {
+        "name": ("none",),
+        "type": ("none",),
+        "rows": ("negative",),
+        "columns": ("none", "no_items"),
+    },
+    "json member": {"name": ("long",), "type": ("none",)},
+    "input": {"site": ("true",), "inputs": ("none",)},
 }
 
 
@@ -192,16 +206,14 @@ def _input(header: dict) -> dict:
 def _broken_keys(
     what: str, keys: Iterable[str], where: Callable[[dict], dict]
 ) -> Iterator[tuple[str, Callable[[dict], None]]]:
-    """Make test cases that remove each of ``keys``, or set it to each of VALUES.
+    """Make test cases that remove each of ``keys``, or set it to its WRONG values.
 
-    Values in ALLOWED are skipped. Each case is (test id, change to make to
-    a header).
+    Each case is (test id, change to make to a header).
     """
     for key in keys:
         yield f"{what} no_{key}", _removed(key, where)
-        for name, value in VALUES.items():
-            if (key, name) not in ALLOWED[what]:
-                yield f"{what} {key}={name}", _set(key, value, where)
+        for name in WRONG[what].get(key, ()):
+            yield f"{what} {key}={name}", _set(key, VALUES[name], where)
 
 
 def _nested(depth: int) -> list:
