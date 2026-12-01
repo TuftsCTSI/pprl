@@ -15,32 +15,25 @@ from typing import TYPE_CHECKING
 import pandas as pd
 import pytest
 
-from pprl import _bundle, _link, _locking, _pprl_file
+from pprl import _bundle, _link, _pprl_file
 from pprl import _messages as msg
 from pprl._commands import COMMANDS as ROLE_COMMANDS
-from pprl._config import read_config
-from pprl._guides import DEPLOYMENT_FILE
-from pprl._io import (
-    read_csv_frame,
-    read_text,
-    write_csv_frame,
-)
+from pprl._io import read_csv_frame, read_text
 from pprl._merge import column_rules, merged_columns
 from pprl._shared import Member
 from pprl._workspace import read as read_workspace
+from tests import project_flow as steps
 from tests.commands import DESTROY_YES
 from tests.helpers import (
-    EXAMPLES,
     MERGE_TABLES,
-    PROJECT_SETTINGS,
     RECEIPT_GLOB,
     RECIPIENTS,
     files_in,
     log_of,
     run_in,
     shows,
-    write_yaml,
 )
+from tests.project_flow import SITE_ID, Flow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -48,6 +41,19 @@ if TYPE_CHECKING:
 pytestmark = pytest.mark.security
 
 SITES = ["site_a", "site_b", "site_c"]
+
+# The test data: people at every site, and more at each site alone.
+AT_EVERY_SITE = 12
+AT_ONE_SITE = 4
+SCENARIO = {
+    "seed": "project",
+    "sites": SITES,
+    "outputs": ["patients"],
+    "generated_individuals": [
+        {"sites": SITES, "count": AT_EVERY_SITE},
+        *({"sites": [site], "count": AT_ONE_SITE} for site in SITES),
+    ],
+}
 
 
 # A receipt must be small enough to email, even with the log of many runs.
@@ -93,25 +99,14 @@ class Project:
         else:
             shutil.copy(source, into / name)
 
-    def send(self, sender: str, path: Path, folder: Path) -> None:
-        """Send the file at ``path``, from ``sender``, over a secure channel.
+    def transfer(self, sender: str, path: Path, folder: Path) -> None:
+        """Move the file at ``path`` from ``sender`` to the workspace ``folder``.
 
-        The file never goes straight into the receiver's folder. The
-        receiver saves it to ``folder`` themselves.
+        The sender uploads the file, and the receiver downloads it into their
+        workspace themselves.
         """
-        shutil.copy(path, folder / path.name)
-        self.transfers.add((path.name, sender, folder.name))
-
-    def create(self, role_name: str, bundle: str) -> Path:
-        """Create ``role_name``'s workspace from its bundle, with pprl init.
-
-        Create a new folder, download the bundle into it, and run pprl init there.
-        """
-        workspace = self.folder / role_name
-        self.download(role_name, bundle, workspace)
-        self.run(workspace, ["init"])
-        (self.sent / role_name / bundle).unlink()  # The uploader deletes its copy.
-        return workspace
+        self.upload(sender, path, folder.name)
+        self.download(folder.name, path.name, folder)
 
     def finish(self, role_name: str) -> None:
         """Finish ``role_name``'s part: destroy its workspace, and send the receipt.
@@ -141,127 +136,6 @@ def _bundle_of(who: str) -> str:
     if who == "integration":
         return _bundle.bundle_name(who)
     return _bundle.bundle_name("site", who)
-
-
-def _coordinator(project: Project) -> Path:
-    """Set up the coordinator's workspace, test data, and every bundle.
-
-    Every bundle is uploaded.
-    """
-    coordinator = project.folder / "coordinator"
-    coordinator.mkdir()
-    write_yaml(coordinator / "project.yml", PROJECT_SETTINGS | {"sites": SITES})
-    project.run(coordinator, ["init"])
-    scenario = {
-        "seed": "project",
-        "sites": SITES,
-        "outputs": ["patients"],
-        "generated_individuals": [
-            {"sites": SITES, "count": 12},
-            *({"sites": [site], "count": 4} for site in SITES),
-        ],
-    }
-    write_yaml(coordinator / "synth.yml", scenario)
-    project.run(coordinator, ["synth"])
-    project.run(coordinator, ["bundles"])
-    deployment = read_config(EXAMPLES / DEPLOYMENT_FILE)
-    deployment["contacts"] |= {
-        site: {"name": f"{site} Example", "email": f"{site}@example.org"}
-        for site in SITES
-    }
-    write_yaml(coordinator / DEPLOYMENT_FILE, deployment)
-    project.run(coordinator, ["guides"])
-    outbox = coordinator / "outbox"
-    for who in (*SITES, "integration"):
-        project.upload("coordinator", outbox / who / _bundle_of(who), who)
-        project.upload("coordinator", outbox / who / f"{who}.guide.html", who)
-    guides = [*outbox.glob("*/*.guide.html"), coordinator / "coordinator.guide.html"]
-    assert len(guides) == len(SITES) + 2, "A guide for every role"
-    return coordinator
-
-
-def _key_exchange(project: Project, coordinator: Path) -> str:
-    """Make each site's workspace, and exchange its key for its secret file.
-
-    Each site participant sends the site's public key to the coordinator, who
-    replies with the site's secret file. Return the secret, as the sites unlock it.
-    """
-    workspaces = {site: project.create(site, _bundle_of(site)) for site in SITES}
-    for site, workspace in workspaces.items():
-        project.send(
-            site,
-            workspace / "outbox" / "coordinator" / f"{site}.public_key.pprl",
-            coordinator,
-        )
-    project.run(coordinator, ["secrets"])
-    secrets = set()
-    for site, workspace in workspaces.items():
-        name = f"{site}.secret.pprl"
-        project.send("coordinator", coordinator / "outbox" / site / name, workspace)
-        secrets.add(
-            _locking.unlock(
-                _pprl_file.read(workspace / name),
-                _pprl_file.read(workspace / f"{site}.private_key.pprl"),
-            )
-        )
-    assert len(secrets) == 1, "One secret"
-    [secret] = secrets
-    return secret
-
-
-# The prefix of every site's own person_ids in the exports. It makes them easy
-# to tell apart from the study_ids that replace them: a study_id is a number,
-# and a hyphen never appears in a hash (base64), a name or a setting.
-SITE_ID = "local-"
-
-
-def _sites(project: Project, coordinator: Path) -> set:
-    """Run each site's commands, and upload its hashes and packed table.
-
-    The site's exports (its patient file and its scores table, keyed by its
-    own ids) are selected, cleaned, hashed and packed.
-    """
-    names = set()
-    for site in SITES:
-        workspace = project.folder / site
-        # The files the site's data team made
-        patients = read_csv_frame(coordinator / "synth" / site / "patients.csv")
-        patients["person_id"] = SITE_ID + patients["person_id"]
-        write_csv_frame(patients, workspace / "patients.csv")
-        names |= set(patients["name"])
-        table = patients[["person_id"]].copy()
-        table["score"] = [str(len(name)) for name in patients["name"]]
-        (workspace / "tables").mkdir()
-        write_csv_frame(table, workspace / "tables" / "scores.csv")
-
-        project.run(workspace, ["select"])
-        project.run(workspace, ["clean"])
-        project.run(workspace, ["hash"])
-        project.upload(
-            site,
-            workspace / "outbox" / "integration" / f"{site}.hashes.pprl",
-            "integration",
-        )
-    return names
-
-
-def _pack(project: Project, agent: Path) -> None:
-    """Send each site its linkage file, and have the site pack its tables and send them.
-
-    Each site packs only once its own linkage file is in.
-    """
-    for site in SITES:
-        name = f"{site}.linkage.pprl"
-        workspace = project.folder / site
-        project.upload("integration", agent / "outbox" / site / name, site)
-        project.download(site, name, workspace)
-        project.run(workspace, ["pack"])
-        sent = workspace / "outbox" / "integration"
-        assert sorted(p.name for p in sent.iterdir()) == [
-            f"{site}.hashes.pprl",
-            f"{site}.tables.pprl",
-        ], "The hashes and the tables are both for the integration agent"
-        project.upload(site, sent / f"{site}.tables.pprl", "integration")
 
 
 def _linked_truly(project: Project, agent: Path) -> None:
@@ -297,7 +171,7 @@ def _linked_truly(project: Project, agent: Path) -> None:
         ]
         for _, group in _link.linked_records(list(files.values())).groupby("group_id")
     ]
-    assert len(groups) == 12, "The 12 people at every site, and only they, link"
+    assert len(groups) == AT_EVERY_SITE, "The people at every site, and only they, link"
     assert all(len(group) == len(SITES) for group in groups), "One record a site"
     assert all(len(set(group)) == 1 for group in groups), "Each group is one person"
 
@@ -354,14 +228,27 @@ class TestProjects:
         ids. No other site receives it.
         """
         project = Project(tmp_path)
-        coordinator = _coordinator(project)
-        secret = _key_exchange(project, coordinator)
-        names = _sites(project, coordinator)
+        flow = Flow(
+            folder=tmp_path,
+            sites=SITES,
+            run=project.run,
+            transfer=project.transfer,
+        )
+        coordinator = steps.coordinator(flow, SCENARIO, guides=True)
+        outbox = coordinator / "outbox"
+        for who in (*SITES, "integration"):
+            project.upload("coordinator", outbox / who / f"{who}.guide.html", who)
+        guides = [
+            *outbox.glob("*/*.guide.html"),
+            coordinator / "coordinator.guide.html",
+        ]
+        assert len(guides) == len(SITES) + 2, "A guide for every role"
+        steps.workspaces(flow)
+        secret = steps.key_exchange(flow)
+        names = steps.site_exports(flow, id_prefix=SITE_ID)
+        steps.site_commands(flow)
 
-        agent = project.create("integration", "integration.pprl")
-        for site in SITES:
-            project.download("integration", f"{site}.hashes.pprl", agent)
-        project.run(agent, ["link"])
+        agent = steps.link(flow)
         assert not any(".hashes." in name for name in files_in(agent)), "Deleted"
         rc, output = run_in(agent, ["link"])
         assert rc == 1, output
@@ -369,28 +256,19 @@ class TestProjects:
         for site in SITES:
             assert f"{site}.hashes.pprl" in output, output
         _linked_truly(project, agent)
-        _pack(project, agent)
+        steps.pack(flow)
         assert not (agent / "outbox" / "coordinator").exists(), "Nothing to send"
         rc, output = run_in(coordinator, ["review"])
         assert rc == 1, output
         assert shows(msg.UNKNOWN_COMMAND, output), output
 
-        for site in SITES:
-            project.download("integration", f"{site}.tables.pprl", agent)
-        project.run(agent, ["merge"])
-        merged_files = (agent / "outbox").glob("*/*.merged.pprl")
-        assert sorted(p.parent.name for p in merged_files) == sorted(RECIPIENTS), (
+        assert steps.merge(flow) == sorted(RECIPIENTS), (
             "A merged dataset file for each recipient site, and none for the others"
         )
-        for site in RECIPIENTS:
-            name = f"{site}.merged.pprl"
-            project.upload("integration", agent / "outbox" / site / name, site)
-            project.download(site, name, project.folder / site)
         _separation(project, secret, names)
 
         [recipient] = RECIPIENTS
-        project.run(project.folder / recipient, ["unpack"])
-        received = project.folder / recipient / "merged"
+        received = steps.unpack(flow, recipient)
         scores = read_csv_frame(received / "scores.csv")
         assert list(scores.columns) == ["person_id", "score"], "No site's details"
         for table, rules in MERGE_TABLES.items():
@@ -399,7 +277,9 @@ class TestProjects:
             assert list(merged.columns) == expected, (
                 f"The guides name {table}'s columns as merge writes them"
             )
-        assert len(scores) == 12 + 3 * 4, "One row per person"
+        assert len(scores) == AT_EVERY_SITE + len(SITES) * AT_ONE_SITE, (
+            "One row per person"
+        )
         assert sorted(scores["person_id"], key=int) == [
             str(i) for i in range(1, len(scores) + 1)
         ], "New ids, 1 to M"
