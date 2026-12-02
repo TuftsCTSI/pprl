@@ -518,7 +518,7 @@ BUNDLES = [
             | {
                 "visits": {
                     "primary_key": ["person_id"],
-                    "column": {"ward": {"rank_by": []}},
+                    "column": {"ward": {"rank_by": [{"take_first_site": {}}]}},
                     "censor": ["ward"],
                 }
             }

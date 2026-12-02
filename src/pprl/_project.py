@@ -65,7 +65,7 @@ from ._inputs import (
     new_secret,
 )
 from ._io import display_name, for_writing_together
-from ._merge import check_tables, table_columns
+from ._merge import check_table, check_tables, table_columns
 from ._messages import Label
 from ._pprl_file import PprlFileError, file_name
 from ._rules import check_site_tables
@@ -249,6 +249,9 @@ def check_project(ctx: ValidationContext, project: dict) -> bool:
         check_site_tables(
             ctx, _site_tables(project["tables"]), id_column, Label.SELECTION
         )
+        if id_column is not None:
+            for name, rules in _merge_tables(project["tables"]).items():
+                check_table(ctx, name, rules, id_column)
     return sites_ok
 
 

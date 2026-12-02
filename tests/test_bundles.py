@@ -38,6 +38,7 @@ from tests.test_usability import style_problems
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from pprl._wording import Message
     from pprl._workspace import Marker
 
 SITES = ["site_a", "site_b", "site_c"]
@@ -447,6 +448,50 @@ tables:
         assert site["tables"]["scores"]["keep"] == [
             {"found_in": {"table": "visits", "on": ["person_id"]}}
         ]
+
+    @pytest.mark.parametrize(
+        ("rules", "message"),
+        [
+            (
+                {"column": {"score": {"rank_by": [{"take_newest": {}}]}}},
+                msg.STRATEGY_UNKNOWN,
+            ),
+            (
+                {
+                    "column": {
+                        "score": {"tether": "note"},
+                        "note": {"tether": "score"},
+                    }
+                },
+                msg.TETHER_CIRCULAR,
+            ),
+            (
+                {"partition_by": "person_id", "partitions": ["a"]},
+                msg.PARTITIONS_NOT_SETTINGS,
+            ),
+            (
+                {
+                    "column": {"score": {"drop": True}},
+                    "partition_by": "person_id",
+                    "partitions": {"a": {"column": {"score": {"drop": True}}}},
+                },
+                msg.COLUMN_AND_PARTITIONS,
+            ),
+        ],
+    )
+    def test_merge_rules_checked(
+        self, tmp_path: Path, rules: dict, message: Message
+    ) -> None:
+        """Pprl bundles refuses merge rules that are wrong without any data."""
+        make_workspace(tmp_path, role="coordinator")
+        tables = {"scores": {"primary_key": ["person_id"], **rules}}
+        write_text(
+            tmp_path / "project.yml", yaml.safe_dump(PROJECT | {"tables": tables})
+        )
+        rc, output = run_in(tmp_path, ["bundles"])
+        assert rc == 1, output
+        assert shows(message, output), output
+        assert not _outbox(tmp_path).exists(), "no bundle should be written"
 
     def test_templates_in_the_wheel(self) -> None:
         """The wheel holds the guides' templates, which pprl guides needs."""

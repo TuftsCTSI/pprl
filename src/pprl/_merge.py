@@ -543,7 +543,7 @@ def _scan(
                 numeric[column] = so_far and bool(numbers.all())
     if attempt.failed:
         return None
-    check_table(ctx, table_name, config, facts, id_column)
+    check_table(ctx, table_name, config, id_column, facts=facts)
     return _Scanned(facts, columns, numeric)
 
 
@@ -1543,13 +1543,13 @@ def _checked_key(
     table_name: str,
     table_config: object,
     *,
-    facts: TableFacts,
+    facts: TableFacts | None,
     id_column: str,
 ) -> list[str] | None:
     """Check and return the primary key from a table's settings.
 
-    Check its keys, and find its columns in ``facts``. Return None, after
-    recording a failure, if the check fails.
+    Check its keys, and, given ``facts``, find its columns in the data.
+    Return None, after recording a failure, if the check fails.
     """
     if not isinstance(table_config, dict):
         ctx.fail(label, msg.TABLE_NOT_SETTINGS(table=table_name))
@@ -1570,6 +1570,8 @@ def _checked_key(
     if not isinstance(primary_key, list) or id_column not in primary_key:
         ctx.fail(label, msg.PRIMARY_KEY_INVALID(table=table_name, column=id_column))
         return None
+    if facts is None:
+        return primary_key
     missing = [c for c in primary_key if c != id_column and c not in facts.columns]
     if missing:
         ctx.fail(
@@ -1584,14 +1586,17 @@ def check_table(
     ctx: ValidationContext,
     table_name: str,
     table_config: object,
-    facts: TableFacts,
     id_column: str,
+    *,
+    facts: TableFacts | None = None,
 ) -> None:
-    """Check a table's config against its actual data columns.
+    """Check a table's merge rules, and, given ``facts``, check them against its data.
 
     Anything the config leaves unclear is an error: an unknown key, a column
-    with no rule, a strategy that does not exist, or a value the strategy
-    cannot compare.
+    with no rule, or a strategy that does not exist. Without ``facts``, only
+    the rules are checked, and a strategy may compare any column that the
+    rules name. With ``facts``, the data must have the columns the rules
+    name, and every value must be one its strategy can compare.
 
     Parameters
     ----------
@@ -1601,11 +1606,11 @@ def check_table(
         Table name for error messages.
     table_config : dict
         Table configuration dict.
-    facts : TableFacts
-        What every site's rows hold, with SITE_COLUMN, and with their
-        study_ids as id_column.
     id_column : str
         The id column, which every primary key includes.
+    facts : TableFacts, optional
+        What every site's rows hold, with SITE_COLUMN, and with their
+        study_ids as id_column.
     """
     label = Label.TABLE(table=table_name)
     primary_key = _checked_key(
@@ -1619,6 +1624,7 @@ def check_table(
         ctx.fail(label, msg.COLUMN_AND_PARTITIONS(table=table_name))
         return
 
+    columns = table_columns(table_config) if facts is None else facts.columns
     partition_by = table_config.get("partition_by")
     if not partition_by:
         column_config = table_config.get("column", {})
@@ -1628,7 +1634,8 @@ def check_table(
             table_name,
             column_config,
             primary_key,
-            part=facts.whole(),
+            columns=columns,
+            part=None if facts is None else facts.whole(),
             id_column=id_column,
         )
         return
@@ -1637,7 +1644,9 @@ def check_table(
             label, msg.PARTITION_BY_NOT_IN_KEY(table=table_name, column=partition_by)
         )
         return
-    _check_partitions(ctx, table_name, table_config, facts, id_column)
+    _check_partitions(
+        ctx, table_name, table_config, columns, facts=facts, id_column=id_column
+    )
 
 
 def _fail_rows(
@@ -1675,17 +1684,50 @@ def _check_columns(
     column_config: dict,
     primary_key: list[str],
     *,
-    part: _PartFacts,
+    columns: list[str],
+    part: _PartFacts | None,
     id_column: str,
 ) -> None:
-    """Check the column declarations against the actual data.
+    """Check the column declarations, and, given ``part``, check them against the data.
 
     ``part_name`` names the table, or the table and partition, for messages.
+    A strategy may compare any of ``columns``.
     """
     label = Label.TABLE(table=part_name)
     if not isinstance(column_config, dict):
         ctx.fail(label, msg.COLUMNS_NOT_SETTINGS(table=part_name))
         return
+    if part is not None:
+        _check_declared(
+            ctx, part_name, column_config, primary_key, part=part, id_column=id_column
+        )
+
+    for col_name, col_spec in column_config.items():
+        _check_column(
+            ctx,
+            Label.TABLE_COLUMN(table=part_name, column=col_name),
+            col_name,
+            col_spec,
+            column_config,
+            columns=columns,
+            part=part,
+            table_name=table_name,
+        )
+
+    _check_circular_tethers(ctx, part_name, column_config)
+
+
+def _check_declared(
+    ctx: ValidationContext,
+    part_name: str,
+    column_config: dict,
+    primary_key: list[str],
+    *,
+    part: _PartFacts,
+    id_column: str,
+) -> None:
+    """Check that the data has a rule for each column, and a column for each rule."""
+    label = Label.TABLE(table=part_name)
     internal_cols = {SITE_COLUMN, GROUP_COLUMN}
     data_cols = set(part.columns) - set(primary_key) - internal_cols
     data_cols.discard(id_column)
@@ -1704,19 +1746,6 @@ def _check_columns(
             msg.COLUMNS_NOT_IN_DATA(table=part_name, columns=sorted(map(str, absent))),
         )
 
-    for col_name, col_spec in column_config.items():
-        _check_column(
-            ctx,
-            Label.TABLE_COLUMN(table=part_name, column=col_name),
-            col_name,
-            col_spec,
-            column_config,
-            part=part,
-            table_name=table_name,
-        )
-
-    _check_circular_tethers(ctx, part_name, column_config)
-
 
 def _check_column(
     ctx: ValidationContext,
@@ -1725,7 +1754,8 @@ def _check_column(
     col_spec: object,
     column_config: dict,
     *,
-    part: _PartFacts,
+    columns: list[str],
+    part: _PartFacts | None,
     table_name: str,
 ) -> None:
     """Check one column's rule (``col_spec``) in a table's ``column_config``."""
@@ -1748,7 +1778,15 @@ def _check_column(
     if rank_by is None and tether_target is None and not col_spec.get("drop"):
         ctx.fail(label, msg.COLUMN_NO_RULE(column=col_name))
     if rank_by is not None:
-        _check_rank_by(ctx, label, col_name, rank_by, part, table_name=table_name)
+        _check_rank_by(
+            ctx,
+            label,
+            col_name,
+            rank_by,
+            columns=columns,
+            part=part,
+            table_name=table_name,
+        )
     if tether_target is not None:
         if not isinstance(tether_target, str) or tether_target not in column_config:
             ctx.fail(
@@ -1771,21 +1809,26 @@ def _check_rank_by(
     label: str,
     column: str,
     rank_by: object,
-    part: _PartFacts,
     *,
+    columns: list[str],
+    part: _PartFacts | None,
     table_name: str,
 ) -> None:
-    """Check each strategy in a column's ``rank_by`` against the data."""
+    """Check each strategy in a column's ``rank_by``.
+
+    A strategy may compare any of ``columns``. Given ``part``, every value
+    it compares there must be one it can compare.
+    """
     if not isinstance(rank_by, list) or not rank_by:
         ctx.fail(label, msg.RANK_BY_NOT_LIST(column=column))
         return
     for position, item in enumerate(rank_by, start=1):
-        problem = _ranking_problem(column, position, item, part.columns)
+        problem = _ranking_problem(column, position, item, columns)
         if problem is not None:
             ctx.fail(label, problem)
             continue
         strategy, settings = _strategy(item)
-        if strategy.unreadable is None:
+        if part is None or strategy.unreadable is None:
             continue
         count, sites = part.bad(strategy, settings)
         _fail_rows(
@@ -1854,10 +1897,16 @@ def _check_partitions(
     ctx: ValidationContext,
     table_name: str,
     table_config: dict,
-    facts: TableFacts,
+    columns: list[str],
+    *,
+    facts: TableFacts | None,
     id_column: str,
 ) -> None:
-    """Check the partition declarations against the actual data."""
+    """Check the partitions' rules, and, given ``facts``, check them against the data.
+
+    A strategy may compare any of ``columns``. Given ``facts``, a partition
+    with no rows is not checked further.
+    """
     label = Label.TABLE(table=table_name)
     partition_by = table_config["partition_by"]
     partitions_config = table_config.get("partitions", {})
@@ -1881,7 +1930,43 @@ def _check_partitions(
         )
         return
     partitions_config = _partitions(table_config)
+    if facts is not None:
+        _check_partition_values(ctx, table_name, partition_by, partitions_config, facts)
 
+    for partition_value, partition_spec in partitions_config.items():
+        part_label = Label.PARTITION(table=table_name, value=partition_value)
+        if not isinstance(partition_spec, dict):
+            ctx.fail(
+                part_label,
+                msg.PARTITION_NOT_SETTINGS(table=table_name, value=partition_value),
+            )
+            continue
+        part = None
+        if facts is not None:
+            part = facts.part(partition_value)
+            if part is None:  # No rows to merge
+                continue
+        _check_columns(
+            ctx,
+            table_name,
+            part_label,
+            partition_spec.get("column", {}),
+            primary_key,
+            columns=columns,
+            part=part,
+            id_column=id_column,
+        )
+
+
+def _check_partition_values(
+    ctx: ValidationContext,
+    table_name: str,
+    partition_by: str,
+    partitions_config: dict[str, Any],
+    facts: TableFacts,
+) -> None:
+    """Check that every row of the data is in a partition that has rules."""
+    label = Label.TABLE(table=table_name)
     if facts.empty:
         ctx.fail(
             label,
@@ -1896,25 +1981,4 @@ def _check_partitions(
             msg.PARTITIONS_UNDECLARED(
                 table=table_name, count=len(undeclared), column=partition_by
             ),
-        )
-
-    for partition_value, partition_spec in partitions_config.items():
-        part_label = Label.PARTITION(table=table_name, value=partition_value)
-        if not isinstance(partition_spec, dict):
-            ctx.fail(
-                part_label,
-                msg.PARTITION_NOT_SETTINGS(table=table_name, value=partition_value),
-            )
-            continue
-        part = facts.part(partition_value)
-        if part is None:
-            continue
-        _check_columns(
-            ctx,
-            table_name,
-            part_label,
-            partition_spec.get("column", {}),
-            primary_key,
-            part=part,
-            id_column=id_column,
         )
