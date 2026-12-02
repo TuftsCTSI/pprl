@@ -24,8 +24,12 @@ import html
 import re
 from functools import cache
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from ._io import load_yaml
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 PROCESS_FILE = Path(__file__).parent / "process.yml"
 ROLES = ("coordinator", "site", "link", "merge", "recipient")
@@ -212,7 +216,7 @@ def passed_lanes(step: dict, sender: str, receiver: str) -> list[str]:
     ]
 
 
-def _line(low: float, high: float, y: float, hops: list[float], size: tuple) -> str:
+def _line(low: float, high: float, y: float, hops: Sequence[float], size: tuple) -> str:
     """Return the path of a line from ``low`` to ``high``, with a hop over each lane.
 
     A hop is a smooth hump, level where it meets the line, so that a thick

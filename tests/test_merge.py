@@ -997,11 +997,16 @@ class TestMergedFile:
         assert len(case.output("scores")) == len(self.SITES) + 1, "One row a person"
 
     def test_only_the_recipient_key(self, tmp_path: Path) -> None:
-        """The file opens with no site's private key."""
+        """The file opens with no site's private key.
+
+        Each site has a key pair of its own, as pprl init makes it.
+        """
         assert self._case(tmp_path).run(self.RULES) == 0
         merged = tmp_path / "output" / file_name("merged")
         for site in self.SITES:
             private = tmp_path / "keys" / file_name("private_key", site)
+            public = tmp_path / "keys" / file_name("public_key", site)
+            _locking.write_key_pair(private, public, provenance(site))
             with pytest.raises(PprlFileError) as problem:
                 _locking.unlock_merged(
                     _pprl_file.read(merged),
