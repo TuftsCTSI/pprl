@@ -21,6 +21,7 @@ import base64
 import io
 import math
 import uuid
+from pathlib import PureWindowsPath
 from typing import TYPE_CHECKING, Any, Never, cast
 
 import anonlink
@@ -30,7 +31,7 @@ from clkhash.serialization import deserialize_bitarray
 
 from pprl import _clean, _hash, _link, _pprl_file
 from pprl import _messages as msg
-from pprl._io import read_strings_csv, read_text, write_text
+from pprl._io import read_strings_csv, read_text, validated_name, write_text
 from pprl._ui import held
 from pprl.synth import synthesize
 from tests.helpers import (
@@ -341,6 +342,16 @@ class TestSecurity:
         assert (
             synthesize(str(tmp_path / "scenario.yml"), **call_kwargs(tmp_path)) == 1
         ), "synth: absolute scenario path"
+
+    @pytest.mark.parametrize("name", ["/etc/x", "C:x", "C:\\x", "\\\\server\\share\\x"])
+    def test_windows_names_confined(
+        self, name: str, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Names with a Windows drive or root are outside the workspace."""
+        monkeypatch.setattr("pprl._io.Path", PureWindowsPath)
+        with pytest.raises(ValueError) as raised:  # noqa: PT011 (the message is checked below)
+            validated_name(name, key="patients")
+        assert str(raised.value) == msg.NAME_OUTSIDE(what="`patients`", name=name)
 
     # =========================================================================
     # GUARANTEE: The rows set aside are listed without a patient's details

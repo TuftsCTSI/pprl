@@ -330,8 +330,8 @@ def validated_name(
 
     ``key`` is the setting that holds the name, such as "patients". If there
     is no setting, ``what`` names the file for messages, such as "The config
-    file name". Absolute paths are rejected, and so are relative paths whose
-    ``..`` parts lead out of the folder. A ``..`` that stays inside is
+    file name". Names with a drive or a root are rejected, and so are names
+    whose ``..`` parts lead out of the folder. A ``..`` that stays inside is
     allowed. If the user ``supplied`` the name, messages mark it that way,
     so that the log withholds it.
 
@@ -355,7 +355,7 @@ def validated_name(
 
     what = f"`{key}`" if key else what
     name = _named(file_name, supplied=supplied)
-    if Path(file_name).is_absolute() or Path(os.path.normpath(file_name)).parts[:1] == (
+    if Path(file_name).anchor or Path(os.path.normpath(file_name)).parts[:1] == (
         os.pardir,
     ):
         raise ValueError(msg.NAME_OUTSIDE(what=what, name=name))
