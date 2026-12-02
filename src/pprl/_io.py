@@ -827,7 +827,7 @@ class Buckets:
         Write each bucket's rows as they are, or, if ``each`` is given, the
         rows that ``each(rows)`` returns. Return how many rows were written.
         ``on_rows``, if given, is called with each bucket's row count (see
-        ``counts``) as it is written.
+        ``counts``) once the bucket is written, either way.
         """
         import pandas as pd  # noqa: PLC0415 (slow to load)
 
@@ -842,15 +842,15 @@ class Buckets:
                     continue
                 if each is None:
                     with for_reading(bucket, newline="") as part:
-                        text = part.read()
-                    handle.write(text)
-                    if on_rows is not None:
-                        on_rows(self.counts[b])
-                    continue
-                rows = each(self.read(b)).reindex(columns=columns)
-                rows.to_csv(handle, header=False, index=False, lineterminator="\n")
-                written += len(rows)
-        return self.rows if each is None else written
+                        handle.write(part.read())
+                    written += self.counts[b]
+                else:
+                    rows = each(self.read(b)).reindex(columns=columns)
+                    rows.to_csv(handle, header=False, index=False, lineterminator="\n")
+                    written += len(rows)
+                if on_rows is not None:
+                    on_rows(self.counts[b])
+        return written
 
 
 @overload
