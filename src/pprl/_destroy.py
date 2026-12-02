@@ -242,7 +242,8 @@ def _delete(
     """Permanently delete every file in the workspace ``folder``.
 
     Files never go to a recycle bin. The marker is deleted last, once nothing
-    else is left. Return the exit code.
+    else is left, including files that appeared after ``files`` was listed.
+    Those are reported as left. Return the exit code.
 
     The receipt is written first, starting with the workspace's log,
     which is about to be deleted. It is completed at the end with this run's
@@ -275,17 +276,21 @@ def _delete(
         return fail(msg.DESTROY_RECEIPT_FAILED())
     left = _delete_files(folder, files)
     if not left:
+        # A file that appeared after the listing is still there, so the
+        # marker stays until it is deleted too.
+        left = [e for e in contents(folder) if e[0] != _workspace.MARKER_NAME]
+    if not left:
         try:
             (folder / _workspace.MARKER_NAME).unlink()
         except OSError:
-            left = [_workspace.MARKER_NAME]
+            left = [e for e in files if e[0] == _workspace.MARKER_NAME]
     # The receipt shows what this run showed, wherever it runs, so no [DONE].
     if not left:
         finish_progress()
     with held() as rest:
         if left:
             fail(msg.DESTROY_INCOMPLETE(count=len(left)))
-            show(_listing([entry for entry in files if entry[0] in left], known))
+            show(_listing(left, known))
         else:
             _report(marker, files, receipt.relative_to(folder).as_posix())
     code = 1 if left else 0
@@ -297,19 +302,19 @@ def _delete(
     return code
 
 
-def _delete_files(folder: Path, files: list[tuple[str, int]]) -> list:
+def _delete_files(folder: Path, files: list[tuple[str, int]]) -> list[tuple[str, int]]:
     """Delete each of ``files`` in ``folder`` except the marker, then empty folders.
 
-    Return the names of the files that could not be deleted.
+    Return the entries of the files that could not be deleted.
     """
     left = []
     add_work(len(files))
-    for name, _ in files:
+    for name, size in files:
         if name != _workspace.MARKER_NAME:
             try:
                 remove(folder / name)
             except OSError:
-                left.append(name)
+                left.append((name, size))
         advance()
     for root, folders, _ in os.walk(folder, topdown=False, followlinks=False):
         for name in folders:

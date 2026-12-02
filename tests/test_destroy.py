@@ -407,6 +407,32 @@ class TestDeleting:
         second = first.with_name(first.name.replace(".txt", "_2.txt"))
         assert _receipts(study) == sorted([first, second]), files_in(study)
 
+    def test_appeared(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A file that appears after the listing is left and listed, with the marker.
+
+        Running pprl destroy again deletes it, and then the marker.
+        """
+        study = _study(tmp_path)
+        real = _destroy.remove
+
+        def appear(path: Path) -> None:
+            real(path)
+            if path.name == "patients.csv":
+                write_text(study / "late.csv", "person_id\n2\n")
+
+        monkeypatch.setattr(_destroy, "remove", appear)
+        rc, output = _destroy_in(study, DESTROY_YES)
+        assert rc == 1, output
+        assert shows(msg.DESTROY_INCOMPLETE, output), output
+        assert "late.csv" in output, output
+        first = _relative(_receipt(study), study)
+        left = [name for name in files_in(study) if (study / name).is_file()]
+        assert left == ["late.csv", first, "pprl-workspace.yml"], left
+        monkeypatch.setattr(_destroy, "remove", real)
+        rc, output = _destroy_in(study, DESTROY_YES)
+        assert rc == 0, output
+        assert not (study / "pprl-workspace.yml").exists(), files_in(study)
+
     def test_receipt_names(self, tmp_path: Path) -> None:
         """A receipt already in the folder is never overwritten or deleted.
 
