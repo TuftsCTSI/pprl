@@ -2,7 +2,8 @@
 
 The README shows the diagram as docs/process.svg, or docs/process-dark.svg
 under a dark theme, and every guide shows it inline, with its own role
-highlighted and the rows that don't involve that role faded.
+highlighted, the rows that don't involve that role faded, and in the
+other rows, the arrows that don't involve it faded.
 """
 
 import re
@@ -26,7 +27,7 @@ from pprl._diagram import (
     steps,
     text_width,
 )
-from pprl._guides import CHANNELS, TEMPLATES
+from pprl._guides import TEMPLATES
 from pprl._io import read_text
 from pprl._shared import PROJECT_FILE, RELEASE
 from pprl.cli import PROJECT_COMMANDS
@@ -43,9 +44,7 @@ README_DIAGRAMS = {
 _SVG = "{http://www.w3.org/2000/svg}"
 # The files that go through a channel: between a site participant and an
 # agent, and from the merge agent to the recipient
-_CHANNEL_FILES = {f.lower() for files in CHANNELS.values() for f in files} | {
-    "merged dataset"
-}
+_CHANNEL_FILES = {"hashes", "linkage file", "tables", "merged dataset"}
 
 
 def _tag(name: str) -> str:
@@ -252,6 +251,20 @@ class TestDiagram:
                 if role is not None and role not in step_roles(step)
             ]
             assert faded == expected, f"{where} fades {faded}"
+
+    def test_faded_arrows(self, diagrams: dict) -> None:
+        """In a row it doesn't fade, a guide fades each arrow its role isn't on."""
+        for where, (role, svg) in diagrams.items():
+            for row in _rows(svg):
+                if "faded" in _classes(row):
+                    continue
+                for arrow in row.iter(_tag("g")):
+                    if "arrow" not in _classes(arrow):
+                        continue
+                    ends = (arrow.get("data-from"), arrow.get("data-to"))
+                    expected = role is not None and role not in ends
+                    shown = "faded" in _classes(arrow)
+                    assert shown == expected, f"{where}, step {row.get('data-step')}"
 
     def test_arrows(self, diagrams: dict) -> None:
         """Each arrow runs from a lane that sends to just before one that receives.

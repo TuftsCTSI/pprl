@@ -44,7 +44,7 @@ from pprl._guides import (
     workspace_name,
 )
 from pprl._io import read_text
-from pprl._project import AGENTS, roles_sent_to
+from pprl._project import BUNDLE_ROLES, roles_sent_to
 from pprl._shared import OUTBOX, PROJECT_FILE, RELEASE, log_name, outbox, owner_name
 from pprl._workspace import MARKER_NAME
 from pprl.cli import PROJECT_COMMANDS
@@ -125,13 +125,13 @@ def _example() -> tuple[dict, dict]:
     project = read_config(EXAMPLES / PROJECT_FILE)
     roles = {
         **{guide_name("site", site): ("site", site) for site in _stored_sites(project)},
-        **{guide_name(role): (role, None) for role in (*AGENTS, "coordinator")},
+        **{guide_name(role): (role, None) for role in (*BUNDLE_ROLES, "coordinator")},
     }
     return project, roles
 
 
-def _channel_rows(page: str) -> list[str]:
-    """Return the rows of a guide's table of channels, without its header row."""
+def _transfer_rows(page: str) -> list[str]:
+    """Return the rows of a guide's table of transfers, without its header row."""
     section = re.search(r"<h2>Who sends what</h2>(.*?)(?=<h2>)", page, re.DOTALL)
     assert section, "The guide has no section Who sends what"
     return re.findall(r"<tr><td>.*?</tr>", section.group(1))
@@ -160,28 +160,38 @@ def _known_files(project: dict, role: str, site: str) -> set[str]:
             outbox("link", files["hashes"]),
             outbox("merge", files["tables"]),
         }
+    if role != "coordinator":
+        common |= {bundle_name(role), FILES["public_key"].written(role)}
     if role == "link":
         return common | {
-            bundle_name(role),
             *(site_files(s)["hashes"] for s in sites),
             *(FILES["linkage"].written(s) for s in sites),
         }
     if role == "merge":
         return common | {
-            bundle_name(role),
+            FILES["keys"].named(),
             *(site_files(s)["tables"] for s in sites),
             FILES["merged"].written(),
         }
+    if role == "recipient":
+        merged = FILES["merged_folder"].name
+        return common | {
+            FILES["private_key"].named(role),
+            FILES["merged"].named(),
+            FILES["merged_folder"].named(),
+            *(f"{merged}/{t}.csv" for t in tables),
+        }
     sent = [outbox(s, bundle_name("site", s)) for s in sites]
     sent += [outbox(s, guide_name("site", s)) for s in sites]
-    sent += [outbox(agent, bundle_name(agent)) for agent in AGENTS]
-    sent += [outbox(agent, guide_name(agent)) for agent in AGENTS]
+    sent += [outbox(r, bundle_name(r)) for r in BUNDLE_ROLES]
+    sent += [outbox(r, guide_name(r)) for r in BUNDLE_ROLES]
     return common | {
         PROJECT_FILE,
         DEPLOYMENT_FILE,
         guide_name("coordinator"),
-        *(site_files(s)["public_key"] for s in sites),
+        *(FILES["public_key"].named(o) for o in [*sites, *BUNDLE_ROLES]),
         *(outbox(s, site_files(s)["secret"]) for s in sites),
+        FILES["keys"].written(),
         *sent,
     }
 
@@ -425,29 +435,44 @@ class TestGuides:
             assert list(dict.fromkeys(commands)) == own, f"{role} runs {own}, in order"
 
     @pytest.mark.parametrize("name", list(_example()[1]))
-    def test_channels(self, guides: dict, name: str) -> None:
-        """A guide's table of channels lists every pair its role is in, and no other.
+    def test_transfers(self, guides: dict, name: str) -> None:
+        """A guide's table of transfers lists every pair its role is in, and no other.
 
-        Each pair is a site participant and an agent: a site's guide lists
-        its own with each agent, an agent's lists its own with each site,
-        and the coordinator's lists every pair. No site receives the merged
-        dataset.
+        A pair is two roles that send each other a file in process.yml. A
+        guide lists its role's pairs, and the coordinator's lists every pair.
+        Each row names how the pair sends, as process.yml does. No site
+        receives the merged dataset.
         """
         project, roles = _example()
         role, site = roles[name]
-        deployment = read_config(EXAMPLES / DEPLOYMENT_FILE)
-        contacts = deployment["contacts"]
-        rows = _channel_rows(guides[name])
-        if role == "site":
-            pairs = [(site, agent) for agent in AGENTS]
-        elif role in AGENTS:
-            pairs = [(s, role) for s in project["sites"]]
-        else:
-            pairs = [(s, agent) for s in project["sites"] for agent in AGENTS]
-        assert len(rows) == len(pairs), f"{name} lists {len(rows)} channels"
-        for row, (pair, agent) in zip(rows, pairs, strict=True):
-            other = agent if role == "site" else pair
-            assert contacts[other]["email"] in row, f"{name}: {row}"
-            others = set(project["sites"]) - {pair}
-            assert not any(contacts[s]["email"] in row for s in others), row
-            assert "merged" not in row.lower(), f"{name}: {row}"
+        contacts = read_config(EXAMPLES / DEPLOYMENT_FILE)["contacts"]
+        me = site or role
+        expected = {}
+        for step in process_steps():
+            if step["kind"] != "transfer":
+                continue
+            for a in step["from"]:
+                for b in step["to"]:
+                    for x in project["sites"] if a == "site" else [a]:
+                        for y in project["sites"] if b == "site" else [b]:
+                            expected[frozenset((x, y))] = step["method"]
+        if role != "coordinator":
+            expected = {pair: m for pair, m in expected.items() if me in pair}
+        rows = _transfer_rows(guides[name])
+        assert len(rows) == len(expected), f"{name} lists {len(rows)} transfers"
+        shown = {
+            "channel": "Secure channel",
+            "email": "Encrypted email",
+        }
+        for pair, method in expected.items():
+            emails = [contacts[p]["email"] for p in pair if p != me]
+            found = [
+                row
+                for row in rows
+                if all(e in row for e in emails)
+                and not any(contacts[o]["email"] in row for o in set(contacts) - pair)
+            ]
+            assert len(found) == 1, f"{name}: {sorted(pair)} in {len(found)} rows"
+            assert shown[method] in found[0], f"{name}: {found[0]}"
+            if pair & set(project["sites"]):
+                assert "merged" not in found[0].lower(), f"{name}: {found[0]}"

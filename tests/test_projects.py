@@ -32,7 +32,7 @@ from tests.helpers import (
     run_in,
     shows,
 )
-from tests.project_flow import AGENTS, OTHER_ROLES, SITE_ID, Flow
+from tests.project_flow import OTHER_ROLES, SITE_ID, Flow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -244,13 +244,15 @@ class TestProjects:
         )
         coordinator = steps.coordinator(flow, SCENARIO, guides=True)
         outbox = coordinator / "outbox"
-        for who in (*SITES, *AGENTS):
+        for who in (*SITES, *OTHER_ROLES):
             project.upload("coordinator", outbox / who / f"{who}.guide.html", who)
         guides = [
             *outbox.glob("*/*.guide.html"),
             coordinator / "coordinator.guide.html",
         ]
-        assert len(guides) == len(SITES) + len(AGENTS) + 1, "A guide for every role"
+        assert len(guides) == len(SITES) + len(OTHER_ROLES) + 1, (
+            "A guide for every role"
+        )
         steps.workspaces(flow)
         secret = steps.key_exchange(flow)
         names = steps.site_exports(flow, id_prefix=SITE_ID)
@@ -304,10 +306,9 @@ class TestProjects:
         assert project.transfers == {
             *(
                 (name, "coordinator", who)
-                for who in (*SITES, *AGENTS)
+                for who in (*SITES, *OTHER_ROLES)
                 for name in (_bundle_of(who), f"{who}.guide.html")
             ),
-            ("recipient.pprl", "coordinator", "recipient"),
             *((f"{site}.public_key.pprl", site, "coordinator") for site in SITES),
             *((f"{site}.secret.pprl", "coordinator", site) for site in SITES),
             ("recipient.public_key.pprl", "recipient", "coordinator"),

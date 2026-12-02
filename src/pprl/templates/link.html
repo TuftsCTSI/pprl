@@ -8,12 +8,15 @@ $part_transfers
 $part_install
 
 <h2><span class="step">$step_workspace.</span> Create your workspace$pprl_workspace</h2>
-<p>$contact_name sends you your bundle, $bundle, over a secure channel. Create your workspace at any time before linking.</p>
+<p>$contact_name sends you your bundle, $bundle, and this guide by encrypted email. Create your workspace at any time before linking.</p>
 $part_workspace
 <p>Put the bundle in the folder, with any hash files you have, open a terminal there, and run:</p>
 <pre>$init</pre>
 <p>Check that it shows your role. You use this one workspace for linking: open a terminal in it for every step below.</p>
-<div class="note"><p>If you ever receive a file meant for a site participant, such as a site's bundle, secret file or private key, do not open it: delete it, and tell $contact_name.</p></div>
+<div class="note"><p>If you ever receive a file meant for another role, such as a site's bundle, secret file or tables, or the merged dataset, do not open it: delete it, and tell $contact_name.</p></div>
+
+<h2><span class="step">$step_keys.</span> Send your public key$pprl_keys</h2>
+<p>Send $key_out, your public key, to $contact by encrypted email.</p>
 
 <h2><span class="step">$step_link.</span> Link the sites' hashes$pprl_link</h2>
 <p>Each site participant sends you the site's hashes over a secure channel, around $time_hash. Save each in your workspace under the name it has, without opening or renaming it:</p>
@@ -42,7 +45,7 @@ $linkage_sends
 </ul>
 <p>Then, in your workspace, run:</p>
 $part_destroy
-<p>Send your receipt to $contact_name over a secure channel. You may then delete the folder. Delete each channel you set up, including the service's own trash and version history.</p>
+<p>Send your receipt to $contact_name by encrypted email. You may then delete the folder. Delete each channel you set up, including the service's own trash and version history.</p>
 
 $part_uninstall
 

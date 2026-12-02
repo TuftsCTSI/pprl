@@ -19,6 +19,7 @@ times:
   link: 2026-11-16 14:00     # linkage files and report sent
   pack: 2026-11-16 15:00     # tables packed and sent
   merge: 2026-11-16 16:30    # merging finished
+  unpack: 2026-11-16 16:45   # merged dataset unpacked and stored
   destroy: 2026-11-16 17:00  # workspaces destroyed, receipts sent
 # wheel: https://...   # where pprl is installed from, if not GitHub's release;
 #                      # it may end in #sha256= and the wheel's SHA-256

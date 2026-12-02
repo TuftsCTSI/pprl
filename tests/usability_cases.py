@@ -2746,7 +2746,7 @@ GUIDES = [
         "gave one person for every role",
         (
             msg.CONTACTS_INVALID,
-            "coordinator, site_a, site_b, link, merge is missing",
+            "coordinator, site_a, site_b, link, merge, recipient is missing",
         ),
         config={"contacts": {"name": "Jo Example", "email": "jo@example.org"}},
     ),
@@ -2801,10 +2801,10 @@ GUIDES = [
     Case(
         "guides",
         "out-of-range",
-        "gave the destroy time before the merge",
+        "gave the destroy time before the unpacking",
         (
             msg.TIMES_OUT_OF_ORDER,
-            "destroy (2026-11-16 13:00) before merge (2026-11-16 16:30)",
+            "destroy (2026-11-16 13:00) before unpack (2026-11-16 16:45)",
         ),
         config={"times": TIMES | {"destroy": "2026-11-16 13:00"}},
     ),

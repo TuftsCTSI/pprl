@@ -155,7 +155,7 @@ def step_roles(step: dict) -> list[str]:
     """List every role that runs a step, sends in it or receives in it.
 
     >>> step_roles(steps()[3])
-    ['coordinator', 'site', 'link', 'merge']
+    ['coordinator', 'site', 'link', 'merge', 'recipient']
     """
     named = step.get("roles", []) + step.get("from", []) + step.get("to", [])
     return [role for role in ROLES if role in named]
@@ -246,8 +246,11 @@ def _pill(role: str, text: str, kind: str, top: float) -> str:
     )
 
 
-def _transfer(step: dict, top: float) -> list[str]:
+def _transfer(step: dict, top: float, highlight: str | None = None) -> list[str]:
     """Draw a transfer's arrows and its one label.
+
+    With ``highlight``, each arrow that neither starts nor ends at its lane
+    is faded.
 
     The arrows are spread evenly down the row, with the arrow at the
     rightmost lane on top when they run right to left, and at the leftmost
@@ -292,9 +295,10 @@ def _transfer(step: dict, top: float) -> list[str]:
             for a, b in ((low, middle - half), (middle + half, high))
         )
         head = f"{_n(tip)},{_n(y)} {_n(end)},{_n(y - width)} {_n(end)},{_n(y + width)}"
+        fade = " faded" if highlight and highlight not in (sender, receiver) else ""
         parts.append(
-            f'<g class="arrow {method}" data-from="{sender}" data-to="{receiver}">'
-            f'{paths}<polygon points="{head}"/></g>'
+            f'<g class="arrow {method}{fade}" data-from="{sender}" '
+            f'data-to="{receiver}">{paths}<polygon points="{head}"/></g>'
         )
     label = f'x="{_n(middle)}" y="{_n(top + ROW / 2 + 4)}"'
     parts.append(f'<text class="label" {label}>{_e(step["text"])}</text>')
@@ -383,10 +387,11 @@ def _style(scheme: str | None) -> str:
 def faded_steps(highlight: str | None) -> set[int]:
     """Return the numbers of the steps a role's diagram fades.
 
-    These are the steps that don't involve the role.
+    These are the steps that don't involve the role. In a step that does,
+    ``draw`` fades the arrows that don't.
 
     >>> sorted(faded_steps("coordinator"))[:4]
-    [5, 9, 10, 11]
+    [5, 10, 11, 12]
     >>> faded_steps(None)
     set()
     """
@@ -463,7 +468,7 @@ def draw(
             f"{number}</text>"
         )
         if step["kind"] == "transfer":
-            parts += _transfer(step, top)
+            parts += _transfer(step, top, None if fade else highlight)
         else:
             parts += [_pill(r, step["text"], step["kind"], top) for r in step["roles"]]
         parts.append("</g>")
