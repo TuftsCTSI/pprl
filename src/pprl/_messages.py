@@ -1246,6 +1246,19 @@ PARTITIONS_MISSING = Message(
     "`partition_by`, or remove `partition_by`.",
     kind=SETTINGS,
 )
+PARTITIONS_NOT_SETTINGS = Message(
+    "`partitions` of the table {table} should give the column rules for each "
+    "value of {column}.",
+    "Write `partitions` as a block with an entry for each value of {column}, "
+    "each with its rules under `column`.",
+    kind=SETTINGS,
+)
+PARTITION_NOT_SETTINGS = Message(
+    "The entry for {value} under `partitions` of the table {table} should be a "
+    "block of settings, with its rules under `column`.",
+    "Write the entry for {value} as a block, with its rules under `column`.",
+    kind=SETTINGS,
+)
 PARTITION_VALUES_EMPTY = Message(
     "The table {table} has {count:row(s)} with an empty {column}, in no partition.",
     "Fill in {column} in the site files.",

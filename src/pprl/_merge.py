@@ -1851,6 +1851,12 @@ def _check_partitions(
     if not partitions_config:
         ctx.fail(label, msg.PARTITIONS_MISSING(table=table_name))
         return
+    if not isinstance(partitions_config, dict):
+        ctx.fail(
+            label,
+            msg.PARTITIONS_NOT_SETTINGS(table=table_name, column=partition_by),
+        )
+        return
 
     if facts.empty:
         ctx.fail(
@@ -1869,13 +1875,20 @@ def _check_partitions(
         )
 
     for partition_value, partition_spec in partitions_config.items():
+        part_label = Label.PARTITION(table=table_name, value=partition_value)
+        if not isinstance(partition_spec, dict):
+            ctx.fail(
+                part_label,
+                msg.PARTITION_NOT_SETTINGS(table=table_name, value=partition_value),
+            )
+            continue
         part = facts.part(partition_value)
         if part is None:
             continue
         _check_columns(
             ctx,
             table_name,
-            Label.PARTITION(table=table_name, value=partition_value),
+            part_label,
             partition_spec.get("column", {}),
             primary_key,
             part=part,

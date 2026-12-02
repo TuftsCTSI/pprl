@@ -826,6 +826,37 @@ class TestValidationErrors:
         )
         assert rc == 1
 
+    @pytest.mark.parametrize(
+        ("partitions", "message"),
+        [
+            (["CVR"], msg.PARTITIONS_NOT_SETTINGS),
+            ({"CVR": ["status"]}, msg.PARTITION_NOT_SETTINGS),
+            ({"CVR": None}, msg.PARTITION_NOT_SETTINGS),
+        ],
+    )
+    def test_partitions_not_settings(
+        self,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+        partitions: object,
+        message: Message,
+    ) -> None:
+        """`partitions`, or an entry in it, that is not settings is reported."""
+        case = MergeCase(tmp_path, ["site_a"]).link(("1", "site_a", "p1"))
+        case.table("health", "site_a", study_id="p1", feature="CVR", status="5")
+        rc = case.run(
+            {
+                "health": {
+                    "primary_key": ["person_id", "feature"],
+                    "partition_by": "feature",
+                    "partitions": partitions,
+                }
+            }
+        )
+        assert rc == 1, "merge should refuse the config"
+        assert _said(capsys, message), f"should say {message.text}"
+        assert not (tmp_path / "output").exists(), "nothing should be written"
+
     def test_missing_site_file(self, tmp_path: Path) -> None:
         """A missing site table is a hard error."""
         case = MergeCase(tmp_path, ["site_a"]).link(("1", "site_a", "p1"))
