@@ -1161,7 +1161,7 @@ class TestLockedTables:
             inputs=[case.lineage("site_b")],
             merge_key=other.public_bytes(Encoding.Raw, PublicFormat.Raw).hex(),
         )
-        output = self._refused(case, capsys, msg.TABLES_OTHER_KEY)
+        output = self._refused(case, capsys, msg.AGENT_OTHER_KEY)
         assert file_name("tables", "site_b") in output, output
 
     def test_without_private_key(
@@ -1175,7 +1175,7 @@ class TestLockedTables:
             private_key="other.private_key.pprl",
         )
         assert "other.private_key.pprl" in output, output
-        assert not shows(msg.TABLES_OTHER_KEY, output), output
+        assert not shows(msg.AGENT_OTHER_KEY, output), output
 
 
 @pytest.mark.reliability

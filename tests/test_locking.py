@@ -818,8 +818,8 @@ class TestPack:
             assert key.encode("ascii") not in stored
         site_private = _pprl_file.read(tmp_path / "site_a.private_key.pprl")
         with pytest.raises(PprlFileError) as problem:
-            _locking.unlock_tables(tables_file, site_private, tmp_path / "unlocked")
-        assert shows(msg.TABLES_OTHER_KEY, str(problem.value))
+            _locking.unlock_for_agent(tables_file, site_private, tmp_path / "unlocked")
+        assert shows(msg.AGENT_OTHER_KEY, str(problem.value))
         assert not (tmp_path / "unlocked").exists()
 
     def test_lost_private_key(self, tmp_path: Path) -> None:
@@ -1082,7 +1082,7 @@ class TestLockedHashes:
         site_private, _ = _key_pair(tmp_path)
         with pytest.raises(PprlFileError) as problem:
             _locking.unlock_hashes(_pprl_file.read(path), site_private)
-        assert shows(msg.HASHES_OTHER_KEY, str(problem.value))
+        assert shows(msg.AGENT_OTHER_KEY, str(problem.value))
 
     def test_not_locked(self, tmp_path: Path) -> None:
         """Pprl link refuses a hash file that is not locked, as only a sweep writes."""
@@ -1103,7 +1103,7 @@ class TestLockedHashes:
         other = X25519PrivateKey.generate().public_key()
         other_key = other.public_bytes(Encoding.Raw, PublicFormat.Raw).hex()
         locked_copy(staging / name, folder / name, link_key=other_key)
-        _link_refused(folder, msg.HASHES_OTHER_KEY)
+        _link_refused(folder, msg.AGENT_OTHER_KEY)
 
     def test_site_bound(self, tmp_path: Path) -> None:
         """A hash file passed off as another site's does not unlock.
@@ -1120,7 +1120,7 @@ class TestLockedHashes:
         first.rename(staged)
         second.rename(first)
         staged.rename(second)
-        _link_refused(folder, msg.HASHES_OTHER_KEY)
+        _link_refused(folder, msg.AGENT_OTHER_KEY)
 
     def test_changed(self, tmp_path: Path) -> None:
         """A hash file whose locked hashes were changed counts as damaged."""

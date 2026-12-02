@@ -742,6 +742,13 @@ FILE_OF_OTHER_SITE = Message(
     "{name} holds the records of {found}, not {site}.",
     "Use {site}'s own file, saved under the name your guide gives.",
 )
+# A hash file or a tables file, which a site locks for an agent.
+AGENT_OTHER_KEY = Message(
+    "{name} was not locked to this workspace's public key.",
+    "Ask the coordinator to check that the public key in {site}'s secret file is "
+    "this workspace's, and then ask the {site} participant for a new {file}, "
+    "sent over a secure channel.",
+)
 FILE_OTHER_RUN = Message(
     "{name} and {linkage} come from different runs of pprl clean at {site}: the "
     "study_ids would join the wrong patients' records.",
@@ -969,12 +976,6 @@ HASHES_NOT_LOCKED = Message(
     "Ask the {site} participant for the hash file that pprl hash wrote to "
     "outbox/link/, sent over a secure channel.",
 )
-HASHES_OTHER_KEY = Message(
-    "{name} was not locked to this workspace's public key.",
-    "Ask the coordinator to check that the public key in {site}'s secret file is "
-    "this workspace's, and then ask the {site} participant for a new hash file, "
-    "sent over a secure channel.",
-)
 # A sweep reads only the hash files that it writes for itself, which are not
 # locked.
 HASHES_LOCKED = Message(
@@ -1187,12 +1188,6 @@ MERGE_OTHER_LINKAGE = Message(
     "The tables of {sites} were packed with linkage files from another run of "
     "pprl link than {first}'s: their person keys would join the wrong records.",
     kind=ESCALATES,
-)
-TABLES_OTHER_KEY = Message(
-    "{name} was not locked to this workspace's public key.",
-    "Ask the coordinator to check that the public key in {site}'s secret file is "
-    "this workspace's, and then ask the {site} participant for a new tables file, "
-    "sent over a secure channel.",
 )
 MERGE_SITES_NOT_LIST = Message(
     "`sites` should list the sites to merge, such as [site_a, site_b], but is {value}.",

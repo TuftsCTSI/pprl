@@ -94,8 +94,9 @@ from ._io import (
     for_writing_together,
     read_strings_csv,
     scratch,
+    write_csv_frame,
 )
-from ._pprl_file import PprlFileError, Streamed
+from ._pprl_file import PprlFileError, Spooled, Streamed
 from ._shared import AGENTS, Member, Role
 from ._ui import add_work, advance
 
@@ -104,11 +105,13 @@ if TYPE_CHECKING:
 
     import pandas as pd
 
-    from ._pprl_file import PprlFile, Spooled
+    from ._pprl_file import PprlFile
 
 _SUITE = Suite(KEM.X25519, KDF.HKDF_SHA256, AEAD.AES_256_GCM)
 _INFO = b"pprl secret 1 "
 # The labels of locked files' ``info``, by kind.
+# The agent that each kind of file a site locks is for.
+AGENT_OF = {"hashes": Role.LINK, "tables": Role.MERGE}
 _LOCKED_INFO = {
     "hashes": b"pprl hashes 1 ",
     "tables": b"pprl tables 1 ",
@@ -340,6 +343,21 @@ def compress(table: Spooled, path: Path | str) -> Compressed:
     return Compressed(path, table.rows, list(table.columns))
 
 
+def compress_frame(frame: pd.DataFrame, folder: Path, name: str) -> Compressed:
+    """Compress ``frame``'s CSV into ``name``.csv.z in the working ``folder``.
+
+    The CSV is written to ``name``.csv in the folder first, and removed once
+    it is compressed.
+    """
+    spooled = folder / f"{name}.csv"
+    write_csv_frame(frame, spooled)
+    compressed = compress(
+        Spooled(spooled, len(frame), list(frame.columns)), folder / f"{name}.csv.z"
+    )
+    spooled.unlink()
+    return compressed
+
+
 def write_merged(
     path: Path | str,
     tables: dict[str, Compressed],
@@ -368,55 +386,31 @@ def write_merged(
     )
 
 
-def write_hashes(
+def write_for_agent(
     path: Path | str,
-    hashes: Compressed,
-    secret_file: PprlFile,
-    *,
-    provenance: dict,
-    inputs: Iterable[PprlFile | dict],
-) -> dict:
-    """Write a hash file at ``path``, locked to the link agent's public key.
-
-    ``hashes`` is the site's compressed hashes. ``secret_file`` is the
-    site's secret file, which holds the link agent's public key beside the
-    secret. ``unlock`` has unlocked it, which shows that the key is the one
-    the coordinator locked the secret with. ``provenance`` and ``inputs``
-    are as ``write_merged`` takes them. Return the file's header. Raise
-    PprlFileError if the secret file holds no usable public key.
-    """
-    return _write_locked(
-        path,
-        "hashes",
-        {Member.HASHES: hashes},
-        (secret_file, Role.LINK),
-        provenance=provenance,
-        inputs=inputs,
-    )
-
-
-def write_tables(
-    path: Path | str,
+    kind: str,
     tables: dict[str, Compressed],
     secret_file: PprlFile,
     *,
     provenance: dict,
     inputs: Iterable[PprlFile | dict],
 ) -> dict:
-    """Write a tables file at ``path``, locked to the merge agent's public key.
+    """Write a site's file of ``kind`` at ``path``, locked to its agent's public key.
 
-    ``tables`` are the site's compressed tables, by name, in order.
-    ``secret_file`` is the site's secret file, which holds the merge agent's
-    public key beside the secret, as ``write_hashes`` takes it.
-    ``provenance`` and ``inputs`` are as ``write_merged`` takes them. Return
-    the file's header. Raise PprlFileError if the secret file holds no
-    usable public key.
+    The agent is the one in AGENT_OF: a hash file is the link agent's, and a
+    tables file the merge agent's. ``tables`` are the compressed tables, by
+    name, in order: a hash file's one table is its hashes. ``secret_file``
+    is the site's secret file, which holds each agent's public key beside
+    the secret. ``unlock`` has unlocked it, which shows that the key is the
+    one the coordinator locked the secret with. ``provenance`` and
+    ``inputs`` are as ``write_merged`` takes them. Return the file's header.
+    Raise PprlFileError if the secret file holds no usable public key.
     """
     return _write_locked(
         path,
-        "tables",
+        kind,
         tables,
-        (secret_file, Role.MERGE),
+        (secret_file, AGENT_OF[kind]),
         provenance=provenance,
         inputs=inputs,
     )
@@ -516,42 +510,40 @@ def unlock_merged(
     return {name: rows for name, (rows, _columns) in tables.items()}
 
 
+def unlock_for_agent(
+    locked_file: PprlFile, private_file: PprlFile, folder: Path | str
+) -> dict[str, tuple[int, list]]:
+    """Decrypt a site's ``locked_file`` with its agent's ``private_file``.
+
+    The file is a hash file or a tables file (see AGENT_OF). Write each
+    table as a CSV file in the new folder ``folder``, as ``unlock_merged``
+    does, a chunk at a time, so that no table is ever held whole. Return
+    each table's rows and columns, by name, in order: the header of a locked
+    file does not give them.
+
+    Raise PprlFileError if the file was locked to another key, or was
+    changed, or if either file is unusable.
+    """
+    header = locked_file.header
+    other_key = msg.AGENT_OTHER_KEY(
+        name=display_name(locked_file.path),
+        site=header["site"],
+        file=msg.FILE_KINDS[header["kind"]],
+    )
+    return _unlock_locked(locked_file, private_file, folder, other_key)
+
+
 def unlock_hashes(hash_file: PprlFile, private_file: PprlFile) -> pd.DataFrame:
     """Decrypt the locked ``hash_file`` with the link agent's ``private_file``.
 
     Return its hashes, as a DataFrame of strings. They are decrypted into a
-    working folder beside the hash file, which is removed again. The
-    progress bar's current step counts the rows as they are checked.
-
-    Raise PprlFileError if the file was locked to another key, or was
-    changed, or if either file is unusable.
+    working folder beside the hash file, which is removed again (see
+    ``unlock_for_agent``).
     """
-    other_key = msg.HASHES_OTHER_KEY(
-        name=display_name(hash_file.path), site=hash_file.header["site"]
-    )
     with scratch(Path(hash_file.path).parent) as working:
         folder = working / "hashes"
-        _unlock_locked(hash_file, private_file, folder, other_key)
+        unlock_for_agent(hash_file, private_file, folder)
         return read_strings_csv(folder / f"{Member.HASHES}.csv")
-
-
-def unlock_tables(
-    tables_file: PprlFile, private_file: PprlFile, folder: Path | str
-) -> dict[str, tuple[int, list]]:
-    """Decrypt the locked ``tables_file`` with the merge agent's ``private_file``.
-
-    Write each table as a CSV file in the new folder ``folder``, as
-    ``unlock_merged`` does, a chunk at a time, so that no table is ever held
-    whole. Return each table's rows and columns, by name, in order: the
-    header of a locked file does not give them.
-
-    Raise PprlFileError if the file was locked to another key, or was
-    changed, or if either file is unusable.
-    """
-    other_key = msg.TABLES_OTHER_KEY(
-        name=display_name(tables_file.path), site=tables_file.header["site"]
-    )
-    return _unlock_locked(tables_file, private_file, folder, other_key)
 
 
 def _unlock_locked(

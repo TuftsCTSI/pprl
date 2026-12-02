@@ -275,7 +275,7 @@ def _unlocked_sites(
             continue
         site_folder = folder / site
         with ctx.attempt(Label.SITE_FILE(site=site), PprlFileError):
-            found = _locking.unlock_tables(site_file, private_file, site_folder)
+            found = _locking.unlock_for_agent(site_file, private_file, site_folder)
             unlocked[site] = _SiteTables(site_folder, found)
     return unlocked
 
@@ -395,7 +395,7 @@ class _SiteTables:
     """A site's tables, unlocked into CSV files in ``folder``, one per table.
 
     ``tables`` gives each table's rows and columns, by name, as the site's
-    tables file sealed them (see _locking.unlock_tables).
+    tables file sealed them (see _locking.unlock_for_agent).
     """
 
     folder: Path

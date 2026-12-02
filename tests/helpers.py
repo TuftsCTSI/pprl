@@ -34,7 +34,7 @@ from pprl._io import (
     write_csv_frame,
     write_text,
 )
-from pprl._pprl_file import PprlFile, Spooled, file_name
+from pprl._pprl_file import PprlFile, file_name
 from pprl._shared import GROUP_ID, PERSON_KEY, STUDY_ID, Member
 from pprl._ui import ANSI, logged_runs
 from pprl._workspace import MARKER_NAME, WorkspaceError, is_workspace
@@ -291,6 +291,40 @@ def agent_private_key(role: str) -> PprlFile:
     )
 
 
+def write_for_agent(
+    path: Path,
+    kind: str,
+    tables: dict[str, pd.DataFrame],
+    *,
+    provenance: dict,
+    inputs: Sequence[PprlFile | dict] = (),
+    key: str | None = None,
+) -> None:
+    """Write a site's file of ``kind`` holding ``tables`` at ``path``, locked.
+
+    It is locked as the site's command locks it, for its agent (see
+    _locking.AGENT_OF): to ``key``, a public key in hexadecimal, or else to
+    the agent's key in a test's secret files (see agent_keys).
+    ``provenance`` and ``inputs`` are as _pprl_file.write takes them.
+    """
+    path = Path(path)
+    role = _locking.AGENT_OF[kind]
+    secret_file = PprlFile({}, path, {Member.KEY: {role: key or agent_keys()[role]}})
+    with scratch(path.parent) as working:
+        compressed = {
+            name: _locking.compress_frame(rows, working, name)
+            for name, rows in tables.items()
+        }
+        _locking.write_for_agent(
+            path,
+            kind,
+            compressed,
+            secret_file,
+            provenance=provenance,
+            inputs=list(inputs),
+        )
+
+
 def write_locked_hashes(
     path: Path,
     rows: pd.DataFrame,
@@ -301,23 +335,17 @@ def write_locked_hashes(
 ) -> None:
     """Write a hash file holding ``rows`` at ``path``, locked as pprl hash locks it.
 
-    It is locked to ``link_key``, a public key in hexadecimal, or else to
-    the link agent's key in a test's secret files (see agent_keys).
-    ``provenance`` and ``inputs`` are as _pprl_file.write takes them.
+    It is locked to ``link_key``, or else to the link agent's key in a
+    test's secret files (see write_for_agent).
     """
-    path = Path(path)
-    secret_file = PprlFile(
-        {}, path, {Member.KEY: {"link": link_key or agent_keys()["link"]}}
+    write_for_agent(
+        path,
+        "hashes",
+        {Member.HASHES: rows},
+        provenance=provenance,
+        inputs=inputs,
+        key=link_key,
     )
-    with scratch(path.parent) as working:
-        spooled = working / "hashes.csv"
-        write_csv_frame(rows, spooled)
-        compressed = _locking.compress(
-            Spooled(spooled, len(rows), list(rows.columns)), working / "hashes.z"
-        )
-        _locking.write_hashes(
-            path, compressed, secret_file, provenance=provenance, inputs=list(inputs)
-        )
 
 
 def locked_copy(source: Path, path: Path, link_key: str | None = None) -> None:
@@ -357,25 +385,17 @@ def write_locked_tables(
 ) -> None:
     """Write a tables file holding ``tables`` at ``path``, locked as pprl pack locks it.
 
-    It is locked to ``merge_key``, a public key in hexadecimal, or else to
-    the merge agent's key in a test's secret files (see agent_keys).
-    ``provenance`` and ``inputs`` are as _pprl_file.write takes them.
+    It is locked to ``merge_key``, or else to the merge agent's key in a
+    test's secret files (see write_for_agent).
     """
-    path = Path(path)
-    secret_file = PprlFile(
-        {}, path, {Member.KEY: {"merge": merge_key or agent_keys()["merge"]}}
+    write_for_agent(
+        path,
+        "tables",
+        tables,
+        provenance=provenance,
+        inputs=inputs,
+        key=merge_key,
     )
-    with scratch(path.parent) as working:
-        compressed = {}
-        for name, rows in tables.items():
-            spooled = working / f"{name}.csv"
-            write_csv_frame(rows, spooled)
-            compressed[name] = _locking.compress(
-                Spooled(spooled, len(rows), list(rows.columns)), working / f"{name}.z"
-            )
-        _locking.write_tables(
-            path, compressed, secret_file, provenance=provenance, inputs=list(inputs)
-        )
 
 
 def packed_tables(path: Path) -> dict[str, pd.DataFrame]:
@@ -386,7 +406,7 @@ def packed_tables(path: Path) -> dict[str, pd.DataFrame]:
     """
     path = Path(path)
     with scratch(path.parent) as working:
-        found = _locking.unlock_tables(
+        found = _locking.unlock_for_agent(
             _pprl_file.read(path), agent_private_key("merge"), working / "tables"
         )
         return {

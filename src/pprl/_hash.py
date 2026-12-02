@@ -28,9 +28,8 @@ from ._inputs import (
     check_xor_folds,
     unlocked_secret,
 )
-from ._io import display_name, scratch, write_csv_frame
+from ._io import display_name, scratch
 from ._messages import Label
-from ._pprl_file import PprlFileError, Spooled
 from ._schema import expand_schema, record_salt_values
 from ._shared import HASH_COLUMNS, RECORD_COLUMNS, Member, Role
 from ._ui import ValidationContext, advance, finish_progress, ok_user, step, stoppable
@@ -172,11 +171,8 @@ def hash_with_key(
     """
     ctx = ValidationContext()
     secret, locked = unlocked_secret(
-        ctx, secret_file, private_key, data_folder, provenance
+        ctx, secret_file, private_key, data_folder, provenance, agent=Role.LINK
     )
-    if secret is not None and locked is not None:
-        with ctx.attempt(Label.SECRET, PprlFileError):
-            _locking.check_public_key(locked, Role.LINK)
     return hash_records(
         patients,
         secret,
@@ -314,15 +310,10 @@ def hash_records(
         )
     else:
         with scratch(output_folder) as working:
-            spooled = working / "hashes.csv"
-            write_csv_frame(output_df, spooled)
-            compressed = _locking.compress(
-                Spooled(spooled, len(output_df), list(output_df.columns)),
-                working / "hashes.csv.z",
-            )
-            _locking.write_hashes(
+            _locking.write_for_agent(
                 output_file_path,
-                compressed,
+                "hashes",
+                {Member.HASHES: _locking.compress_frame(output_df, working, "hashes")},
                 link_key,
                 provenance=provenance,
                 inputs=inputs,

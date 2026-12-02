@@ -198,6 +198,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | {name} is from another project. | Use the file sent for this project. |
 | {name} was made with other bundles than this workspace's: an earlier set, or another project's. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
 | {name} holds the records of {found}, not {site}. | Use {site}'s own file, saved under the name your guide gives. |
+| {name} was not locked to this workspace's public key. | Ask the coordinator to check that the public key in {site}'s secret file is this workspace's, and then ask the {site} participant for a new {file}, sent over a secure channel. |
 | {name} and {linkage} come from different runs of pprl clean at {site}: the study_ids would join the wrong patients' records. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
 
 ## File contents
@@ -247,7 +248,6 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | More than one hash file comes from {sites}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
 | {name} has hashes (the hash column) that cannot be read. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
 | {name} is not locked to the link agent's public key, as pprl hash locks it. | Ask the {site} participant for the hash file that pprl hash wrote to outbox/link/, sent over a secure channel. |
-| {name} was not locked to this workspace's public key. | Ask the coordinator to check that the public key in {site}'s secret file is this workspace's, and then ask the {site} participant for a new hash file, sent over a secure channel. |
 | {name} is locked to the link agent's public key, so only pprl link can read its hashes. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
 | The hash files have different lengths: {details}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
 
@@ -302,7 +302,6 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | Message | [IDEA] |
 | --- | --- |
 | The tables of {sites} were packed with linkage files from another run of pprl link than {first}'s: their person keys would join the wrong records. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
-| {name} was not locked to this workspace's public key. | Ask the coordinator to check that the public key in {site}'s secret file is this workspace's, and then ask the {site} participant for a new tables file, sent over a secure channel. |
 | `sites` should list the sites to merge, such as [site_a, site_b], but is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: List each site's folder name, in the order that breaks ties.) |
 | `tables` should describe each table to merge, but is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Give each table its `primary_key`, and under `column` a rule for each other column: `rank_by`, a `tether` or `drop: true`, such as `score: {{rank_by: [{{take_highest: {{column: score}}}}]}}`.) |
 | Table names may contain only letters, digits and underscores: {names}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Use each table's file name without .csv.) |

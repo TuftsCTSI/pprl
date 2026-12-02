@@ -763,12 +763,16 @@ def unlocked_secret(
     private_key: object,
     folder: Path | str,
     provenance: dict,
+    *,
+    agent: str,
 ) -> tuple[str | None, PprlFile | None]:
     """Unlock the secret in the site's secret file with the site's private key.
 
     Return the secret and the secret file, which also holds the agents'
-    public keys. The secret is None if either fails, and the secret file
-    None if it cannot be read; ``ctx`` records the problem.
+    public keys. The public key of ``agent``, the role that the command's
+    output is locked to, must be usable. The secret is None if either file
+    fails, and the secret file None if it cannot be read; ``ctx`` records
+    the problem.
     """
     site = provenance["site"]
     locked = check_pprl_input(
@@ -792,7 +796,9 @@ def unlocked_secret(
     if not (locked and private):
         return None, locked
     with ctx.attempt(Label.SECRET, _pprl_file.PprlFileError):
-        return _locking.unlock(locked, private), locked
+        secret = _locking.unlock(locked, private)
+        _locking.check_public_key(locked, agent)
+        return secret, locked
     return None, locked
 
 

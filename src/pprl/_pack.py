@@ -187,11 +187,8 @@ def pack(
         ctx, (linkage, hashes, cleaned), clean_file, data_folder, provenance
     )
     secret, locked = unlocked_secret(
-        ctx, secret_file, private_key, data_folder, provenance
+        ctx, secret_file, private_key, data_folder, provenance, agent=Role.MERGE
     )
-    if secret is not None and locked is not None:
-        with ctx.attempt(Label.SECRET, PprlFileError):
-            _locking.check_public_key(locked, Role.MERGE)
     if (
         selected_file
         and clean_file
@@ -246,8 +243,9 @@ def pack(
             compressed[name] = _locking.compress(spooled, working / f"{name}.csv.z")
             spooled.path.unlink()
         step(msg.STEP_WRITING_PACKED)
-        _locking.write_tables(
+        _locking.write_for_agent(
             out_path,
+            "tables",
             compressed,
             locked,
             provenance=provenance,
