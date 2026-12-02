@@ -5,28 +5,36 @@
 [![Python](https://img.shields.io/badge/python-3.14-blue)](https://www.python.org/downloads/)
 [![License](https://img.shields.io/github/license/TuftsCTSI/pprl)](LICENSE)
 
-This software is used to perform privacy-preserving record linkage (PPRL) in order to merge datasets.
+This software is used to orchestrate privacy-preserving record linkage (PPRL) in order to merge datasets.
 
 ## Overview
 
-PPRL allows us determine whether the same individual has records across different datasets without sharing any patient identifiers:
-
-1. Each participating site (a hospital or health system) hashes patient identifiers. Similar records yield similar hashes, but the hashes can't be converted back to identifiers.
-2. Hashes are sent only to the integration agent, who compares the hashes to detect any likely matches, and sends each site its linkage file.
-3. Each site packs its clinical data with its linkage file and sends it to the integration agent, who merges it into a consolidated dataset.
+PPRL allows us determine whether the same individual has records at different sites without sharing any patient identifiers. This involves multiple people, each with access to only a limited part of the project.
 
 The following diagram shows each step of the process:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/process-dark.svg">
-  <img alt="The steps of a project: one lane each for the coordinator, the site participants and the integration agent, and one row for each step, from pprl init to pprl destroy" src="docs/process.svg">
+  <img alt="The linking and merging process, with one row per step and one lane per role" src="docs/process.svg">
 </picture>
 
+Our linking and merging process involves the following roles:
+
+- The **coordinator** sets up and manages the project.
+- Each **site participant** handles their health system's data and identifiers.
+- The **link agent** determines what patients are present at more than one site.
+- The **merge agent** combines the sites' clinical tables into one dataset.
+- The **recipient** receives the merged dataset and hosts it.
+
+At a glance, the process involves 3 major steps:
+
+1. Each site participant hashes their site's patient identifiers with a project secret. Similar records yield similar hashes, but the hashes can't be converted back to identifiers.
+2. The link agent compares the hashes to find likely matches.
+3. A merge agent merges the dataset based on the linkages.
+
+Careful adherence to the plan is the primary way to keep the process secure and compliant. Sharing a file with the wrong individual, or keeping files longer than what is approved, is an unnapproved disclosure and should be reported.
+
 ## Quick start
-
-**If you were sent a guide for a project:** follow the guide. It covers everything your role needs, from installing pprl to the end of the project, so you don't need to read anything here. If something in the guide is missing or unclear, please contact the coordinator.
-
-**If you want to test out the software:**
 
 1. Download this code and install it (see [Developing](#developing) below).
 2. Run a demonstration (see [Commands](#commands) for more options):
@@ -120,6 +128,4 @@ To run the tests:
 
 ## Getting help
 
-When pprl finds a problem, its message says what is wrong and how to fix it. If the fix is unclear, or pprl stops unexpectedly, send your log from your workspace folder (named after your role, such as `site_a.log`) to the project's coordinator, named in your guide, over a secure channel. The log never contains patient information or the project's secret, but please review it before sending it.
-
-Please ask about anything that is unclear, and report any problem, however small: a step in your guide you weren't sure about, a message you didn't expect, or anything that didn't seem right. Contact the coordinator for questions regarding the current project, or [open a public GitHub issue](https://github.com/TuftsCTSI/pprl/issues) for general questions/suggestions.
+Contact the coordinator for questions regarding a deployment, or [open a public GitHub issue](https://github.com/TuftsCTSI/pprl/issues) for general questions/suggestions.
