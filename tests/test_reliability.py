@@ -1076,6 +1076,47 @@ class TestSelection:
             ],
         }
 
+    def test_ids_with_spaces(self, tmp_path: Path) -> None:
+        """Ids with spaces around them in a table still match their patients.
+
+        Select removes the spaces and says which rows it repaired, as clean
+        does in the patient file. So every patient is cleaned and hashed, and
+        pack keeps every row.
+        """
+        make_workspace(tmp_path)
+        visits = {
+            "columns": ["person_id", "year"],
+            "primary_key": ["person_id", "year"],
+            "keep": [],
+            "censor": [],
+        }
+        write_bundle(tmp_path, tables={"visits": visits})
+        write_text(
+            tmp_path / "tables" / "visits.csv",
+            "person_id,year\n 1,2023\n2,2024\n3 ,2025\n",
+        )
+        write_text(
+            tmp_path / "patients.csv",
+            "person_id,name,city,state,zip,dob\n"
+            + "".join(
+                f"{i},Pat {i},Boston,MA,02101,1990-01-0{i}\n" for i in range(1, 4)
+            ),
+        )
+        rc, output = run_in(tmp_path, ["select"])
+        assert rc == 0, output
+        assert shows(
+            "Removed spaces around the person_id in 2 rows: rows 2, 4", output
+        ), output
+        for command in ("clean", "hash"):
+            rc, output = run_in(tmp_path, [command])
+            assert rc == 0, output
+            assert not shows(msg.CLEAN_NO_PATIENT, output), output
+        write_linkage(tmp_path)
+        rc, output = run_in(tmp_path, ["pack"])
+        assert rc == 0, output
+        packed = packed_tables(tmp_path / "outbox" / "merge" / "site_a.tables.pprl")
+        assert sorted(packed["visits"]["year"]) == ["2023", "2024", "2025"]
+
     def test_pack_checks_again(self, tmp_path: Path) -> None:
         """Pack refuses rows that the rules would not have let select write.
 

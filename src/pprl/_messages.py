@@ -99,6 +99,10 @@ LINK_OTHER_SECRET = Message(
 SELECT_TABLE_REPORT = Message("{table}: kept {kept:,} of {rows:row(s)}.")
 SELECT_RULE_REPORT = Message("Left out {count:row(s)}: {rule}.")
 SELECT_CENSORED = Message("Emptied {columns} in every row kept.")
+SELECT_IDS_STRIPPED = Message(
+    "Removed spaces around the {id} in {count:row(s)}: {rows:row(s)} (the header "
+    "is row 1)."
+)
 # A one_of rule that left out unlisted values, and kept no rows for a value it
 # does list. This can mean a value was renamed at the site. The message never
 # names one of the site's values.

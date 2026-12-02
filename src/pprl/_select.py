@@ -9,6 +9,8 @@ is hashed. pprl pack later packs the rows that select kept.
 
 * If a table is missing, is not a well-formed table, or does not have
   exactly its expected columns, select stops and writes nothing.
+* select removes spaces around each id, as pprl clean does in the patient
+  file, so that the two files' ids match. It reports the rows it repaired.
 * select also stops if two kept rows share a primary key. The message names
   their row numbers.
 * Each table's rules are applied in order, and select reports how many rows
@@ -80,10 +82,11 @@ _ROW = "__row__"
 UNLISTED_COUNTED = 1000
 
 
-def _report(exported: dict[str, _Table]) -> None:
+def _report(exported: dict[str, _Table], id_column: str) -> None:
     """Show, for each table, the rows kept and what each rule left out.
 
-    Also show the censored columns, and values that the rules do not list.
+    Also show the ids whose spaces were removed, the censored columns, and
+    values that the rules do not list.
     """
     for name, table in exported.items():
         note_user(
@@ -91,6 +94,13 @@ def _report(exported: dict[str, _Table]) -> None:
                 table=name, kept=table.kept_buckets.rows, rows=table.rows
             )
         )
+        if len(table.spaced):
+            show(
+                msg.SELECT_IDS_STRIPPED(
+                    id=id_column, count=len(table.spaced), rows=table.spaced
+                ),
+                hang=2,
+            )
         for rule, left_out in zip(table.settings["keep"], table.left_out, strict=True):
             show(msg.SELECT_RULE_REPORT(count=left_out, rule=described(rule)), hang=2)
         if table.settings["censor"]:
@@ -216,7 +226,8 @@ def select(
                 )
         if ctx.conclude():
             return 1
-        if out_path is None:  # Only after a failure, which conclude has reported
+        # Only after a failure, which conclude has reported
+        if out_path is None or id_column is None:
             raise AssertionError
 
         step(
@@ -238,7 +249,7 @@ def select(
             provenance=provenance,
         )
     finish_progress()
-    _report(exported)
+    _report(exported, id_column)
     ok_user(
         msg.WROTE_SELECTED(
             count=len(exported), output=display_name(out_path), people=len(cohort)
@@ -257,6 +268,7 @@ class _Table:
     - its rows in buckets on disk, each with its row number in the export
     - the kept rows once selected, in buckets of their own
     - how many rows the export has, and how many each rule left out
+    - the rows whose id had spaces around it, which select removed
     - the rows that repeat a primary key
     - for each one_of rule (keyed by its position in ``keep``), the listed
       values it found and the unlisted values it left out. At most
@@ -269,6 +281,7 @@ class _Table:
     kept_buckets: Buckets
     rows: int = 0
     left_out: list = field(default_factory=list)
+    spaced: _wording.Some = field(default_factory=_wording.Some)
     repeated: _wording.Some = field(default_factory=_wording.Some)
     listed_seen: dict = field(default_factory=dict)
     unlisted: dict = field(default_factory=dict)
@@ -318,7 +331,8 @@ def _read_table(
     """Read a site's table ``name`` one chunk at a time, and return a _Table or None.
 
     The table must have exactly its expected columns. As rows are read, they
-    are written into buckets in ``working``, each with its row number.
+    are written into buckets in ``working``, each with its row number. Spaces
+    around each id are removed first (see _Table's ``spaced``).
     """
     label = Label.TABLE(table=name)
     path = Path(data_folder) / exports / f"{name}.csv"
@@ -355,6 +369,10 @@ def _read_table(
                     .set_axis(chunk.index + FIRST_DATA_ROW)
                     .reset_index(names=_ROW)
                 )
+                ids = rows[id_column].str.strip()
+                spaced = rows[id_column] != ids
+                table.spaced.extend(map(int, rows.loc[spaced, _ROW]))
+                rows[id_column] = ids
                 table.buckets.append(rows, bucket_of(rows[id_column], count))
         if header is None:  # Never: csv_chunks yields at least one chunk.
             raise AssertionError
