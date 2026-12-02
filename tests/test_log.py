@@ -844,7 +844,7 @@ class TestWithheld:
         assert rc == 0, output
         rc, output = run_in(folder, ["inspect", "outbox/link/site_a.hashes.pprl"])
         assert rc == 0, output
-        assert "1024" in output, "inspect shows the hash's bits"
+        assert shows(msg.INSPECT_LOCKED(name="hashes"), output), output
         rc, output = run_in(folder, ["inspect", "site_a.pprl"])
         assert rc == 0, output
         assert CANARY in output, "inspect shows the bundle's settings"
@@ -983,7 +983,7 @@ class TestDiagnostics:
             line for line in log_info_lines(tmp_path)[-1] if line.startswith("crash:")
         ]
         assert crash.startswith("crash: ValueError at pprl/"), crash
-        assert "pprl/_pprl_file.py, line " in crash, crash
+        assert "pprl/_locking.py, line " in crash, crash
         assert CANARY not in crash
         assert str(tmp_path) not in crash
 

@@ -21,9 +21,11 @@ hashes themselves. zlib's own check, together with the row and column
 counts the header gives for each member, catches a damaged file. The
 random ids in ``inputs`` trace which files it was made from.
 
-A merged dataset file also has members of the type ``locked``: bytes that
-pprl encrypted (see _locking), described by their name only. The header
-gives no rows or columns for them, and reading a file never loads them.
+A merged dataset file, and a hash file that ``pprl hash`` writes, also has
+members of the type ``locked``: bytes that pprl encrypted (see _locking),
+described by their name only. The header gives no rows or columns for them,
+and reading a file never loads them. A hash file that a sweep writes for
+itself is not locked.
 
 ``read`` checks everything the header allows it to check, and raises
 PprlFileError with a message for the user. ``write`` writes a file all at
@@ -110,6 +112,10 @@ _JSON_MEMBERS = {
 # The kinds whose members other than the JSON ones are locked. All other
 # kinds' members are CSV.
 _LOCKED_KINDS = {"merged"}
+# The kinds whose files may be locked or not, each with the members a locked
+# file of the kind needs. A locked file's members are its JSON ``key`` and
+# its locked members.
+_LOCKABLE_KINDS = {"hashes": {Member.KEY: (), Member.HASHES: ()}}
 # How many rows of a DataFrame member are written as CSV at a time.
 RENDER_ROWS = 50_000
 # The header keys every file has. Only a bundle also has "role".
@@ -222,6 +228,11 @@ class PprlFile:
             except ValueError, zlib.error, EOFError:
                 raise damaged from None
 
+    @property
+    def locked(self) -> bool:
+        """Tell whether the file has locked members (see _locking)."""
+        return any(m["type"] == "locked" for m in self.header["members"])
+
     def member(self, name: str) -> dict | None:
         """Return the header's description of the member ``name``.
 
@@ -315,7 +326,8 @@ def write(
     }
     add_work(sum(_work(member) for member in members.values()))
     first = FIRST_LINE.format(kind=kind, release=header["release"]).encode("ascii")
-    compressor = zlib.compressobj(0 if kind in _LOCKED_KINDS else 6)
+    locked = any(isinstance(member, Streamed) for member in members.values())
+    compressor = zlib.compressobj(0 if locked else 6)
     with for_writing(path, binary=True) as handle:
         handle.write(first)
 
@@ -746,18 +758,23 @@ def _has_its_members(kind: str, members: list[dict]) -> bool:
     """Tell whether ``members`` have the types that a file of ``kind`` needs.
 
     Each member must be well formed, and the file must have the members and
-    columns it can't be used without. Only a kind in _LOCKED_KINDS has locked
-    members, and then every member that isn't JSON is locked.
+    columns it can't be used without. Only a kind in _LOCKED_KINDS or
+    _LOCKABLE_KINDS has locked members, and then every member that isn't
+    JSON is locked.
     """
     described = {member["name"]: member for member in members}
     as_json = _JSON_MEMBERS.get(kind, ())
-    other = "locked" if kind in _LOCKED_KINDS else "csv"
+    required = _REQUIRED_MEMBERS[kind]
+    locked = kind in _LOCKED_KINDS
+    if kind in _LOCKABLE_KINDS and any(m["type"] == "locked" for m in members):
+        as_json, required, locked = {Member.KEY}, _LOCKABLE_KINDS[kind], True
+    other = "locked" if locked else "csv"
     return all(
         member["type"] == ("json" if member["name"] in as_json else other)
         for member in members
     ) and all(
         name in described and set(columns) <= set(described[name].get("columns", ()))
-        for name, columns in _REQUIRED_MEMBERS[kind].items()
+        for name, columns in required.items()
     )
 
 

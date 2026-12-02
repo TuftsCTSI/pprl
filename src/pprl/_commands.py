@@ -34,7 +34,7 @@ folder itself. For site_a, and the other roles:
     link     init   link.pprl
                         -> link.private_key.pprl,
                            outbox/coordinator/link.public_key.pprl
-             link   site_X.hashes.pprl for every site
+             link   site_X.hashes.pprl for every site, link.private_key.pprl
                         -> outbox/site_X/site_X.linkage.pprl for each site
     merge    init   merge.pprl
                         -> merge.private_key.pprl,
@@ -368,10 +368,11 @@ COMMANDS = {
         Role.LINK,
         "_link",
         "link",
-        ("hashes",),
+        ("hashes", "private_key"),
         ("linkage",),
         lambda bundle: {
             "hashes": FILES["hashes"].each(sites=bundle["sites"]),
+            "private_key": _own("private_key", bundle),
             "threshold": bundle["threshold"],
             "secret_check": bundle["secret_check"],
             "expected_overlap": bundle["expected_overlap"],

@@ -433,8 +433,11 @@ class TestMembersOfEachKind:
         parts = [b"a\n" if m["type"] == "csv" else b"{}" for m in members]
         return _framed(folder / "file.pprl", header, parts)
 
-    def test_locked_only_in_merged(self, tmp_path: Path) -> None:
-        """A locked member in any other kind of file counts as damaged."""
+    def test_locked_only_where_allowed(self, tmp_path: Path) -> None:
+        """A locked member in a kind of file that is never locked counts as damaged.
+
+        Only merged dataset files and hash files may be locked.
+        """
         members = [_csv(Member.LINKAGE, LINKAGE_COLUMNS), LOCKED]
         _assert_damaged(self._written(tmp_path, "linkage", members))
 

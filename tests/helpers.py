@@ -28,10 +28,11 @@ from pprl._io import (
     for_writing,
     read_csv_frame,
     read_text,
+    scratch,
     write_csv_frame,
     write_text,
 )
-from pprl._pprl_file import file_name
+from pprl._pprl_file import PprlFile, Spooled, file_name
 from pprl._shared import GROUP_ID, PERSON_KEY, STUDY_ID, Member
 from pprl._ui import ANSI, logged_runs
 from pprl._workspace import MARKER_NAME, WorkspaceError, is_workspace
@@ -45,7 +46,6 @@ from pprl.synth import synthesize
 if TYPE_CHECKING:
     from collections.abc import Generator, Sequence
 
-    from pprl._pprl_file import PprlFile
     from pprl._wording import Message
     from pprl._workspace import Marker
 
@@ -245,6 +245,98 @@ def agent_keys() -> dict[str, str]:
     }
 
 
+def write_agent_key_pair(folder: Path, role: str) -> None:
+    """Write an agent's key pair in its workspace ``folder``, as pprl init names it.
+
+    Its private key is the one whose public key a test's secret files hold
+    beside the secret (see agent_keys), so the agent unlocks what a test
+    site locks to it.
+    """
+    folder = Path(folder)
+    public = folder / "outbox" / "coordinator" / file_name("public_key", role)
+    public.parent.mkdir(parents=True, exist_ok=True)
+    _pprl_file.write(
+        folder / file_name("private_key", role),
+        "private_key",
+        {Member.KEY: {"private": _AGENT_PRIVATE[role].hex()}},
+        provenance=provenance(),
+    )
+    _pprl_file.write(
+        public,
+        "public_key",
+        {Member.KEY: {"public": agent_keys()[role]}},
+        provenance=provenance(),
+    )
+
+
+def link_private_key() -> PprlFile:
+    """Return the link agent's private key file of a test, as read, though unwritten.
+
+    Its public key is the one a test's secret files hold (see agent_keys).
+    """
+    return PprlFile(
+        {},
+        Path(file_name("private_key", "link")),
+        {Member.KEY: {"private": _AGENT_PRIVATE["link"].hex()}},
+    )
+
+
+def write_locked_hashes(
+    path: Path,
+    rows: pd.DataFrame,
+    *,
+    provenance: dict,
+    inputs: Sequence[PprlFile | dict] = (),
+    link_key: str | None = None,
+) -> None:
+    """Write a hash file holding ``rows`` at ``path``, locked as pprl hash locks it.
+
+    It is locked to ``link_key``, a public key in hexadecimal, or else to
+    the link agent's key in a test's secret files (see agent_keys).
+    ``provenance`` and ``inputs`` are as _pprl_file.write takes them.
+    """
+    path = Path(path)
+    secret_file = PprlFile(
+        {}, path, {Member.KEY: {"link": link_key or agent_keys()["link"]}}
+    )
+    with scratch(path.parent) as working:
+        spooled = working / "hashes.csv"
+        write_csv_frame(rows, spooled)
+        compressed = _locking.compress(
+            Spooled(spooled, len(rows), list(rows.columns)), working / "hashes.z"
+        )
+        _locking.write_hashes(
+            path, compressed, secret_file, provenance=provenance, inputs=list(inputs)
+        )
+
+
+def locked_copy(source: Path, path: Path, link_key: str | None = None) -> None:
+    """Write the hash file ``source``, which is not locked, again at ``path``, locked.
+
+    It is locked as ``write_locked_hashes`` locks it, with the same
+    provenance and inputs.
+    """
+    plain = _pprl_file.read(source)
+    write_locked_hashes(
+        path,
+        plain.members[Member.HASHES],
+        provenance=plain.header,
+        inputs=plain.header["inputs"],
+        link_key=link_key,
+    )
+
+
+def hash_rows(hash_file: PprlFile) -> pd.DataFrame:
+    """Return the rows of ``hash_file``.
+
+    A hash file that a test site's pprl hash locked is unlocked as the link
+    agent unlocks it (see link_private_key).
+    """
+    if hash_file.locked:
+        return _locking.unlock_hashes(hash_file, link_private_key())
+    return hash_file.members[Member.HASHES]
+
+
 def recipient_key_pair(folder: Path) -> Path:
     """Make the recipient's key pair in ``folder``, once, as pprl init names it.
 
@@ -326,7 +418,7 @@ def write_linkage(
     site = marker.site
     of_site = {"project": marker.project, "set": marker.bundle_set, "site": site}
     hashes = sent_hashes(folder)
-    study_ids = sorted(hashes.members[Member.HASHES][STUDY_ID], key=int)
+    study_ids = sorted(hash_rows(hashes)[STUDY_ID], key=int)
     drawn = _locking.group_ids(len(study_ids))
     rows = pd.DataFrame(
         {
@@ -393,9 +485,12 @@ def make_workspace(
 
     Create the folder, write its marker, and put the role's bundle there (see
     ``write_bundle``). For a site, also add its keys and secret file (see
-    ``write_site_keys``). For the recipient, add its keys, as pprl init
-    writes them. For the merge agent, add its key file, with the public key
-    of a recipient's key pair made in the folder's keys/ folder.
+    ``write_site_keys``). For the link agent, the merge agent and the
+    recipient, add their keys, as pprl init writes them: the link agent's
+    those that unlock what a test site locks to it (see
+    ``write_agent_key_pair``). For the merge agent, add its key file, with
+    the public key of a recipient's key pair made in the folder's keys/
+    folder.
     """
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
@@ -412,7 +507,9 @@ def make_workspace(
         write_bundle(folder, **settings)
     if role == "site":
         write_site_keys(folder)
-    if role in ("link", "merge", "recipient"):
+    if role == "link":
+        write_agent_key_pair(folder, role)
+    if role in ("merge", "recipient"):
         _locking.write_key_pair(
             folder / file_name("private_key", role),
             folder / "outbox" / "coordinator" / file_name("public_key", role),

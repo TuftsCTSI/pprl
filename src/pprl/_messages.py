@@ -964,6 +964,24 @@ HASHES_UNREADABLE = Message(
     "{name} has hashes (the hash column) that cannot be read.",
     kind=ESCALATES,
 )
+HASHES_NOT_LOCKED = Message(
+    "{name} is not locked to the link agent's public key, as pprl hash locks it.",
+    "Ask the {site} participant for the hash file that pprl hash wrote to "
+    "outbox/link/, sent over a secure channel.",
+)
+HASHES_OTHER_KEY = Message(
+    "{name} was not locked to this workspace's public key.",
+    "Ask the coordinator to check that the public key in {site}'s secret file is "
+    "this workspace's, and then ask the {site} participant for a new hash file, "
+    "sent over a secure channel.",
+)
+# A sweep reads only the hash files that it writes for itself, which are not
+# locked.
+HASHES_LOCKED = Message(
+    "{name} is locked to the link agent's public key, so only pprl link can read "
+    "its hashes.",
+    kind=ESCALATES,
+)
 HASH_LENGTH_MISMATCH = Message(
     "The hash files have different lengths: {details}.",
     kind=ESCALATES,

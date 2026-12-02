@@ -47,6 +47,7 @@ from tests.helpers import (
     run_in,
     shows,
     synthesize_patients,
+    write_locked_hashes,
     write_yaml,
 )
 
@@ -406,7 +407,8 @@ class TestSecurity:
             The bundle gets ``settings``. Each file is given as a CSV file's
             text, or, for a pprl file, as its kind, its members as CSV texts,
             and its site. A tables file names a linkage file of one run of
-            link as its input.
+            link as its input. A hash file is locked to the link agent's
+            public key, as pprl hash locks it.
             """
             folder = tmp_path / f"workspace_{next(counter)}"
             make_workspace(folder, role=role, **cast("dict[str, Any]", settings))
@@ -438,6 +440,11 @@ class TestSecurity:
                             ],
                         }
                     ]
+                if kind == "hashes":
+                    write_locked_hashes(
+                        folder / name, frames["hashes"], provenance=provenance(site)
+                    )
+                    continue
                 _pprl_file.write(
                     folder / name,
                     kind,

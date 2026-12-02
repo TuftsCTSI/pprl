@@ -2,7 +2,9 @@
 
 Each group gets a random group id, and so does each record that links to
 no other. Link writes a linkage file for each site, which gives each of the
-site's study_ids its group id (see ``_write_linkages``).
+site's study_ids its group id (see ``_write_linkages``). Each site's hash
+file is locked to the link agent's public key, and link unlocks it with the
+link agent's private key.
 
 The command checks all of its inputs before it writes any output. It reads
 input files from ``data_folder`` and writes output to ``output_folder``.
@@ -31,6 +33,7 @@ from ._inputs import (
     check_hash_files,
     check_number_in_range,
     check_output,
+    check_pprl_input,
     check_workers,
     checked_hash_files,
 )
@@ -347,6 +350,7 @@ def link(
     expected_overlap: float | None = None,
     provenance: dict | None = None,
     delete_hashes: bool = False,
+    private_key: str | None = None,
     data_folder: Path | str,
     output_folder: Path | str,
 ) -> int:
@@ -394,6 +398,11 @@ def link(
         Whether to delete every hash file once every output is written, as
         pprl link does in the link agent's workspace. A link that stops
         deletes nothing. A sweep keeps its hash files.
+    private_key : str, optional
+        Filename of the link agent's private key file (in data_folder). With
+        it, as in pprl link, every hash file must be locked to the link
+        agent's public key, and is unlocked with it. Without it, as in a
+        sweep on its own hash files, no hash file may be locked.
 
     Returns
     -------
@@ -418,7 +427,25 @@ def link(
     check_number_in_range(ctx, Label.THRESHOLD, msg.THRESHOLD_INVALID, threshold)
     workers = check_workers(ctx, workers)
     linkage_paths = _linkage_outputs(ctx, outputs, hashes, output_folder)
-    hash_files = check_hash_files(ctx, hashes, data_folder, sites, provenance)
+    private_file = None
+    if private_key is not None:
+        private_file = check_pprl_input(
+            ctx,
+            Label.PRIVATE_KEY,
+            private_key,
+            data_folder,
+            "private_key",
+            provenance=provenance,
+        )
+    hash_files = check_hash_files(
+        ctx,
+        hashes,
+        data_folder,
+        sites,
+        provenance,
+        private_key=private_file,
+        locked=private_key is not None,
+    )
     if ctx.conclude():
         return 1
     # These are None only after a failure, which conclude has reported.

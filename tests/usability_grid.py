@@ -51,6 +51,7 @@ from tests.helpers import (
     call_kwargs,
     cli_in,
     linkage_names,
+    locked_copy,
     make_workspace,
     markdown_cell,
     markdown_page,
@@ -241,6 +242,9 @@ _TAKES = {
 # inputs (see build_inputs). The recipient's workspace has a key pair of its
 # own, which this replaces for unpack.
 RECIPIENT_KEY = "recipient_key.pprl"
+# What the name of each hash file in the inputs starts with once it is locked
+# to the link agent's public key, as pprl hash locks it (see build_inputs).
+LOCKED = "locked_"
 
 # The role whose workspace each pprl command runs in. Also the inputs it reads
 # there, by their fixed names, copied from the inputs (see build_inputs), and
@@ -258,6 +262,11 @@ FIXED_INPUTS = {
     "pack": {"outbox/link/site_a.hashes.pprl": file_name("hashes", "site_a")},
     # The private key that the merged dataset file is locked to.
     "unpack": {file_name("private_key", "recipient"): RECIPIENT_KEY},
+    # The hash files as pprl hash writes them, locked to the link agent.
+    "link": {
+        file_name("hashes", site): f"{LOCKED}{file_name('hashes', site)}"
+        for site in ("site_a", "site_b")
+    },
 }
 LEFT_OUT = {"select": ("site_a.selected.pprl",), "clean": ("site_a.clean.pprl",)}
 
@@ -650,6 +659,8 @@ def build_inputs(folder: Path) -> None:
     site_a.hashes.pprl, site_b...   their hashes
     512.hashes.pprl                 site_b's hashes with 512 bits, not 1024
     other_secret.hashes.pprl        site_b's hashes, made with another secret
+    locked_site_a.hashes.pprl, ...  each hash file above, locked to the link
+                                    agent's public key, as pprl hash locks it
     site_a.linkage.pprl, site_b...  each site's linkage file, the two sites
                                     linked
     site_a.tables.pprl, site_b...   each site's table as pack writes it
@@ -708,6 +719,12 @@ def build_inputs(folder: Path) -> None:
         },
         provenance=provenance("site_b"),
     )
+    for name in (
+        *(file_name("hashes", site) for site in ("site_a", "site_b")),
+        "512.hashes.pprl",
+        "other_secret.hashes.pprl",
+    ):
+        locked_copy(folder / name, folder / f"{LOCKED}{name}")
     rc = _link.link(
         hashes=[file_name("hashes", site) for site in ("site_a", "site_b")],
         threshold=0.95,

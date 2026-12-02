@@ -41,6 +41,7 @@ from tests.usability_grid import (
     DEFAULT_CONFIGS,
     DOC_PATH,
     DROP,
+    LOCKED,
     Case,
     edited,
     render_markdown,
@@ -1813,6 +1814,7 @@ def hash_file(name: str, data: object) -> dict:
 
 LINKED = "Wrote each site's linkage file: outbox/site_a/site_a.linkage.pprl"
 SITE_B_HASHES = "site_b.hashes.pprl"
+LINK_PRIVATE_KEY = "link.private_key.pprl"
 
 
 def site_b_hashes(data: object) -> dict:
@@ -1827,7 +1829,7 @@ LINK = [
         "different-secrets",
         "linked a site's hashes made with another secret (nothing links)",
         LINKED,
-        **site_b_hashes(copied("other_secret.hashes.pprl")),
+        **site_b_hashes(copied(f"{LOCKED}other_secret.hashes.pprl")),
         accepted=True,
     ),
     Case(
@@ -1836,6 +1838,13 @@ LINK = [
         "has no hash file from site_b",
         (msg.FILE_NOT_FOUND, SITE_B_HASHES),
         files={SITE_B_HASHES: DROP},
+    ),
+    Case(
+        "link",
+        "input-missing",
+        "has no private key (it was deleted)",
+        (msg.FILE_NOT_FOUND, LINK_PRIVATE_KEY),
+        files={LINK_PRIVATE_KEY: DROP},
     ),
     Case(
         "link",
@@ -1859,7 +1868,7 @@ LINK = [
             msg.HASH_LENGTH_MISMATCH,
             "site_a.hashes.pprl has 1024 bits, site_b.hashes.pprl has 512 bits",
         ),
-        **site_b_hashes(copied("512.hashes.pprl")),
+        **site_b_hashes(copied(f"{LOCKED}512.hashes.pprl")),
     ),
     Case(
         "link",

@@ -3,8 +3,9 @@
 These tests cover what pprl init, secrets and hash do with the keys. The
 secret never sits unencrypted in a file, the coordinator keeps no copy, and
 a site's secret file unlocks only with that site's private key. They also
-cover the merged dataset file, which opens only with the recipient's private
-key, and only as it was written.
+cover the hash files, which open only with the link agent's private key,
+and the merged dataset file, which opens only with the recipient's private
+key, each only as it was written.
 """
 
 import json
@@ -37,6 +38,8 @@ from tests.helpers import (
     TEST_SET,
     agent_keys,
     coordinator_workspace,
+    hash_both_sites,
+    locked_copy,
     log_of,
     make_workspace,
     members,
@@ -47,9 +50,12 @@ from tests.helpers import (
     sent_hashes,
     shows,
     synthesize_patients,
+    synthesize_sites,
+    two_site_scenario,
     write_again,
     write_key_file,
     write_linkage,
+    write_yaml,
 )
 from tests.test_usability import style_problems
 
@@ -884,6 +890,9 @@ class TestHash:
         """
         rc, output = run_in(project, ["secrets"])
         assert rc == 0, output
+        link_private = _pprl_file.read(
+            project.parent / "link" / file_name("private_key", "link")
+        )
         hashes = []
         for site in SITES:
             folder = _received(project, site)
@@ -892,7 +901,9 @@ class TestHash:
             assert rc == 0, output
             assert shows(msg.WROTE_HASHES, output), output
             path = folder / "outbox" / "link" / f"{site}.hashes.pprl"
-            hashes.append(_pprl_file.read(path).members[Member.HASHES])
+            hash_file = _pprl_file.read(path)
+            assert hash_file.locked, "The hashes are locked to the link agent"
+            hashes.append(_locking.unlock_hashes(hash_file, link_private))
             secret = _unlocked(folder, site)
             assert secret not in output
             assert secret not in read_text(log_of(folder))
@@ -969,6 +980,150 @@ class TestHash:
         assert rc == 1, output
         assert shows(msg.SECRET_OTHER_KEY, output), output
         assert not (new / "outbox" / "link" / "site_a.hashes.pprl").exists()
+
+
+def _ready_to_link(folder: Path) -> Path:
+    """Make the link agent's workspace ``folder``, with each site's hash file.
+
+    Each hash file is locked to the link agent's public key, as pprl hash
+    locks it. The plain hash files they were made from are in a staging
+    folder beside the workspace. Return that folder.
+    """
+    staging = folder.parent / "staging"
+    staging.mkdir()
+    synthesize_sites(staging, two_site_scenario(shared=5, only_a=1, only_b=1))
+    assert hash_both_sites(staging) == [0, 0]
+    make_workspace(folder, role="link")
+    for site in SITES:
+        name = file_name("hashes", site)
+        locked_copy(staging / name, folder / name)
+    return staging
+
+
+def _byte_changed(parts: list[bytes]) -> None:
+    """Change one byte of a hash file's locked hashes, for ``_reframed``."""
+    hashes = bytearray(parts[1])
+    hashes[5] ^= 1
+    parts[1] = bytes(hashes)
+
+
+def _link_refused(folder: Path, says: Message) -> str:
+    """Run pprl link in ``folder``, and check that it is refused.
+
+    The output shows ``says``, no linkage file is written, and the hash
+    files are kept. Return the output.
+    """
+    rc, output = run_in(folder, ["link"])
+    assert rc == 1, output
+    assert shows(says, output), output
+    assert not shows(msg.UNEXPECTED, output), output
+    assert not list(folder.glob("outbox/site_*/*.linkage.pprl"))
+    assert not list(folder.glob(".tmp.*"))
+    for site in SITES:
+        assert (folder / file_name("hashes", site)).exists()
+    return output
+
+
+class TestLockedHashes:
+    """Hash files, which pprl hash locks to the link agent's public key."""
+
+    def test_links(self, tmp_path: Path) -> None:
+        """Pprl link unlocks each site's hash file with the link agent's private key.
+
+        It links them as it would the same hashes unlocked, and leaves no
+        unlocked copy behind.
+        """
+        folder = tmp_path / "link"
+        _ready_to_link(folder)
+        rc, output = run_in(folder, ["link"])
+        assert rc == 0, output
+        for site in SITES:
+            assert (folder / "outbox" / site / file_name("linkage", site)).exists()
+        assert not list(folder.glob(".tmp.*"))
+
+    def test_no_hash_in_the_clear(self, tmp_path: Path) -> None:
+        """A hash file holds no hash that can be read without the link agent's key.
+
+        The site's own private key does not unlock it either.
+        """
+        folder = tmp_path / "link"
+        staging = _ready_to_link(folder)
+        path = folder / file_name("hashes", "site_a")
+        plain = members(staging / file_name("hashes", "site_a"), Member.HASHES)
+        stored = b"".join(_parts(path)[2])
+        for value in plain["hash"]:
+            assert value.encode("ascii") not in stored
+        site_private, _ = _key_pair(tmp_path)
+        with pytest.raises(PprlFileError) as problem:
+            _locking.unlock_hashes(_pprl_file.read(path), site_private)
+        assert shows(msg.HASHES_OTHER_KEY, str(problem.value))
+
+    def test_not_locked(self, tmp_path: Path) -> None:
+        """Pprl link refuses a hash file that is not locked, as only a sweep writes."""
+        folder = tmp_path / "link"
+        staging = _ready_to_link(folder)
+        name = file_name("hashes", "site_b")
+        (folder / name).unlink()
+        shutil.copy(staging / name, folder / name)
+        output = _link_refused(folder, msg.HASHES_NOT_LOCKED)
+        assert name in output, output
+
+    def test_other_key(self, tmp_path: Path) -> None:
+        """Pprl link refuses a hash file locked to another public key."""
+        folder = tmp_path / "link"
+        staging = _ready_to_link(folder)
+        name = file_name("hashes", "site_b")
+        (folder / name).unlink()
+        other = X25519PrivateKey.generate().public_key()
+        other_key = other.public_bytes(Encoding.Raw, PublicFormat.Raw).hex()
+        locked_copy(staging / name, folder / name, link_key=other_key)
+        _link_refused(folder, msg.HASHES_OTHER_KEY)
+
+    def test_site_bound(self, tmp_path: Path) -> None:
+        """A hash file passed off as another site's does not unlock.
+
+        Each site's hash file is renamed, and its header changed, to be the
+        other site's.
+        """
+        folder = tmp_path / "link"
+        _ready_to_link(folder)
+        first, second = (folder / file_name("hashes", site) for site in SITES)
+        _reframed(first, header=lambda h: h.update(site=SITES[1]))
+        _reframed(second, header=lambda h: h.update(site=SITES[0]))
+        staged = folder / "staged"
+        first.rename(staged)
+        second.rename(first)
+        staged.rename(second)
+        _link_refused(folder, msg.HASHES_OTHER_KEY)
+
+    def test_changed(self, tmp_path: Path) -> None:
+        """A hash file whose locked hashes were changed counts as damaged."""
+        folder = tmp_path / "link"
+        _ready_to_link(folder)
+        _reframed(folder / file_name("hashes", "site_b"), parts=_byte_changed)
+        _link_refused(folder, msg.FILE_DAMAGED)
+
+    def test_without_private_key(self, tmp_path: Path) -> None:
+        """Pprl link stops without the link agent's private key, and names it."""
+        folder = tmp_path / "link"
+        _ready_to_link(folder)
+        (folder / "link.private_key.pprl").unlink()
+        output = _link_refused(folder, msg.FILE_NOT_FOUND)
+        assert "link.private_key.pprl" in output, output
+        assert not shows(msg.HASHES_NOT_LOCKED, output), output
+
+    def test_sweep_refuses_locked(self, tmp_path: Path) -> None:
+        """A threshold sweep refuses hash files locked to the link agent."""
+        folder = tmp_path / "coordinator"
+        _ready_to_link(tmp_path / "link")
+        coordinator_workspace(folder)
+        names = [file_name("hashes", site) for site in SITES]
+        for name in names:
+            shutil.copy(tmp_path / "link" / name, folder / name)
+        write_yaml(folder / "sweep.yml", {"hashes": names, "thresholds": [0.9]})
+        rc, output = run_in(folder, ["sweep"])
+        assert rc == 1, output
+        assert shows(msg.HASHES_LOCKED, output), output
 
 
 # The tables of a test's merged dataset file, in order. Each is long enough to
