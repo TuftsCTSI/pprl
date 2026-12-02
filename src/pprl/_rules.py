@@ -46,7 +46,7 @@ from ._messages import Label
 from ._shared import is_text
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Collection
     from typing import Any, TypeIs
 
     from ._io import Buckets
@@ -398,22 +398,60 @@ def kept(rule: dict, rows: pd.DataFrame, keys: Callable) -> pd.Series:
     return KINDS[kind].kept(setting, rows, keys)
 
 
-def bucket_keys(buckets: dict[str, Buckets], b: int) -> Callable:
-    """Make the ``keys`` function for ``kept`` and ``violations`` from bucket ``b``.
+def looked_in(tables: dict) -> set[str]:
+    """List the tables that any of ``tables``' ``found_in`` rules look in.
 
-    ``buckets`` maps each table's name to its _io.Buckets. The function
-    returns the rows that another table kept for the same patients, taken
-    from bucket ``b``. Each table's bucket is read at most once, and kept
-    only as long as the function is.
+    >>> looked_in({
+    ...     "people": {"keep": [{"found_in": {"table": "years", "on": ["id"]}}]},
+    ...     "years": {"keep": [{"not_empty": "year"}]},
+    ... })
+    {'years'}
+    """
+    return {other for settings in tables.values() for other in _looks_in(settings)}
+
+
+def bucket_rows(
+    buckets: dict[str, Buckets], b: int, kept: Collection[str]
+) -> Callable[[str], pd.DataFrame]:
+    """Make a function that returns a table's rows from bucket ``b``.
+
+    ``buckets`` maps each table's name to its _io.Buckets. The bucket of a
+    table in ``kept`` is read at most once, and kept only as long as the
+    function is. Any other table's bucket is read each time, and never kept,
+    so that only the tables that rules look in are held at once.
     """
     read: dict[str, pd.DataFrame] = {}
 
-    def keys(table: str, on: list[str]) -> pd.MultiIndex:
+    def rows(table: str) -> pd.DataFrame:
+        if table not in kept:
+            return buckets[table].read(b)
         if table not in read:
             read[table] = buckets[table].read(b)
-        return _key_index(read[table], on)
+        return read[table]
+
+    return rows
+
+
+def keys_from(rows: Callable[[str], pd.DataFrame]) -> Callable:
+    """Make the ``keys`` function for ``kept`` and ``violations`` from ``rows``.
+
+    ``rows(table)`` returns the rows that another table kept for the same
+    patients (see bucket_rows).
+    """
+
+    def keys(table: str, on: list[str]) -> pd.MultiIndex:
+        return _key_index(rows(table), on)
 
     return keys
+
+
+def bucket_keys(buckets: dict[str, Buckets], b: int) -> Callable:
+    """Make the ``keys`` function for ``kept`` and ``violations`` from bucket ``b``.
+
+    ``buckets`` maps each table's name to its _io.Buckets. Each table's
+    bucket is read at most once, and kept only as long as the function is.
+    """
+    return keys_from(bucket_rows(buckets, b, buckets))
 
 
 def _key_index(rows: pd.DataFrame, on: list[str]) -> pd.MultiIndex:

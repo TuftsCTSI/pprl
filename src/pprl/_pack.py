@@ -60,7 +60,7 @@ from ._inputs import (
 from ._io import CHUNK_ROWS, Buckets, display_name, scratch
 from ._messages import Label
 from ._pprl_file import PprlFileError, lineage_ids
-from ._rules import bucket_keys, check_site_tables, violations
+from ._rules import bucket_rows, check_site_tables, keys_from, looked_in, violations
 from ._shared import GROUP_ID, PERSON_KEY, STUDY_ID, Member, Role
 from ._ui import (
     ValidationContext,
@@ -439,18 +439,20 @@ def _check_rules(
     """Check that every row of every ``packed`` table meets the project's rules.
 
     Select should have written only such rows. Check one bucket at a time,
-    every table's in turn, so that a table that rules look in has its bucket
-    read once for all of them. Record a failure in ``ctx`` for each table
-    with a row that does not pass.
+    every table's in turn. A table that rules look in has its bucket read
+    once, both for those rules and for its own check. Record a failure in
+    ``ctx`` for each table with a row that does not pass.
     """
     buckets = {name: table.buckets for name, table in packed.items()}
+    looked = looked_in({name: table.settings for name, table in packed.items()})
     bad = dict.fromkeys(packed, 0)
     # Every table has the same number of buckets (see _bucketed).
     count = max((len(b) for b in buckets.values()), default=0)
     for b in range(count):
-        keys = bucket_keys(buckets, b)
+        rows = bucket_rows(buckets, b, looked)
+        keys = keys_from(rows)
         for name, table in packed.items():
-            bad[name] += violations(table.settings, table.buckets.read(b), keys)
+            bad[name] += violations(table.settings, rows(name), keys)
             advance()
     for name, count_bad in bad.items():
         if count_bad:
