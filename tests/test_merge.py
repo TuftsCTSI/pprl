@@ -263,6 +263,32 @@ class TestMergeStrategies:
         assert result["location"].iloc[0] == "clinic_b"
         assert result["visit_date"].iloc[0] == "2024-06-15"
 
+    def test_take_latest_across_time_zones(self, tmp_path: Path) -> None:
+        """take_latest compares datetimes with different time zones in UTC."""
+        case = MergeCase(tmp_path).link(*ONE_PERSON)
+        case.table(
+            "visits",
+            "site_a",
+            study_id="p1",
+            location="clinic_a",
+            visit_date="2024-01-01 10:00:00+00:00",
+        )
+        case.table(
+            "visits",
+            "site_b",
+            study_id="p2",
+            location="clinic_b",
+            visit_date="2024-01-01 09:00:00-05:00",
+        )
+        rules = {
+            "location": ranked("take_latest", column="visit_date"),
+            "visit_date": {"tether": "location"},
+        }
+        assert case.run({"visits": by_person(rules)}) == 0
+        assert case.output("visits")["location"].iloc[0] == "clinic_b", (
+            "09:00 at -05:00 is 14:00 UTC, which is later than 10:00 UTC"
+        )
+
     def test_take_earliest(self, tmp_path: Path) -> None:
         """take_earliest selects the value from the row with the oldest date.
 
@@ -689,6 +715,24 @@ class TestValidationErrors:
         rc = case.run({"demo": by_person({"status": {"rank_by": rank_by}})})
         assert rc == 1, "merge should refuse the config"
         assert _said(capsys, message), f"should say {message.text}"
+        assert not (tmp_path / "output").exists(), "nothing should be written"
+
+    def test_dates_with_and_without_time_zones(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """take_latest refuses dates that mix values with and without a time zone.
+
+        Each site's file is read in its own chunks, so the check holds across
+        chunks.
+        """
+        case = MergeCase(tmp_path).link(*ONE_PERSON)
+        case.table("visits", "site_a", study_id="p1", visit_date="2024-01-01")
+        case.table("visits", "site_b", study_id="p2", visit_date="2024-01-01 09:00:00Z")
+        rules = {"visit_date": ranked("take_latest", column="visit_date")}
+        assert case.run({"visits": by_person(rules)}) == 1, (
+            "merge should refuse the dates"
+        )
+        assert _said(capsys, msg.VALUES_MIXED_ZONES), "should say why"
         assert not (tmp_path / "output").exists(), "nothing should be written"
 
     @pytest.mark.parametrize(

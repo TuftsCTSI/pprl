@@ -5,7 +5,9 @@
 - Times in deployment.yml are written yyyy-mm-dd HH:MM (``as_datetime``).
 - Merge's ``take_latest`` and ``take_earliest`` rules compare ISO 8601 dates
   or datetimes. pandas reads them one column at a time (``as_iso_8601`` and
-  ``are_iso_8601``).
+  ``are_iso_8601``), and converts those with a time zone to UTC. A column
+  that mixes dates with and without a time zone cannot be compared
+  (``zoned``).
 
 This module imports nothing from pprl, so any module can use it.
 """
@@ -58,37 +60,36 @@ def is_date(value: object) -> bool:
     return True
 
 
-def as_iso_8601(series: pd.Series) -> pd.Series:
-    """Convert ISO 8601 dates or datetimes to pandas timestamps.
+# A regular expression for the time zone at the end of an ISO 8601 datetime:
+# Z, or an offset from UTC such as +05:30, +0530 or -05, after a time.
+_ZONE = r"[T ][0-9:.,]+(?:Z|[+-][0-9]{2}(?::?[0-9]{2})?)"
 
-    Values must be yyyy-mm-dd or yyyy-mm-dd HH:MM:SS. Raise ValueError if any
-    value is not.
+
+def as_iso_8601(series: pd.Series) -> pd.Series:
+    """Convert ISO 8601 dates or datetimes to pandas timestamps in UTC.
+
+    Values must be yyyy-mm-dd or yyyy-mm-dd HH:MM:SS, optionally with a time
+    zone. A value with a time zone is converted to UTC, and a value without
+    one is read as UTC. Raise ValueError if any value is not a date.
     """
-    return pd.to_datetime(series, format="ISO8601")
+    return pd.to_datetime(series, format="ISO8601", utc=True)
 
 
 def are_iso_8601(values: pd.Series) -> pd.Series:
     """Tell which values are ISO 8601 dates or datetimes.
 
-    An empty value does not count. For speed, all values are parsed together
-    first. Values are checked one at a time only where pandas cannot parse
-    them together, such as datetimes in different time zones.
+    An empty value does not count. The values are read together, the same
+    way as ``as_iso_8601``, so values in different time zones count.
     """
-    try:
-        parsed = pd.to_datetime(values, format="ISO8601", errors="coerce")
-        return parsed.notna() if len(values) else values.astype(bool)
-    except ValueError, TypeError:
-        return values.map(lambda v: isinstance(v, str) and _is_iso_8601(v))
+    parsed = pd.to_datetime(values, format="ISO8601", utc=True, errors="coerce")
+    return parsed.notna() if len(values) else values.astype(bool)
 
 
-def _is_iso_8601(value: str) -> bool:
-    """Tell whether a value is an ISO 8601 date or datetime.
+def zoned(values: pd.Series) -> pd.Series:
+    """Tell which values are datetimes with a time zone.
 
-    >>> [_is_iso_8601(v) for v in ("2024-03-01", "2024-03-01 09:30:00", "03/01/2024")]
-    [True, True, False]
+    >>> zoned(pd.Series(["2024-03-01", "2024-03-01 09:30:00", "2024-03-01T09:30Z",
+    ...                  "2024-03-01 09:30:00-05:00", None])).tolist()
+    [False, False, True, True, False]
     """
-    try:
-        as_iso_8601(pd.Series([value]))
-    except ValueError:
-        return False
-    return True
+    return values.str.fullmatch(DATE + _ZONE, na=False).astype(bool)

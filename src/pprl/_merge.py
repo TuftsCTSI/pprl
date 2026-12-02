@@ -31,7 +31,7 @@ import pandas as pd
 
 from . import _locking, _pprl_file, _wording
 from . import _messages as msg
-from ._dates import are_iso_8601, as_iso_8601
+from ._dates import are_iso_8601, as_iso_8601, zoned
 from ._inputs import (
     check_columns,
     check_id_column,
@@ -917,6 +917,14 @@ class _Strategy:
         filled = _filled(values)
         return filled & ~self.comparable(values.where(filled), settings)
 
+    def zoned(self, values: pd.Series) -> pd.Series | None:  # noqa: ARG002 (take_latest uses it)
+        """Return which ``values`` have a time zone, or None if zones do not matter.
+
+        A strategy that returns a Series cannot compare values with a time
+        zone against values without one.
+        """
+        return None
+
 
 class _TakeHighest(_Strategy):
     """``take_highest: {column: <column>}``: keep the largest number."""
@@ -946,6 +954,10 @@ class _TakeLatest(_Strategy):
     @override
     def comparable(self, values: pd.Series, settings: dict) -> pd.Series:
         return are_iso_8601(values)
+
+    @override
+    def zoned(self, values: pd.Series) -> pd.Series:
+        return zoned(values)
 
 
 class _TakeEarliest(_TakeLatest):
@@ -1393,9 +1405,12 @@ class TableFacts:
                 continue
             bad = found.strategy.bad(rows[compared], found.settings)
             found.count += int(bad.sum())
-            for site in rows.loc[bad, SITE_COLUMN].unique():
-                if site not in found.sites:
-                    found.sites.append(site)
+            _note_sites(found.sites, rows.loc[bad, SITE_COLUMN])
+            zones = found.strategy.zoned(rows[compared])
+            if zones is not None:
+                read = _filled(rows[compared]) & ~bad
+                _note_sites(found.zoned, rows.loc[read & zones, SITE_COLUMN])
+                _note_sites(found.plain, rows.loc[read & ~zones, SITE_COLUMN])
 
     def whole(self) -> _PartFacts:
         """Return the facts of the whole table."""
@@ -1411,17 +1426,29 @@ class TableFacts:
         return _PartFacts(self, scope)
 
 
+def _note_sites(sites: list[str], found: pd.Series) -> None:
+    """Add the sites in ``found`` to ``sites``, keeping the order they were found."""
+    for site in found.unique():
+        if site not in sites:
+            sites.append(site)
+
+
 @dataclass
 class _Uncompared:
     """The values that one comparison in a table's rules cannot compare.
 
-    It holds how many there are, and their sites in the order found.
+    It holds how many there are, and their sites in the order found. For a
+    strategy that compares dates, it also lists the sites with dates that
+    have a time zone (``zoned``) and the sites with dates that have none
+    (``plain``).
     """
 
     strategy: _Strategy
     settings: dict
     count: int = 0
     sites: list = field(default_factory=list)
+    zoned: list = field(default_factory=list)
+    plain: list = field(default_factory=list)
 
 
 class _PartFacts:
@@ -1437,6 +1464,17 @@ class _PartFacts:
         """
         found = self.facts.bad[_compared(self.scope, strategy, settings)]
         return found.count, found.sites
+
+    def mixed_zones(self, strategy: _Strategy, settings: dict) -> list[str]:
+        """List the sites if the dates mix values with and without a time zone.
+
+        Return an empty list if they do not. The sites with a time zone come
+        first, each in the order found.
+        """
+        found = self.facts.bad[_compared(self.scope, strategy, settings)]
+        if not (found.zoned and found.plain):
+            return []
+        return found.zoned + [s for s in found.plain if s not in found.zoned]
 
 
 def _compared(scope: str | None, strategy: _Strategy, settings: dict) -> tuple:
@@ -1604,16 +1642,14 @@ def _fail_rows(
     """
     if not count:
         return
-    ctx.fail(
-        label,
-        message(
-            count=count,
-            where=_wording.listed(
-                msg.ROWS_IN_TABLE(name=file_name("tables", site), table=table_name)
-                for site in sites
-            ),
-            **values,
-        ),
+    ctx.fail(label, message(count=count, where=_where(sites, table_name), **values))
+
+
+def _where(sites: list[str], table_name: str) -> str:
+    """Name the rows of ``table_name`` in each of the ``sites``' files."""
+    return _wording.listed(
+        msg.ROWS_IN_TABLE(name=file_name("tables", site), table=table_name)
+        for site in sites
     )
 
 
@@ -1734,17 +1770,27 @@ def _check_rank_by(
             ctx.fail(label, problem)
             continue
         strategy, settings = _strategy(item)
-        if strategy.unreadable is not None:
-            count, sites = part.bad(strategy, settings)
-            _fail_rows(
-                ctx,
+        if strategy.unreadable is None:
+            continue
+        count, sites = part.bad(strategy, settings)
+        _fail_rows(
+            ctx,
+            label,
+            strategy.unreadable,
+            count,
+            sites,
+            table_name=table_name,
+            strategy=strategy.name,
+            column=settings["column"],
+        )
+        if mixed := part.mixed_zones(strategy, settings):
+            ctx.fail(
                 label,
-                strategy.unreadable,
-                count,
-                sites,
-                table_name=table_name,
-                strategy=strategy.name,
-                column=settings["column"],
+                msg.VALUES_MIXED_ZONES(
+                    strategy=strategy.name,
+                    column=settings["column"],
+                    where=_where(mixed, table_name),
+                ),
             )
 
 

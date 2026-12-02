@@ -1356,6 +1356,13 @@ VALUES_NOT_DATES = Message(
     "Write dates as yyyy-mm-dd (optionally with a time, HH:MM:SS) in the site files.",
     kind=SETTINGS,
 )
+VALUES_MIXED_ZONES = Message(
+    "{strategy} cannot compare the dates in {column}, because some have a time "
+    "zone and some do not, in {where}.",
+    "Give every date in {column} a time zone, or give none of them one, in the "
+    "site files.",
+    kind=SETTINGS,
+)
 SCALE_MISSING = Message(
     "take_top_ordinal in the rule for {column} needs `scale`: a list of its "
     "values, lowest first.",
