@@ -23,6 +23,7 @@ from pprl._io import BLOCK, write_text
 from pprl._pprl_file import (
     FIRST_LINE,
     KINDS,
+    MAGIC,
     MAX_HEADER,
     MAX_LINEAGE,
     PprlFileError,
@@ -380,6 +381,15 @@ class TestHeaderSize:
     def test_over_the_limit(self, tmp_path: Path) -> None:
         """A 2 MiB header counts as damaged, even though it is otherwise valid."""
         _assert_damaged(self._padded(tmp_path, 2 * MAX_HEADER))
+
+    def test_first_line_never_ends(self, tmp_path: Path) -> None:
+        """A file whose first line has no end in reach is not a pprl file."""
+        path = tmp_path / "endless.pprl"
+        path.write_bytes(MAGIC + b"x" * 10_000)
+        for reader in _readers(path):
+            with pytest.raises(PprlFileError) as problem:
+                reader()
+            assert shows(msg.NOT_A_PPRL_FILE, str(problem.value))
 
     def test_at_the_limit(self, tmp_path: Path) -> None:
         """A header exactly as long as the limit is read."""

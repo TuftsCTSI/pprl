@@ -134,6 +134,10 @@ MAX_LINEAGE = 8
 # The longest allowed site name, since the name becomes part of file names.
 MAX_SITE = 100
 _RELEASE = re.compile(r"[0-9A-Za-z.+!-]{1,64}")
+# The most bytes read for a pprl file's first line: a little more than the
+# longest FIRST_LINE, with the longest kind and a release as long as
+# _RELEASE allows. A file whose first line is longer is not a pprl file.
+MAX_FIRST_LINE = len(FIRST_LINE.format(kind=max(KINDS, key=len), release="0" * 64)) + 64
 
 
 def file_name(kind: str, site: str | None = None) -> str:
@@ -557,11 +561,11 @@ def _payload(fh: BinaryIO, name: str) -> _Payload:
     """Open the payload of the pprl file ``fh``, which follows its first line.
 
     The first line is there for people to read. Raise PprlFileError if the
-    file ``name`` is not a pprl file.
+    file ``name`` is not a pprl file, including when its first line does not
+    end within MAX_FIRST_LINE bytes.
     """
-    if fh.read(len(MAGIC)) != MAGIC:
+    if fh.read(len(MAGIC)) != MAGIC or not fh.readline(MAX_FIRST_LINE).endswith(b"\n"):
         raise PprlFileError(msg.NOT_A_PPRL_FILE(name=name))
-    fh.readline()
     return _Payload(fh)
 
 
