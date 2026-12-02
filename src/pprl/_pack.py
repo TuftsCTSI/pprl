@@ -223,8 +223,7 @@ def pack(
                 ctx, tables, selected_file, key_of, id_column, working=working
             )
             step(msg.STEP_CHECKING_TABLES, sum(len(t.buckets) for t in packed.values()))
-            for name in packed:
-                _check_rules(ctx, name, packed, selected_file)
+            _check_rules(ctx, packed, selected_file)
         if ctx.conclude():
             return 1
         # These are None only after a failure, which conclude has reported.
@@ -434,29 +433,33 @@ def _bucket_of(keys: pd.Series, count: int) -> pd.Series:
 
 def _check_rules(
     ctx: ValidationContext,
-    name: str,
     packed: dict[str, _Table],
     selected_file: PprlFile,
 ) -> None:
-    """Check that every row of the table ``name`` meets the project's rules.
+    """Check that every row of every ``packed`` table meets the project's rules.
 
     Select should have written only such rows. Check one bucket at a time,
-    and record a failure in ``ctx`` if any row does not pass.
+    every table's in turn, so that a table that rules look in has its bucket
+    read once for all of them. Record a failure in ``ctx`` for each table
+    with a row that does not pass.
     """
-    table = packed[name]
-    buckets = {other: t.buckets for other, t in packed.items()}
-    bad = 0
-    for b, rows in enumerate(table.buckets):
-        bad += violations(table.settings, rows, bucket_keys(buckets, b))
-        advance()
-    label = Label.TABLE(table=name)
-    if bad:
-        ctx.fail(
-            label,
-            msg.PACK_NOT_SELECTED(
-                count=bad, table=name, name=display_name(selected_file.path)
-            ),
-        )
+    buckets = {name: table.buckets for name, table in packed.items()}
+    bad = dict.fromkeys(packed, 0)
+    # Every table has the same number of buckets (see _bucketed).
+    count = max((len(b) for b in buckets.values()), default=0)
+    for b in range(count):
+        keys = bucket_keys(buckets, b)
+        for name, table in packed.items():
+            bad[name] += violations(table.settings, table.buckets.read(b), keys)
+            advance()
+    for name, count_bad in bad.items():
+        if count_bad:
+            ctx.fail(
+                Label.TABLE(table=name),
+                msg.PACK_NOT_SELECTED(
+                    count=count_bad, table=name, name=display_name(selected_file.path)
+                ),
+            )
 
 
 def _sorted(table: _Table, spool: Path, id_column: str) -> Spooled:

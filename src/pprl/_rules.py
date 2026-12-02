@@ -403,11 +403,15 @@ def bucket_keys(buckets: dict[str, Buckets], b: int) -> Callable:
 
     ``buckets`` maps each table's name to its _io.Buckets. The function
     returns the rows that another table kept for the same patients, taken
-    from bucket ``b``.
+    from bucket ``b``. Each table's bucket is read at most once, and kept
+    only as long as the function is.
     """
+    read: dict[str, pd.DataFrame] = {}
 
     def keys(table: str, on: list[str]) -> pd.MultiIndex:
-        return _key_index(buckets[table].read(b), on)
+        if table not in read:
+            read[table] = buckets[table].read(b)
+        return _key_index(read[table], on)
 
     return keys
 
