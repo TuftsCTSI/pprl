@@ -64,7 +64,7 @@ from ._io import (
 )
 from ._messages import Kind, Label
 from ._schema import FORMATS
-from ._shared import STUDY_ID, Member
+from ._shared import STUDY_ID, Member, present
 from ._ui import (
     ValidationContext,
     add_work,
@@ -247,11 +247,10 @@ def clean(
         check_patient_columns(ctx, df, id_column, types, path)
     if ctx.conclude():
         return 1
-    # Each of these is None only after a failure, which conclude has reported.
-    if df is None or id_column is None or types is None or path is None:
-        raise AssertionError
-    if output_path is None or flagged_path is None:
-        raise AssertionError
+    # These are None only after a failure, which conclude has reported.
+    df, id_column, types = present(df), present(id_column), present(types)
+    path, output_path = present(path), present(output_path)
+    flagged_path = present(flagged_path)
 
     not_selected = without = 0
     if study is not None:

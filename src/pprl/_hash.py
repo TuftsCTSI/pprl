@@ -31,7 +31,7 @@ from ._inputs import (
 from ._io import display_name, scratch
 from ._messages import Label
 from ._schema import expand_schema, record_salt_values
-from ._shared import HASH_COLUMNS, RECORD_COLUMNS, Member, Role
+from ._shared import HASH_COLUMNS, RECORD_COLUMNS, Member, Role, present
 from ._ui import ValidationContext, advance, finish_progress, ok_user, step, stoppable
 from ._workers import worker_pool
 
@@ -277,12 +277,9 @@ def hash_records(
     if ctx.conclude():
         return 1
     # These are None only after a failure, which conclude has reported.
-    if not isinstance(fields, dict) or rows is None or secret is None:
-        raise AssertionError
-    if hash_length is None or fill_ratio is None:
-        raise AssertionError
-    if output_file_path is None:
-        raise AssertionError
+    fields, rows, secret = present(fields), present(rows), present(secret)
+    hash_length, fill_ratio = present(hash_length), present(fill_ratio)
+    output_file_path = present(output_file_path)
     schema = from_json_dict(
         expand_schema(
             fields,

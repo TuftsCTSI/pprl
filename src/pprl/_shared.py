@@ -203,6 +203,21 @@ def is_text(value: object) -> TypeGuard[str]:
     return isinstance(value, str) and bool(value.strip())
 
 
+def present[T](value: T | None) -> T:
+    """Return ``value``, which a command's checks have passed.
+
+    A command calls this, after its checks, for a value that is None only
+    if a check failed and stopped the command. Raise AssertionError if it is
+    None, since then pprl itself is at fault. The error carries no data.
+
+    >>> present("site_a")
+    'site_a'
+    """
+    if value is None:
+        raise AssertionError
+    return value
+
+
 def repeated(values: Iterable) -> list:
     """List the values that appear more than once, sorted.
 

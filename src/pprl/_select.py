@@ -50,7 +50,7 @@ from ._inputs import check_exact_columns, check_id_column, check_output, log_csv
 from ._io import FIRST_DATA_ROW, Buckets, csv_chunks, display_name, scratch
 from ._messages import Label
 from ._rules import bucket_keys, check_site_tables, described, in_order, kept, parts
-from ._shared import Member
+from ._shared import Member, present
 from ._ui import (
     ValidationContext,
     add_work,
@@ -213,10 +213,8 @@ def select(
         if tables_ok and id_ok:
             # check_site_tables and check_id_column have found these usable,
             # and exports is a fixed name.
-            if not isinstance(tables, dict) or not isinstance(id_column, str):
-                raise AssertionError
-            if exports is None:
-                raise AssertionError
+            tables, id_column = present(tables), present(id_column)
+            exports = present(exports)
             exported, count = _read_tables(
                 ctx, tables, exports, data_folder, id_column=id_column, working=working
             )
@@ -226,9 +224,8 @@ def select(
                 )
         if ctx.conclude():
             return 1
-        # Only after a failure, which conclude has reported
-        if out_path is None or id_column is None:
-            raise AssertionError
+        # These are None only after a failure, which conclude has reported.
+        out_path, id_column = present(out_path), present(id_column)
 
         step(
             msg.STEP_WRITING_SELECTED,

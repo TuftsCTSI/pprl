@@ -39,7 +39,7 @@ from ._inputs import (
 )
 from ._io import display_name, for_writing_together, remove
 from ._messages import Label
-from ._shared import GROUP_ID, LINKAGE_COLUMNS, STUDY_ID, Member
+from ._shared import GROUP_ID, LINKAGE_COLUMNS, STUDY_ID, Member, present
 from ._ui import (
     ValidationContext,
     advance,
@@ -449,8 +449,7 @@ def link(
     if ctx.conclude():
         return 1
     # These are None only after a failure, which conclude has reported.
-    if threshold is None or linkage_paths is None:
-        raise AssertionError
+    threshold, linkage_paths = present(threshold), present(linkage_paths)
     hash_files = checked_hash_files(hash_files)
     files = [hash_file.file for hash_file in hash_files]
     site_values = [hash_file.site for hash_file in hash_files]

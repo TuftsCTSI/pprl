@@ -31,7 +31,7 @@ from ._commands import run as run_role_command
 from ._io import display_name, validated_file_path, workspace
 from ._messages import Kind, Label
 from ._runs import guarded, in_workspace, prepare_terminal
-from ._shared import RELEASE, Member, Role, UserFacingError, owner_name
+from ._shared import RELEASE, Member, Role, UserFacingError, owner_name, present
 from ._ui import (
     ValidationContext,
     colored,
@@ -125,8 +125,8 @@ def run_inspect(file_name: str) -> int:
     if ctx.has_failures:
         ctx.conclude()
         return 1
-    if df is None or file_path is None:  # Only after a failure
-        raise AssertionError
+    # These are None only after a failure, which conclude has reported.
+    df, file_path = present(df), present(file_path)
     finish_progress()
     labels = msg.INSPECT_LABELS
     info_block(

@@ -61,7 +61,7 @@ from ._io import CHUNK_ROWS, Buckets, display_name, scratch
 from ._messages import Label
 from ._pprl_file import PprlFileError, lineage_ids
 from ._rules import bucket_rows, check_site_tables, keys_from, looked_in, violations
-from ._shared import GROUP_ID, PERSON_KEY, STUDY_ID, Member, Role
+from ._shared import GROUP_ID, PERSON_KEY, STUDY_ID, Member, Role, present
 from ._ui import (
     ValidationContext,
     advance,
@@ -206,14 +206,9 @@ def pack(
         packed = {}
         if tables_ok and selected_file and not ctx.has_failures:
             # These are None only after a failure.
-            if (
-                tables is None
-                or mapping is None
-                or id_column is None
-                or group_of is None
-                or secret is None
-            ):
-                raise AssertionError
+            tables, mapping = present(tables), present(mapping)
+            id_column, group_of = present(id_column), present(group_of)
+            secret = present(secret)
             described = selected_file.header["members"]
             size = sum(m["rows"] for m in described if m["name"] in tables)
             stoppable("pack", size)
@@ -227,13 +222,8 @@ def pack(
         if ctx.conclude():
             return 1
         # These are None only after a failure, which conclude has reported.
-        if (
-            id_column is None
-            or out_path is None
-            or linkage_file is None
-            or locked is None
-        ):
-            raise AssertionError
+        id_column, out_path = present(id_column), present(out_path)
+        linkage_file, locked = present(linkage_file), present(locked)
 
         step(msg.STEP_SORTING, sum(t.buckets.rows for t in packed.values()))
         compressed = {}

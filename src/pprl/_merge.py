@@ -43,7 +43,7 @@ from ._inputs import (
 from ._io import CHUNK_ROWS, PLAIN_NAME, Buckets, read_strings_csv, scratch
 from ._messages import Label
 from ._pprl_file import PprlFileError, Spooled, file_name, lineage_ids
-from ._shared import PERSON_KEY, repeated
+from ._shared import PERSON_KEY, present, repeated
 from ._ui import (
     ValidationContext,
     advance,
@@ -157,12 +157,9 @@ def merge(
         if ctx.conclude():
             return 1
         # These are None only after a failure, which conclude has reported.
-        if id_column is None or tables is None or sites is None:
-            raise AssertionError
-        if output is None or out_path is None or key_file is None:
-            raise AssertionError
-        if private_file is None:
-            raise AssertionError
+        id_column, tables, sites = present(id_column), present(tables), present(sites)
+        output, out_path = present(output), present(out_path)
+        key_file, private_file = present(key_file), present(private_file)
         site_files = _present(site_files)
         if set(unlocked) != set(site_files):  # Never, as with _present.
             raise AssertionError

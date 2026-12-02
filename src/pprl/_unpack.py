@@ -22,7 +22,7 @@ from ._inputs import check_output, check_pprl_input, checked_key_file
 from ._io import display_name
 from ._messages import Label
 from ._pprl_file import PprlFileError
-from ._shared import Role
+from ._shared import Role, present
 from ._ui import ValidationContext, finish_progress, ok_user
 
 if TYPE_CHECKING:
@@ -97,16 +97,14 @@ def unpack(
     rows = None
     if not ctx.has_failures:
         # These are None only after a failure.
-        if merged_file is None or private_file is None or out_path is None:
-            raise AssertionError
-        if key_file is None:
-            raise AssertionError
+        merged_file, private_file = present(merged_file), present(private_file)
+        key_file, out_path = present(key_file), present(out_path)
         with ctx.attempt(Label.MERGED_FILE, PprlFileError):
             rows = _locking.unlock_merged(merged_file, private_file, key_file, out_path)
     if ctx.conclude():
         return 1
-    if rows is None or out_path is None:  # Only after a failure
-        raise AssertionError
+    # These are None only after a failure, which conclude has reported.
+    rows, out_path = present(rows), present(out_path)
     finish_progress()
     ok_user(
         msg.UNPACKED(
