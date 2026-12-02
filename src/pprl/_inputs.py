@@ -601,15 +601,25 @@ def check_formats(
 
 
 def unidentifiable(df: pd.DataFrame, types: dict) -> pd.Series:
-    """Find the rows that have no identifying value.
+    """Find the rows that have no identifying value (see _without_values)."""
+    return _without_values(_prepared(df, types))
+
+
+def _prepared(df: pd.DataFrame, types: dict) -> pd.DataFrame:
+    """Prepare each field of ``df`` for hashing, as its type in ``types`` says."""
+    return pd.DataFrame(
+        {column: df[column].map(PREPARERS[kind]) for column, kind in types.items()},
+        index=df.index,
+    )
+
+
+def _without_values(prepared: pd.DataFrame) -> pd.Series:
+    """Find the rows that have no identifying value, from their ``prepared`` fields.
 
     Such a row has every field empty once prepared for hashing. So a field
     containing only spaces or punctuation counts as empty.
     """
-    empty = pd.Series(data=True, index=df.index)
-    for column, field_type in types.items():
-        empty &= df[column].map(PREPARERS[field_type]) == ""
-    return empty
+    return (prepared == "").all(axis="columns")
 
 
 def check_exact_columns(
@@ -696,7 +706,8 @@ def check_patients(
         return None
 
     check_formats(ctx, df, types, name)
-    empty = unidentifiable(df, types)
+    prepared = _prepared(df, types)
+    empty = _without_values(prepared)
     if empty.any():
         ctx.fail(
             Label.IDENTIFIERS,
@@ -708,11 +719,8 @@ def check_patients(
         )
     if ctx.has_failures:
         return None
-
-    rows = df[[id_column]].rename(columns={id_column: STUDY_ID})
-    for column, field_type in types.items():
-        rows[column] = df[column].map(PREPARERS[field_type])
-    return rows
+    ids = df[[id_column]].rename(columns={id_column: STUDY_ID})
+    return pd.concat([ids, prepared], axis="columns")
 
 
 # ---------------------------------------------------------------------------
