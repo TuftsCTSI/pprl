@@ -1010,8 +1010,11 @@ class _TakeTopOrdinal(_Strategy):
 
     @override
     def ranked(self, values: pd.Series, settings: dict) -> pd.Series:
-        scale = _scale(settings)
-        return values.map(lambda v: scale.index(v) if v in scale else float("nan"))
+        # Built in reverse, so a value listed twice keeps its first place.
+        ranks = {
+            value: place for place, value in reversed(list(enumerate(_scale(settings))))
+        }
+        return values.map(ranks)
 
     @override
     def comparable(self, values: pd.Series, settings: dict) -> pd.Series:
