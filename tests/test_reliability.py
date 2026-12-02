@@ -28,6 +28,8 @@ from clkhash.serialization import deserialize_bitarray, serialize_bitarray
 
 from pprl import _clean, _hash, _link, _pprl_file, _ui
 from pprl import _messages as msg
+from pprl._config import read_config
+from pprl._guides import DEPLOYMENT_FILE
 from pprl._hash import _hash_rows
 from pprl._inputs import check_hash_files, checked_hash_files
 from pprl._io import (
@@ -46,9 +48,11 @@ from pprl.synth.clinical_modules import MODULE_CONCEPTS, MODULES
 from pprl.synth.omop_cdm import OMOP_TABLES
 from tests.helpers import (
     CONFIG_DIR,
+    EXAMPLES,
     EXAMPLES_DIR,
     EXPECTED_DIR,
     HASH_SIZES,
+    PROJECT_SETTINGS,
     SITES,
     SYNTH_FIELDS,
     SYNTH_ID,
@@ -689,6 +693,60 @@ class TestReliability:
             "site_a.selected.pprl",
             "site_a.set_aside.csv",
         ], "Neither of clean's outputs, nor any part of one, is left"
+
+    @pytest.mark.parametrize("command", ["bundles", "guides"])
+    def test_files_that_appear(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, command: str
+    ) -> None:
+        """Bundles and guides write every one of their files, or none.
+
+        Here, something else writes one of the command's files after the
+        command has checked for it. The command leaves that file as it is,
+        keeps none of its own, and says the file exists. Once that file is
+        gone, the command runs again.
+        """
+        make_workspace(tmp_path, role="coordinator")
+        write_yaml(tmp_path / "project.yml", PROJECT_SETTINGS)
+        if command == "guides":
+            rc, output = run_in(tmp_path, ["bundles"])
+            assert rc == 0, output
+            deployment = read_config(EXAMPLES / DEPLOYMENT_FILE)
+            write_yaml(tmp_path / DEPLOYMENT_FILE, deployment)
+        before = files_in(tmp_path)
+        rc, output = run_in(tmp_path, [command])
+        assert rc == 0, output
+        written = [
+            tmp_path / name
+            for name in files_in(tmp_path)
+            if name not in before
+            and (tmp_path / name).is_file()
+            and not name.endswith(".log")
+        ]
+        assert len(written) > 1, written
+        for path in written:
+            path.unlink()
+        before = files_in(tmp_path)
+        stray = written[-1]
+        module = "pprl._project" if command == "bundles" else "pprl._guides"
+        advanced = _ui.advance
+
+        def written_meanwhile(count: float = 1) -> None:
+            advanced(count)
+            if not stray.exists():
+                stray.write_bytes(b"left here")
+
+        with monkeypatch.context() as patched:
+            patched.setattr(f"{module}.advance", written_meanwhile)
+            rc, output = run_in(tmp_path, [command])
+        assert rc == 1, output
+        assert shows(msg.OUTPUT_EXISTS, output), output
+        assert stray.read_bytes() == b"left here", "The file is left as it is"
+        assert files_in(tmp_path) == sorted(
+            [*before, stray.relative_to(tmp_path).as_posix()]
+        ), "None of the command's files, nor any part of one, is left"
+        stray.unlink()
+        rc, output = run_in(tmp_path, [command])
+        assert rc == 0, output
 
     def test_sweep_output(self, tmp_path: Path) -> None:
         """A grid sweep writes one row per threshold, with precision and recall.

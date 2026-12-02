@@ -28,6 +28,7 @@ from . import _messages as msg
 from ._commands import COMMANDS as ROLE_COMMANDS
 from ._commands import FILES, SITE
 from ._commands import run as run_role_command
+from ._config import run_command
 from ._io import display_name, validated_file_path, workspace
 from ._messages import Kind, Label
 from ._runs import guarded, in_workspace, prepare_terminal
@@ -613,25 +614,34 @@ def _run_project_command(args: argparse.Namespace, marker: Marker, folder: Path)
         with progress("synth", SYNTH_STEPS):
             from .synth import synthesize  # noqa: PLC0415 (loads mimesis)
 
-            return synthesize(
-                scenario=SYNTH_CONFIG, data_folder=folder, output_folder=folder
+            return run_command(
+                synthesize,
+                {
+                    "scenario": SYNTH_CONFIG,
+                    "data_folder": folder,
+                    "output_folder": folder,
+                },
             )
     if args.command == "sweep":
         with progress("sweep", SWEEP_STEPS):
             from . import _sweep  # noqa: PLC0415 (loads pandas, clkhash, anonlink)
 
-            return _sweep.sweep(SWEEP_CONFIG)
+            return run_command(_sweep.sweep, {"config_path": SWEEP_CONFIG})
     if args.command == "bundles":
         with progress("bundles", ((msg.STEP_WRITING_BUNDLES, 1),)):
             from . import _project  # noqa: PLC0415 (loads pandas)
 
-            return _project.write_bundles(marker, folder)
+            return run_command(
+                _project.write_bundles, {"marker": marker, "folder": folder}
+            )
     if args.command == "secrets":
         with progress("secrets", ((msg.STEP_LOCKING_SECRETS, 1),)):
             from . import _project  # noqa: PLC0415 (loads pandas)
 
-            return _project.write_secrets(marker, folder)
+            return run_command(
+                _project.write_secrets, {"marker": marker, "folder": folder}
+            )
     with progress("guides", ((msg.STEP_WRITING_GUIDES, 1),)):
         from . import _guides  # noqa: PLC0415 (loads pandas)
 
-        return _guides.write_guides(folder)
+        return run_command(_guides.write_guides, {"folder": folder})

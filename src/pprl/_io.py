@@ -266,7 +266,11 @@ def for_writing_folder(folder: Path) -> Generator[Path]:
 
     Yield a temporary path to build the folder at. Move the folder into place
     only if the block succeeds. A failure leaves no folder, so a command
-    never leaves half of its output.
+    never leaves half of its output. Raise FileExistsError, with a message,
+    if ``folder`` exists before the block starts or by the time it ends. In
+    the latter case, it is left as it is. A folder made in the instant
+    between the last check and the move can still be replaced if it is
+    empty, because a rename can't be told to refuse an existing folder.
     """
     folder = Path(folder)
     _must_be_new(folder)
@@ -274,7 +278,12 @@ def for_writing_folder(folder: Path) -> Generator[Path]:
     with tempfile.TemporaryDirectory(prefix=".tmp.", dir=folder.parent) as staging:
         staged = Path(staging) / folder.name
         yield staged
-        staged.replace(folder)
+        _must_be_new(folder)
+        try:
+            staged.replace(folder)
+        except OSError:
+            _must_be_new(folder)
+            raise
 
 
 class YamlParseError(Exception):

@@ -277,9 +277,10 @@ def write_bundles(marker: Marker, folder: Path) -> int:
 
     bundles = _bundles(project, project["sites"], marker.project)
     add_work(len(bundles))
-    for path, contents in bundles.items():
-        _bundle.write(folder / path, contents)
-        advance()
+    with for_writing_together(*(folder / path for path in bundles)):
+        for path, contents in bundles.items():
+            _bundle.write(folder / path, contents)
+            advance()
     finish_progress()
     ok_user(
         msg.WROTE_BUNDLES(

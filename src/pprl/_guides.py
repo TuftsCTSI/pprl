@@ -58,7 +58,7 @@ from ._dates import as_datetime
 from ._destroy import RECEIPTS, receipt_name
 from ._diagram import before, draw
 from ._diagram import steps as process_steps
-from ._io import display_name, for_writing, read_text
+from ._io import display_name, for_writing, for_writing_together, read_text
 from ._merge import column_rules, merged_columns, table_columns
 from ._messages import Label
 from ._project import (
@@ -918,10 +918,11 @@ def write_guides(folder: Path) -> int:
 
     written = guides(project, deployment, RELEASE, now())
     add_work(len(written))
-    for name, page in written.items():
-        with for_writing(folder / name) as handle:
-            handle.write(page)
-        advance()
+    with for_writing_together(*(folder / name for name in written)):
+        for name, page in written.items():
+            with for_writing(folder / name) as handle:
+                handle.write(page)
+            advance()
     finish_progress()
     ok_user(
         msg.WROTE_GUIDES(
