@@ -714,13 +714,19 @@ class Buckets:
     the same bucket number in every table.
 
     Each bucket is a CSV file of ``columns`` without a header. It is created
-    when the first row is appended to it. ``rows`` counts every row appended.
+    when the first row is appended to it. ``counts`` counts the rows appended
+    to each bucket, and ``rows`` every row appended.
     """
 
     def __init__(self, folder: Path, name: str, count: int, columns: list[str]) -> None:
         self.paths = [Path(folder) / f"{name}.{b}.csv" for b in range(count)]
         self.columns = list(columns)
-        self.rows = 0
+        self.counts = [0] * count
+
+    @property
+    def rows(self) -> int:
+        """Count every row appended to the buckets."""
+        return sum(self.counts)
 
     def __len__(self) -> int:
         return len(self.paths)
@@ -739,7 +745,8 @@ class Buckets:
         parts = [(of, rows)] if isinstance(of, int) else rows.groupby(of)
         for b, part in parts:
             if len(part):
-                path = self.paths[cast("int", b)]  # groupby's keys are buckets
+                b = cast("int", b)  # groupby's keys are buckets
+                path = self.paths[b]
                 with for_appending(path, newline="\n") as handle:
                     part.to_csv(
                         handle,
@@ -748,7 +755,7 @@ class Buckets:
                         index=False,
                         lineterminator="\n",
                     )
-                self.rows += len(part)
+                self.counts[b] += len(part)
 
     def read(self, b: int) -> pd.DataFrame:
         """Read the rows of bucket ``b`` as a DataFrame of strings.
@@ -774,8 +781,8 @@ class Buckets:
         Write a header of ``columns`` (the buckets' own columns by default).
         Write each bucket's rows as they are, or, if ``each`` is given, the
         rows that ``each(rows)`` returns. Return how many rows were written.
-        ``on_rows``, if given, is called with each bucket's row count as it
-        is written.
+        ``on_rows``, if given, is called with each bucket's row count (see
+        ``counts``) as it is written.
         """
         import pandas as pd  # noqa: PLC0415 (slow to load)
 
@@ -793,7 +800,7 @@ class Buckets:
                         text = part.read()
                     handle.write(text)
                     if on_rows is not None:
-                        on_rows(text.count("\n"))
+                        on_rows(self.counts[b])
                     continue
                 rows = each(self.read(b)).reindex(columns=columns)
                 rows.to_csv(handle, header=False, index=False, lineterminator="\n")
