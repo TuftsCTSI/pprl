@@ -1004,7 +1004,8 @@ class _TakeFirstSite(_Strategy):
     def ranks(
         self, rows: pd.DataFrame, settings: dict, site_order: list[str]
     ) -> pd.Series:
-        return -rows[SITE_COLUMN].map(site_order.index)
+        places = {site: place for place, site in enumerate(site_order)}
+        return -rows[SITE_COLUMN].map(places)
 
 
 # Every strategy, keyed by its name.
@@ -1380,16 +1381,21 @@ class TableFacts:
             self.bad.setdefault(key, _Uncompared(strategy, settings))
 
     def add(self, chunk: pd.DataFrame) -> None:
-        """Add a chunk of rows from every site (with SITE_COLUMN)."""
+        """Add a chunk of rows from every site (with SITE_COLUMN).
+
+        The chunk is split by partition once, for every comparison.
+        """
         self.rows += len(chunk)
+        parts = {None: chunk}
         if self.partition_by:
             filled = _filled(chunk[self.partition_by])
             self.empty += int((~filled).sum())
             self.values.update(chunk.loc[filled, self.partition_by])
+            parts = dict(list(chunk.groupby(self.partition_by, sort=False)))
         for (scope, *_), found in self.bad.items():
-            rows = chunk
-            if scope is not None:
-                rows = chunk[chunk[self.partition_by] == scope]
+            rows = parts.get(scope)
+            if rows is None:  # No row of the chunk is in this partition.
+                continue
             compared = found.settings["column"]
             if compared not in rows.columns:
                 continue
