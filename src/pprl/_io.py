@@ -52,17 +52,23 @@ def workspace() -> Path:
 
 @contextlib.contextmanager
 def for_reading(
-    file: Path | str, encoding: str = "utf_8", newline: str | None = None
+    file: Path | str,
+    encoding: str = "utf_8",
+    newline: str | None = None,
+    *,
+    errors: str = "strict",
 ) -> Generator[TextIO]:
     """Open a text file for reading, as UTF-8 unless ``encoding`` says otherwise.
 
-    ``newline`` is passed to open.
+    ``newline`` and ``errors`` are passed to open. With the default
+    ``errors``, a byte that the encoding doesn't allow raises
+    UnicodeDecodeError.
 
     All reading goes through this single function, so encoding, error
     handling, and any future auditing or logging hooks can be changed here
     without updating every caller.
     """
-    with Path(file).open(encoding=encoding, newline=newline) as fh:
+    with Path(file).open(encoding=encoding, newline=newline, errors=errors) as fh:
         yield fh
 
 
@@ -76,13 +82,15 @@ def for_appending(file: Path | str, newline: str | None = None) -> TextIO:
     return Path(file).open(mode="a", encoding="utf_8", newline=newline)
 
 
-def read_text(file: Path | str) -> str:
+def read_text(file: Path | str, *, errors: str = "strict") -> str:
     r"""Read a whole text file as UTF-8, converting any line endings to \n.
 
     This ignores the computer's own default encoding. Every text file that
     pprl and the tests read goes through this function or ``for_reading``.
+    ``errors`` is passed to open: "replace" reads each byte that isn't UTF-8
+    as U+FFFD instead of raising UnicodeDecodeError.
     """
-    with for_reading(file) as fh:
+    with for_reading(file, errors=errors) as fh:
         return fh.read()
 
 

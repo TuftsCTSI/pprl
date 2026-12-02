@@ -328,6 +328,31 @@ class TestDeleting:
         assert marker["project"] in text
         assert self.SECRET_VALUE not in text, "No patient data"
 
+    def test_log_not_utf8(self, tmp_path: Path) -> None:
+        """A log saved in another encoding still lets the workspace be destroyed.
+
+        Each byte that isn't UTF-8 shows in the receipt's copy of the log as
+        U+FFFD, and the rest of the log is kept.
+        """
+        study = _study(tmp_path)
+        log = log_of(study)
+        before = read_text(log)
+        edited = "café notes\n"
+        with log.open("ab") as fh:
+            fh.write(edited.encode("cp1252"))
+        rc, output = _destroy_in(study, DESTROY_YES)
+        assert rc == 0, output
+        receipt = _receipt(study)
+        assert files_in(study) == [
+            "outbox",
+            "outbox/coordinator",
+            _relative(receipt, study),
+        ], "Only the receipt is left"
+        _, appendix = read_text(receipt).split("----- exit code 0 -----\n", 1)
+        replaced = edited.replace("é", "�")
+        expected = f"\n{msg.DESTROY_RECEIPT_LOG}\n{before}{replaced}"
+        assert appendix == expected, appendix
+
     def test_marker_last(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """The marker is the last file deleted."""
         self._full(tmp_path)

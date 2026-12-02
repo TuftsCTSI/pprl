@@ -256,8 +256,10 @@ def _delete(
     )
     receipt = _receipt_path(folder, marker, now())
     log = folder / marker.log_name if marker else None
+    # Users may edit the log, perhaps in another encoding, which must not
+    # stop destroy.
     appendix = "\n" + (
-        f"{msg.DESTROY_RECEIPT_LOG}\n{read_text(log)}"
+        f"{msg.DESTROY_RECEIPT_LOG}\n{read_text(log, errors='replace')}"
         if log and log.is_file()
         else f"{msg.DESTROY_RECEIPT_NO_LOG}\n"
     )
