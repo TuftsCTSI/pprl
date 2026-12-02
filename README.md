@@ -34,26 +34,66 @@ At a glance, the process involves 3 major steps:
 
 Careful adherence to the plan is the primary way to keep the process secure and compliant. Sharing a file with the wrong individual, or keeping files longer than what is approved, is an unnapproved disclosure and should be reported.
 
-## Quick start
+## Getting started
 
-1. Download this code and install it (see [Developing](#developing) below).
+There are a few different ways to install pprl. In any case, we recommend installing with `uv`, which will download the right Python version and required packages.
+
+### For participants
+
+Users who are following a guide as part of an ongoing PPRL deployment will download a fixed version of the code ("Wheel install"). This gives users access to the required tools and keeps exact versions aligned. After installing, you can use the software by running `pprl`. The wheel is published only as an asset of each [GitHub release](https://github.com/TuftsCTSI/pprl/releases). This software is not published on PyP (running `pip install pprl` will install an unrelated project).
+
+### For developers
+
+It's also possible to download this code and install it ("Source install"). A source install gives access to all the user tools (you could participate in a project using a source installation), but it also includes various developer tools.
+
+#### Installation
+
+1. Install [uv](https://docs.astral.sh/uv/), a Python package manager:
+    * macOS or Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`
+    * Windows (PowerShell): `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`
+2. Copy the code to your machine (you can also use the green "Code" button above to download it):
+   ```bash
+   git clone https://github.com/TuftsCTSI/pprl.git
+   ```
+3. Inside the code fold, install pprl and its development tools:
+   ```bash
+   uv sync
+   ```
+4. At this point, the code is installed in the new subfolder `.venv`, and you can run commands like `uv run pprl`. Activate the source to use the shorter `pprl` commands.
+   ```bash
+   source .venv/bin/activate # macOS or Linux
+   ```
+   ```bash
+   .venv\Scripts\Activate.ps1 # Windows PowerShell
+   ```
+
+#### Testing out the software
+
+1. Run `uv run pytest` to run the test suite.
 2. Run a demonstration (see [Commands](#commands) for more options):
    - `uv run python -m tests.playground demo` simulates a complete project, playing out each role.
    - `uv run python -m tests.playground list` lists smaller scenarios, many containing deliberate mistakes that pprl must catch.
 3. To try out each step of the process on your own computer, follow [docs/walkthrough.md](docs/walkthrough.md).
 
-## Installing
+Each demo runs in `build/playground`, and removes its files at the end unless given `--keep`):
 
-pprl can be installed in two ways:
+| Task | Command |
+| --- | --- |
+| Simulate a full project, on 1,000 records per site | `uv run python -m tests.playground demo` |
+| ... on 25,000 or 125,000 records per site | `uv run python -m tests.playground demo --size medium` (or `--size large`) |
+| ... from messy raw data, which `pprl clean` repairs | `uv run python -m tests.playground demo --messy` |
+| ... keeping its files | `uv run python -m tests.playground demo --keep` |
+| List the example inputs | `uv run python -m tests.playground list` |
+| List the example inputs for one command | `uv run python -m tests.playground list hash` |
+| Run one example, and keep its files | `uv run python -m tests.playground try hash/12` |
+| Delete everything in `build/playground` | `uv run python -m tests.playground reset` |
 
-| | Wheel install | Source install |
-| --- | --- | --- |
-| **For** | Anyone following a project guide | Developers, and anyone exploring how pprl works |
-| **How** | The `uv tool install` command in your guide | Clone this repository and run `uv sync` (see [Developing](#developing)) |
-| **Runs as** | `pprl` | `uv run pprl`, from the clone |
-| **Includes** | Every `pprl` command, for every role | Every `pprl` command, plus the test suite, demonstrations, walkthrough, examples, benchmarks and maintenance tasks |
+To run the tests:
 
-The wheel is published only as an asset of each [GitHub release](https://github.com/TuftsCTSI/pprl/releases). This software is not published on PyPI, so do not try to install it with `pip`.
+| Task | Command |
+| --- | --- |
+| Run the basic test suite | `uv run pytest` |
+| Run the full test suites | `uv run pytest -m "extended or not extended"` |
 
 ### Installing the wheel without uv
 
@@ -86,45 +126,6 @@ mkdir -p ~/.local/bin && ln -s ~/.venvs/pprl/bin/pprl ~/.local/bin/pprl
 To upgrade, run the `pip install` command again with the new wheel. To uninstall, delete the environment's folder.
 
 If you have [pipx](https://pipx.pypa.io/), it does all of this in one command: `pipx install --python python3.14 WHEEL`.
-
-## Developing
-
-1. Install [uv](https://docs.astral.sh/uv/), a Python package manager:
-    * macOS or Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`
-    * Windows (PowerShell): `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`
-2. Clone the repository, and install pprl and its development tools into `.venv`:
-
-   ```bash
-   git clone https://github.com/TuftsCTSI/pprl.git
-   cd pprl
-   uv sync
-   ```
-
-3. Run `uv run pytest` to run the test suite.
-
-### Commands
-
-Run each command from the root of your clone, on any system.
-
-To demonstrate the software (each demo runs in `build/playground`, and removes its files at the end unless given `--keep`):
-
-| Task | Command |
-| --- | --- |
-| Simulate a full project, on 1,000 records per site | `uv run python -m tests.playground demo` |
-| ... on 25,000 or 125,000 records per site | `uv run python -m tests.playground demo --size medium` (or `--size large`) |
-| ... from messy raw data, which `pprl clean` repairs | `uv run python -m tests.playground demo --messy` |
-| ... keeping its files | `uv run python -m tests.playground demo --keep` |
-| List the example inputs | `uv run python -m tests.playground list` |
-| List the example inputs for one command | `uv run python -m tests.playground list hash` |
-| Run one example, and keep its files | `uv run python -m tests.playground try hash/12` |
-| Delete everything in `build/playground` | `uv run python -m tests.playground reset` |
-
-To run the tests:
-
-| Task | Command |
-| --- | --- |
-| Run the basic test suite | `uv run pytest` |
-| Run the regular and exhaustive test suites | `uv run pytest -m "extended or not extended"` |
 
 ## Getting help
 
