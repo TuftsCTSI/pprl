@@ -1566,6 +1566,26 @@ class TestMerged:
         assert shows(msg.FILE_DAMAGED, str(problem.value))
         assert not (tmp_path / "merged.pprl").exists()
 
+    def test_too_large(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A table that decompresses past the ceiling does not unlock."""
+        monkeypatch.setattr(_locking, "_MAX_RATIO", 2)
+        monkeypatch.setattr(_locking, "_HEADROOM", 0)
+        private = _recipient_private(tmp_path)
+        key_file = _key_file(tmp_path, recipient_key_pair(tmp_path))
+        table = tmp_path / "t.csv"
+        write_text(table, "a\n" + "x\n" * 10_000)
+        compressed = _locking.compress(Spooled(table, 10_000, ["a"]), tmp_path / "t.z")
+        merged = tmp_path / file_name("merged")
+        _locking.write_merged(
+            merged,
+            {"t": compressed},
+            key_file,
+            agent_private_key("merge"),
+            provenance=provenance(),
+            inputs=[TABLES_INPUT],
+        )
+        self._refused(merged, private, msg.FILE_TOO_LARGE)
+
     def test_inspect_shows_no_counts(self, tmp_path: Path) -> None:
         """Pprl inspect names each encrypted table, and shows no rows or columns."""
         make_workspace(tmp_path, role="merge")

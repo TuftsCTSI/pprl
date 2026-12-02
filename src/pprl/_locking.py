@@ -50,7 +50,10 @@ zlib, then encrypted with AES-256-GCM under the file key, CHUNK bytes at a
 time. Each chunk's nonce is the member's place in the file (4 bytes), the
 chunk's place in the member (7 bytes) and whether it is the last chunk (1
 byte). So a chunk that is changed, moved, dropped or added, or a member
-that is cut short or moved, does not decrypt.
+that is cut short or moved, does not decrypt. Anyone with an agent's public
+key can lock a file to it, so a table that decompresses to far more than its
+encrypted size could fill the disk. Unlocking stops once a table grows past a
+ceiling (see ``_MAX_RATIO``).
 
 A merged dataset file's ``key`` member also holds a ``signature``: an
 Ed25519 signature, by the merge agent, of pprl's own label, the seal's
@@ -141,6 +144,11 @@ CHUNK = BLOCK
 _TAG = 16
 # The length of an AES-256 key, in bytes.
 _KEY_LENGTH = 32
+# How far a locked table may grow when it is decompressed: at most this many
+# times the encrypted bytes read so far, plus the headroom. Every table pprl
+# locks has a column of random ids, so its CSV never compresses this well.
+_MAX_RATIO = 100
+_HEADROOM = 1 << 30
 
 
 def write_key_pair(
@@ -764,10 +772,21 @@ def _decrypt(
 
     ``place`` is the member's place in the file. A chunk is known to be the
     last only once the member ends after it. Raise PprlFileError if any
-    chunk fails, or the compressed table is not whole.
+    chunk fails, or the compressed table is not whole, or if the table grows
+    past _MAX_RATIO times the encrypted bytes read, plus _HEADROOM.
     """
     damaged = _damaged(locked_file)
+    too_large = PprlFileError(msg.FILE_TOO_LARGE(name=display_name(locked_file.path)))
     decompressor = zlib.decompressobj()
+    read, written = 0, 0
+
+    def write(block: bytes) -> None:
+        nonlocal written
+        written += len(block)
+        if written > _MAX_RATIO * read + _HEADROOM:
+            raise too_large
+        out.write(block)
+
     with (
         contextlib.closing(locked_file.blocks(name, CHUNK + _TAG)) as pieces,
         path.open("xb") as out,
@@ -780,11 +799,12 @@ def _decrypt(
                 following = next(pieces, None)
                 nonce = _nonce(place, counter, last=following is None)
                 data = aead.decrypt(nonce, piece, None)
+                read += len(piece)
                 while data:
-                    out.write(decompressor.decompress(data, BLOCK))
+                    write(decompressor.decompress(data, BLOCK))
                     data = decompressor.unconsumed_tail
                 piece, counter = following, counter + 1
-            out.write(decompressor.flush())
+            write(decompressor.flush())
         except InvalidTag, zlib.error:
             raise damaged from None
     if not decompressor.eof or decompressor.unused_data:

@@ -192,6 +192,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | --- | --- |
 | {name} is not a pprl file. | If you received it, download it again, and use it without opening it. If pprl wrote it here, delete it, and run again the command that writes it. |
 | {name} is damaged: it is not whole, or not as pprl wrote it. | If you received it, download it again, and use it without opening it. If pprl wrote it here, delete it, and run again the command that writes it. |
+| {name} unpacks to far more than any file of its size that pprl writes. | If you received it, download it again, and use it without opening it. If pprl wrote it here, delete it, and run again the command that writes it. |
 | {name} is a bundle, not the file your guide names. | Delete it from this workspace, and wherever you shared it, now. Send your log (the .log file in this folder) to the coordinator over a secure channel. |
 | {name} is a {found}, not a {expected}. | Use the file your guide names, saved under that name. |
 | {name} was written by pprl {release}, but this is pprl {version}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |

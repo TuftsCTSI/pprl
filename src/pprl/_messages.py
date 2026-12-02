@@ -716,6 +716,10 @@ FILE_DAMAGED = Message(
     "{name} is damaged: it is not whole, or not as pprl wrote it.",
     _SEND_AGAIN,
 )
+FILE_TOO_LARGE = Message(
+    "{name} unpacks to far more than any file of its size that pprl writes.",
+    _SEND_AGAIN,
+)
 FILE_IS_BUNDLE = Message(
     "{name} is a bundle, not the file your guide names.",
     "Delete it from this workspace, and wherever you shared it, now.",
