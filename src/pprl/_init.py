@@ -18,6 +18,10 @@ does the following:
    outbox/coordinator/, to be sent to the coordinator.
 4. Rename the bundle to its role's name if it has a different name. Write
    the workspace marker last.
+
+   Before step 3, check that none of the files it makes exists, since pprl
+   never replaces a file. If any step from 3 on fails, undo the earlier
+   ones, so the folder is left as it was and pprl init can run again.
 5. Report each file it created, and record the same list in the log's first
    section.
 
@@ -29,13 +33,15 @@ Running ``pprl init`` in an existing workspace lists the same files, each
 with its status.
 """
 
+import contextlib
 import uuid
 from typing import TYPE_CHECKING
 
 from . import _bundle, _locking, _pprl_file, _wording, _workspace
 from . import _messages as msg
 from ._commands import FILES, provenance
-from ._io import workspace
+from ._io import display_name, rename_new, workspace
+from ._messages import Label
 from ._runs import in_workspace
 from ._shared import (
     KEY_ROLES,
@@ -45,9 +51,18 @@ from ._shared import (
     log_name,
     owner_name,
 )
-from ._ui import fail, finish_progress, info_block, note_user, ok_user
+from ._ui import (
+    ValidationContext,
+    fail,
+    finish_progress,
+    info_block,
+    note_user,
+    ok_user,
+)
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+    from contextlib import ExitStack
     from pathlib import Path
 
     from ._workspace import Marker
@@ -106,6 +121,63 @@ def _may_be_bundle(path: Path) -> bool:
         return True
 
 
+def _renaming(path: Path, name: str) -> tuple[tuple[Path, Path] | None, str]:
+    """Tell how the bundle at ``path`` gets its role's name, ``name``.
+
+    Return its path now and its new path, or None if it already has that
+    name, and the bundle's status.
+    """
+    if path.name == name:
+        return None, msg.INIT_STATUS["kept"]()
+    renamed = msg.INIT_STATUS["renamed"](name=_wording.supplied(path.name))
+    return (path, path.with_name(name)), renamed
+
+
+def _any_exist(paths: list[Path]) -> bool:
+    """Report each of ``paths`` that exists, and tell whether any does."""
+    ctx = ValidationContext()
+    for path in paths:
+        if path.exists():
+            ctx.fail(Label.OUTPUT_FILE, msg.OUTPUT_EXISTS(name=display_name(path)))
+    return ctx.conclude()
+
+
+def _write_keys(
+    keys: tuple[Path, Path], bundle: dict | None, role: str, undo: ExitStack
+) -> None:
+    """Write the role's key pair: the private key, then the public key, ``keys``.
+
+    ``bundle`` gives the keys' provenance. Add to ``undo`` the removal of the
+    keys and of each folder made for them.
+    """
+    if bundle is None:  # Only the coordinator's workspace has no bundle.
+        raise AssertionError
+    made = [p for p in keys[1].parents if not p.exists()]  # deepest first
+    undo.callback(_remove_folders, made)
+    _locking.write_key_pair(*keys, provenance(bundle), signing=role == SIGNING_ROLE)
+    undo.callback(_remove_files, keys)
+
+
+def _remove_files(paths: Iterable[Path]) -> None:
+    """Delete each of ``paths`` that can be deleted."""
+    for path in paths:
+        with contextlib.suppress(OSError):
+            path.unlink(missing_ok=True)
+
+
+def _remove_folders(folders: Iterable[Path]) -> None:
+    """Delete each of ``folders`` that is empty, in order."""
+    for folder in folders:
+        with contextlib.suppress(OSError):
+            folder.rmdir()
+
+
+def _rename_back(path: Path, renamed: Path) -> None:
+    """Give the file renamed from ``path`` to ``renamed`` its old name again."""
+    with contextlib.suppress(OSError):
+        rename_new(renamed, path)
+
+
 def _create(
     command_line: str,
     role: str,
@@ -119,43 +191,46 @@ def _create(
     The workspace belongs to the project with id ``project``. A site or agent
     workspace uses the settings in ``bundle``, read from the file at ``path``.
     The coordinator's workspace has neither.
+    Either the whole workspace is made, or the folder is left as it was.
     """
     folder = workspace()
     site = bundle.get("site") if bundle else None
     owner = msg.owner(role, site)
     name = bundle["project"]["name"] if bundle else None
     statuses = dict.fromkeys(_STATUS_KEYS, msg.INIT_STATUS["created"]())
+    keys: tuple[Path, Path] | None = None
     if role in KEY_ROLES:
-        if bundle is None:  # Only the coordinator's workspace has no bundle.
-            raise AssertionError
         own = owner_name(role, site)
-        try:
-            _locking.write_key_pair(
-                folder / FILES["private_key"].named(own),
-                folder / FILES["public_key"].written(own),
-                provenance(bundle),
-                signing=role == SIGNING_ROLE,
-            )
-        except FileExistsError as e:
-            return fail(str(e))
+        keys = (
+            folder / FILES["private_key"].named(own),
+            folder / FILES["public_key"].written(own),
+        )
+    move = None
     if bundle:
         if path is None:  # A bundle always comes with the path it was read from.
             raise AssertionError
-        bundle_name = _bundle.bundle_name(role, site)
-        if path.name == bundle_name:
-            statuses["bundle"] = msg.INIT_STATUS["kept"]()
-        else:
-            path.rename(folder / bundle_name)
-            statuses["bundle"] = msg.INIT_STATUS["renamed"](
-                name=_wording.supplied(path.name)
+        move, statuses["bundle"] = _renaming(path, _bundle.bundle_name(role, site))
+    marker = folder / _workspace.MARKER_NAME
+    if _any_exist([*(keys or ()), *(move[1:] if move else ()), marker]):
+        return 1
+
+    try:
+        with contextlib.ExitStack() as undo:
+            if keys:
+                _write_keys(keys, bundle, role, undo)
+            if move:
+                rename_new(*move)
+                undo.callback(_rename_back, *move)
+            _workspace.create(
+                folder,
+                project=project,
+                role=role,
+                site=site,
+                bundle_set=bundle["set"] if bundle else None,
             )
-    _workspace.create(
-        folder,
-        project=project,
-        role=role,
-        site=site,
-        bundle_set=bundle["set"] if bundle else None,
-    )
+            undo.pop_all()
+    except FileExistsError as e:  # A file appeared after the check.
+        return fail(str(e))
 
     def created(_marker: Marker, _: dict | None) -> int:
         finish_progress()

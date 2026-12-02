@@ -20,6 +20,7 @@ from pprl._shared import HASH_COLUMNS, Member
 from tests.helpers import (
     PROJECT_SETTINGS,
     coordinator_workspace,
+    files_in,
     has_log,
     log_sections,
     rewrite_header,
@@ -126,6 +127,31 @@ class TestCreating:
         assert rc == 0, output
         assert (downloads / "site_a.pprl").is_file(), output
         assert _file_line("site_a.pprl", "renamed from site_a (1).pprl").search(output)
+
+    def test_all_or_nothing(
+        self, downloads: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """When the last step fails, init leaves the folder as it was.
+
+        The keys it wrote are removed, and the bundle gets back the name it
+        was saved under. Then pprl init runs again and makes the workspace.
+        """
+        (downloads / "site_a.pprl").rename(downloads / "site_a (1).pprl")
+        before = files_in(downloads)
+        contents = (downloads / "site_a (1).pprl").read_bytes()
+
+        def unwritable(*_: object) -> None:
+            raise OSError
+
+        with monkeypatch.context() as patched:
+            patched.setattr(_workspace, "_write", unwritable)
+            rc, output = _init(downloads)
+        assert rc == 1, output
+        assert files_in(downloads) == before, output
+        assert (downloads / "site_a (1).pprl").read_bytes() == contents
+        rc, output = _init(downloads)
+        assert rc == 0, output
+        assert _workspace.is_workspace(downloads), output
 
     def test_log_withholds_user_text(self, tmp_path: Path) -> None:
         """A bundle name that the user chose is shown, but withheld from the log.

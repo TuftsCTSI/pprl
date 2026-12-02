@@ -161,30 +161,40 @@ def _put_in_place(tmp: Path, file: Path) -> None:
 
     If ``file`` exists, even one that appeared while ``tmp`` was written,
     leave it as it is, remove ``tmp``, and raise FileExistsError with a
-    message. On Windows, a rename refuses an existing file. Elsewhere, a
-    hard link does: it either makes the name or fails. A drive without hard
-    links (such as a FAT drive) falls back to checking just before the move.
+    message.
     """
     try:
-        if os.name == "nt":
-            tmp.rename(file)
-            return
-        try:
-            os.link(tmp, file)
-        except FileExistsError:
-            raise
-        except OSError:  # This drive has no hard links.
-            _must_be_new(file)
-            tmp.replace(file)
-            return
-        with contextlib.suppress(OSError):  # The file is in place either way.
-            tmp.unlink()
-    except FileExistsError:
-        tmp.unlink(missing_ok=True)
-        raise FileExistsError(msg.OUTPUT_EXISTS(name=display_name(file))) from None
+        rename_new(tmp, file)
     except BaseException:
         tmp.unlink(missing_ok=True)
         raise
+
+
+def rename_new(path: Path, new: Path) -> None:
+    """Rename the file ``path`` to ``new``, which must not exist.
+
+    If ``new`` exists, even one that appeared just before the rename, leave
+    both files as they are and raise FileExistsError with a message. On
+    Windows, a rename refuses an existing file. Elsewhere, a hard link does:
+    it either makes the name or fails. A drive without hard links (such as a
+    FAT drive) falls back to checking just before the rename.
+    """
+    try:
+        if os.name == "nt":
+            path.rename(new)
+            return
+        try:
+            os.link(path, new)
+        except FileExistsError:
+            raise
+        except OSError:  # This drive has no hard links.
+            _must_be_new(new)
+            path.replace(new)
+            return
+        with contextlib.suppress(OSError):  # The file has its new name either way.
+            path.unlink()
+    except FileExistsError:
+        raise FileExistsError(msg.OUTPUT_EXISTS(name=display_name(new))) from None
 
 
 @contextlib.contextmanager
