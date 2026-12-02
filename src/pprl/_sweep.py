@@ -8,7 +8,6 @@ sets of weights, which re-hashes the patient files for each set.
 
 from itertools import pairwise
 from math import isnan, nan
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pandas as pd
@@ -36,7 +35,6 @@ from ._inputs import (
 )
 from ._io import (
     display_name,
-    read_csv_frame,
     scratch,
     workspace,
     write_csv_frame,
@@ -65,6 +63,8 @@ from ._ui import (
 )
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from ._inputs import HashFile
 
 # A grid sweep writes its own files for this made-up project and bundle set.
@@ -372,7 +372,9 @@ def _check_grid_config(ctx: ValidationContext, config: dict, folder: Path) -> tu
 
     The patient files are checked the same way hash checks them, except that
     extra columns are allowed, since only the schema's fields are hashed.
-    This way hashing cannot fail once the sweep has started.
+    This way hashing cannot fail once the sweep has started. Each patient
+    file is read here, once, and its rows are returned for the sweep to use,
+    or None for a file that failed.
     """
     patients = config.get("patients")
     if not (isinstance(patients, list) and len(patients) > 1):
@@ -410,7 +412,7 @@ def _check_grid_config(ctx: ValidationContext, config: dict, folder: Path) -> tu
             ctx, Label.OUTPUT_FILE, "output", config["output"], folder
         )
 
-    sizes = []
+    frames = []
     if grid and id_ok:
         for p in patients:
             _, df = check_input_csv(
@@ -421,7 +423,7 @@ def _check_grid_config(ctx: ValidationContext, config: dict, folder: Path) -> tu
                 p,
                 folder=folder,
             )
-            sizes.append(0 if df is None else len(df))
+            frames.append(df)
             for fields in grid:
                 check_patients(
                     ctx,
@@ -431,7 +433,7 @@ def _check_grid_config(ctx: ValidationContext, config: dict, folder: Path) -> tu
                     ignore_other_columns=True,
                     id_column=config["id"],
                 )
-    return patients, sizes, grid, assessment, workers, out_path
+    return frames, grid, assessment, workers, out_path
 
 
 def _planned(sizes: list[int], weightings: int, thresholds: int) -> list:
@@ -447,11 +449,16 @@ def _planned(sizes: list[int], weightings: int, thresholds: int) -> list:
 def _run_sweep_grid(config: dict, folder: Path) -> int:
     """Run a grid search over sets of weights, re-hashing for each set."""
     ctx = ValidationContext()
-    patients, sizes, grid, assessment, workers, out_path = _check_grid_config(
+    frames, grid, assessment, workers, out_path = _check_grid_config(
         ctx, config, folder
     )
     if ctx.conclude():
         return 1
+    # A file is None only after a failure, which conclude has reported.
+    patients = [df for df in frames if df is not None]
+    if len(patients) != len(frames):
+        raise AssertionError
+    sizes = [len(df) for df in patients]
     plan_steps(_planned(sizes, len(grid), len(config["thresholds"])))
     stoppable("link", _link.comparisons(sizes) * len(grid))
     secret = new_secret()
@@ -460,9 +467,7 @@ def _run_sweep_grid(config: dict, folder: Path) -> int:
 
     n = None
     if assessment:
-        n = count_true_pairs(
-            [read_csv_frame(Path(folder) / p) for p in patients], id_column
-        )
+        n = count_true_pairs(patients, id_column)
 
     results = []
     for index, fields in enumerate(grid, 1):
@@ -473,7 +478,7 @@ def _run_sweep_grid(config: dict, folder: Path) -> int:
         }
         step(msg.STEP_PREPARING)
         with scratch(folder) as tmp:
-            _write_clean_files(patients, id_column, fields, folder, tmp)
+            _write_clean_files(patients, id_column, fields, tmp)
             hash_files = _hashed(len(patients), secret, fields, config, tmp)
         row_base = _schema_columns(fields) | _density_columns(hash_files)
         threshold_results = _sweep_thresholds(hash_files, thresholds, n, workers)
@@ -496,16 +501,16 @@ def _run_sweep_grid(config: dict, folder: Path) -> int:
 
 
 def _write_clean_files(
-    patients: list[str], id_column: str, fields: dict, folder: Path, tmp: Path
+    patients: list[pd.DataFrame], id_column: str, fields: dict, tmp: Path
 ) -> None:
-    """Write each patient file to ``tmp`` in the format pprl clean writes.
+    """Write each patient file's rows to ``tmp`` in the format pprl clean writes.
 
-    Keep only the schema's fields, and use the file's ids as study_ids so the
+    ``patients`` holds each file's rows, as the checks read them. Keep only
+    the schema's fields, and use the file's ids as study_ids so the
     assessment can compare them.
     """
-    for i, p in enumerate(patients):
-        df = read_csv_frame(Path(folder) / p)
-        df = df[[id_column, *fields]].rename(columns={id_column: STUDY_ID})
+    for i, rows in enumerate(patients):
+        df = rows[[id_column, *fields]].rename(columns={id_column: STUDY_ID})
         _pprl_file.write(
             tmp / file_name("clean", _site(i)),
             "clean",
