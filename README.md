@@ -9,7 +9,7 @@ This software is used to orchestrate privacy-preserving record linkage (PPRL) in
 
 ## Overview
 
-PPRL allows us determine whether the same individual has records at different sites without sharing any patient identifiers. This involves multiple people, each with access to only a limited part of the project.
+PPRL allows us to determine whether the same individual has records at different sites without sharing any patient identifiers. This involves multiple people, each with access to only a limited part of the project.
 
 The following diagram shows each step of the process:
 
@@ -18,7 +18,7 @@ The following diagram shows each step of the process:
   <img alt="The linking and merging process, with one row per step and one lane per role" src="docs/process.svg">
 </picture>
 
-Our linking and merging process involves the following roles:
+Our linking and merging process involves the following participants:
 
 - The **coordinator** sets up and manages the project.
 - Each **site participant** handles their health system's data and identifiers.
@@ -32,7 +32,7 @@ At a glance, the process involves 3 major steps:
 2. The link agent compares the hashes to find likely matches.
 3. A merge agent merges the dataset based on the linkages.
 
-Careful adherence to the plan is the primary way to keep the process secure and compliant. Sharing a file with the wrong individual, or keeping files longer than what is approved, is an unnapproved disclosure and should be reported.
+Careful adherence to the plan is the primary way to keep the process secure and compliant. The main responsibilities of participants are to share files only with the proper individual, permanently delete files when the project end, and make no attempt to identify patients based on what data is available to them.
 
 ## Getting started
 
@@ -40,7 +40,7 @@ There are a few different ways to install pprl. In any case, we recommend instal
 
 ### For participants
 
-Users who are following a guide as part of an ongoing PPRL deployment will download a fixed version of the code ("Wheel install"). This gives users access to the required tools and keeps exact versions aligned. After installing, you can use the software by running `pprl`. The wheel is published only as an asset of each [GitHub release](https://github.com/TuftsCTSI/pprl/releases). This software is not published on PyP (running `pip install pprl` will install an unrelated project).
+Users who are following a guide as part of an ongoing PPRL deployment will download a fixed version of the code ("Wheel install"). This gives users access to the required tools and keeps exact versions aligned. After installing, you can use the software by running `pprl`. The wheel is published only as an asset of each [GitHub release](https://github.com/TuftsCTSI/pprl/releases). This software is not published on PyPI (running `pip install pprl` will install an unrelated project).
 
 ### For developers
 
@@ -55,11 +55,11 @@ It's also possible to download this code and install it ("Source install"). A so
    ```bash
    git clone https://github.com/TuftsCTSI/pprl.git
    ```
-3. Inside the code fold, install pprl and its development tools:
+3. Inside the code folder, install pprl and its development tools:
    ```bash
    uv sync
    ```
-4. At this point, the code is installed in the new subfolder `.venv`, and you can run commands like `uv run pprl`. Activate the source to use the shorter `pprl` commands.
+4. At this point, the code is installed in the new subfolder `.venv`, and you can run commands like `uv run pprl`. Activate the environment to use the shorter `pprl` commands.
    ```bash
    source .venv/bin/activate # macOS or Linux
    ```
@@ -75,7 +75,7 @@ It's also possible to download this code and install it ("Source install"). A so
    - `uv run python -m tests.playground list` lists smaller scenarios, many containing deliberate mistakes that pprl must catch.
 3. To try out each step of the process on your own computer, follow [docs/walkthrough.md](docs/walkthrough.md).
 
-Each demo runs in `build/playground`, and removes its files at the end unless given `--keep`):
+Each demo runs in `build/playground`, and removes its files at the end unless given `--keep`:
 
 | Task | Command |
 | --- | --- |
