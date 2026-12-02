@@ -274,9 +274,10 @@ class TestProjects:
         assert rc == 1, output
         assert shows(msg.UNKNOWN_COMMAND, output), output
 
-        assert steps.merge(flow) == ["recipient/merged.pprl"], (
-            "One merged dataset file, for the recipient alone"
-        )
+        assert steps.merge(flow) == [
+            "coordinator/merge.public_key.pprl",
+            "recipient/merged.pprl",
+        ], "One merged dataset file, for the recipient alone, and the public key"
         _separation(project, secret, names)
 
         received = steps.unpack(flow)
