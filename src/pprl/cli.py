@@ -102,11 +102,14 @@ def run_inspect(file_name: str) -> int:
         return ctx.fail_once(Label.INSPECT_FILE, str(e))
     if _pprl_file.is_pprl_file(path):
         try:
-            pprl_file = _pprl_file.read(path, check_release=False, supplied=True)
+            pprl_file = _pprl_file.read(
+                path, check_release=False, lazy=True, supplied=True
+            )
+            lines = _described(display_name(path, supplied=True), pprl_file)
         except _pprl_file.PprlFileError as e:
             return ctx.fail_once(Label.INSPECT_FILE, str(e))
         finish_progress()
-        info_block(_described(display_name(path, supplied=True), pprl_file))
+        info_block(lines)
         if pprl_file.header["kind"] == "bundle":
             _show_settings(pprl_file.members.get(Member.SETTINGS) or {})
         return 0
@@ -150,7 +153,12 @@ def _show_settings(settings: dict) -> None:
 
 
 def _described(name: str, pprl_file: PprlFile) -> list[tuple[str, str]]:
-    """List the (label, value) lines describing a pprl file."""
+    """List the (label, value) lines describing a pprl file.
+
+    The file is read lazily (see ``_pprl_file.read``). Of its CSV members,
+    only a hash file's first hash is read, to show its bits. Raise
+    PprlFileError if that hash cannot be read.
+    """
     header, labels = pprl_file.header, msg.INSPECT_LABELS
     lines = [
         (labels["file"], name),
@@ -187,13 +195,20 @@ def _described(name: str, pprl_file: PprlFile) -> list[tuple[str, str]]:
                 ),
             )
         )
-    hashes = pprl_file.members.get(Member.HASHES)
-    if header["kind"] == "hashes" and hashes is not None and len(hashes):
+    hashes = pprl_file.member(Member.HASHES)
+    if (
+        header["kind"] == "hashes"
+        and hashes is not None
+        and hashes["type"] == "csv"
+        and hashes["rows"]
+    ):
+        with contextlib.closing(pprl_file.chunks(Member.HASHES, 1)) as chunks:
+            first = next(chunks)["hash"].iloc[0]
         # If the hash can't be read, the other lines still describe the file.
         from ._metrics import hash_bits  # noqa: PLC0415 (loads numpy)
 
         with contextlib.suppress(ValueError):
-            bits = str(hash_bits(hashes["hash"].iloc[0]))
+            bits = str(hash_bits(first))
             lines.append((labels["bits"], _wording.supplied(bits)))
     for entry in header["inputs"]:
         lines.append(

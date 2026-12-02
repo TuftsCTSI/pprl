@@ -166,7 +166,7 @@ class PprlFile:
     path: Path
     members: dict = field(default_factory=dict)
 
-    def chunks(self, name: str, chunk_rows: int) -> Iterator[pd.DataFrame]:
+    def chunks(self, name: str, chunk_rows: int) -> Generator[pd.DataFrame]:
         """Read the CSV member ``name``, up to ``chunk_rows`` rows at a time.
 
         Yield DataFrames of strings, and never the whole member at once. A
