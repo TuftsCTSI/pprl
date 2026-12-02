@@ -386,8 +386,9 @@ def _bucketed(
 
     Read one chunk at a time, and keep only rows whose id has a person key
     in ``key_of``. Rows go into buckets by person key range, using the same
-    ranges for every table. Return the _Tables by name. Return None if the
-    file does not hold the tables in ``tables`` the way select writes them.
+    ranges for every table. Return the _Tables by name. If the file does not
+    hold the tables in ``tables`` the way select writes them, or cannot be
+    read, record the failure in ``ctx`` and return an empty dict.
     """
     found = {name: selected_file.member(name) for name in tables}
     described = {name: member for name, member in found.items() if member is not None}
@@ -440,7 +441,7 @@ def _check_rules(
     """Check that every row of the table ``name`` meets the project's rules.
 
     Select should have written only such rows. Check one bucket at a time,
-    and return whether every row passes.
+    and record a failure in ``ctx`` if any row does not pass.
     """
     table = packed[name]
     buckets = {other: t.buckets for other, t in packed.items()}
