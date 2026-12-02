@@ -8,7 +8,8 @@ of pprl link. Each site's tables file is locked to the merge agent's
 public key, and merge unlocks it with the merge agent's private key, a
 chunk at a time, into a working folder that it removes again. merge writes
 the merged tables into one merged dataset file for the recipient, locked
-to the recipient's public key, which is in the merge agent's key file.
+to the recipient's public key, which is in the merge agent's key file, and
+signed with the merge agent's signing key.
 When several sites' records belong to the same person, strategies resolve
 the conflicts. A column's ``rank_by`` lists strategies in order, each
 comparing a column it names. A tie under one strategy goes to the next.
@@ -132,14 +133,7 @@ def merge(
     site_files = _site_files(ctx, sites, data_folder, provenance)
     _check_same_linkage(ctx, site_files)
     key_file = _check_key_file(ctx, keys, data_folder, provenance)
-    private_file = check_pprl_input(
-        ctx,
-        Label.PRIVATE_KEY,
-        private_key,
-        data_folder,
-        "private_key",
-        provenance=provenance,
-    )
+    private_file = _check_private_key(ctx, private_key, data_folder, provenance)
 
     with scratch(output_folder) as working:
         unlocked = _unlocked_sites(ctx, site_files, private_file, working / "sites")
@@ -149,6 +143,8 @@ def merge(
         if id_column is None or tables is None or sites is None:
             raise AssertionError
         if output is None or out_path is None or key_file is None:
+            raise AssertionError
+        if private_file is None:
             raise AssertionError
         site_files = _present(site_files)
         if set(unlocked) != set(site_files):  # Never, as with _present.
@@ -179,6 +175,7 @@ def merge(
             out_path,
             compressed,
             key_file,
+            private_file,
             provenance=provenance,
             inputs=list(site_files.values()),
         )
@@ -206,6 +203,32 @@ def _check_key_file(
     with ctx.attempt(Label.KEY_FILE, PprlFileError) as attempt:
         _locking.check_public_key(key_file)
     return None if attempt.failed else key_file
+
+
+def _check_private_key(
+    ctx: ValidationContext,
+    private_key: object,
+    data_folder: Path | str,
+    provenance: dict,
+) -> PprlFile | None:
+    """Check the merge agent's private key file. Return the PprlFile, or None.
+
+    The file must be complete, belong to this project and bundle set, and
+    hold a usable signing key, which signs the merged dataset file.
+    """
+    private_file = check_pprl_input(
+        ctx,
+        Label.PRIVATE_KEY,
+        private_key,
+        data_folder,
+        "private_key",
+        provenance=provenance,
+    )
+    if private_file is None:
+        return None
+    with ctx.attempt(Label.PRIVATE_KEY, PprlFileError) as attempt:
+        _locking.check_signer(private_file)
+    return None if attempt.failed else private_file
 
 
 def _site_files(

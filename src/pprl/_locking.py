@@ -8,7 +8,11 @@ secret with the site's private key, and locks the hash file to the link
 agent's public key from beside it. ``pprl pack`` locks the tables file to
 the merge agent's public key from beside it. ``pprl link`` unlocks the hash
 files with the link agent's private key, and ``pprl merge`` the tables files
-with the merge agent's.
+with the merge agent's. ``pprl merge`` locks the merged dataset file to the
+recipient's public key, from the merge agent's key file, and signs it with
+the merge agent's signing key. ``pprl unpack`` checks the signature with
+the merge agent's public signing key, from the recipient's key file, and
+only then unlocks the file with the recipient's private key.
 
 Locking uses HPKE (RFC 9180) in its base mode, with X25519, HKDF-SHA256 and
 AES-256-GCM. The project, bundle set and site from the file's header, and
@@ -48,6 +52,14 @@ chunk's place in the member (7 bytes) and whether it is the last chunk (1
 byte). So a chunk that is changed, moved, dropped or added, or a member
 that is cut short or moved, does not decrypt.
 
+A merged dataset file's ``key`` member also holds a ``signature``: an
+Ed25519 signature, by the merge agent, of pprl's own label, the seal's
+``info`` and the seal. The lock shows that only the recipient can open the
+file, but anyone with the recipient's public key could lock a file to it.
+The signature shows that the merge agent made the file. Since the seal
+holds the file key, under which every chunk is encrypted, no table can be
+changed without making a new seal, which the signature does not cover.
+
 ``pprl link`` gives each group of linked records a random group id, and
 each record it leaves unlinked one of its own (see ``group_ids``).
 ``pprl pack`` turns each group id into a person key (see ``person_key``):
@@ -68,7 +80,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from cryptography.exceptions import InvalidTag
+from cryptography.exceptions import InvalidSignature, InvalidTag
 from cryptography.hazmat.primitives.asymmetric.ed25519 import (
     Ed25519PrivateKey,
     Ed25519PublicKey,
@@ -117,6 +129,8 @@ _LOCKED_INFO = {
     "tables": b"pprl tables 1 ",
     "merged": b"pprl merged 1 ",
 }
+# The label of what the merge agent signs in a merged dataset file.
+_SIGNED_INFO = b"pprl merged signature 1 "
 _REKEY_INFO = b"pprl rekey 1 "
 # The length of a group id, in bytes: 128 random bits.
 _GROUP_ID_BYTES = 16
@@ -362,6 +376,7 @@ def write_merged(
     path: Path | str,
     tables: dict[str, Compressed],
     key_file: PprlFile,
+    private_file: PprlFile,
     *,
     provenance: dict,
     inputs: Iterable[PprlFile | dict],
@@ -369,12 +384,14 @@ def write_merged(
     """Write a merged dataset file at ``path``, locked to the recipient's public key.
 
     ``tables`` are the compressed tables, by name, in order. ``key_file`` is
-    the merge agent's key file, which holds the recipient's public key.
-    ``provenance`` is the project and bundle set the file is for, as
-    ``_pprl_file.write`` takes it, and ``inputs`` are the files it was made
-    from. Each table is encrypted from its compressed file a chunk at a
-    time. Return the file's header. Raise PprlFileError if ``key_file``
-    holds no usable public key.
+    the merge agent's key file, which holds the recipient's public key, and
+    ``private_file`` the merge agent's private key file, whose signing key
+    signs the file. ``provenance`` is the project and bundle set the file
+    is for, as ``_pprl_file.write`` takes it, and ``inputs`` are the files
+    it was made from. Each table is encrypted from its compressed file a
+    chunk at a time. Return the file's header. Raise PprlFileError if
+    ``key_file`` holds no usable public key, or ``private_file`` no usable
+    signing key.
     """
     return _write_locked(
         path,
@@ -383,6 +400,7 @@ def write_merged(
         (key_file, "public"),
         provenance=provenance,
         inputs=inputs,
+        signer=_signer(private_file),
     )
 
 
@@ -424,12 +442,14 @@ def _write_locked(
     *,
     provenance: dict,
     inputs: Iterable[PprlFile | dict],
+    signer: Ed25519PrivateKey | None = None,
 ) -> dict:
     """Write a locked file of ``kind`` at ``path``, and return its header.
 
     ``key`` is the file that holds the public key to lock it to, and the
-    name of the key in its ``key`` member. The other arguments are as
-    ``write_merged`` takes them.
+    name of the key in its ``key`` member. With ``signer``, the ``key``
+    member also holds a signature of the seal (see ``_signed``). The other
+    arguments are as ``write_merged`` takes them.
     """
     lineage = [f.lineage if isinstance(f, _pprl_file.PprlFile) else f for f in inputs]
     bound = {
@@ -447,14 +467,12 @@ def _write_locked(
         ],
     }
     key_file, key_name = key
-    locked = _sealed(
-        key_file,
-        json.dumps(sealed).encode("utf-8"),
-        _locked_info(kind, bound, list(tables)),
-        key_name,
-    )
+    info = _locked_info(kind, bound, list(tables))
+    locked = _sealed(key_file, json.dumps(sealed).encode("utf-8"), info, key_name)
     aead = AESGCM(file_key)
     members: dict = {Member.KEY: {"locked": locked.hex()}}
+    if signer is not None:
+        members[Member.KEY]["signature"] = signer.sign(_signed(info, locked)).hex()
     # The key member comes first, so the tables' places count from 1.
     for place, (name, table) in enumerate(tables.items(), start=1):
         size = table.path.stat().st_size
@@ -492,22 +510,103 @@ def _sealed(
 
 
 def unlock_merged(
-    merged_file: PprlFile, private_file: PprlFile, folder: Path | str
+    merged_file: PprlFile,
+    private_file: PprlFile,
+    key_file: PprlFile,
+    folder: Path | str,
 ) -> dict[str, int]:
     """Decrypt ``merged_file`` with the private key in ``private_file``.
 
-    Write each table as a CSV file in the new folder ``folder``, named after
-    the table. The folder appears only once every chunk has decrypted and
-    every table's rows and columns match those sealed in the file, so a
-    failure leaves nothing. The progress bar's current step counts the
-    tables' rows as they are checked. Return each table's rows, by name.
+    First check the merge agent's signature, with the public signing key in
+    the recipient's ``key_file``. Then write each table as a CSV file in the
+    new folder ``folder``, named after the table. The folder appears only
+    once every chunk has decrypted and every table's rows and columns match
+    those sealed in the file, so a failure leaves nothing. The progress
+    bar's current step counts the tables' rows as they are checked. Return
+    each table's rows, by name.
 
-    Raise PprlFileError if the file was locked to another key, or was
-    changed, or if either file is unusable.
+    Raise PprlFileError if the file was not signed with the merge agent's
+    signing key, or was locked to another key, or was changed, or if any of
+    the files is unusable.
     """
+    _check_signature(merged_file, key_file)
     other_key = msg.MERGED_OTHER_KEY(name=display_name(merged_file.path))
     tables = _unlock_locked(merged_file, private_file, folder, other_key)
     return {name: rows for name, (rows, _columns) in tables.items()}
+
+
+def check_signer(private_file: PprlFile) -> None:
+    """Check that the merge agent's ``private_file`` holds a usable signing key.
+
+    Raise PprlFileError if it does not.
+    """
+    _signer(private_file)
+
+
+def check_verifier(key_file: PprlFile) -> None:
+    """Check that the recipient's ``key_file`` holds a usable public signing key.
+
+    Raise PprlFileError if it does not.
+    """
+    _verifier(key_file)
+
+
+def _signer(private_file: PprlFile) -> Ed25519PrivateKey:
+    """Return the signing key in the merge agent's ``private_file``.
+
+    Raise PprlFileError if there is none, or it is unusable.
+    """
+    try:
+        return Ed25519PrivateKey.from_private_bytes(_value(private_file, "signing"))
+    except ValueError:
+        raise _damaged(private_file) from None
+
+
+def _verifier(key_file: PprlFile) -> Ed25519PublicKey:
+    """Return the merge agent's public signing key, from the recipient's ``key_file``.
+
+    Raise PprlFileError if there is none, or it is unusable.
+    """
+    try:
+        return Ed25519PublicKey.from_public_bytes(_value(key_file, "signing"))
+    except ValueError:
+        raise _damaged(key_file) from None
+
+
+def _signed(info: bytes, locked: bytes) -> bytes:
+    """Return what the merge agent signs: pprl's label, then ``info`` and the seal.
+
+    ``info`` is the seal's HPKE ``info``, and ``locked`` the seal. The
+    length of ``info`` comes before it, so that no two pairs sign the same.
+
+    >>> _signed(b"ab", b"c")[-11:].hex()
+    '0000000000000002616263'
+    """
+    return _SIGNED_INFO + len(info).to_bytes(8, "big") + info + locked
+
+
+def _check_signature(merged_file: PprlFile, key_file: PprlFile) -> None:
+    """Check the merge agent's signature of ``merged_file``.
+
+    The public signing key is in the recipient's ``key_file``. Raise
+    PprlFileError if the file has no signature, or one that the key does not
+    verify, or if the key file is unusable.
+    """
+    verifier = _verifier(key_file)
+    not_signed = PprlFileError(
+        msg.MERGED_NOT_SIGNED(name=display_name(merged_file.path))
+    )
+    try:
+        signature = bytes.fromhex(merged_file.members[Member.KEY]["signature"])
+    except KeyError, TypeError, ValueError, AttributeError:
+        raise not_signed from None
+    header = merged_file.header
+    names = [m["name"] for m in header["members"] if m["type"] == "locked"]
+    info = _locked_info(header["kind"], header, names)
+    try:
+        verifier.verify(signature, _signed(info, _value(merged_file, "locked")))
+    except InvalidSignature:
+        raise not_signed from None
 
 
 def unlock_for_agent(

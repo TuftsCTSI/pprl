@@ -6,7 +6,8 @@ a site's secret file unlocks only with that site's private key. They also
 cover the hash files, which open only with the link agent's private key,
 the tables files, which open only with the merge agent's, and the merged
 dataset file, which opens only with the recipient's private key, each only
-as it was written.
+as it was written. The merged dataset file also unpacks only with the merge
+agent's signature.
 """
 
 import json
@@ -28,7 +29,7 @@ from pprl import _locking, _pprl_file, _workspace
 from pprl import _messages as msg
 from pprl._inputs import SECRET_LENGTH
 from pprl._io import read_strings_csv, read_text, write_csv_frame, write_text
-from pprl._pprl_file import PprlFileError, Spooled, file_name
+from pprl._pprl_file import PprlFile, PprlFileError, Spooled, file_name
 from pprl._shared import PERSON_KEY, Member
 from tests.commands import DESTROY_YES
 from tests.helpers import (
@@ -38,6 +39,7 @@ from tests.helpers import (
     TEST_PROJECT,
     TEST_SET,
     agent_keys,
+    agent_private_key,
     coordinator_workspace,
     hash_both_sites,
     locked_copy,
@@ -46,6 +48,7 @@ from tests.helpers import (
     members,
     packed_tables,
     provenance,
+    recipient_key_file,
     recipient_key_pair,
     rewrite_header,
     run_in,
@@ -65,7 +68,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from pprl._pprl_file import PprlFile
     from pprl._wording import Message
 
 pytestmark = pytest.mark.security
@@ -1194,13 +1196,14 @@ def _key_file(folder: Path, public: Path) -> PprlFile:
     return _pprl_file.read(path)
 
 
-def _merged(folder: Path, miscount: int = 0) -> Path:
+def _merged(folder: Path, miscount: int = 0, signer: PprlFile | None = None) -> Path:
     """Write a merged dataset file of MERGED_TABLES in ``folder``.
 
     Lock it to the recipient's public key, as the merge agent's key file
-    holds it, from the recipient's key pair in ``folder``. ``miscount`` is
-    added to the rows that the file seals for its first table. Return the
-    file's path.
+    holds it, from the recipient's key pair in ``folder``, and sign it with
+    the signing key of the private key file ``signer``: by default the test
+    merge agent's. ``miscount`` is added to the rows that the file seals
+    for its first table. Return the file's path.
     """
     key_path = folder / file_name("keys", "merge")
     if key_path.exists():
@@ -1220,6 +1223,7 @@ def _merged(folder: Path, miscount: int = 0) -> Path:
         path,
         compressed,
         key_file,
+        signer or agent_private_key("merge"),
         provenance=provenance(),
         inputs=[TABLES_INPUT],
     )
@@ -1356,7 +1360,9 @@ class TestMerged:
         """
         output = merged.parent / "merged"
         with pytest.raises(PprlFileError) as problem:
-            _locking.unlock_merged(_pprl_file.read(merged), private, output)
+            _locking.unlock_merged(
+                _pprl_file.read(merged), private, recipient_key_file(), output
+            )
         assert shows(says, str(problem.value)), str(problem.value)
         assert not output.exists()
         assert not list(merged.parent.glob(".tmp.*"))
@@ -1369,7 +1375,9 @@ class TestMerged:
         private = _recipient_private(tmp_path)
         merged = _merged(tmp_path)
         output = tmp_path / "merged"
-        rows = _locking.unlock_merged(_pprl_file.read(merged), private, output)
+        rows = _locking.unlock_merged(
+            _pprl_file.read(merged), private, recipient_key_file(), output
+        )
         assert rows == {name: len(frame) for name, frame in MERGED_TABLES.items()}
         assert sorted(p.name for p in output.iterdir()) == sorted(
             f"{name}.csv" for name in MERGED_TABLES
@@ -1424,12 +1432,13 @@ class TestMerged:
         """A file whose header was changed does not unlock.
 
         This covers a file passed off as a site's, or another project's or
-        bundle set's, or as made from other files, or with other tables.
+        bundle set's, or as made from other files, or with other tables. The
+        signature covers what the key is bound to, so it fails first.
         """
         private = _recipient_private(tmp_path)
         merged = _merged(tmp_path)
         _reframed(merged, header=change)
-        self._refused(merged, private, msg.MERGED_OTHER_KEY)
+        self._refused(merged, private, msg.MERGED_NOT_SIGNED)
 
     @pytest.mark.parametrize(
         "change", MEMBER_CHANGES.values(), ids=MEMBER_CHANGES.keys()
@@ -1451,7 +1460,9 @@ class TestMerged:
         private = _recipient_private(tmp_path)
         merged = _merged(tmp_path)
         _reframed(merged)
-        _locking.unlock_merged(_pprl_file.read(merged), private, tmp_path / "out")
+        _locking.unlock_merged(
+            _pprl_file.read(merged), private, recipient_key_file(), tmp_path / "out"
+        )
         assert len(_chunks(_parts(merged)[2][1])) > 2, "Several chunks to change"
 
     def test_cut_short(self, tmp_path: Path) -> None:
@@ -1470,6 +1481,72 @@ class TestMerged:
         private = _recipient_private(tmp_path)
         self._refused(_merged(tmp_path, miscount=1), private)
 
+    def test_signed_by_another_key(self, tmp_path: Path) -> None:
+        """A file signed with any key but the merge agent's is refused."""
+        private = _recipient_private(tmp_path)
+        other = PprlFile(
+            {},
+            tmp_path / file_name("private_key", "merge"),
+            {
+                Member.KEY: {
+                    "signing": Ed25519PrivateKey.generate().private_bytes_raw().hex()
+                }
+            },
+        )
+        self._refused(_merged(tmp_path, signer=other), private, msg.MERGED_NOT_SIGNED)
+
+    @pytest.mark.parametrize("signature", ["dropped", "changed", "of another file"])
+    def test_signature_altered(self, tmp_path: Path, signature: str) -> None:
+        """A file whose signature was dropped, changed or swapped is refused.
+
+        A file of another seal, locked to the recipient's public key, which
+        anyone could make, does not unpack with the signature of the first.
+        """
+        private = _recipient_private(tmp_path)
+        merged = _merged(tmp_path)
+        (tmp_path / "other").mkdir()
+        shutil.copy(tmp_path / file_name("keys", "merge"), tmp_path / "other")
+        other = _merged(tmp_path / "other")
+        first = json.loads(_parts(other)[2][0])["signature"]
+
+        def change(parts: list[bytes]) -> None:
+            key = json.loads(parts[0])
+            if signature == "dropped":
+                del key["signature"]
+            elif signature == "changed":
+                text = key["signature"]
+                key["signature"] = ("1" if text[0] == "0" else "0") + text[1:]
+            else:
+                key["signature"] = first
+            parts[0] = json.dumps(key).encode("utf-8")
+
+        _reframed(merged, parts=change)
+        self._refused(merged, private, msg.MERGED_NOT_SIGNED)
+
+    def test_signature_checked_first(self, tmp_path: Path) -> None:
+        """The signature is checked before anything is unlocked.
+
+        A changed file is refused for its signature, even with a private key
+        that would not unlock it.
+        """
+        merged = _merged(tmp_path)
+        other, _ = _key_pair(tmp_path, "site_b")
+        _reframed(merged, header=lambda h: h.update(site="site_a"))
+        self._refused(merged, other, msg.MERGED_NOT_SIGNED)
+
+    def test_unusable_signing_key(self, tmp_path: Path) -> None:
+        """A merge agent's private key with no signing key writes nothing."""
+        _recipient_private(tmp_path)
+        unsigned = PprlFile(
+            {},
+            tmp_path / file_name("private_key", "merge"),
+            {Member.KEY: {"private": "00" * 32}},
+        )
+        with pytest.raises(PprlFileError) as problem:
+            _merged(tmp_path, signer=unsigned)
+        assert shows(msg.FILE_DAMAGED, str(problem.value))
+        assert not (tmp_path / "merged.pprl").exists()
+
     def test_unusable_public_key(self, tmp_path: Path) -> None:
         """A key file whose public key is not usable counts as damaged."""
         key_file = _key_file(tmp_path, recipient_key_pair(tmp_path))
@@ -1482,6 +1559,7 @@ class TestMerged:
                 tmp_path / "merged.pprl",
                 {"t": compressed},
                 key_file,
+                agent_private_key("merge"),
                 provenance=provenance(),
                 inputs=[],
             )
@@ -1532,6 +1610,7 @@ def _sent(folder: Path, public: Path, **header: object) -> Path:
         path,
         compressed,
         _key_file(staging, public),
+        agent_private_key("merge"),
         provenance=provenance() | header,
         inputs=[TABLES_INPUT],
     )

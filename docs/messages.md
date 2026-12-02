@@ -343,6 +343,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | --- | --- |
 | pprl unpack runs only in the recipient's workspace, and this is another role's. | If you are the recipient, run pprl unpack in your own workspace. |
 | {name} was not locked to this workspace's public key. | Ask the merge agent for the merged dataset file made for this project's recipient, sent over a secure channel. |
+| {name} was not signed by this project's merge agent, or has changed since it was signed. | Ask the merge agent to send the merged dataset file again, over a secure channel. |
 | Unlocked {name}, and wrote {count:table(s)} to {output}. |  |
 
 ## Synthetic data scenarios

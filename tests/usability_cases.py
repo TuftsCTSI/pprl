@@ -1766,6 +1766,13 @@ UNPACK = [
     Case(
         "unpack",
         "input-missing",
+        "has not received the key file (the coordinator has not sent it)",
+        (msg.FILE_NOT_FOUND, "recipient.keys.pprl"),
+        files={"recipient.keys.pprl": DROP},
+    ),
+    Case(
+        "unpack",
+        "input-missing",
         "has no private key (it was deleted)",
         (msg.FILE_NOT_FOUND, PRIVATE_KEY),
         files={PRIVATE_KEY: DROP},

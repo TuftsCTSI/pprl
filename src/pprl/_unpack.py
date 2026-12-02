@@ -1,12 +1,16 @@
 """Run ``pprl unpack``: unlock the merged dataset in the recipient's workspace.
 
 The merge agent sends the recipient a merged dataset file, locked to the
-recipient's public key. unpack unlocks it with the recipient's private key,
-and writes each table as a CSV file in a new folder.
+recipient's public key and signed with the merge agent's signing key.
+unpack checks the signature with the merge agent's public signing key, from
+the recipient's key file, then unlocks the file with the recipient's
+private key, and writes each table as a CSV file in a new folder.
 
 - unpack runs only in the recipient's workspace.
-- The merged file and the private key must belong to this workspace's
-  project and bundle set.
+- The merged file, the key file and the private key must belong to this
+  workspace's project and bundle set.
+- A file that the merge agent did not sign, or that has changed since, is
+  refused before anything is unlocked.
 - If any check fails, or the file does not unlock whole, nothing is written.
 """
 
@@ -24,9 +28,12 @@ from ._ui import ValidationContext, finish_progress, ok_user
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from ._pprl_file import PprlFile
+
 
 def unpack(
     merged: str | None = None,
+    keys: str | None = None,
     private_key: str | None = None,
     output: str | None = None,
     *,
@@ -41,6 +48,9 @@ def unpack(
     ----------
     merged : str
         Filename of the merged dataset file the merge agent sent.
+    keys : str
+        Filename of the recipient's key file, which holds the merge agent's
+        public signing key.
     private_key : str
         Filename of the recipient's private key file, which unlocks it.
     output : str
@@ -69,6 +79,7 @@ def unpack(
         provenance=provenance,
         lazy=True,
     )
+    key_file = _check_key_file(ctx, keys, data_folder, provenance)
     private_file = check_pprl_input(
         ctx,
         Label.PRIVATE_KEY,
@@ -82,8 +93,10 @@ def unpack(
         # These are None only after a failure.
         if merged_file is None or private_file is None or out_path is None:
             raise AssertionError
+        if key_file is None:
+            raise AssertionError
         with ctx.attempt(Label.MERGED_FILE, PprlFileError):
-            rows = _locking.unlock_merged(merged_file, private_file, out_path)
+            rows = _locking.unlock_merged(merged_file, private_file, key_file, out_path)
     if ctx.conclude():
         return 1
     if rows is None or out_path is None:  # Only after a failure
@@ -97,3 +110,24 @@ def unpack(
         )
     )
     return 0
+
+
+def _check_key_file(
+    ctx: ValidationContext,
+    keys: object,
+    data_folder: Path | str,
+    provenance: dict,
+) -> PprlFile | None:
+    """Check the recipient's key file. Return the PprlFile, or None.
+
+    The file must be complete, belong to this project and bundle set, and
+    hold a usable public signing key for the merge agent.
+    """
+    key_file = check_pprl_input(
+        ctx, Label.KEY_FILE, keys, data_folder, "keys", provenance=provenance
+    )
+    if key_file is None:
+        return None
+    with ctx.attempt(Label.KEY_FILE, PprlFileError) as attempt:
+        _locking.check_verifier(key_file)
+    return None if attempt.failed else key_file

@@ -249,6 +249,16 @@ def agent_keys() -> dict[str, str]:
     }
 
 
+def merge_signing_key() -> str:
+    """Return the merge agent's public signing key in a test, in hexadecimal.
+
+    It verifies what the merge agent's test private key signs (see
+    agent_private_key).
+    """
+    signing = Ed25519PrivateKey.from_private_bytes(_MERGE_SIGNING)
+    return signing.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw).hex()
+
+
 def write_agent_key_pair(folder: Path, role: str) -> None:
     """Write an agent's key pair in its workspace ``folder``, as pprl init names it.
 
@@ -262,11 +272,8 @@ def write_agent_key_pair(folder: Path, role: str) -> None:
     private = {"private": _AGENT_PRIVATE[role].hex()}
     public_keys = {"public": agent_keys()[role]}
     if role == "merge":
-        signing = Ed25519PrivateKey.from_private_bytes(_MERGE_SIGNING)
         private["signing"] = _MERGE_SIGNING.hex()
-        public_keys["signing"] = (
-            signing.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw).hex()
-        )
+        public_keys["signing"] = merge_signing_key()
     _pprl_file.write(
         folder / file_name("private_key", role),
         "private_key",
@@ -282,13 +289,13 @@ def agent_private_key(role: str) -> PprlFile:
     """Return an agent's private key file of a test, as read, though unwritten.
 
     Its public key is the one a test's secret files hold for the agent of
-    ``role`` (see agent_keys).
+    ``role`` (see agent_keys). The merge agent's also holds its signing key
+    (see merge_signing_key).
     """
-    return PprlFile(
-        {},
-        Path(file_name("private_key", role)),
-        {Member.KEY: {"private": _AGENT_PRIVATE[role].hex()}},
-    )
+    private = {"private": _AGENT_PRIVATE[role].hex()}
+    if role == "merge":
+        private["signing"] = _MERGE_SIGNING.hex()
+    return PprlFile({}, Path(file_name("private_key", role)), {Member.KEY: private})
 
 
 def write_for_agent(
@@ -429,6 +436,33 @@ def recipient_key_pair(folder: Path) -> Path:
     return public
 
 
+def recipient_key_file(signing: str | None = None) -> PprlFile:
+    """Return the recipient's key file of a test, as read, though unwritten.
+
+    It holds the public signing key ``signing``, in hexadecimal: by default
+    the test merge agent's (see merge_signing_key).
+    """
+    return PprlFile(
+        {},
+        Path(file_name("keys", "recipient")),
+        {Member.KEY: {"signing": signing or merge_signing_key()}},
+    )
+
+
+def write_recipient_key_file(path: Path, signing: str | None = None) -> None:
+    """Write the recipient's key file at ``path``, as the coordinator sends it.
+
+    It holds the public signing key ``signing``, in hexadecimal: by default
+    the test merge agent's (see merge_signing_key).
+    """
+    _pprl_file.write(
+        path,
+        "keys",
+        {Member.KEY: {"signing": signing or merge_signing_key()}},
+        provenance=provenance(),
+    )
+
+
 def write_key_file(path: Path, public_key: Path) -> None:
     """Write the merge agent's key file at ``path``, as the coordinator sends it.
 
@@ -567,7 +601,8 @@ def make_workspace(
     that unlock what a test site locks to them (see
     ``write_agent_key_pair``). For the merge agent, add its key file, with
     the public key of a recipient's key pair made in the folder's keys/
-    folder.
+    folder. For the recipient, add its key file, with the test merge
+    agent's public signing key.
     """
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
@@ -592,6 +627,7 @@ def make_workspace(
             folder / "outbox" / "coordinator" / file_name("public_key", role),
             provenance(),
         )
+        write_recipient_key_file(folder / file_name("keys", role))
     if role == "merge":
         write_key_file(
             folder / file_name("keys", "merge"), recipient_key_pair(folder / "keys")

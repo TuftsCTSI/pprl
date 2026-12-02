@@ -30,6 +30,7 @@ from tests.helpers import (
     SITES,
     files_in,
     provenance,
+    recipient_key_file,
     recipient_key_pair,
     seeds,
     shows,
@@ -189,6 +190,7 @@ class MergeCase:
             _locking.unlock_merged(
                 _pprl_file.read(self.folder / output / file_name("merged")),
                 _pprl_file.read(self.folder / "keys" / private),
+                recipient_key_file(),
                 folder,
             )
         return folder
@@ -1021,6 +1023,7 @@ class TestMergedFile:
                 _locking.unlock_merged(
                     _pprl_file.read(merged),
                     _pprl_file.read(private),
+                    recipient_key_file(),
                     tmp_path / "opened",
                 )
             assert shows(msg.MERGED_OTHER_KEY, str(problem.value)), site

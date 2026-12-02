@@ -46,7 +46,8 @@ folder itself. For site_a, and the other roles:
              init   recipient.pprl
                         -> recipient.private_key.pprl,
                            outbox/coordinator/recipient.public_key.pprl
-             unpack merged.pprl, recipient.private_key.pprl
+             unpack merged.pprl, recipient.keys.pprl,
+                    recipient.private_key.pprl
                         -> merged/<table>.csv
 
 The coordinator writes the rest: each role's bundle and guide, in
@@ -418,11 +419,12 @@ COMMANDS = {
         Role.RECIPIENT,
         "_unpack",
         "unpack",
-        ("merged", "private_key"),
+        ("merged", "recipient_keys", "private_key"),
         ("merged_folder",),
         lambda bundle: {
             "role": bundle["role"],
             "merged": FILES["merged"].named(),
+            "keys": FILES["recipient_keys"].named(),
             "private_key": _own("private_key", bundle),
             "output": FILES["merged_folder"].name,
         },

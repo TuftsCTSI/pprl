@@ -1383,6 +1383,11 @@ MERGED_OTHER_KEY = Message(
     "Ask the merge agent for the merged dataset file made for this project's "
     "recipient, sent over a secure channel.",
 )
+MERGED_NOT_SIGNED = Message(
+    "{name} was not signed by this project's merge agent, or has changed since "
+    "it was signed.",
+    "Ask the merge agent to send the merged dataset file again, over a secure channel.",
+)
 UNPACKED = Message("Unlocked {name}, and wrote {count:table(s)} to {output}.")
 
 # ---------------------------------------------------------------------------
