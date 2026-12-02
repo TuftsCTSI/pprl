@@ -67,8 +67,8 @@ SWEEP_CONFIG = "sweep.yml"
 # The steps of synth's progress bar, with each step's share of the bar.
 SYNTH_STEPS = ((msg.STEP_GENERATING, 90), (msg.STEP_WRITING_SITES, 10))
 # The steps of sweep's progress bar. Sweep prepares first. Then, for each set
-# of weights, it prepares again, hashes each site's records, and links at
-# each threshold (see _sweep._planned). Each step's share of the bar is the
+# of weights, it prepares again, hashes each site's records, and links them
+# once for every threshold (see _sweep._planned). Each step's share of the bar is the
 # number of pairs it compares, or the equivalent amount of time.
 SWEEP_STEPS = ((msg.STEP_PREPARING, 1), (msg.STEP_LINKING, 99))
 # Besides those and the commands on data, there are the

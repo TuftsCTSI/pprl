@@ -29,6 +29,7 @@ from clkhash.serialization import deserialize_bitarray, serialize_bitarray
 from pprl import _clean, _hash, _link, _pprl_file, _ui
 from pprl import _messages as msg
 from pprl._hash import _hash_rows
+from pprl._inputs import check_hash_files, checked_hash_files
 from pprl._io import (
     read_csv_frame,
     read_text,
@@ -58,6 +59,7 @@ from tests.helpers import (
     call_kwargs,
     files_in,
     groups_of,
+    hash_both_sites,
     linkage_names,
     log_of,
     make_workspace,
@@ -70,6 +72,7 @@ from tests.helpers import (
     shows,
     strip_ansi,
     synthesize_patients,
+    synthesize_sites,
     two_site_scenario,
     write_bundle,
     write_cleaned,
@@ -716,6 +719,39 @@ class TestReliability:
             "Identical records of one person should all be found, and nothing else"
         )
         assert list(assessed["weight_name"]) == ["500", "500"], "The weights as given"
+
+    def test_sweep_links_as_link_does(self, tmp_path: Path) -> None:
+        """At each threshold, a sweep groups the records exactly as link does.
+
+        A sweep compares the records once for all of its thresholds, in any
+        order, and link compares them anew at each.
+        """
+        synthesize_sites(tmp_path, two_site_scenario(shared=40, only_a=10, only_b=10))
+        assert hash_both_sites(tmp_path) == [0, 0]
+        names = [f"{site}.hashes.pprl" for site in SITES]
+        ctx = _ui.ValidationContext()
+        hash_files = checked_hash_files(check_hash_files(ctx, names, tmp_path))
+        thresholds = [0.95, 0.5, 0.8, 1.0]
+        swept = _link.linked_at(hash_files, thresholds, workers=1)
+        found = []
+        for threshold, linked in zip(thresholds, swept, strict=True):
+            folder = tmp_path / f"at_{threshold}"
+            rc = _link.link(
+                hashes=names,
+                threshold=threshold,
+                outputs=linkage_names(),
+                workers=1,
+                data_folder=tmp_path,
+                output_folder=folder,
+            )
+            assert rc == 0
+            groups = sorted(
+                sorted(zip(group["site"], group[STUDY_ID], strict=True))
+                for _, group in linked.groupby("group_id")
+            )
+            assert groups == groups_of(folder), threshold
+            found.append(len(groups))
+        assert len(set(found)) > 1, "The thresholds link different records"
 
     def test_sweep_of_folded_hashes(self, tmp_path: Path) -> None:
         """A grid sweep folds hashes as its xor_folds says.

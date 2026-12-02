@@ -469,8 +469,8 @@ def link(
             return 1
     plan_steps(work(sizes, summary=summary))
     stoppable("link", comparisons(sizes))
-    candidate_pairs, groups, best = _grouped(
-        hash_files, threshold, workers, sample=summary
+    [(candidate_pairs, groups, best)] = _grouped(
+        hash_files, [threshold], workers, sample=summary
     )
     linked = [_quality.datasets_in(group) for group in groups]
     quality = None
@@ -563,36 +563,66 @@ def _check_secrets(
 
 
 def _grouped(
-    hash_files: list[HashFile], threshold: float, workers: int, *, sample: bool
-) -> tuple:
-    """Compare each file's hashes and link them into groups.
+    hash_files: list[HashFile],
+    thresholds: list[float],
+    workers: int,
+    *,
+    sample: bool,
+) -> list[tuple]:
+    """Compare each file's hashes once, and link them into groups at each threshold.
 
-    Return the candidate pairs (see _candidate_pairs) and the groups of two
-    or more records. If ``sample`` is set, also return the sample for near
-    misses (see _sampled_best); otherwise None. Any worker processes start
-    once and serve both comparisons.
+    The comparison keeps every pair at or above the lowest of ``thresholds``.
+    The pairs come sorted by similarity, highest first, so each threshold's
+    pairs are the ones at the start of the list (see _at_least), exactly
+    those a comparison at that threshold would find.
+
+    Return, for each threshold in order, the candidate pairs (see
+    _candidate_pairs) and the groups of two or more records. If ``sample``
+    is set, also return the sample for near misses (see _sampled_best);
+    otherwise None. Any worker processes start once and serve every
+    comparison.
     """
     hashes = [hash_file.hashes for hash_file in hash_files]
     sizes = [len(h) for h in hashes]
     step(msg.STEP_COMPARING, comparisons(sizes))
+    results = []
     with _comparing(hashes, workers) as compare:
-        candidate_pairs = _candidate_pairs(compare, sizes, threshold)
+        every_pair = _candidate_pairs(compare, sizes, min(thresholds))
+        for threshold in thresholds:
+            step(msg.STEP_GROUPING)
+            candidate_pairs = _at_least(every_pair, threshold)
+            groups = _solved(candidate_pairs)
+            best = None
+            if sample:
+                step(msg.STEP_BEST_SCORES, _sampled_pairs(sizes))
+                best = _sampled_best(compare, sizes, groups, workers)
+            results.append((candidate_pairs, groups, best))
+    return results
 
-        step(msg.STEP_GROUPING)
-        groups = probabilistic_greedy_solve(
-            candidate_pairs, merge_threshold=CHAIN_AGREEMENT, deduplicated=True
-        )
-        # anonlink's compiled solver returns groups in an order that
-        # depends on memory addresses, so it varies between runs. Sort
-        # records within each group, then the groups themselves, so that
-        # the summary's figures are the same on every run.
-        groups = sorted(tuple(sorted(group)) for group in groups if len(group) > 1)
 
-        best = None
-        if sample:
-            step(msg.STEP_BEST_SCORES, _sampled_pairs(sizes))
-            best = _sampled_best(compare, sizes, groups, workers)
-    return candidate_pairs, groups, best
+def _at_least(candidate_pairs: tuple, threshold: float) -> tuple:
+    """Keep the ``candidate_pairs`` whose similarity is at least ``threshold``.
+
+    The pairs are sorted by similarity, highest first (see _candidate_pairs),
+    so these are the pairs at the start.
+    """
+    sims, (d0, d1), (r0, r1) = candidate_pairs
+    kept = int(np.count_nonzero(np.frombuffer(sims, np.float64) >= threshold))
+    return sims[:kept], (d0[:kept], d1[:kept]), (r0[:kept], r1[:kept])
+
+
+def _solved(candidate_pairs: tuple) -> list:
+    """Link the ``candidate_pairs`` into groups, and keep those of two or more records.
+
+    anonlink's compiled solver returns groups in an order that depends on
+    memory addresses, so it varies between runs. Sort records within each
+    group, then the groups themselves, so that the summary's figures are the
+    same on every run.
+    """
+    groups = probabilistic_greedy_solve(
+        candidate_pairs, merge_threshold=CHAIN_AGREEMENT, deduplicated=True
+    )
+    return sorted(tuple(sorted(group)) for group in groups if len(group) > 1)
 
 
 def _group_numbers(groups: list, sizes: list[int]) -> list[np.ndarray]:
@@ -648,13 +678,9 @@ def _write_linkages(
     order. Every file names every hash file as an input.
     """
     files = [hash_file.file for hash_file in hash_files]
-    for path, hash_file, ids in zip(
-        paths, hash_files, _group_ids(hash_files, groups), strict=True
+    for path, hash_file, rows in zip(
+        paths, hash_files, _linkage_rows(hash_files, groups), strict=True
     ):
-        rows = pd.DataFrame(
-            {STUDY_ID: hash_file.rows[STUDY_ID].to_numpy(), GROUP_ID: ids},
-            columns=list(LINKAGE_COLUMNS),
-        ).sort_values(STUDY_ID, key=_study_id_order, kind="stable")
         _pprl_file.write(
             path,
             "linkage",
@@ -664,19 +690,73 @@ def _write_linkages(
         )
 
 
+def _linkage_rows(hash_files: list[HashFile], groups: list) -> list[pd.DataFrame]:
+    """Return each site's linkage rows, as its linkage file's member holds them.
+
+    Each gives every one of the site's study_ids its group id (see
+    _group_ids), in study_id order.
+    """
+    return [
+        pd.DataFrame(
+            {STUDY_ID: hash_file.rows[STUDY_ID].to_numpy(), GROUP_ID: ids},
+            columns=list(LINKAGE_COLUMNS),
+        ).sort_values(STUDY_ID, key=_study_id_order, kind="stable")
+        for hash_file, ids in zip(
+            hash_files, _group_ids(hash_files, groups), strict=True
+        )
+    ]
+
+
 def linked_records(linkage_files: list[_pprl_file.PprlFile]) -> pd.DataFrame:
     """Join the sites' linkage files into the records that link, by group.
 
     Return one row for each record whose group holds records at two or more
     of the files' sites, with the columns group_id, site and study_id. A
-    sweep judges a linkage by these rows, as does a test.
+    test judges a linkage by these rows.
+    """
+    return _linked(
+        [linkage_file.members[Member.LINKAGE] for linkage_file in linkage_files],
+        [linkage_file.header["site"] for linkage_file in linkage_files],
+    )
+
+
+def _linked(linkages: list[pd.DataFrame], sites: list[str]) -> pd.DataFrame:
+    """Join each of ``sites``' ``linkages`` rows into the records that link.
+
+    See linked_records.
     """
     frames = [
-        linkage_file.members[Member.LINKAGE].assign(site=linkage_file.header["site"])
-        for linkage_file in linkage_files
+        rows.assign(site=site) for rows, site in zip(linkages, sites, strict=True)
     ]
     rows = pd.concat(frames, ignore_index=True)[[GROUP_ID, "site", STUDY_ID]]
     return rows[rows.duplicated(GROUP_ID, keep=False)].reset_index(drop=True)
+
+
+def sweep_work(sizes: list[int], thresholds: int) -> list:
+    """List the steps of ``linked_at`` for files of ``sizes``, as ``work`` does.
+
+    One comparison serves every one of the ``thresholds``, each of which is
+    then grouped.
+    """
+    grouping = (msg.STEP_GROUPING, GROUPING_PAIRS_PER_RECORD * sum(sizes))
+    return [(msg.STEP_COMPARING, comparisons(sizes)), *[grouping] * thresholds]
+
+
+def linked_at(
+    hash_files: list[HashFile], thresholds: list[float], workers: int
+) -> list[pd.DataFrame]:
+    """Link the checked ``hash_files`` at each of ``thresholds``, as a sweep does.
+
+    Compare the records once, then group them at each threshold. Return, for
+    each threshold in order, the records that link, as linked_records gives
+    them for the linkage files that link would write at that threshold.
+    Nothing is written.
+    """
+    sites = [hash_file.site for hash_file in hash_files]
+    return [
+        _linked(_linkage_rows(hash_files, groups), sites)
+        for _, groups, _ in _grouped(hash_files, thresholds, workers, sample=False)
+    ]
 
 
 def _sampled_best(

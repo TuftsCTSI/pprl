@@ -9,6 +9,7 @@ sets of weights, which re-hashes the patient files for each set.
 from itertools import pairwise
 from math import isnan, nan
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pandas as pd
 
@@ -63,6 +64,9 @@ from ._ui import (
     stoppable,
 )
 
+if TYPE_CHECKING:
+    from ._inputs import HashFile
+
 # A grid sweep writes its own files for this made-up project and bundle set.
 # The same value is used as each patient file's site name.
 SWEEP_PROJECT = "00000000-0000-0000-0000-000000000000"
@@ -74,9 +78,13 @@ PREPARING_PAIRS_PER_RECORD = 1_000
 HASHING_PAIRS_PER_RECORD = 11_000
 
 
-def _linking_pairs(sizes: list[int]) -> int:
-    """Count the pairs that one linkage compares, for files of the given ``sizes``."""
-    return sum(pairs for _, pairs in _link.work(sizes, summary=False))
+def _linking_pairs(sizes: list[int], thresholds: int) -> int:
+    """Count the work of linking files of ``sizes`` at each of ``thresholds``.
+
+    The work is in pairs compared, or the equivalent in time (see
+    _link.sweep_work).
+    """
+    return sum(pairs for _, pairs in _link.sweep_work(sizes, thresholds))
 
 
 def _site(i: int) -> str:
@@ -166,28 +174,27 @@ def _format_schema_label(fields: dict) -> str:
 
 
 def _sweep_thresholds(
-    hashes: list[str],
+    hash_files: list[HashFile],
     thresholds: list[float],
     n: int | None,
-    tmp: Path,
-    workers: int | None = None,
-    *,
-    data_folder: Path | str | None = None,
+    workers: int,
 ) -> list[dict]:
-    """Run link at each threshold and collect linkage metrics.
+    """Link the hash files at each threshold and collect linkage metrics.
+
+    The records are compared once, for every threshold (see
+    _link.linked_at). The results are the same as from running link at
+    each threshold.
 
     Parameters
     ----------
-    hashes : list of str
-        Hash filenames (in ``data_folder``, or else in ``tmp``).
+    hash_files : list of HashFile
+        The hash files, as check_hash_files checked them.
     thresholds : list of float
         Thresholds to evaluate (will be sorted internally).
     n : int or None
         Ground-truth pair count. Enables precision/recall/f1 when set.
-    tmp : Path
-        Working directory, for the linkage files.
-    data_folder : Path, optional
-        The folder of the hash files (the workspace), if it is not ``tmp``.
+    workers : int
+        The number of processes to compare records in.
 
     Returns
     -------
@@ -195,24 +202,15 @@ def _sweep_thresholds(
         Result dicts with keys: threshold, matches, and (if n is set)
         precision, recall, f1, tp, fp, fn.
     """
+    thresholds = sorted(thresholds)
+    sizes = [len(hash_file.hashes) for hash_file in hash_files]
+    step(msg.STEP_LINKING)
+    # The bar starts before the comparison, as link's does.
+    steps = [(msg.STEP_READING_HASHES, 0), *_link.sweep_work(sizes, len(thresholds))]
+    with silenced(), progress("link", steps):
+        linked = _link.linked_at(hash_files, thresholds, workers)
     results = []
-    for t in sorted(thresholds):
-        outputs = [f"linkage_{i}_{t:.6f}.pprl" for i in range(len(hashes))]
-        step(msg.STEP_LINKING)
-        with silenced(), progress("link", COMMANDS["link"].steps):
-            rc = _link.link(
-                hashes=list(hashes),
-                threshold=t,
-                outputs=outputs,
-                workers=workers,
-                data_folder=data_folder or tmp,
-                output_folder=tmp,
-            )
-        if rc != 0:  # The inputs were validated, so this would be a bug.
-            reason = f"Linkage failed at threshold {t}"
-            raise RuntimeError(reason)
-
-        linkages = _link.linked_records([_pprl_file.read(tmp / o) for o in outputs])
+    for t, linkages in zip(thresholds, linked, strict=True):
         match_count = linkages["group_id"].nunique()
         row = {
             "threshold": t,
@@ -350,12 +348,9 @@ def _run_sweep_hashes(config: dict, folder: Path) -> int:
     hash_files = checked_hash_files(hash_files)
 
     sizes = [len(hash_file.hashes) for hash_file in hash_files]
-    stoppable("link", _link.comparisons(sizes) * len(thresholds))
-    plan_steps([(msg.STEP_LINKING, _linking_pairs(sizes))] * len(thresholds))
-    with scratch(folder) as tmp:
-        results = _sweep_thresholds(
-            hashes, thresholds, None, tmp, workers, data_folder=folder
-        )
+    stoppable("link", _link.comparisons(sizes))
+    plan_steps([(msg.STEP_LINKING, _linking_pairs(sizes, len(thresholds)))])
+    results = _sweep_thresholds(hash_files, thresholds, None, workers)
 
     finish_progress()
     _show_sweep_table(results, assessment=False)
@@ -442,11 +437,10 @@ def _check_grid_config(ctx: ValidationContext, config: dict, folder: Path) -> tu
 def _planned(sizes: list[int], weightings: int, thresholds: int) -> list:
     """Plan a grid sweep's remaining steps, once it has read its patient files."""
     records = sum(sizes)
-    linking = _linking_pairs(sizes)
     return [
         (msg.STEP_PREPARING, PREPARING_PAIRS_PER_RECORD * records),
         *((msg.STEP_HASHING, HASHING_PAIRS_PER_RECORD * size) for size in sizes),
-        *[(msg.STEP_LINKING, linking)] * thresholds,
+        (msg.STEP_LINKING, _linking_pairs(sizes, thresholds)),
     ] * weightings
 
 
@@ -459,10 +453,7 @@ def _run_sweep_grid(config: dict, folder: Path) -> int:
     if ctx.conclude():
         return 1
     plan_steps(_planned(sizes, len(grid), len(config["thresholds"])))
-    stoppable(
-        "link",
-        _link.comparisons(sizes) * len(config["thresholds"]) * len(grid),
-    )
+    stoppable("link", _link.comparisons(sizes) * len(grid))
     secret = new_secret()
     thresholds = sorted(config["thresholds"])
     id_column = config["id"]
@@ -484,10 +475,8 @@ def _run_sweep_grid(config: dict, folder: Path) -> int:
         with scratch(folder) as tmp:
             _write_clean_files(patients, id_column, fields, folder, tmp)
             hash_files = _hashed(len(patients), secret, fields, config, tmp)
-            row_base = _schema_columns(fields) | _density_columns(hash_files, tmp)
-            threshold_results = _sweep_thresholds(
-                hash_files, thresholds, n, tmp, workers
-            )
+        row_base = _schema_columns(fields) | _density_columns(hash_files)
+        threshold_results = _sweep_thresholds(hash_files, thresholds, n, workers)
 
         _add_marginal_rates(threshold_results)
         results.extend(row_base | row for row in threshold_results)
@@ -527,12 +516,12 @@ def _write_clean_files(
 
 def _hashed(
     count: int, secret: str, fields: dict, config: dict, tmp: Path
-) -> list[str]:
+) -> list[HashFile]:
     """Hash each of the ``count`` clean files in ``tmp`` for one grid entry.
 
     The files are those ``_write_clean_files`` wrote. Hashing uses the grid
     entry's weights and the hashing settings in ``config``. Return the hash
-    files' names, in ``tmp``.
+    files, checked as link checks them, with their hashes read.
     """
     hash_files = []
     for i in range(count):
@@ -558,7 +547,10 @@ def _hashed(
             reason = f"Hashing failed for configuration {label}"
             raise RuntimeError(reason)
         hash_files.append(hash_output)
-    return hash_files
+    ctx = ValidationContext()
+    with silenced():
+        found = check_hash_files(ctx, hash_files, tmp)
+    return checked_hash_files(found)  # They were just hashed, so none fails.
 
 
 def _schema_columns(fields: dict) -> dict:
@@ -566,14 +558,13 @@ def _schema_columns(fields: dict) -> dict:
     return {f"{WEIGHT}{name}": w for name, w in field_weights(fields).items()}
 
 
-def _density_columns(hash_files: list[str], tmp: Path) -> dict:
+def _density_columns(hash_files: list[HashFile]) -> dict:
     """Measure the density of a grid entry's hashes, as result columns.
 
     The density covers all of the entry's files together.
     """
     combined_hashes = pd.concat(
-        [_pprl_file.read(tmp / h).members[Member.HASHES] for h in hash_files],
-        ignore_index=True,
+        [hash_file.rows for hash_file in hash_files], ignore_index=True
     )
     density = density_stats(combined_hashes)
     return {
