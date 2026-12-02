@@ -565,7 +565,6 @@ def _values(
         "folder": code(workspace_name(project["name"], role, site), "file"),
         "init": code("pprl init", "command"),
         "destroy": code("pprl destroy", "command"),
-        "disclosure": _e(msg.DISCLOSURE),
         "receipt": code(
             f"{RECEIPTS}/{receipt_name(owner_name(role, site), '<date>', 1)}", "file"
         ),

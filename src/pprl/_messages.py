@@ -393,14 +393,6 @@ SETTING_NO_BUNDLE = Message(
 begin_section("Guides")
 # ---------------------------------------------------------------------------
 
-# Who may receive the merged dataset, stated in the site, merge and
-# coordinator guides.
-DISCLOSURE = (
-    "The merged dataset holds data from every site, so sending it to each "
-    "recipient site must meet the IRB's requirements and any applicable laws. "
-    "Which sites may receive it is the IRB's decision, and pprl does not "
-    "enforce it."
-)
 CONTACTS_INVALID = Message(
     "`contacts` should give the name and email address of one person for each "
     "of {keys}, but {problem}.",
@@ -1756,7 +1748,7 @@ HELP_DESCRIPTIONS = {
     "select": "Filter and validate data files for merging",
     "clean": "Filter and validate patient identifiers for hashing",
     "hash": "Hash a set of patient identifiers",
-    "pack": "Consolidate data files for the integration agent",
+    "pack": "Pack a site's tables for the merge agent",
     "unpack": "Unlock the merged dataset that the merge agent sent",
     "link": "Link the sites' hash files",
     "merge": "Merge the sites' data based on linkages",
@@ -1832,9 +1824,8 @@ HELP_EXAMPLES = {
     "default": Message("pprl {command}"),
 }
 
-# The linkage summary, a checklist that pprl link writes to the integration
-# agent's log only, after this heading. The receipt carries it to the
-# coordinator.
+# The linkage summary, a checklist that pprl link writes to the link agent's
+# log only, after this heading. The receipt carries it to the coordinator.
 LINKAGE_SUMMARY = "Linkage summary, for the coordinator:"
 REPORT_SAME_SECRET = Message(
     "Same secret: {first}-{second}, bit correlation {correlation:.2f}."
@@ -1873,7 +1864,7 @@ REPORT_RARE = Message(
     "Rare combinations of sites, each shared by fewer than {limit} groups: "
     "{combinations:,}, holding {groups:,} groups."
 )
-# The text histogram that link writes to the integration agent's log, after
+# The text histogram that link writes to the link agent's log, after
 # the linkage summary.
 HISTOGRAM_TEXT_TITLE = (
     "Best scores, every site, by the lowest score in each row (log scale):"

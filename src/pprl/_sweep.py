@@ -315,7 +315,7 @@ def sweep(config_path: str) -> int:
 
 
 # ---------------------------------------------------------------------------
-# Threshold sweep on pre-hashed files (the integration agent's side)
+# Threshold sweep on pre-hashed files (the link agent's side)
 # ---------------------------------------------------------------------------
 
 

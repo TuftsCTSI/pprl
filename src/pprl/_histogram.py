@@ -4,7 +4,7 @@ The histogram shows the best scores of up to _quality.SAMPLE records per
 site, all sites together, on a log scale. It is drawn from the linkage's
 best scores alone, so it holds counts only.
 
-pprl link writes it to the integration agent's log, after the linkage
+pprl link writes it to the link agent's log, after the linkage
 summary, and the receipt carries it to the coordinator (see
 ``histogram_text``). Each row is a range of scores, drawn as a bar of
 Unicode block characters, with its count. The rows around the review band

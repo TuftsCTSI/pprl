@@ -1,6 +1,6 @@
 """Measure how strong a linkage is.
 
-Link writes these measures to the integration agent's log only, as the
+Link writes these measures to the link agent's log only, as the
 linkage summary, and the receipt carries them to the coordinator. They are
 aggregates: counts and shares, never a record.
 
@@ -122,7 +122,7 @@ def bit_correlations(hashes: list[list[bitarray]]) -> dict:
 
     A common bigram sets the same bits at every site that hashes with the
     same secret. So two such sites agree, whoever their patients are. With
-    different secrets, the sites' bits are unrelated. The integration agent
+    different secrets, the sites' bits are unrelated. The link agent
     could compute this from the hashes it already holds, so the check
     reveals nothing new.
     """
@@ -409,7 +409,7 @@ def findings(quality: dict) -> list:
 def info_lines(quality: dict) -> list:
     """Write the [INFO] lines for a linkage's ``quality``.
 
-    They go to the integration agent's own log, for troubleshooting, after
+    They go to the link agent's own log, for troubleshooting, after
     the linkage summary (see ``show_checklist``). They hold only what the
     summary leaves out: what each estimate of false pairs was made from,
     and the count in every bin of best scores.

@@ -373,14 +373,14 @@ def link(
     sites : list of str, optional
         The site each hash file must be, in order.
     summary : bool, optional
-        Whether to write the linkage summary to the integration agent's log:
+        Whether to write the linkage summary to the link agent's log:
         what link found around the threshold, its findings, and a histogram
         of best scores (see ``_log_quality``). It is logged only, and the
         receipt carries it to the coordinator. It holds only counts, never a
         record. A sweep writes none.
     secret_check : bool, optional
         Whether a link with a summary runs the same-secret check first. The
-        integration agent's bundle says; a project that uses ``record_salt``
+        link agent's bundle says; a project that uses ``record_salt``
         turns it off, since salting each record makes the check fail.
     expected_overlap : float, optional
         The coordinator's guess at the share of the smaller site's records
@@ -392,7 +392,7 @@ def link(
         files are written for the first hash file's provenance.
     delete_hashes : bool, optional
         Whether to delete every hash file once every output is written, as
-        pprl link does in the integration agent's workspace. A link that stops
+        pprl link does in the link agent's workspace. A link that stops
         deletes nothing. A sweep keeps its hash files.
 
     Returns
@@ -744,11 +744,11 @@ def best_scores(
 
 
 def _log_quality(quality: dict) -> None:
-    """Write the linkage summary to the integration agent's log, and show nothing.
+    """Write the linkage summary to the link agent's log, and show nothing.
 
     The summary is a checklist of what link found (see
     ``_quality.show_checklist``), then the text histogram of best scores. The
-    integration agent can act on none of it, so it is never shown. The
+    link agent can act on none of it, so it is never shown. The
     receipt carries the log to the coordinator. The [INFO] lines that follow
     hold the figures for troubleshooting that the summary leaves out.
     """
