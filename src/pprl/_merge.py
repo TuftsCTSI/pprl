@@ -25,7 +25,7 @@ import math
 import secrets
 from dataclasses import dataclass, field
 from graphlib import CycleError, TopologicalSorter
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING, Any, override
 
 import pandas as pd
 
@@ -42,7 +42,7 @@ from ._inputs import (
 from ._io import CHUNK_ROWS, PLAIN_NAME, Buckets, read_strings_csv, scratch
 from ._messages import Label
 from ._pprl_file import PprlFileError, Spooled, file_name, lineage_ids
-from ._shared import PERSON_KEY
+from ._shared import PERSON_KEY, repeated
 from ._ui import (
     ValidationContext,
     advance,
@@ -602,7 +602,7 @@ def _merge_in_buckets(
     if config.get("partition_by"):
         rules = [
             spec.get("column", {})
-            for value, spec in config["partitions"].items()
+            for value, spec in _partitions(config).items()
             if value in scanned.facts.values  # noqa: PD011 (a set, not pandas)
         ]
     columns = merged_columns(primary_key, rules)
@@ -782,6 +782,23 @@ def table_columns(config: dict) -> list:
     for rules in column_rules(config):
         columns += [c for c in rules if c not in columns]
     return columns
+
+
+def _partitions(config: dict) -> dict[str, Any]:
+    """Return a table's ``partitions``, keyed by each value as text.
+
+    The YAML loader reads a key such as ``1`` or ``2024-01-01`` as a number
+    or a date, but every value in the data is text. Return {} if
+    ``partitions`` is not a dict. Each entry is a dict once the checks pass
+    (see _check_partitions).
+
+    >>> _partitions({"partitions": {1: {}, "b": {}}})
+    {'1': {}, 'b': {}}
+    """
+    partitions = config.get("partitions")
+    if not isinstance(partitions, dict):
+        return {}
+    return {str(value): spec for value, spec in partitions.items()}
 
 
 def column_rules(config: dict) -> list:
@@ -1304,7 +1321,7 @@ def merge_table(
         return result, report
 
     partition_results = []
-    for partition_value, partition_spec in table_config["partitions"].items():
+    for partition_value, partition_spec in _partitions(table_config).items():
         partition_df = df[df[partition_by] == partition_value]
         if len(partition_df) == 0:
             continue
@@ -1501,11 +1518,9 @@ def _comparisons(
         return
     parts = {None: config.get("column")}
     if partition_by:
-        partitions = config.get("partitions")
-        partitions = partitions if isinstance(partitions, dict) else {}
         parts = {
             value: spec.get("column")
-            for value, spec in partitions.items()
+            for value, spec in _partitions(config).items()
             if isinstance(spec, dict)
         }
     for scope, column_config in parts.items():
@@ -1857,6 +1872,15 @@ def _check_partitions(
             msg.PARTITIONS_NOT_SETTINGS(table=table_name, column=partition_by),
         )
         return
+    if twice := repeated(str(value) for value in partitions_config):
+        ctx.fail(
+            label,
+            msg.PARTITIONS_REPEATED(
+                table=table_name, values=_wording.listed(twice), column=partition_by
+            ),
+        )
+        return
+    partitions_config = _partitions(table_config)
 
     if facts.empty:
         ctx.fail(

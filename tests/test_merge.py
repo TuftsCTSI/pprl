@@ -1,5 +1,6 @@
 """Test merge: conflict resolution, tethers, partitions and person ids."""
 
+import datetime as dt
 import hashlib
 import random
 import uuid
@@ -580,6 +581,32 @@ class TestPartitionedTables:
         assert cvr["status"].iloc[0] == "5"
         assert ps["status"].iloc[0] == "2"
         assert ps["mdate"].iloc[0] == "2024-12-01"
+
+    @pytest.mark.parametrize(
+        ("key", "value"), [(1, "1"), (dt.date(2024, 1, 1), "2024-01-01")]
+    )
+    def test_keys_read_as_numbers_or_dates(
+        self, tmp_path: Path, key: object, value: str
+    ) -> None:
+        """A partition key that YAML reads as a number or a date selects its rows."""
+        case = MergeCase(tmp_path).link(*ONE_PERSON)
+        case.table("metrics", "site_a", study_id="p1", metric=value, status="3")
+        case.table("metrics", "site_b", study_id="p2", metric=value, status="5")
+        rules = {"status": ranked("take_highest", column="status")}
+        rc = case.run(
+            {
+                "metrics": {
+                    "primary_key": ["person_id", "metric"],
+                    "partition_by": "metric",
+                    "partitions": {key: {"column": rules}},
+                }
+            }
+        )
+        assert rc == 0, "the key should match the values written the same way"
+        result = case.output("metrics")
+        assert list(zip(result["metric"], result["status"], strict=True)) == [
+            (value, "5")
+        ]
 
 
 # ---------------------------------------------------------------------------

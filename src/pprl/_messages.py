@@ -1253,6 +1253,12 @@ PARTITIONS_NOT_SETTINGS = Message(
     "each with its rules under `column`.",
     kind=SETTINGS,
 )
+PARTITIONS_REPEATED = Message(
+    "`partitions` of the table {table} gives {values} more than once, once as "
+    "text and once as a number or a date.",
+    "Give each value of {column} one entry under `partitions`.",
+    kind=SETTINGS,
+)
 PARTITION_NOT_SETTINGS = Message(
     "The entry for {value} under `partitions` of the table {table} should be a "
     "block of settings, with its rules under `column`.",
