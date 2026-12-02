@@ -609,6 +609,48 @@ class TestReliability:
         rc, output = run_in(tmp_path, ["clean"])
         assert rc == 0, output
 
+    def test_output_that_appears(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A file that appears while a command writes it is never overwritten.
+
+        Here, something else writes clean's set-aside file after clean has
+        checked for it. Clean leaves that file as it is, keeps neither of its
+        own outputs, and says the file exists.
+        """
+        make_workspace(tmp_path)
+        write_text(
+            tmp_path / "patients.csv",
+            "person_id,name,city,state,zip,dob\n1,Jo Last,Boston,MA,02101,1990-01-01\n",
+        )
+        scores = pd.DataFrame({SYNTH_ID: ["1"], "score": ["5"]})
+        write_selected(tmp_path / "site_a.selected.pprl", "site_a", {"scores": scores})
+        set_aside = tmp_path / "site_a.set_aside.csv"
+
+        def written_meanwhile(frame: pd.DataFrame, path: Path) -> None:
+            write_csv_frame(frame, path)
+            set_aside.write_bytes(b"left here")
+
+        with monkeypatch.context() as patched:
+            patched.setattr("pprl._clean.write_csv_frame", written_meanwhile)
+            rc, output = run_in(tmp_path, ["clean"])
+        assert rc == 1, output
+        assert shows(msg.OUTPUT_EXISTS, output), output
+        assert set_aside.read_bytes() == b"left here", "The file is left as it is"
+        assert files_in(tmp_path) == [
+            "outbox",
+            "outbox/coordinator",
+            "outbox/coordinator/site_a.public_key.pprl",
+            "patients.csv",
+            "pprl-workspace.yml",
+            "site_a.log",
+            "site_a.pprl",
+            "site_a.private_key.pprl",
+            "site_a.secret.pprl",
+            "site_a.selected.pprl",
+            "site_a.set_aside.csv",
+        ], "Neither of clean's outputs, nor any part of one, is left"
+
     def test_sweep_output(self, tmp_path: Path) -> None:
         """A grid sweep writes one row per threshold, with precision and recall.
 

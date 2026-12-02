@@ -142,8 +142,41 @@ def for_writing(
     staged = _together.get()
     if staged is not None and file.absolute() in staged:
         staged[file.absolute()] = tmp
-    else:
+    elif replace:
         tmp.replace(file)
+    else:
+        _put_in_place(tmp, file)
+
+
+def _put_in_place(tmp: Path, file: Path) -> None:
+    """Move the finished temp file ``tmp`` to ``file``, which must not exist.
+
+    If ``file`` exists, even one that appeared while ``tmp`` was written,
+    leave it as it is, remove ``tmp``, and raise FileExistsError with a
+    message. On Windows, a rename refuses an existing file. Elsewhere, a
+    hard link does: it either makes the name or fails. A drive without hard
+    links (such as a FAT drive) falls back to checking just before the move.
+    """
+    try:
+        if os.name == "nt":
+            tmp.rename(file)
+            return
+        try:
+            os.link(tmp, file)
+        except FileExistsError:
+            raise
+        except OSError:  # This drive has no hard links.
+            _must_be_new(file)
+            tmp.replace(file)
+            return
+        with contextlib.suppress(OSError):  # The file is in place either way.
+            tmp.unlink()
+    except FileExistsError:
+        tmp.unlink(missing_ok=True)
+        raise FileExistsError(msg.OUTPUT_EXISTS(name=display_name(file))) from None
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 @contextlib.contextmanager
@@ -154,7 +187,8 @@ def for_writing_together(*files: Path | str) -> Generator[None]:
     stays in its temp file until the block succeeds, and only then are they
     all moved into place. This way a command never leaves only some of its
     outputs. Raise FileExistsError before the block starts if any of the
-    files already exists.
+    files already exists. If one appears while the block runs, raise
+    FileExistsError at the end instead, and leave none of the files.
     """
     for file in files:
         _must_be_new(Path(file))
@@ -163,15 +197,26 @@ def for_writing_together(*files: Path | str) -> Generator[None]:
     try:
         yield
     except BaseException:
-        for tmp in staged.values():
-            if tmp is not None:
-                tmp.unlink(missing_ok=True)
+        _discard(staged.values())
         raise
     finally:
         _together.reset(token)
-    for file, tmp in staged.items():
-        if tmp is not None:
-            tmp.replace(file)
+    placed = []
+    try:
+        for file, tmp in staged.items():
+            if tmp is not None:
+                _put_in_place(tmp, file)
+                placed.append(file)
+    except BaseException:
+        _discard([*placed, *staged.values()])
+        raise
+
+
+def _discard(paths: Iterable[Path | None]) -> None:
+    """Delete each file in ``paths`` that exists. None stands for no file."""
+    for path in paths:
+        if path is not None:
+            path.unlink(missing_ok=True)
 
 
 def remove(path: Path) -> None:
