@@ -180,12 +180,7 @@ class PprlFile:
             raise damaged
         with Path(self.path).open("rb") as fh:
             try:
-                payload = _payload(fh, name)
-                for entry in [None, *self.header["members"]]:
-                    length = payload.length()
-                    if entry is described:
-                        break
-                    payload.skip(length)
+                payload, length = self._at_member(fh, described)
                 frames = read_strings_csv(
                     io.BufferedReader(_Part(payload, length), BLOCK),
                     chunksize=chunk_rows,
@@ -220,18 +215,27 @@ class PprlFile:
             raise damaged
         with Path(self.path).open("rb") as fh:
             try:
-                payload = _payload(fh, display_name(self.path))
-                for entry in [None, *self.header["members"]]:
-                    length = payload.length()
-                    if entry is described:
-                        break
-                    payload.skip(length)
+                payload, length = self._at_member(fh, described)
                 while length:
                     block = payload.read(min(size, length))
                     length -= len(block)
                     yield block
             except ValueError, zlib.error, EOFError:
                 raise damaged from None
+
+    def _at_member(self, fh: BinaryIO, described: dict) -> tuple[_Payload, int]:
+        """Read the payload of the open file ``fh`` up to the member ``described``.
+
+        ``described`` is the header's description of the member. Return the
+        payload, at the start of the member's bytes, and the member's length.
+        """
+        payload = _payload(fh, display_name(self.path))
+        for entry in [None, *self.header["members"]]:
+            length = payload.length()
+            if entry is described:
+                return payload, length
+            payload.skip(length)
+        raise ValueError
 
     @property
     def locked(self) -> bool:

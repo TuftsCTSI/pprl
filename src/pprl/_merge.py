@@ -38,6 +38,7 @@ from ._inputs import (
     check_output,
     check_pprl_input,
     check_sites,
+    checked_key_file,
 )
 from ._io import CHUNK_ROWS, PLAIN_NAME, Buckets, read_strings_csv, scratch
 from ._messages import Label
@@ -132,8 +133,24 @@ def merge(
     out_path = check_output(ctx, Label.OUTPUT, "output", output, output_folder)
     site_files = _site_files(ctx, sites, data_folder, provenance)
     _check_same_linkage(ctx, site_files)
-    key_file = _check_key_file(ctx, keys, data_folder, provenance)
-    private_file = _check_private_key(ctx, private_key, data_folder, provenance)
+    key_file = checked_key_file(
+        ctx,
+        Label.KEY_FILE,
+        keys,
+        data_folder,
+        "keys",
+        check=_locking.check_public_key,
+        provenance=provenance,
+    )
+    private_file = checked_key_file(
+        ctx,
+        Label.PRIVATE_KEY,
+        private_key,
+        data_folder,
+        "private_key",
+        check=_locking.check_signer,
+        provenance=provenance,
+    )
 
     with scratch(output_folder) as working:
         unlocked = _unlocked_sites(ctx, site_files, private_file, working / "sites")
@@ -182,53 +199,6 @@ def merge(
     finish_progress()
     _report_merged(reports, output)
     return 0
-
-
-def _check_key_file(
-    ctx: ValidationContext,
-    keys: object,
-    data_folder: Path | str,
-    provenance: dict,
-) -> PprlFile | None:
-    """Check the merge agent's key file. Return the PprlFile, or None.
-
-    The file must be complete, belong to this project and bundle set, and
-    hold a usable public key for the recipient.
-    """
-    key_file = check_pprl_input(
-        ctx, Label.KEY_FILE, keys, data_folder, "keys", provenance=provenance
-    )
-    if key_file is None:
-        return None
-    with ctx.attempt(Label.KEY_FILE, PprlFileError) as attempt:
-        _locking.check_public_key(key_file)
-    return None if attempt.failed else key_file
-
-
-def _check_private_key(
-    ctx: ValidationContext,
-    private_key: object,
-    data_folder: Path | str,
-    provenance: dict,
-) -> PprlFile | None:
-    """Check the merge agent's private key file. Return the PprlFile, or None.
-
-    The file must be complete, belong to this project and bundle set, and
-    hold a usable signing key, which signs the merged dataset file.
-    """
-    private_file = check_pprl_input(
-        ctx,
-        Label.PRIVATE_KEY,
-        private_key,
-        data_folder,
-        "private_key",
-        provenance=provenance,
-    )
-    if private_file is None:
-        return None
-    with ctx.attempt(Label.PRIVATE_KEY, PprlFileError) as attempt:
-        _locking.check_signer(private_file)
-    return None if attempt.failed else private_file
 
 
 def _site_files(

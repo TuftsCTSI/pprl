@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING
 
 from . import _locking
 from . import _messages as msg
-from ._inputs import check_output, check_pprl_input
+from ._inputs import check_output, check_pprl_input, checked_key_file
 from ._io import display_name
 from ._messages import Label
 from ._pprl_file import PprlFileError
@@ -27,8 +27,6 @@ from ._ui import ValidationContext, finish_progress, ok_user
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-    from ._pprl_file import PprlFile
 
 
 def unpack(
@@ -79,7 +77,15 @@ def unpack(
         provenance=provenance,
         lazy=True,
     )
-    key_file = _check_key_file(ctx, keys, data_folder, provenance)
+    key_file = checked_key_file(
+        ctx,
+        Label.KEY_FILE,
+        keys,
+        data_folder,
+        "keys",
+        check=_locking.check_verifier,
+        provenance=provenance,
+    )
     private_file = check_pprl_input(
         ctx,
         Label.PRIVATE_KEY,
@@ -110,24 +116,3 @@ def unpack(
         )
     )
     return 0
-
-
-def _check_key_file(
-    ctx: ValidationContext,
-    keys: object,
-    data_folder: Path | str,
-    provenance: dict,
-) -> PprlFile | None:
-    """Check the recipient's key file. Return the PprlFile, or None.
-
-    The file must be complete, belong to this project and bundle set, and
-    hold a usable public signing key for the merge agent.
-    """
-    key_file = check_pprl_input(
-        ctx, Label.KEY_FILE, keys, data_folder, "keys", provenance=provenance
-    )
-    if key_file is None:
-        return None
-    with ctx.attempt(Label.KEY_FILE, PprlFileError) as attempt:
-        _locking.check_verifier(key_file)
-    return None if attempt.failed else key_file

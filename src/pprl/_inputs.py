@@ -757,6 +757,30 @@ def check_pprl_input(
     return pprl_file
 
 
+def checked_key_file(
+    ctx: ValidationContext,
+    label: str,
+    name: object,
+    folder: Path | str,
+    kind: str,
+    *,
+    check: Callable[[PprlFile], None],
+    provenance: dict,
+) -> PprlFile | None:
+    """Check the key file ``name`` in ``folder``, and the key it holds.
+
+    Check the file as check_pprl_input does, then its key with ``check``, one
+    of _locking's checks, which raises PprlFileError if the key is not
+    usable. Return the PprlFile, or None.
+    """
+    key_file = check_pprl_input(ctx, label, name, folder, kind, provenance=provenance)
+    if key_file is None:
+        return None
+    with ctx.attempt(label, _pprl_file.PprlFileError) as attempt:
+        check(key_file)
+    return None if attempt.failed else key_file
+
+
 def unlocked_secret(
     ctx: ValidationContext,
     secret_file: object,
