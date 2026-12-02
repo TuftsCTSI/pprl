@@ -45,7 +45,7 @@ merge agent's public signing key.
 """
 
 import uuid
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from . import _bundle, _locking, _pprl_file, _wording
 from . import _messages as msg
@@ -370,10 +370,9 @@ def write_secrets(marker: Marker, folder: Path) -> int:
 
     ctx = ValidationContext()
     sites = project.get("sites")
-    if not (check_sites(ctx, sites, msg.SITES_NOT_LIST, 2, RESERVED_SITES)):
+    if not check_sites(ctx, sites, msg.SITES_NOT_LIST, 2, RESERVED_SITES):
         sites = []
-    if not isinstance(sites, list):  # check_sites has already ensured a list
-        raise TypeError(sites)
+    sites = cast("list[str]", sites)  # check_sites has already ensured a list
     found = _public_keys(ctx, sites, folder, marker.project)
     names = {
         **{site: outbox(site, file_name("secret", site)) for site in sites},

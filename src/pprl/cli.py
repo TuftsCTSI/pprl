@@ -123,8 +123,7 @@ def run_inspect(file_name: str) -> int:
         folder=workspace(),
         supplied=True,
     )
-    if ctx.has_failures:
-        ctx.conclude()
+    if ctx.conclude():
         return 1
     # These are None only after a failure, which conclude has reported.
     df, file_path = present(df), present(file_path)

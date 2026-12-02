@@ -403,8 +403,11 @@ def _lines(commands: Iterable[str]) -> str:
 
 
 def _listed(items: Iterable[str]) -> str:
-    """Format items as code and join them into a phrase: a, b and c."""
-    *rest, last = items
+    """Join items, which the caller has formatted, into a phrase: a, b and c."""
+    listed = list(items)
+    if not listed:  # Never: guides are made only from checked projects.
+        raise AssertionError
+    *rest, last = listed
     if not rest:
         return last
     if len(rest) == 1:
