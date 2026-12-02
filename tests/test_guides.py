@@ -177,6 +177,7 @@ def _known_files(project: dict, role: str, site: str) -> set[str]:
         merged = FILES["merged_folder"].name
         return common | {
             FILES["private_key"].named(role),
+            FILES["recipient_keys"].named(),
             FILES["merged"].named(),
             FILES["merged_folder"].named(),
             *(f"{merged}/{t}.csv" for t in tables),
@@ -192,6 +193,7 @@ def _known_files(project: dict, role: str, site: str) -> set[str]:
         *(FILES["public_key"].named(o) for o in [*sites, *BUNDLE_ROLES]),
         *(outbox(s, site_files(s)["secret"]) for s in sites),
         FILES["keys"].written(),
+        FILES["recipient_keys"].written(),
         *sent,
     }
 

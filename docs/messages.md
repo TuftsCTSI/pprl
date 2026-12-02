@@ -96,9 +96,10 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | `sites` lists {sites}, which would name a site's bundle as another file. | Name each site anything but {names}. |
 | {name} already exists, and pprl never replaces a file or folder. | To write new bundles, first delete every earlier one. |
 | Wrote {names}. |  |
-| {name} already exists, and pprl never replaces a file or folder. | To make a new secret, first delete every site's earlier secret file, in outbox/<site>/. |
-| The sites' public keys are of different sets of bundles. | Ask each site participant with an earlier bundle to make a new workspace from the latest one, and to send you the new public key. |
-| Locked one new secret to each site's public key. Wrote {names}. |  |
+| {name} already exists, and pprl never replaces a file or folder. | To make a new secret, first delete every site's earlier secret file, in outbox/<site>/, and the earlier key files, in outbox/merge/ and outbox/recipient/. |
+| The public keys are of different sets of bundles. | Ask each role with an earlier bundle to make a new workspace from the latest one, and to send you the new public key. |
+| {name} holds no signing key, so it is not the merge agent's public key. | Save the public key that the merge agent sent you as {name}, in place of this file. |
+| Locked one new secret to each site's public key, and wrote the key files for the merge agent and the recipient. Wrote {names}. |  |
 | The bundle {name} is missing from this workspace. | Put the copy you received back in this folder, unchanged, or ask the coordinator to send it again. |
 | The bundle {name} cannot be used: {reason}. | Put the copy you received back in this folder, unchanged, or ask the coordinator to send it again. |
 | {command} needs the setting `{setting}`, which the bundle {name} does not have. | Run {command} in a workspace whose bundle has it. |

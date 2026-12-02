@@ -267,7 +267,9 @@ class TestProjects:
             assert f"{site}.hashes.pprl" in output, output
         _linked_truly(project, agent)
         steps.pack(flow)
-        assert not (agent / "outbox" / "coordinator").exists(), "Nothing to send"
+        assert [p.name for p in (agent / "outbox" / "coordinator").iterdir()] == [
+            "link.public_key.pprl"
+        ], "Nothing to send but the public key it sent before"
         rc, output = run_in(coordinator, ["review"])
         assert rc == 1, output
         assert shows(msg.UNKNOWN_COMMAND, output), output
@@ -309,10 +311,13 @@ class TestProjects:
                 for who in (*SITES, *OTHER_ROLES)
                 for name in (_bundle_of(who), f"{who}.guide.html")
             ),
-            *((f"{site}.public_key.pprl", site, "coordinator") for site in SITES),
+            *(
+                (f"{who}.public_key.pprl", who, "coordinator")
+                for who in (*SITES, *OTHER_ROLES)
+            ),
             *((f"{site}.secret.pprl", "coordinator", site) for site in SITES),
-            ("recipient.public_key.pprl", "recipient", "coordinator"),
             ("merge.keys.pprl", "coordinator", "merge"),
+            ("recipient.keys.pprl", "coordinator", "recipient"),
             *((f"{site}.hashes.pprl", site, "link") for site in SITES),
             *((f"{site}.linkage.pprl", "link", site) for site in SITES),
             *((f"{site}.tables.pprl", site, "merge") for site in SITES),

@@ -31,9 +31,15 @@ folder itself. For site_a, and the other roles:
                     site_a.linkage.pprl,
                     outbox/link/site_a.hashes.pprl
                         -> outbox/merge/site_a.tables.pprl
-    link     link   site_X.hashes.pprl for every site
+    link     init   link.pprl
+                        -> link.private_key.pprl,
+                           outbox/coordinator/link.public_key.pprl
+             link   site_X.hashes.pprl for every site
                         -> outbox/site_X/site_X.linkage.pprl for each site
-    merge    merge  site_X.tables.pprl for every site, merge.keys.pprl
+    merge    init   merge.pprl
+                        -> merge.private_key.pprl,
+                           outbox/coordinator/merge.public_key.pprl
+             merge  site_X.tables.pprl for every site, merge.keys.pprl
                         -> outbox/recipient/merged.pprl
     recipient
              init   recipient.pprl
@@ -43,8 +49,8 @@ folder itself. For site_a, and the other roles:
                         -> merged/<table>.csv
 
 The coordinator writes the rest: each role's bundle and guide, in
-outbox/<role>/, each site's secret, in outbox/<site>/, and the merge
-agent's key file, in outbox/merge/.
+outbox/<role>/, each site's secret, in outbox/<site>/, and the key files of
+the merge agent and the recipient, in outbox/merge/ and outbox/recipient/.
 
 ``FILES`` names each file once, along with the role it is sent to. Each
 command names the files it reads and writes. Each role's files
@@ -163,6 +169,7 @@ FILES = {
     "linkage": File(file_name("linkage", SITE), SITE),
     "tables": File(file_name("tables", SITE), Role.MERGE),
     "keys": File(file_name("keys", Role.MERGE), Role.MERGE),
+    "recipient_keys": File(file_name("keys", Role.RECIPIENT), Role.RECIPIENT),
     "merged": File(file_name("merged"), Role.RECIPIENT),
     "merged_folder": File("merged", folder=True),
 }

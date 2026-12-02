@@ -13,9 +13,9 @@ does the following:
    folder's files that aren't pprl files.
 2. Check the bundle: it must be readable, complete, and meant for this
    release. If not, create nothing.
-3. For a site or the recipient, make its key pair. The private key stays
-   in the workspace. The public key goes to outbox/coordinator/, to be sent
-   to the coordinator.
+3. Make the role's key pair. The merge agent's also holds a signing key.
+   The private key stays in the workspace. The public key goes to
+   outbox/coordinator/, to be sent to the coordinator.
 4. Rename the bundle to its role's name if it has a different name. Write
    the workspace marker last.
 5. Report each file it created, and record the same list in the log's first
@@ -37,7 +37,14 @@ from . import _messages as msg
 from ._commands import FILES, provenance
 from ._io import workspace
 from ._runs import in_workspace
-from ._shared import KEY_ROLES, PROJECT_FILE, Role, log_name, owner_name
+from ._shared import (
+    KEY_ROLES,
+    PROJECT_FILE,
+    SIGNING_ROLE,
+    Role,
+    log_name,
+    owner_name,
+)
 from ._ui import fail, finish_progress, info_block, note_user, ok_user
 
 if TYPE_CHECKING:
@@ -127,6 +134,7 @@ def _create(
                 folder / FILES["private_key"].named(own),
                 folder / FILES["public_key"].written(own),
                 provenance(bundle),
+                signing=role == SIGNING_ROLE,
             )
         except FileExistsError as e:
             return fail(str(e))

@@ -15,10 +15,12 @@ from typing import TYPE_CHECKING
 
 import pandas as pd
 import pytest
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 from cryptography.hazmat.primitives.hashes import SHA256
 from cryptography.hazmat.primitives.hpke import AEAD, KDF, KEM, Suite
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 from pprl import _locking, _pprl_file, _workspace
 from pprl import _messages as msg
@@ -33,6 +35,7 @@ from tests.helpers import (
     SYNTH_SECRET,
     TEST_PROJECT,
     TEST_SET,
+    agent_keys,
     coordinator_workspace,
     log_of,
     make_workspace,
@@ -87,7 +90,7 @@ def _secret_file(
     _pprl_file.write(
         path,
         "secret",
-        {Member.KEY: _locking.lock(secret, public)},
+        {Member.KEY: _locking.lock(secret, public, agent_keys())},
         provenance=provenance(site),
     )
     return _pprl_file.read(path)
@@ -108,7 +111,9 @@ class TestLocking:
         This way two sites' files reveal nothing about each other.
         """
         _, public = _key_pair(tmp_path)
-        first, second = (_locking.lock(SYNTH_SECRET, public) for _ in range(2))
+        first, second = (
+            _locking.lock(SYNTH_SECRET, public, agent_keys()) for _ in range(2)
+        )
         assert SYNTH_SECRET not in str(first)
         assert SYNTH_SECRET.encode().hex() not in str(first)
         assert first["locked"] != second["locked"], "A new key each time"
@@ -156,7 +161,7 @@ class TestLocking:
         secret_file = _secret_file(tmp_path, public)
         locked = bytearray.fromhex(secret_file.members[Member.KEY]["locked"])
         locked[position] ^= 1
-        member = {"locked": locked.hex()}
+        member = {**secret_file.members[Member.KEY], "locked": locked.hex()}
         write_again(secret_file.path, {Member.KEY: member}, secret_file.header)
         with pytest.raises(PprlFileError) as problem:
             _locking.unlock(_pprl_file.read(secret_file.path), private)
@@ -166,7 +171,7 @@ class TestLocking:
         """A locked secret too short to hold a key does not unlock."""
         private, public = _key_pair(tmp_path)
         secret_file = _secret_file(tmp_path, public)
-        secret_file.members[Member.KEY] = {"locked": "00"}
+        secret_file.members[Member.KEY] |= {"locked": "00"}
         with pytest.raises(PprlFileError) as problem:
             _locking.unlock(secret_file, private)
         assert shows(msg.SECRET_OTHER_KEY, str(problem.value))
@@ -185,7 +190,7 @@ class TestLocking:
         opened = Suite(KEM.X25519, KDF.HKDF_SHA256, AEAD.AES_256_GCM).decrypt(
             bytes.fromhex(secret_file.members[Member.KEY]["locked"]),
             key,
-            info=_locking._info(secret_file.header),
+            info=_locking._info(secret_file.header, agent_keys()),
         )
         assert opened.decode("ascii") == SYNTH_SECRET
 
@@ -201,8 +206,77 @@ class TestLocking:
         _, public = _key_pair(tmp_path)
         public.members[Member.KEY] = {"public": value}
         with pytest.raises(PprlFileError) as problem:
-            _locking.lock(SYNTH_SECRET, public)
+            _locking.lock(SYNTH_SECRET, public, agent_keys())
         assert shows(msg.FILE_DAMAGED, str(problem.value))
+
+    def test_holds_the_agents_keys(self, tmp_path: Path) -> None:
+        """A secret file holds both agents' public keys beside the locked secret."""
+        _, public = _key_pair(tmp_path)
+        member = _secret_file(tmp_path, public).members[Member.KEY]
+        assert set(member) == {"locked", "link", "merge"}
+        assert {role: member[role] for role in ("link", "merge")} == agent_keys()
+
+    @pytest.mark.parametrize("agent", ["link", "merge"])
+    def test_agents_keys_authenticated(self, tmp_path: Path, agent: str) -> None:
+        """A secret file with another key in place of an agent's does not unlock.
+
+        So a site never hashes or packs for a key that the coordinator did
+        not send it.
+        """
+        private, public = _key_pair(tmp_path)
+        secret_file = _secret_file(tmp_path, public)
+        _, other = _key_pair(tmp_path, "site_b")
+        secret_file.members[Member.KEY][agent] = other.members[Member.KEY]["public"]
+        with pytest.raises(PprlFileError) as problem:
+            _locking.unlock(secret_file, private)
+        assert shows(msg.SECRET_OTHER_KEY, str(problem.value))
+
+    @pytest.mark.parametrize("agent", ["link", "merge"])
+    def test_agents_key_missing(self, tmp_path: Path, agent: str) -> None:
+        """A secret file without an agent's key counts as damaged."""
+        private, public = _key_pair(tmp_path)
+        secret_file = _secret_file(tmp_path, public)
+        del secret_file.members[Member.KEY][agent]
+        with pytest.raises(PprlFileError) as problem:
+            _locking.unlock(secret_file, private)
+        assert shows(msg.FILE_DAMAGED, str(problem.value))
+
+    def test_signing_key_pair(self, tmp_path: Path) -> None:
+        """A key pair with a signing key keeps its private half in the private key.
+
+        The public key file holds the public half, which pairs with it.
+        """
+        private_path, public_path = (
+            tmp_path / "merge.private_key.pprl",
+            tmp_path / "merge.public_key.pprl",
+        )
+        _locking.write_key_pair(private_path, public_path, provenance(), signing=True)
+        private = _pprl_file.read(private_path).members[Member.KEY]
+        public = _pprl_file.read(public_path)
+        assert set(private) == {"private", "signing"}
+        assert set(public.members[Member.KEY]) == {"public", "signing"}
+        assert private["signing"] not in public_path.read_bytes().hex()
+        signing = Ed25519PrivateKey.from_private_bytes(
+            bytes.fromhex(private["signing"])
+        )
+        expected = signing.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
+        assert _locking.signing_key(public) == expected.hex()
+
+    @pytest.mark.parametrize("value", ["not hexadecimal", "00", None, 7], ids=str)
+    def test_unusable_signing_key(self, tmp_path: Path, value: object) -> None:
+        """A public signing key that is not a key counts as damaged."""
+        _, public = _key_pair(tmp_path)
+        public.members[Member.KEY]["signing"] = value
+        with pytest.raises(PprlFileError) as problem:
+            _locking.signing_key(public)
+        assert shows(msg.FILE_DAMAGED, str(problem.value))
+
+    def test_no_signing_key(self, tmp_path: Path) -> None:
+        """A public key without a signing key is not the merge agent's."""
+        _, public = _key_pair(tmp_path)
+        with pytest.raises(PprlFileError) as problem:
+            _locking.signing_key(public)
+        assert shows(msg.KEY_NOT_SIGNING, str(problem.value))
 
     @pytest.mark.parametrize("value", ["not hexadecimal", "00", None], ids=str)
     def test_unusable_private_key(self, tmp_path: Path, value: bytes) -> None:
@@ -219,29 +293,35 @@ class TestLocking:
 def project(tmp_path: Path) -> Path:
     """Start a project, and return the coordinator's folder.
 
-    The project has the coordinator's workspace with its bundles, and each
-    site's workspace, made with pprl init. Each site's public key is saved
-    in the coordinator's workspace.
+    The project has the coordinator's workspace with its bundles, and the
+    workspace of each site, both agents and the recipient, made with pprl
+    init. Each public key is saved in the coordinator's workspace.
     """
     coordinator = tmp_path / "coordinator"
     coordinator_workspace(coordinator)
-    for site in SITES:
-        _site_workspace(tmp_path, site)
+    for owner in (*SITES, *KEYED_ROLES):
+        _site_workspace(tmp_path, owner)
         shutil.copy(
-            tmp_path / site / "outbox" / "coordinator" / f"{site}.public_key.pprl",
+            tmp_path / owner / "outbox" / "coordinator" / f"{owner}.public_key.pprl",
             coordinator,
         )
     return coordinator
 
 
-def _site_workspace(root: Path, site: str, name: str | None = None) -> Path:
-    """Make the workspace for ``site`` in a new folder under ``root``.
+# The roles other than the sites that send the coordinator a public key.
+KEYED_ROLES = ("link", "merge", "recipient")
+# The key files that pprl secrets writes, in the coordinator's outbox.
+KEY_FILES = ("merge/merge.keys.pprl", "recipient/recipient.keys.pprl")
+
+
+def _site_workspace(root: Path, owner: str, name: str | None = None) -> Path:
+    """Make the workspace of ``owner``, a site or role, in a new folder under ``root``.
 
     Make it as pprl init does, from the bundle in the coordinator's outbox.
     """
-    folder = root / (name or site)
+    folder = root / (name or owner)
     folder.mkdir()
-    shutil.copy(root / "coordinator" / "outbox" / site / f"{site}.pprl", folder)
+    shutil.copy(root / "coordinator" / "outbox" / owner / f"{owner}.pprl", folder)
     rc, output = run_in(folder, ["init"])
     assert rc == 0, output
     return folder
@@ -351,16 +431,29 @@ class TestInit:
         assert private.members[Member.KEY]["private"] not in log
 
     @pytest.mark.parametrize("agent", ["link", "merge"])
-    def test_agents_have_no_keys(self, tmp_path: Path, agent: str) -> None:
-        """Neither agent has a key pair."""
+    def test_agent_key_pairs(self, tmp_path: Path, agent: str) -> None:
+        """Each agent's pprl init keeps its private key and sends its public key.
+
+        Only the merge agent's key pair holds a signing key. Neither key is
+        logged.
+        """
         coordinator_workspace(tmp_path / "coordinator")
-        folder = tmp_path / agent
-        folder.mkdir()
-        shutil.copy(tmp_path / f"coordinator/outbox/{agent}/{agent}.pprl", folder)
-        rc, output = run_in(folder, ["init"])
-        assert rc == 0, output
-        assert not (folder / "outbox").exists()
-        assert [p.name for p in folder.glob("*.pprl")] == [f"{agent}.pprl"]
+        folder = _site_workspace(tmp_path, agent)
+        private = _pprl_file.read(folder / f"{agent}.private_key.pprl", "private_key")
+        public = _pprl_file.read(
+            folder / "outbox" / "coordinator" / f"{agent}.public_key.pprl",
+            "public_key",
+        )
+        marker = _workspace.read(folder)
+        for pprl_file in (private, public):
+            assert pprl_file.header["site"] is None
+            assert pprl_file.header["set"] == marker.bundle_set
+        signing = {"signing"} if agent == "merge" else set()
+        assert set(private.members[Member.KEY]) == {"private", *signing}
+        assert set(public.members[Member.KEY]) == {"public", *signing}
+        log = read_text(log_of(folder))
+        for value in private.members[Member.KEY].values():
+            assert value not in log
 
     def test_inspect_shows_no_key(self, tmp_path: Path) -> None:
         """Pprl inspect names what a key file holds, but never shows it."""
@@ -395,18 +488,24 @@ def _secrets_refused(project: Path, says: Message | None = None) -> str:
     """Run pprl secrets in ``project``, and check that it is refused.
 
     The output shows ``says``, if given, and follows the rules for messages.
-    No secret file is written. Return the output.
+    No secret file or key file is written. Return the output.
     """
-    before = sorted((project / "outbox").glob("*/*.secret.pprl"))
+    before = _written_by_secrets(project)
     rc, output = run_in(project, ["secrets"])
     assert rc == 1, output
     if says is not None:
         assert shows(says, output), output
     assert not style_problems(output, rejected=True), output
-    assert sorted((project / "outbox").glob("*/*.secret.pprl")) == before, (
-        "A refused run writes no secret file"
+    assert _written_by_secrets(project) == before, (
+        "A refused run writes no secret file or key file"
     )
     return output
+
+
+def _written_by_secrets(project: Path) -> list[Path]:
+    """List the secret files and key files in the outbox of ``project``."""
+    outbox = project / "outbox"
+    return sorted([*outbox.glob("*/*.secret.pprl"), *outbox.glob("*/*.keys.pprl")])
 
 
 class TestSecrets:
@@ -431,6 +530,100 @@ class TestSecrets:
                 _pprl_file.read(project.parent / "site_a" / "site_a.secret.pprl"),
                 _pprl_file.read(project.parent / "site_b" / "site_b.private_key.pprl"),
             )
+
+    def test_agents_keys(self, project: Path) -> None:
+        """Each site's secret file holds both agents' public keys, as they sent them.
+
+        Each secret file records the public keys it was made from.
+        """
+        rc, output = run_in(project, ["secrets"])
+        assert rc == 0, output
+        sent = {
+            agent: _pprl_file.read(project / f"{agent}.public_key.pprl")
+            for agent in ("link", "merge")
+        }
+        for site in SITES:
+            secret_file = _pprl_file.read(
+                project / "outbox" / site / f"{site}.secret.pprl"
+            )
+            for agent, key in sent.items():
+                assert (
+                    secret_file.members[Member.KEY][agent]
+                    == key.members[Member.KEY]["public"]
+                )
+            inputs = [found["id"] for found in secret_file.header["inputs"]]
+            site_key = _pprl_file.read(project / f"{site}.public_key.pprl")
+            assert inputs == [
+                site_key.header["id"],
+                *(k.header["id"] for k in sent.values()),
+            ]
+
+    def test_key_files(self, project: Path) -> None:
+        """It writes a key file for the merge agent and one for the recipient.
+
+        The merge agent's holds the recipient's public key, and the
+        recipient's holds the merge agent's public signing key. Neither
+        holds a private key, and each records the public key it was made
+        from.
+        """
+        rc, output = run_in(project, ["secrets"])
+        assert rc == 0, output
+        recipient = _pprl_file.read(project / "recipient.public_key.pprl")
+        merge = _pprl_file.read(project / "merge.public_key.pprl")
+        merge_keys = _pprl_file.read(project / "outbox" / KEY_FILES[0], "keys")
+        recipient_keys = _pprl_file.read(project / "outbox" / KEY_FILES[1], "keys")
+        assert merge_keys.members[Member.KEY] == {
+            "public": recipient.members[Member.KEY]["public"]
+        }
+        assert recipient_keys.members[Member.KEY] == {
+            "signing": merge.members[Member.KEY]["signing"]
+        }
+        for key_file, made_from in ((merge_keys, recipient), (recipient_keys, merge)):
+            assert key_file.header["site"] is None
+            assert key_file.header["set"] == made_from.header["set"]
+            assert [found["id"] for found in key_file.header["inputs"]] == [
+                made_from.header["id"]
+            ]
+        for name in ("merge", "recipient"):
+            private = _pprl_file.read(
+                project.parent / name / f"{name}.private_key.pprl"
+            )
+            for value in private.members[Member.KEY].values():
+                for key_file in (merge_keys, recipient_keys):
+                    assert value not in str(key_file.members), name
+
+    @pytest.mark.parametrize("owner", KEYED_ROLES)
+    def test_needs_every_roles_key(self, project: Path, owner: str) -> None:
+        """A missing agent's or recipient's public key stops it, and writes nothing."""
+        (project / f"{owner}.public_key.pprl").unlink()
+        output = _secrets_refused(project, msg.FILE_NOT_FOUND)
+        assert f"{owner}.public_key.pprl" in output
+
+    def test_merge_key_without_signing_key(self, project: Path) -> None:
+        """The link agent's public key saved as the merge agent's is refused."""
+        path = project / "merge.public_key.pprl"
+        path.unlink()
+        shutil.copy(project / "link.public_key.pprl", path)
+        output = _secrets_refused(project, msg.KEY_NOT_SIGNING)
+        assert "merge.public_key.pprl" in output
+
+    @pytest.mark.parametrize("owner", KEYED_ROLES)
+    def test_unusable_role_key(self, project: Path, owner: str) -> None:
+        """An agent's or recipient's key that can't be locked to is refused."""
+        path = project / f"{owner}.public_key.pprl"
+        key = _pprl_file.read(path)
+        member = {**key.members[Member.KEY], "public": "00" * 32}
+        write_again(path, {Member.KEY: member}, key.header)
+        _secrets_refused(project, msg.FILE_DAMAGED)
+
+    @pytest.mark.parametrize("name", KEY_FILES)
+    def test_key_file_there_already(self, project: Path, name: str) -> None:
+        """A key file left in the outbox stops it, and it writes nothing."""
+        path = project / "outbox" / name
+        write_text(path, "left here")
+        output = _secrets_refused(project, msg.SECRET_EXISTS)
+        assert name in output, output
+        assert read_text(path) == "left here"
 
     def test_keeps_no_copy(self, project: Path) -> None:
         """The coordinator's workspace keeps no copy of the secret.
@@ -468,7 +661,7 @@ class TestSecrets:
         assert (
             project / "outbox" / "site_a" / "site_a.secret.pprl"
         ).read_bytes() == before
-        for path in (project / "outbox").glob("*/*.secret.pprl"):
+        for path in _written_by_secrets(project):
             path.unlink()
         rc, output = run_in(project, ["secrets"])
         assert rc == 0, output
@@ -501,9 +694,10 @@ class TestSecrets:
         output = _secrets_refused(project, msg.FILE_OTHER_KIND)
         assert msg.FILE_KINDS["private_key"] in output, output
 
-    def test_several_bundle_sets(self, project: Path) -> None:
+    @pytest.mark.parametrize("owner", ["site_b", *KEYED_ROLES])
+    def test_several_bundle_sets(self, project: Path, owner: str) -> None:
         """Keys from different bundle sets are refused."""
-        rewrite_header(project / "site_b.public_key.pprl", set=OTHER_ID)
+        rewrite_header(project / f"{owner}.public_key.pprl", set=OTHER_ID)
         _secrets_refused(project, msg.KEYS_OF_SEVERAL_SETS)
 
     def test_unusable_key(self, project: Path) -> None:

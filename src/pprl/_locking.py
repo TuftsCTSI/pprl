@@ -1,29 +1,39 @@
 """Lock the secret to a site's key, and the merged dataset to the recipient's.
 
-``pprl init`` makes a key pair for a site or the recipient. ``pprl secrets``
-holds no key: it locks the secret to each site's public key and keeps no
-copy. ``pprl hash`` then unlocks the secret with the site's private key.
+``pprl init`` makes a key pair for every role but the coordinator. The
+merge agent's also holds an Ed25519 signing key. ``pprl secrets`` holds no
+key: it locks the secret to each site's public key, with both agents'
+public keys beside it, and keeps no copy. ``pprl hash`` then unlocks the
+secret with the site's private key.
 
 Locking uses HPKE (RFC 9180) in its base mode, with X25519, HKDF-SHA256 and
-AES-256-GCM. The project, bundle set and site from the file's header are
-included in the HPKE ``info``. This binds the locked secret to them, so it
-cannot be passed off as the secret of another project or site.
+AES-256-GCM. The project, bundle set and site from the file's header, and
+the agents' public keys, are included in the HPKE ``info``. This binds the
+locked secret to them, so it cannot be passed off as the secret of another
+project or site, or with other agents' keys.
 
 Each of these files is a pprl file with one JSON member, ``key``, which holds
 bytes written in hexadecimal:
 
     private_key   site_a.private_key.pprl   {"private": "..."}
+                  merge.private_key.pprl    {"private": "...", "signing": "..."}
     public_key    site_a.public_key.pprl    {"public": "..."}
-    secret        site_a.secret.pprl        {"locked": "..."}
+                  merge.public_key.pprl     {"public": "...", "signing": "..."}
+    secret        site_a.secret.pprl        {"locked": "...", "link": "...",
+                                             "merge": "..."}
     keys          merge.keys.pprl           {"public": "..."}
+                  recipient.keys.pprl       {"signing": "..."}
 
-The merge agent's key file holds the recipient's public key. The merged
-dataset file, ``merged.pprl``, is locked to that key. It is too large to
-lock the same way as a secret. Its ``key`` member, {"locked": "..."}, holds an
-HPKE seal, with the same suite, of a random file key and each table's rows
-and columns. The ``info``
-binds the seal to the project, bundle set, site, inputs and table names in
-the file's header. Each table follows as a locked member: its CSV,
+A secret file's ``link`` and ``merge`` are the agents' public keys. The
+merge agent's key file holds the recipient's public key, and the
+recipient's holds the merge agent's public signing key.
+
+The merged dataset file, ``merged.pprl``, is locked to the recipient's
+public key. It is too large to lock the same way as a secret. Its ``key``
+member, {"locked": "..."}, holds an HPKE seal, with the same suite, of a
+random file key and each table's rows and columns. The ``info`` binds the
+seal to the project, bundle set, site, inputs and table names in the
+file's header. Each table follows as a locked member: its CSV,
 compressed with zlib, then encrypted with AES-256-GCM under the file key,
 CHUNK bytes at a time. Each chunk's nonce is the member's place in the file
 (4 bytes), the chunk's place in the member (7 bytes) and whether it is the
@@ -51,6 +61,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives.asymmetric.ed25519 import (
+    Ed25519PrivateKey,
+    Ed25519PublicKey,
+)
 from cryptography.hazmat.primitives.asymmetric.x25519 import (
     X25519PrivateKey,
     X25519PublicKey,
@@ -73,7 +87,7 @@ from ._io import (
     read_strings_csv,
 )
 from ._pprl_file import PprlFileError, Streamed
-from ._shared import Member
+from ._shared import AGENTS, Member
 from ._ui import add_work, advance
 
 if TYPE_CHECKING:
@@ -97,29 +111,38 @@ _KEY_LENGTH = 32
 
 
 def write_key_pair(
-    private_path: Path | str, public_path: Path | str, provenance: dict
+    private_path: Path | str,
+    public_path: Path | str,
+    provenance: dict,
+    *,
+    signing: bool = False,
 ) -> None:
     """Write a new key pair. Either both files are written, or neither is.
 
     The private key goes to ``private_path`` and the public key to
     ``public_path``. ``provenance`` gives the project, bundle set and site,
-    under the keys project, set and site.
+    under the keys project, set and site. With ``signing``, the pair also
+    holds an Ed25519 signing key, as the merge agent's does.
     """
     private_key = X25519PrivateKey.generate()
-    public_bytes = private_key.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
+    private = {"private": private_key.private_bytes_raw().hex()}
+    public = {"public": _raw(private_key.public_key()).hex()}
+    if signing:
+        signing_key = Ed25519PrivateKey.generate()
+        private["signing"] = signing_key.private_bytes_raw().hex()
+        public["signing"] = _raw(signing_key.public_key()).hex()
     with for_writing_together(private_path, public_path):
         _pprl_file.write(
-            private_path,
-            "private_key",
-            {Member.KEY: {"private": private_key.private_bytes_raw().hex()}},
-            provenance=provenance,
+            private_path, "private_key", {Member.KEY: private}, provenance=provenance
         )
         _pprl_file.write(
-            public_path,
-            "public_key",
-            {Member.KEY: {"public": public_bytes.hex()}},
-            provenance=provenance,
+            public_path, "public_key", {Member.KEY: public}, provenance=provenance
         )
+
+
+def _raw(public_key: X25519PublicKey | Ed25519PublicKey) -> bytes:
+    """Return the raw bytes of ``public_key``."""
+    return public_key.public_bytes(Encoding.Raw, PublicFormat.Raw)
 
 
 def _value(pprl_file: PprlFile, name: str, member: str = Member.KEY) -> bytes:
@@ -138,37 +161,70 @@ def _damaged(pprl_file: PprlFile) -> PprlFileError:
     return PprlFileError(msg.FILE_DAMAGED(name=display_name(pprl_file.path)))
 
 
-def _info(header: dict) -> bytes:
+def _info(header: dict, agents: dict[str, str]) -> bytes:
     """Return the HPKE ``info`` bytes that a locked secret is bound to.
 
-    They hold pprl's own label and the project, bundle set and site from the
-    file's header.
+    They hold pprl's own label, the project, bundle set and site from the
+    file's header, and the agents' public keys, ``agents``, by role.
     """
     fields = {key: header[key] for key in ("project", "set", "site")}
+    fields |= {role: agents[role] for role in AGENTS}
     return _INFO + json.dumps(fields, sort_keys=True).encode("utf-8")
 
 
-def lock(secret: str, key_file: PprlFile) -> dict:
+def public_key(public_file: PprlFile) -> str:
+    """Return the public key in ``public_file``, in hexadecimal.
+
+    Raise PprlFileError if the file holds no key that can be locked to.
+    """
+    check_public_key(public_file)
+    return _value(public_file, "public").hex()
+
+
+def signing_key(public_file: PprlFile) -> str:
+    """Return the signing key in the merge agent's ``public_file``, in hexadecimal.
+
+    Raise PprlFileError if the file holds no public signing key.
+    """
+    try:
+        value = bytes.fromhex(public_file.members[Member.KEY]["signing"])
+    except KeyError:
+        raise PprlFileError(
+            msg.KEY_NOT_SIGNING(name=display_name(public_file.path))
+        ) from None
+    except TypeError, ValueError, AttributeError:
+        raise _damaged(public_file) from None
+    try:
+        Ed25519PublicKey.from_public_bytes(value)
+    except ValueError:
+        raise _damaged(public_file) from None
+    return value.hex()
+
+
+def lock(secret: str, key_file: PprlFile, agents: dict[str, str]) -> dict:
     """Lock the text ``secret`` to the public key in ``key_file``.
 
-    Return the ``key`` member of a secret file. Raise PprlFileError if
+    ``agents`` are the agents' public keys, by role, in hexadecimal (see
+    ``public_key``). Return the ``key`` member of a secret file, which holds
+    them beside the locked secret, bound to it. Raise PprlFileError if
     ``key_file`` does not hold a usable public key.
     """
+    agents = {role: agents[role] for role in AGENTS}
     try:
         public_key = X25519PublicKey.from_public_bytes(_value(key_file, "public"))
         locked = _SUITE.encrypt(
-            secret.encode("ascii"), public_key, info=_info(key_file.header)
+            secret.encode("ascii"), public_key, info=_info(key_file.header, agents)
         )
     except ValueError:
         raise _damaged(key_file) from None
-    return {"locked": locked.hex()}
+    return {"locked": locked.hex(), **agents}
 
 
 def unlock(secret_file: PprlFile, private_file: PprlFile) -> str:
     """Unlock the secret in ``secret_file`` with the private key in ``private_file``.
 
     Raise PprlFileError if either file is unusable, or if the secret was
-    locked to a different key.
+    locked to a different key, or with other agents' keys.
     """
     try:
         private_key = X25519PrivateKey.from_private_bytes(
@@ -177,8 +233,10 @@ def unlock(secret_file: PprlFile, private_file: PprlFile) -> str:
     except ValueError:
         raise _damaged(private_file) from None
     locked = _value(secret_file, "locked")
+    agents = {str(role): _value(secret_file, role).hex() for role in AGENTS}
+    info = _info(secret_file.header, agents)
     try:
-        secret = _SUITE.decrypt(locked, private_key, info=_info(secret_file.header))
+        secret = _SUITE.decrypt(locked, private_key, info=info)
         return secret.decode("ascii")
     except InvalidTag, ValueError:
         raise PprlFileError(

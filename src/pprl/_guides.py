@@ -62,7 +62,6 @@ from ._io import display_name, for_writing, read_text
 from ._merge import column_rules, merged_columns, table_columns
 from ._messages import Label
 from ._project import (
-    AGENTS,
     BUNDLE_ROLES,
     PROJECT_KEYS,
     check_project,
@@ -71,6 +70,7 @@ from ._project import (
 from ._rules import rendered
 from ._schema import field_types
 from ._shared import (
+    AGENTS,
     OUTBOX,
     PROJECT_FILE,
     RELEASE,
@@ -837,7 +837,11 @@ def _coordinator_values(sites: list[str], contacts: dict) -> dict:
         send(
             msg.SENT_TO[Role.MERGE], Role.MERGE, code(FILES["keys"].written(), "file")
         ),
-        send(msg.SENT_TO[Role.RECIPIENT], Role.RECIPIENT, "The recipient's key file"),
+        send(
+            msg.SENT_TO[Role.RECIPIENT],
+            Role.RECIPIENT,
+            code(FILES["recipient_keys"].written(), "file"),
+        ),
     ]
     owners = [*sites, *map(str, BUNDLE_ROLES)]
     return {

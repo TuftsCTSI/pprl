@@ -19,7 +19,6 @@ from tests.helpers import (
     EXAMPLES,
     PROJECT_SETTINGS,
     RECEIPT_GLOB,
-    write_key_file,
     write_yaml,
 )
 
@@ -131,16 +130,16 @@ def workspaces(flow: Flow) -> dict[str, Path]:
 
 
 def key_exchange(flow: Flow) -> str:
-    """Exchange each site's public key for its secret file, and deliver the key file.
+    """Exchange the public keys for the secret files and the key files.
 
-    Each site participant sends the site's public key to the coordinator, who
-    replies with the site's secret file. The recipient sends its public key
-    too, and the coordinator sends the merge agent a key file that holds it.
-    Return the secret, as the sites unlock it.
+    Each site participant, both agents and the recipient send a public key
+    to the coordinator, who replies to each site with its secret file, and
+    to the merge agent and the recipient with a key file. Return the
+    secret, as the sites unlock it.
     """
-    flow.say("Each site sends its public key, and the coordinator locks the secret")
-    for site in flow.sites:
-        flow.send(site, "coordinator", f"{site}.public_key.pprl")
+    flow.say("Each role sends its public key, and the coordinator locks the secret")
+    for name in (*flow.sites, *OTHER_ROLES):
+        flow.send(name, "coordinator", f"{name}.public_key.pprl")
     flow.pprl("coordinator", "secrets")
     secrets = set()
     for site in flow.sites:
@@ -153,14 +152,8 @@ def key_exchange(flow: Flow) -> str:
             )
         )
     assert len(secrets) == 1, "One secret"
-    flow.say("The recipient sends its public key, and the merge agent gets it")
-    flow.send("recipient", "coordinator", "recipient.public_key.pprl")
-    coordinator = flow.workspace("coordinator")
-    write_key_file(
-        coordinator / OUTBOX / "merge" / "merge.keys.pprl",
-        coordinator / "recipient.public_key.pprl",
-    )
-    flow.send("coordinator", "merge", "merge.keys.pprl")
+    for role in ("merge", "recipient"):
+        flow.send("coordinator", role, f"{role}.keys.pprl")
     [secret] = secrets
     return secret
 

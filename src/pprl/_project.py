@@ -32,11 +32,16 @@ that role, and holds only its role's settings:
 The project's id is the workspace's. The bundle set is a new id on each
 run. The release is the installed pprl's.
 
-No bundle holds the secret. Each site's ``pprl init`` writes the site's
-public key. The coordinator saves the public keys in this workspace, as
-site_a.public_key.pprl and so on. ``pprl secrets`` then makes one new
-secret and locks it to each public key. It writes
-outbox/site_a/site_a.secret.pprl and the others, and keeps no copy.
+No bundle holds the secret. Each role's ``pprl init`` writes its public
+key. The coordinator saves the public keys in this workspace, as
+site_a.public_key.pprl, link.public_key.pprl, merge.public_key.pprl,
+recipient.public_key.pprl and so on. ``pprl secrets`` then makes one new
+secret and locks it to each site's public key, with both agents' public
+keys beside it. It writes outbox/site_a/site_a.secret.pprl and the others,
+and keeps no copy. It also writes the merge agent's key file,
+outbox/merge/merge.keys.pprl, which holds the recipient's public key, and
+the recipient's, outbox/recipient/recipient.keys.pprl, which holds the
+merge agent's public signing key.
 """
 
 import uuid
@@ -65,6 +70,7 @@ from ._messages import Label
 from ._pprl_file import PprlFileError, file_name
 from ._rules import check_site_tables
 from ._shared import (
+    AGENTS,
     PROJECT_FILE,
     RELEASE,
     Member,
@@ -79,6 +85,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
     from pathlib import Path
 
+    from ._pprl_file import PprlFile
     from ._workspace import Marker
 
 PROJECT_KEYS = (
@@ -96,8 +103,8 @@ PROJECT_KEYS = (
     "secret_check",
     "tables",
 )
-# The agents, who link and merge the sites' data.
-AGENTS = (Role.LINK, Role.MERGE)
+# The roles that pprl secrets writes a key file for.
+_KEY_FILES = (Role.MERGE, Role.RECIPIENT)
 # The roles other than the sites that get a bundle.
 BUNDLE_ROLES = (*AGENTS, Role.RECIPIENT)
 # The table settings that pprl select applies. Only the sites' bundles hold
@@ -279,14 +286,79 @@ def write_bundles(marker: Marker, folder: Path) -> int:
     return 0
 
 
+def _public_keys(
+    ctx: ValidationContext, sites: list[str], folder: Path, project: str
+) -> dict[str, PprlFile]:
+    """Read the public key of each of ``sites``, both agents and the recipient.
+
+    The keys are saved in the coordinator's workspace ``folder``, and must
+    belong to the project with id ``project``, and to one bundle set. Return
+    each key that can be read, by its owner; ``ctx`` records each problem.
+    """
+    # Each role whose public key is read, with its site, if it is one.
+    owners = {**{site: site for site in sites}, **dict.fromkeys(BUNDLE_ROLES)}
+    found = {}
+    for owner, site in owners.items():
+        key = check_pprl_input(
+            ctx,
+            Label.OWNER_KEY(owner=owner),
+            file_name("public_key", owner),
+            folder,
+            "public_key",
+            provenance={"project": project},
+            site=site,
+        )
+        if key:
+            found[owner] = key
+    if len({key.header["set"] for key in found.values()}) > 1:
+        ctx.fail(Label.KEYS, msg.KEYS_OF_SEVERAL_SETS())
+    return found
+
+
+def _written(
+    ctx: ValidationContext, sites: list[str], found: dict[str, PprlFile]
+) -> dict[str, tuple[dict, list[PprlFile]]]:
+    """Make the ``key`` member of each file that pprl secrets writes.
+
+    ``found`` holds the public keys, by owner. Lock one new secret to each of
+    ``sites``' keys, with both agents' keys beside it. Give the merge agent
+    the recipient's public key, and the recipient the merge agent's public
+    signing key. Return each member, with the files it is made from, by the
+    role it is for; ``ctx`` records each problem.
+    """
+    agents, written = {}, {}
+    for role in AGENTS:
+        if key := found.get(role):
+            with ctx.attempt(Label.OWNER_KEY(owner=role), PprlFileError):
+                agents[role] = _locking.public_key(key)
+    if key := found.get(Role.MERGE):
+        with ctx.attempt(Label.OWNER_KEY(owner=Role.MERGE), PprlFileError):
+            written[Role.RECIPIENT] = {"signing": _locking.signing_key(key)}, [key]
+    if key := found.get(Role.RECIPIENT):
+        with ctx.attempt(Label.OWNER_KEY(owner=Role.RECIPIENT), PprlFileError):
+            written[Role.MERGE] = {"public": _locking.public_key(key)}, [key]
+    if len(agents) < len(AGENTS):
+        return written
+    secret = new_secret()
+    of_agents = [found[role] for role in AGENTS]
+    for site in sites:
+        if key := found.get(site):
+            with ctx.attempt(Label.OWNER_KEY(owner=site), PprlFileError):
+                member = _locking.lock(secret, key, agents)
+                written[site] = member, [key, *of_agents]
+    return written
+
+
 def write_secrets(marker: Marker, folder: Path) -> int:
-    """Run ``pprl secrets``: lock a new secret to each site's public key.
+    """Run ``pprl secrets``: lock a new secret, and write the key files.
 
     Make one new secret. Lock it to the public key of each site in
-    project.yml; the keys are saved in the workspace ``folder``, whose marker
-    is ``marker``. Write each site's secret file to the outbox. The secret is
-    not kept anywhere else, so each run makes a different secret. Return the
-    exit code.
+    project.yml, with both agents' public keys beside it; the keys are saved
+    in the workspace ``folder``, whose marker is ``marker``. Write each
+    site's secret file to the outbox, with the merge agent's key file, which
+    holds the recipient's public key, and the recipient's, which holds the
+    merge agent's public signing key. The secret is not kept anywhere else,
+    so each run makes a different secret. Return the exit code.
     """
     project = load_config(PROJECT_FILE, PROJECT_KEYS)
     if isinstance(project, int):
@@ -298,41 +370,29 @@ def write_secrets(marker: Marker, folder: Path) -> int:
         sites = []
     if not isinstance(sites, list):  # check_sites has already ensured a list
         raise TypeError(sites)
-    secret = new_secret()
-    locked, sets, of_project = {}, {}, {"project": marker.project}
-    for site in sites:
-        label = Label.SITE_KEY(site=site)
-        name = outbox(site, file_name("secret", site))
+    found = _public_keys(ctx, sites, folder, marker.project)
+    names = {
+        **{site: outbox(site, file_name("secret", site)) for site in sites},
+        **{role: outbox(role, file_name("keys", role)) for role in _KEY_FILES},
+    }
+    for owner, name in names.items():
         if (folder / name).exists():
-            ctx.fail(label, msg.SECRET_EXISTS(name=name))
-        key = check_pprl_input(
-            ctx,
-            label,
-            file_name("public_key", site),
-            folder,
-            "public_key",
-            provenance=of_project,
-            site=site,
-        )
-        if key:
-            sets[site] = key.header["set"]
-            with ctx.attempt(label, PprlFileError):
-                locked[site] = key, _locking.lock(secret, key)
-    if len(set(sets.values())) > 1:
-        ctx.fail(Label.KEYS, msg.KEYS_OF_SEVERAL_SETS())
+            ctx.fail(Label.OWNER_KEY(owner=owner), msg.SECRET_EXISTS(name=name))
+    written = _written(ctx, sites, found)
     if ctx.conclude():
         return 1
 
-    paths = {site: folder / outbox(site, file_name("secret", site)) for site in sites}
-    add_work(len(locked))
+    paths = {owner: folder / name for owner, name in names.items()}
+    add_work(len(paths))
     with for_writing_together(*paths.values()):
-        for site, (key, member) in locked.items():
+        for owner, path in paths.items():
+            member, inputs = written[owner]
             _pprl_file.write(
-                paths[site],
-                "secret",
+                path,
+                "keys" if owner in _KEY_FILES else "secret",
                 {Member.KEY: member},
-                provenance=key.header,
-                inputs=[key],
+                provenance=inputs[0].header,
+                inputs=inputs,
             )
             advance()
     finish_progress()

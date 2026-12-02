@@ -221,7 +221,7 @@ COMMANDS = {
 OUTSIDE_GRID = {
     "init": "test_init.py: makes the workspace the grid's cases run in",
     "destroy": "test_destroy.py: deletes the workspace, after a prompt",
-    "secrets": "test_locking.py: reads the public keys the sites' init wrote",
+    "secrets": "test_locking.py: reads the public keys every role's init wrote",
 }
 
 _TAKES = {

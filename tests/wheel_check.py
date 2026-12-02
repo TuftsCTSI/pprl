@@ -163,9 +163,9 @@ def _every_role(
         if marker["release"] != release:
             _fail(f"{name}'s marker records {marker['release']}")
     sites = [name for name in names if name not in ROLES]
-    for site in sites:
+    for name in names:
         shutil.copy(
-            project / site / OUTBOX / "coordinator" / f"{site}.public_key.pprl",
+            project / name / OUTBOX / "coordinator" / f"{name}.public_key.pprl",
             coordinator,
         )
     _run("pprl secrets", [pprl, "secrets"], coordinator, env=env)

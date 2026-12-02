@@ -244,7 +244,7 @@ INIT_WHAT = {
     "bundle": "your role's settings for the project",
     "marker": "marks this folder as a pprl workspace",
     "log": "a record of each run, in plain text",
-    "private_key": "unlocks the project's secret, and never leaves this folder",
+    "private_key": "your private key, which never leaves this folder",
     "public_key": "your public key, for the coordinator",
 }
 
@@ -343,15 +343,22 @@ WROTE_BUNDLES = Message("Wrote {names}.")
 SECRET_EXISTS = Message(
     _EXISTS,
     "To make a new secret, first delete every site's earlier secret file, in "
-    "outbox/<site>/.",
+    "outbox/<site>/, and the earlier key files, in outbox/merge/ and "
+    "outbox/recipient/.",
 )
 KEYS_OF_SEVERAL_SETS = Message(
-    "The sites' public keys are of different sets of bundles.",
-    "Ask each site participant with an earlier bundle to make a new workspace from "
-    "the latest one, and to send you the new public key.",
+    "The public keys are of different sets of bundles.",
+    "Ask each role with an earlier bundle to make a new workspace from the "
+    "latest one, and to send you the new public key.",
+)
+KEY_NOT_SIGNING = Message(
+    "{name} holds no signing key, so it is not the merge agent's public key.",
+    "Save the public key that the merge agent sent you as {name}, in place of "
+    "this file.",
 )
 WROTE_SECRETS = Message(
-    "Locked one new secret to each site's public key. Wrote {names}."
+    "Locked one new secret to each site's public key, and wrote the key files "
+    "for the merge agent and the recipient. Wrote {names}."
 )
 
 # Why a bundle can't be used, as a phrase for a message about that bundle.
@@ -1602,7 +1609,7 @@ class Label:
     IDENTIFIERS = "identifying values"
     COLUMNS = "columns"
     SECRET = "secret"  # noqa: S105 (a label, not a secret)
-    SITE_KEY = Message("{site} key")
+    OWNER_KEY = Message("{owner} key")
     PRIVATE_KEY = "private key"
     KEYS = "public keys"
     FIELDS = "fields"

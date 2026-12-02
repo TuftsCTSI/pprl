@@ -19,6 +19,8 @@ from typing import TYPE_CHECKING, TypedDict
 import pandas as pd
 import pytest
 import yaml
+from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 from pprl import _bundle, _hash, _link, _locking, _pprl_file, _wording
 from pprl import _messages as msg
@@ -220,9 +222,27 @@ def write_site_keys(folder: Path, secret: str = SYNTH_SECRET) -> None:
     _pprl_file.write(
         Path(folder) / file_name("secret", site),
         "secret",
-        {Member.KEY: _locking.lock(secret, _pprl_file.read(public))},
+        {Member.KEY: _locking.lock(secret, _pprl_file.read(public), agent_keys())},
         provenance=of_site,
     )
+
+
+# The bytes of each agent's private key in a test's secret files.
+_AGENT_PRIVATE = {"link": bytes([1]) * 32, "merge": bytes([2]) * 32}
+
+
+def agent_keys() -> dict[str, str]:
+    """Return the agents' public keys, by role, in hexadecimal.
+
+    These are the keys that a test's secret files hold beside the secret.
+    """
+    return {
+        role: X25519PrivateKey.from_private_bytes(private)
+        .public_key()
+        .public_bytes(Encoding.Raw, PublicFormat.Raw)
+        .hex()
+        for role, private in _AGENT_PRIVATE.items()
+    }
 
 
 def recipient_key_pair(folder: Path) -> Path:
@@ -392,11 +412,12 @@ def make_workspace(
         write_bundle(folder, **settings)
     if role == "site":
         write_site_keys(folder)
-    if role == "recipient":
+    if role in ("link", "merge", "recipient"):
         _locking.write_key_pair(
-            folder / file_name("private_key", "recipient"),
-            folder / "outbox" / "coordinator" / file_name("public_key", "recipient"),
+            folder / file_name("private_key", role),
+            folder / "outbox" / "coordinator" / file_name("public_key", role),
             provenance(),
+            signing=role == "merge",
         )
     if role == "merge":
         write_key_file(
