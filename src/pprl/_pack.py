@@ -46,6 +46,7 @@ import math
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+import numpy as np
 import pandas as pd
 
 from . import _locking, _pprl_file
@@ -414,11 +415,18 @@ def _bucket_of(keys: pd.Series, count: int) -> pd.Series:
     Each bucket covers an equal range of keys, so the buckets in order hold
     the keys in order.
 
+    The first _BUCKET_DIGITS digits of every key are decoded together, as
+    big-endian whole numbers.
+
     >>> list(_bucket_of(pd.Series(["00" * 32, "80" * 32, "ff" * 32]), 4))
     [0, 2, 3]
+    >>> list(_bucket_of(pd.Series([], dtype=object), 4))
+    []
     """
-    prefixes = keys.str.slice(0, _BUCKET_DIGITS).map(lambda digits: int(digits, 16))
-    return prefixes.astype("int64") * count // (1 << (4 * _BUCKET_DIGITS))
+    digits = "".join(keys.str.slice(0, _BUCKET_DIGITS))
+    prefixes = np.frombuffer(bytes.fromhex(digits), f">u{_BUCKET_DIGITS // 2}")
+    buckets = prefixes.astype("int64") * count // (1 << (4 * _BUCKET_DIGITS))
+    return pd.Series(buckets, index=keys.index)
 
 
 def _check_rules(
