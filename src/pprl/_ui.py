@@ -1009,11 +1009,13 @@ class _Bar:
         """Replace the steps after this one, sharing out the rest of the bar.
 
         Use this for steps whose sizes depend on what the first step read.
+        The lock keeps a frame from being drawn halfway through the change.
         """
-        share = self.steps[self.place][1]
-        left = 1 - self.before - share
-        whole = sum(s for _, s in steps) or 1
-        self.steps[self.place + 1 :] = [(w, s / whole * left) for w, s in steps]
+        with self.lock:
+            share = self.steps[self.place][1]
+            left = 1 - self.before - share
+            whole = sum(s for _, s in steps) or 1
+            self.steps[self.place + 1 :] = [(w, s / whole * left) for w, s in steps]
 
     def share(self) -> float:
         """Return how much of the command is done, never less than before.
@@ -1038,19 +1040,25 @@ class _Bar:
             info_log(msg.INFO_STEP(step=word, seconds=self.spent[word]))
 
     def step(self, word: str, total: float | None) -> None:
-        """Move on to the next step named ``word``, which has ``total`` units."""
-        later = self.steps[self.place + 1 :]
-        place = next((i for i, (w, _) in enumerate(later) if w == word), None)
-        if place is None:  # A missing step must never stop a run.
-            return
-        self._end_step(later)
-        self.before += sum(
-            s for _, s in self.steps[self.place : self.place + 1 + place]
-        )
-        self.place += 1 + place
-        self.done, self.total = 0, total
-        self.spent.setdefault(word, 0.0)
-        self._moved()
+        """Move on to the next step named ``word``, which has ``total`` units.
+
+        The lock keeps a frame from being drawn halfway through the move. Such
+        a frame could count a step twice, and the bar never moves back (see
+        ``share``).
+        """
+        with self.lock:
+            later = self.steps[self.place + 1 :]
+            place = next((i for i, (w, _) in enumerate(later) if w == word), None)
+            if place is None:  # A missing step must never stop a run.
+                return
+            self._end_step(later)
+            self.before += sum(
+                s for _, s in self.steps[self.place : self.place + 1 + place]
+            )
+            self.place += 1 + place
+            self.done, self.total = 0, total
+            self.spent.setdefault(word, 0.0)
+            self._moved()
 
     def _moved(self) -> None:
         if self.parent is not None:
