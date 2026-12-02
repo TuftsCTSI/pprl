@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, TypedDict
 import pandas as pd
 import pytest
 import yaml
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
@@ -27,6 +28,7 @@ from pprl import _messages as msg
 from pprl._io import (
     for_writing,
     read_csv_frame,
+    read_strings_csv,
     read_text,
     scratch,
     write_csv_frame,
@@ -229,6 +231,8 @@ def write_site_keys(folder: Path, secret: str = SYNTH_SECRET) -> None:
 
 # The bytes of each agent's private key in a test's secret files.
 _AGENT_PRIVATE = {"link": bytes([1]) * 32, "merge": bytes([2]) * 32}
+# The bytes of the merge agent's signing key in a test.
+_MERGE_SIGNING = bytes([3]) * 32
 
 
 def agent_keys() -> dict[str, str]:
@@ -250,34 +254,40 @@ def write_agent_key_pair(folder: Path, role: str) -> None:
 
     Its private key is the one whose public key a test's secret files hold
     beside the secret (see agent_keys), so the agent unlocks what a test
-    site locks to it.
+    site locks to it. The merge agent's pair also holds a signing key.
     """
     folder = Path(folder)
     public = folder / "outbox" / "coordinator" / file_name("public_key", role)
     public.parent.mkdir(parents=True, exist_ok=True)
+    private = {"private": _AGENT_PRIVATE[role].hex()}
+    public_keys = {"public": agent_keys()[role]}
+    if role == "merge":
+        signing = Ed25519PrivateKey.from_private_bytes(_MERGE_SIGNING)
+        private["signing"] = _MERGE_SIGNING.hex()
+        public_keys["signing"] = (
+            signing.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw).hex()
+        )
     _pprl_file.write(
         folder / file_name("private_key", role),
         "private_key",
-        {Member.KEY: {"private": _AGENT_PRIVATE[role].hex()}},
+        {Member.KEY: private},
         provenance=provenance(),
     )
     _pprl_file.write(
-        public,
-        "public_key",
-        {Member.KEY: {"public": agent_keys()[role]}},
-        provenance=provenance(),
+        public, "public_key", {Member.KEY: public_keys}, provenance=provenance()
     )
 
 
-def link_private_key() -> PprlFile:
-    """Return the link agent's private key file of a test, as read, though unwritten.
+def agent_private_key(role: str) -> PprlFile:
+    """Return an agent's private key file of a test, as read, though unwritten.
 
-    Its public key is the one a test's secret files hold (see agent_keys).
+    Its public key is the one a test's secret files hold for the agent of
+    ``role`` (see agent_keys).
     """
     return PprlFile(
         {},
-        Path(file_name("private_key", "link")),
-        {Member.KEY: {"private": _AGENT_PRIVATE["link"].hex()}},
+        Path(file_name("private_key", role)),
+        {Member.KEY: {"private": _AGENT_PRIVATE[role].hex()}},
     )
 
 
@@ -330,11 +340,58 @@ def hash_rows(hash_file: PprlFile) -> pd.DataFrame:
     """Return the rows of ``hash_file``.
 
     A hash file that a test site's pprl hash locked is unlocked as the link
-    agent unlocks it (see link_private_key).
+    agent unlocks it (see agent_private_key).
     """
     if hash_file.locked:
-        return _locking.unlock_hashes(hash_file, link_private_key())
+        return _locking.unlock_hashes(hash_file, agent_private_key("link"))
     return hash_file.members[Member.HASHES]
+
+
+def write_locked_tables(
+    path: Path,
+    tables: dict[str, pd.DataFrame],
+    *,
+    provenance: dict,
+    inputs: Sequence[PprlFile | dict] = (),
+    merge_key: str | None = None,
+) -> None:
+    """Write a tables file holding ``tables`` at ``path``, locked as pprl pack locks it.
+
+    It is locked to ``merge_key``, a public key in hexadecimal, or else to
+    the merge agent's key in a test's secret files (see agent_keys).
+    ``provenance`` and ``inputs`` are as _pprl_file.write takes them.
+    """
+    path = Path(path)
+    secret_file = PprlFile(
+        {}, path, {Member.KEY: {"merge": merge_key or agent_keys()["merge"]}}
+    )
+    with scratch(path.parent) as working:
+        compressed = {}
+        for name, rows in tables.items():
+            spooled = working / f"{name}.csv"
+            write_csv_frame(rows, spooled)
+            compressed[name] = _locking.compress(
+                Spooled(spooled, len(rows), list(rows.columns)), working / f"{name}.z"
+            )
+        _locking.write_tables(
+            path, compressed, secret_file, provenance=provenance, inputs=list(inputs)
+        )
+
+
+def packed_tables(path: Path) -> dict[str, pd.DataFrame]:
+    """Return the tables in the tables file at ``path``, by name.
+
+    The file is unlocked as the merge agent of a test unlocks it (see
+    agent_private_key).
+    """
+    path = Path(path)
+    with scratch(path.parent) as working:
+        found = _locking.unlock_tables(
+            _pprl_file.read(path), agent_private_key("merge"), working / "tables"
+        )
+        return {
+            name: read_strings_csv(working / "tables" / f"{name}.csv") for name in found
+        }
 
 
 def recipient_key_pair(folder: Path) -> Path:
@@ -463,12 +520,12 @@ def write_packed(
     """Write ``tables``, keyed by study_id, as the tables file pprl pack writes.
 
     The file is for ``linkage_file``'s site, keyed by person keys (see
-    ``person_keyed``), and names the linkage file as its input.
+    ``person_keyed``), names the linkage file as its input, and is locked
+    to the merge agent's key (see ``write_locked_tables``).
     """
     site = linkage_file.header["site"]
-    _pprl_file.write(
+    write_locked_tables(
         path,
-        "tables",
         {
             name: person_keyed(rows, linkage_file, secret)
             for name, rows in tables.items()
@@ -486,8 +543,8 @@ def make_workspace(
     Create the folder, write its marker, and put the role's bundle there (see
     ``write_bundle``). For a site, also add its keys and secret file (see
     ``write_site_keys``). For the link agent, the merge agent and the
-    recipient, add their keys, as pprl init writes them: the link agent's
-    those that unlock what a test site locks to it (see
+    recipient, add their keys, as pprl init writes them: the agents' those
+    that unlock what a test site locks to them (see
     ``write_agent_key_pair``). For the merge agent, add its key file, with
     the public key of a recipient's key pair made in the folder's keys/
     folder.
@@ -507,14 +564,13 @@ def make_workspace(
         write_bundle(folder, **settings)
     if role == "site":
         write_site_keys(folder)
-    if role == "link":
+    if role in ("link", "merge"):
         write_agent_key_pair(folder, role)
-    if role in ("merge", "recipient"):
+    if role == "recipient":
         _locking.write_key_pair(
             folder / file_name("private_key", role),
             folder / "outbox" / "coordinator" / file_name("public_key", role),
             provenance(),
-            signing=role == "merge",
         )
     if role == "merge":
         write_key_file(

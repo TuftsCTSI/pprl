@@ -20,6 +20,7 @@ from tests.helpers import (
     SITE_TABLES,
     files_in,
     make_workspace,
+    packed_tables,
     person_keyed,
     provenance,
     run_in,
@@ -123,8 +124,12 @@ class TestCsvChunks:
 
 
 def _written(path: Path, members: dict) -> None:
-    """Write a tables file at ``path`` with ``members``."""
-    _pprl_file.write(path, "tables", members, provenance=provenance())
+    """Write a selected file at ``path`` with ``members``.
+
+    The file also holds the cohort member that a selected file needs.
+    """
+    cohort = {Member.COHORT: pd.DataFrame({"person_id": ["1"]})}
+    _pprl_file.write(path, "selected", cohort | members, provenance=provenance())
 
 
 class TestPprlFileStreaming:
@@ -322,7 +327,7 @@ class TestPackInBuckets:
             monkeypatch.setattr(_pack, "BUCKET_ROWS", size)
             rc, output = run_in(tmp_path, ["pack"])
             assert rc == 0, output
-            packed[buckets] = _pprl_file.read(packed_file).members["scores"]
+            packed[buckets] = packed_tables(packed_file)["scores"]
             packed_file.unlink()  # Ready for the next run, from the same clean
             assert not [n for n in files_in(tmp_path) if ".tmp." in n]
         pd.testing.assert_frame_equal(packed["one"], packed["many"])

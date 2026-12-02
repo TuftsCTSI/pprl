@@ -4,8 +4,9 @@ These tests cover what pprl init, secrets and hash do with the keys. The
 secret never sits unencrypted in a file, the coordinator keeps no copy, and
 a site's secret file unlocks only with that site's private key. They also
 cover the hash files, which open only with the link agent's private key,
-and the merged dataset file, which opens only with the recipient's private
-key, each only as it was written.
+the tables files, which open only with the merge agent's, and the merged
+dataset file, which opens only with the recipient's private key, each only
+as it was written.
 """
 
 import json
@@ -43,6 +44,7 @@ from tests.helpers import (
     log_of,
     make_workspace,
     members,
+    packed_tables,
     provenance,
     recipient_key_pair,
     rewrite_header,
@@ -781,9 +783,8 @@ class TestPack:
             assert rc == 0, output
         keys = {}
         for site, folder in folders.items():
-            scores = members(
-                folder / "outbox" / "merge" / f"{site}.tables.pprl", "scores"
-            )
+            packed = folder / "outbox" / "merge" / f"{site}.tables.pprl"
+            scores = packed_tables(packed)["scores"]
             assert list(scores.columns) == [PERSON_KEY, "score"]
             assert list(scores[PERSON_KEY]) == sorted(scores[PERSON_KEY]), (
                 "In key order"
@@ -795,6 +796,31 @@ class TestPack:
         ]
         assert len(set(others)) == len(others) == 8, "Everyone else apart"
         assert keys["site_a"]["1"] not in others
+
+    def test_locked(self, tmp_path: Path) -> None:
+        """Pack locks the tables file to the merge agent's public key.
+
+        The file holds no person key that can be read without the merge
+        agent's private key, which unlocks it. The site's own private key
+        does not.
+        """
+        _ready_to_pack(tmp_path)
+        rc, output = run_in(tmp_path, ["pack"])
+        assert rc == 0, output
+        path = tmp_path / "outbox" / "merge" / "site_a.tables.pprl"
+        tables_file = _pprl_file.read(path)
+        assert tables_file.locked
+        scores = packed_tables(path)["scores"]
+        assert list(scores.columns) == [PERSON_KEY, "score"]
+        assert len(scores) == 5
+        stored = b"".join(_parts(path)[2])
+        for key in scores[PERSON_KEY]:
+            assert key.encode("ascii") not in stored
+        site_private = _pprl_file.read(tmp_path / "site_a.private_key.pprl")
+        with pytest.raises(PprlFileError) as problem:
+            _locking.unlock_tables(tables_file, site_private, tmp_path / "unlocked")
+        assert shows(msg.TABLES_OTHER_KEY, str(problem.value))
+        assert not (tmp_path / "unlocked").exists()
 
     def test_lost_private_key(self, tmp_path: Path) -> None:
         """Without the private key, pack stops and names the missing file."""

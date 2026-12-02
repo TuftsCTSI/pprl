@@ -1188,6 +1188,12 @@ MERGE_OTHER_LINKAGE = Message(
     "pprl link than {first}'s: their person keys would join the wrong records.",
     kind=ESCALATES,
 )
+TABLES_OTHER_KEY = Message(
+    "{name} was not locked to this workspace's public key.",
+    "Ask the coordinator to check that the public key in {site}'s secret file is "
+    "this workspace's, and then ask the {site} participant for a new tables file, "
+    "sent over a secure channel.",
+)
 MERGE_SITES_NOT_LIST = Message(
     "`sites` should list the sites to merge, such as [site_a, site_b], but is {value}.",
     "List each site's folder name, in the order that breaks ties.",

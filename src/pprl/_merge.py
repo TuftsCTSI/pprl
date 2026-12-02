@@ -3,15 +3,17 @@
 ``merge`` checks the config and every site's tables, then merges each
 table. Each row carries the person key that pprl pack gave it, and rows
 with the same person key, at any site, belong to the same person. Every
-site's tables must have been packed with linkage files from the same run of
-pprl link. merge writes the merged tables into one merged dataset file for
-the recipient, locked to the recipient's public key, which is in the merge
-agent's key file. When several sites' records belong to the same person,
-strategies resolve the conflicts. A column's ``rank_by`` lists
-strategies in order, each comparing a column it names. A tie under one
-strategy goes to the next. Tethered columns take their values from the same
-row as their lead column. Partitioned tables apply different rules for each
-partition value.
+site's tables must have been packed with linkage files from the same run
+of pprl link. Each site's tables file is locked to the merge agent's
+public key, and merge unlocks it with the merge agent's private key, a
+chunk at a time, into a working folder that it removes again. merge writes
+the merged tables into one merged dataset file for the recipient, locked
+to the recipient's public key, which is in the merge agent's key file.
+When several sites' records belong to the same person, strategies resolve
+the conflicts. A column's ``rank_by`` lists strategies in order, each
+comparing a column it names. A tie under one strategy goes to the next.
+Tethered columns take their values from the same row as their lead column.
+Partitioned tables apply different rules for each partition value.
 
 Each strategy is a class, listed in ``STRATEGIES``. The class defines the
 settings it takes, how it ranks rows, and which values it cannot compare,
@@ -36,7 +38,7 @@ from ._inputs import (
     check_pprl_input,
     check_sites,
 )
-from ._io import CHUNK_ROWS, PLAIN_NAME, Buckets, scratch
+from ._io import CHUNK_ROWS, PLAIN_NAME, Buckets, read_strings_csv, scratch
 from ._messages import Label
 from ._pprl_file import PprlFileError, Spooled, file_name, lineage_ids
 from ._shared import PERSON_KEY
@@ -82,15 +84,16 @@ def merge(
     keys: str | None = None,
     output: str | None = None,
     *,
+    private_key: str | None = None,
     provenance: dict,
     data_folder: Path | str,
     output_folder: Path | str,
 ) -> int:
     """Merge linked records from multiple sites into one dataset.
 
-    Read each site's packed tables. Resolve conflicts with the declared
-    strategies, and write the merged tables, one per table, into the
-    recipient's merged dataset file.
+    Unlock and read each site's packed tables. Resolve conflicts with the
+    declared strategies, and write the merged tables, one per table, into
+    the recipient's merged dataset file.
 
     Parameters
     ----------
@@ -109,6 +112,10 @@ def merge(
     output : str
         Filename of the recipient's merged dataset file (in output_folder),
         locked to the recipient's public key.
+    private_key : str
+        Filename of the merge agent's private key file (in data_folder). It
+        unlocks every site's tables file, which pprl pack locks to the merge
+        agent's public key.
     provenance : dict
         The ``project`` and bundle ``set`` that every file must belong to.
 
@@ -125,19 +132,31 @@ def merge(
     site_files = _site_files(ctx, sites, data_folder, provenance)
     _check_same_linkage(ctx, site_files)
     key_file = _check_key_file(ctx, keys, data_folder, provenance)
-    if ctx.conclude():
-        return 1
-    # These are None only after a failure, which conclude has reported.
-    if id_column is None or tables is None or sites is None:
-        raise AssertionError
-    if output is None or out_path is None or key_file is None:
-        raise AssertionError
-    site_files = _present(site_files)
-    stoppable("merge", _rows_to_merge(site_files, tables))
+    private_file = check_pprl_input(
+        ctx,
+        Label.PRIVATE_KEY,
+        private_key,
+        data_folder,
+        "private_key",
+        provenance=provenance,
+    )
 
     with scratch(output_folder) as working:
+        unlocked = _unlocked_sites(ctx, site_files, private_file, working / "sites")
+        if ctx.conclude():
+            return 1
+        # These are None only after a failure, which conclude has reported.
+        if id_column is None or tables is None or sites is None:
+            raise AssertionError
+        if output is None or out_path is None or key_file is None:
+            raise AssertionError
+        site_files = _present(site_files)
+        if set(unlocked) != set(site_files):  # Never, as with _present.
+            raise AssertionError
+        stoppable("merge", _rows_to_merge(unlocked, tables))
+
         # Find every person: each person key is one.
-        sources = _Sources(site_files, id_column)
+        sources = _Sources(unlocked, id_column)
         people: set[str] = set()
         scanned = _scanned_tables(tables, sources, people)
         if scanned is None:
@@ -235,6 +254,32 @@ def _check_same_linkage(
         )
 
 
+def _unlocked_sites(
+    ctx: ValidationContext,
+    site_files: dict[str, PprlFile | None],
+    private_file: PprlFile | None,
+    folder: Path,
+) -> dict[str, _SiteTables]:
+    """Unlock each site's tables file into a folder of its own in ``folder``.
+
+    Each file is unlocked with the merge agent's ``private_file``. A file
+    that failed its own checks is not unlocked, and none is if the private
+    key file failed its own. Return each site's unlocked tables, by site;
+    ``ctx`` records each failure.
+    """
+    unlocked: dict[str, _SiteTables] = {}
+    if private_file is None:  # Its own check failed, and ctx has the problem.
+        return unlocked
+    for site, site_file in site_files.items():
+        if site_file is None:
+            continue
+        site_folder = folder / site
+        with ctx.attempt(Label.SITE_FILE(site=site), PprlFileError):
+            found = _locking.unlock_tables(site_file, private_file, site_folder)
+            unlocked[site] = _SiteTables(site_folder, found)
+    return unlocked
+
+
 def _present(site_files: dict[str, PprlFile | None]) -> dict[str, PprlFile]:
     """Return ``site_files``, all of them read, once the checks have concluded."""
     present = {site: file for site, file in site_files.items() if file is not None}
@@ -243,13 +288,13 @@ def _present(site_files: dict[str, PprlFile | None]) -> dict[str, PprlFile]:
     return present
 
 
-def _rows_to_merge(site_files: dict[str, PprlFile], tables: dict) -> int:
+def _rows_to_merge(site_files: dict[str, _SiteTables], tables: dict) -> int:
     """Count the table rows that merge reads, across every site."""
     return sum(
-        member["rows"]
-        for site_file in site_files.values()
-        for member in site_file.header["members"]
-        if member["name"] in tables
+        rows
+        for site_tables in site_files.values()
+        for name, (rows, _columns) in site_tables.tables.items()
+        if name in tables
     )
 
 
@@ -346,10 +391,37 @@ class _Scanned:
 
 
 @dataclass
+class _SiteTables:
+    """A site's tables, unlocked into CSV files in ``folder``, one per table.
+
+    ``tables`` gives each table's rows and columns, by name, as the site's
+    tables file sealed them (see _locking.unlock_tables).
+    """
+
+    folder: Path
+    tables: dict[str, tuple[int, list]]
+
+    def member(self, name: str) -> dict | None:
+        """Describe the table ``name`` as a pprl file's header does, or return None."""
+        if name not in self.tables:
+            return None
+        rows, columns = self.tables[name]
+        return {"name": name, "rows": rows, "columns": columns}
+
+    def chunks(self, name: str, chunk_rows: int) -> Iterator[pd.DataFrame]:
+        """Read the table ``name``, up to ``chunk_rows`` rows at a time, as strings.
+
+        A table with no rows yields one empty DataFrame.
+        """
+        yield from read_strings_csv(self.folder / f"{name}.csv", chunksize=chunk_rows)
+
+
+@dataclass
 class _Sources:
     """Where merge reads every site's rows, and which person each row belongs to.
 
-    Each row belongs to the person its person key names. Once every table is
+    ``site_files`` holds each site's unlocked tables (see _SiteTables). Each
+    row belongs to the person its person key names. Once every table is
     scanned, it also holds each person's new id (see _merged_person_ids).
     """
 

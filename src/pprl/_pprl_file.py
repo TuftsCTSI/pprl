@@ -21,11 +21,11 @@ hashes themselves. zlib's own check, together with the row and column
 counts the header gives for each member, catches a damaged file. The
 random ids in ``inputs`` trace which files it was made from.
 
-A merged dataset file, and a hash file that ``pprl hash`` writes, also has
-members of the type ``locked``: bytes that pprl encrypted (see _locking),
-described by their name only. The header gives no rows or columns for them,
-and reading a file never loads them. A hash file that a sweep writes for
-itself is not locked.
+A merged dataset file, a tables file, and a hash file that ``pprl hash``
+writes, also have members of the type ``locked``: bytes that pprl encrypted
+(see _locking), described by their name only. The header gives no rows or
+columns for them, and reading a file never loads them. A hash file that a
+sweep writes for itself is not locked.
 
 ``read`` checks everything the header allows it to check, and raises
 PprlFileError with a message for the user. ``write`` writes a file all at
@@ -96,7 +96,7 @@ _REQUIRED_MEMBERS = {
     "selected": {Member.COHORT: ()},
     "clean": {Member.PATIENTS: ()},
     "hashes": {Member.HASHES: HASH_COLUMNS},
-    "tables": {},
+    "tables": {Member.KEY: ()},
     "linkage": {Member.LINKAGE: LINKAGE_COLUMNS},
     "merged": {Member.KEY: ()},
 }
@@ -107,11 +107,12 @@ _JSON_MEMBERS = {
     "public_key": {Member.KEY},
     "secret": {Member.KEY},
     "keys": {Member.KEY},
+    "tables": {Member.KEY},
     "merged": {Member.KEY},
 }
 # The kinds whose members other than the JSON ones are locked. All other
 # kinds' members are CSV.
-_LOCKED_KINDS = {"merged"}
+_LOCKED_KINDS = {"tables", "merged"}
 # The kinds whose files may be locked or not, each with the members a locked
 # file of the kind needs. A locked file's members are its JSON ``key`` and
 # its locked members.

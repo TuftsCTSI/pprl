@@ -8,7 +8,8 @@ site's linkage file gives that study_id. The person key is a keyed hash of
 the group id, under a key made from the project's secret (see
 ``_locking.person_key``). Linked patients at different sites share a group
 id, so their rows get the same person key, which only a holder of the
-secret can make.
+secret can make. The tables file is locked to the merge agent's public key,
+which the site's secret file holds beside the secret.
 
 - If a selected file, cleaned patient file, linkage file, secret file or
   private key file is missing, damaged, or from another run, pack stops and
@@ -60,7 +61,7 @@ from ._io import CHUNK_ROWS, Buckets, display_name, scratch
 from ._messages import Label
 from ._pprl_file import PprlFileError, lineage_ids
 from ._rules import bucket_keys, check_site_tables, violations
-from ._shared import GROUP_ID, PERSON_KEY, STUDY_ID, Member
+from ._shared import GROUP_ID, PERSON_KEY, STUDY_ID, Member, Role
 from ._ui import (
     ValidationContext,
     advance,
@@ -142,11 +143,14 @@ def pack(
         Filename of the hash file that the site sent, as pprl hash left it
         in the outbox. The linkage file must have been linked from it.
     secret_file : str
-        Filename of the site's secret file. The secret makes the person keys.
+        Filename of the site's secret file. The secret makes the person keys,
+        and the tables file is locked to the merge agent's public key, which
+        the secret file holds beside the secret.
     private_key : str
         Filename of the site's private key file. It unlocks the secret.
     output : str
-        Filename of the pprl file to write the tables to (in output_folder).
+        Filename of the pprl file to write the tables to (in output_folder),
+        locked to the merge agent's public key.
     provenance : dict
         The ``project``, bundle ``set`` and ``site`` the files are for.
 
@@ -182,7 +186,12 @@ def pack(
     linkage_file = _linkage(
         ctx, (linkage, hashes, cleaned), clean_file, data_folder, provenance
     )
-    secret, _ = unlocked_secret(ctx, secret_file, private_key, data_folder, provenance)
+    secret, locked = unlocked_secret(
+        ctx, secret_file, private_key, data_folder, provenance
+    )
+    if secret is not None and locked is not None:
+        with ctx.attempt(Label.SECRET, PprlFileError):
+            _locking.check_public_key(locked, Role.MERGE)
     if (
         selected_file
         and clean_file
@@ -222,26 +231,32 @@ def pack(
         if ctx.conclude():
             return 1
         # These are None only after a failure, which conclude has reported.
-        if id_column is None or out_path is None or linkage_file is None:
+        if (
+            id_column is None
+            or out_path is None
+            or linkage_file is None
+            or locked is None
+        ):
             raise AssertionError
 
         step(msg.STEP_SORTING, sum(t.buckets.rows for t in packed.values()))
-        spooled = {
-            name: _sorted(table, working / f"{name}.csv", id_column)
-            for name, table in packed.items()
-        }
+        compressed = {}
+        for name, table in packed.items():
+            spooled = _sorted(table, working / f"{name}.csv", id_column)
+            compressed[name] = _locking.compress(spooled, working / f"{name}.csv.z")
+            spooled.path.unlink()
         step(msg.STEP_WRITING_PACKED)
-        _pprl_file.write(
+        _locking.write_tables(
             out_path,
-            "tables",
-            spooled,
+            compressed,
+            locked,
             provenance=provenance,
             inputs=[linkage_file],
         )
     finish_progress()
     ok_user(
         msg.WROTE_TABLES(
-            count=len(spooled), output=display_name(out_path), id=id_column
+            count=len(compressed), output=display_name(out_path), id=id_column
         )
     )
     return 0

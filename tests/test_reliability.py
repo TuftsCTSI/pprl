@@ -62,6 +62,7 @@ from tests.helpers import (
     log_of,
     make_workspace,
     members,
+    packed_tables,
     person_keyed,
     provenance,
     run_in,
@@ -980,9 +981,7 @@ class TestSelection:
         rc, output = run_in(tmp_path, ["pack"])
         assert rc == 0, output
         assert "Left out" not in output, "Clean has already reported patient 9"
-        packed = _pprl_file.read(
-            tmp_path / "outbox" / "merge" / "site_a.tables.pprl"
-        ).members
+        packed = packed_tables(tmp_path / "outbox" / "merge" / "site_a.tables.pprl")
         person = dict(zip(keyed[PERSON_KEY], keyed["person_id"], strict=True))
         rows = {
             name: sorted(

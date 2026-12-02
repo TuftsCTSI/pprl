@@ -39,7 +39,8 @@ folder itself. For site_a, and the other roles:
     merge    init   merge.pprl
                         -> merge.private_key.pprl,
                            outbox/coordinator/merge.public_key.pprl
-             merge  site_X.tables.pprl for every site, merge.keys.pprl
+             merge  site_X.tables.pprl for every site, merge.keys.pprl,
+                    merge.private_key.pprl
                         -> outbox/recipient/merged.pprl
     recipient
              init   recipient.pprl
@@ -391,20 +392,23 @@ COMMANDS = {
         Role.MERGE,
         "_merge",
         "merge",
-        ("tables", "keys"),
+        ("tables", "keys", "private_key"),
         ("merged",),
         lambda bundle: {
             "sites": bundle["sites"],
             "id_column": bundle["id"],
             "tables": bundle["tables"],
             "keys": FILES["keys"].named(),
+            "private_key": _own("private_key", bundle),
             "output": FILES["merged"].written(),
         },
+        # Reading unlocks every site's tables, which takes a pass over them
+        # as long as scanning's.
         (
-            (msg.STEP_READING_SITES, 2),
-            (msg.STEP_SCANNING, 30),
-            (msg.STEP_MERGING, 58),
-            (msg.STEP_WRITING_MERGED, 10),
+            (msg.STEP_READING_SITES, 20),
+            (msg.STEP_SCANNING, 25),
+            (msg.STEP_MERGING, 47),
+            (msg.STEP_WRITING_MERGED, 8),
         ),
     ),
     # unpack takes the bundle's role, and runs only in the recipient's

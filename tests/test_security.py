@@ -48,6 +48,7 @@ from tests.helpers import (
     shows,
     synthesize_patients,
     write_locked_hashes,
+    write_locked_tables,
     write_yaml,
 )
 
@@ -56,6 +57,19 @@ if TYPE_CHECKING:
 
 
 pytestmark = pytest.mark.security
+
+
+def _linkage_of_one_run(site: str) -> dict:
+    """Describe ``site``'s linkage file, from one run of link, as a tables input."""
+    return {
+        "kind": "linkage",
+        "id": str(uuid.UUID(int=0)),
+        "site": site,
+        "inputs": [
+            {"kind": "hashes", "id": str(uuid.UUID(int=n)), "site": other, "inputs": []}
+            for n, other in enumerate(SITES, start=1)
+        ],
+    }
 
 
 class TestSecurity:
@@ -407,7 +421,8 @@ class TestSecurity:
             The bundle gets ``settings``. Each file is given as a CSV file's
             text, or, for a pprl file, as its kind, its members as CSV texts,
             and its site. A tables file names a linkage file of one run of
-            link as its input. A hash file is locked to the link agent's
+            link as its input, and is locked to the merge agent's public key,
+            as pprl pack locks it. A hash file is locked to the link agent's
             public key, as pprl hash locks it.
             """
             folder = tmp_path / f"workspace_{next(counter)}"
@@ -422,35 +437,21 @@ class TestSecurity:
                     member: read_strings_csv(io.StringIO(csv))
                     for member, csv in texts.items()
                 }
-                inputs = []
-                if kind == "tables":
-                    inputs = [
-                        {
-                            "kind": "linkage",
-                            "id": str(uuid.UUID(int=0)),
-                            "site": site,
-                            "inputs": [
-                                {
-                                    "kind": "hashes",
-                                    "id": str(uuid.UUID(int=n)),
-                                    "site": other,
-                                    "inputs": [],
-                                }
-                                for n, other in enumerate(SITES, start=1)
-                            ],
-                        }
-                    ]
                 if kind == "hashes":
                     write_locked_hashes(
                         folder / name, frames["hashes"], provenance=provenance(site)
                     )
                     continue
+                if kind == "tables":
+                    write_locked_tables(
+                        folder / name,
+                        frames,
+                        provenance=provenance(site),
+                        inputs=[_linkage_of_one_run(site)],
+                    )
+                    continue
                 _pprl_file.write(
-                    folder / name,
-                    kind,
-                    frames,
-                    provenance=provenance(site),
-                    inputs=inputs,
+                    folder / name, kind, frames, provenance=provenance(site)
                 )
             return folder
 

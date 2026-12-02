@@ -302,6 +302,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | Message | [IDEA] |
 | --- | --- |
 | The tables of {sites} were packed with linkage files from another run of pprl link than {first}'s: their person keys would join the wrong records. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
+| {name} was not locked to this workspace's public key. | Ask the coordinator to check that the public key in {site}'s secret file is this workspace's, and then ask the {site} participant for a new tables file, sent over a secure channel. |
 | `sites` should list the sites to merge, such as [site_a, site_b], but is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: List each site's folder name, in the order that breaks ties.) |
 | `tables` should describe each table to merge, but is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Give each table its `primary_key`, and under `column` a rule for each other column: `rank_by`, a `tether` or `drop: true`, such as `score: {{rank_by: [{{take_highest: {{column: score}}}}]}}`.) |
 | Table names may contain only letters, digits and underscores: {names}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Use each table's file name without .csv.) |

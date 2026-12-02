@@ -408,6 +408,7 @@ NEEDED = {
     "clean": (Member.PATIENTS, "csv"),
     "hashes": (Member.HASHES, "csv"),
     "linkage": (Member.LINKAGE, "csv"),
+    "tables": (Member.KEY, "json"),
     "merged": (Member.KEY, "json"),
 }
 KEY = {"name": Member.KEY, "type": "json"}
@@ -436,14 +437,15 @@ class TestMembersOfEachKind:
     def test_locked_only_where_allowed(self, tmp_path: Path) -> None:
         """A locked member in a kind of file that is never locked counts as damaged.
 
-        Only merged dataset files and hash files may be locked.
+        Only merged dataset files, tables files and hash files may be locked.
         """
         members = [_csv(Member.LINKAGE, LINKAGE_COLUMNS), LOCKED]
         _assert_damaged(self._written(tmp_path, "linkage", members))
 
-    def test_merged_tables_are_locked(self, tmp_path: Path) -> None:
-        """Every table of a merged dataset file is a locked member."""
-        _assert_damaged(self._written(tmp_path, "merged", [KEY, _csv("scores")]))
+    @pytest.mark.parametrize("kind", ["tables", "merged"])
+    def test_tables_are_locked(self, tmp_path: Path, kind: str) -> None:
+        """Every table of a tables file or a merged dataset file is a locked member."""
+        _assert_damaged(self._written(tmp_path, kind, [KEY, _csv("scores")]))
 
     def test_locked_described_by_name(self, tmp_path: Path) -> None:
         """A locked member's description gives no rows or columns."""
@@ -473,11 +475,10 @@ class TestMembersOfEachKind:
         member = {"name": name, "type": "json"} if kept == "csv" else _csv(name)
         _assert_damaged(self._written(tmp_path, kind, [member]))
 
-    @pytest.mark.parametrize("kind", ["selected", "tables"])
-    def test_tables_are_csv(self, tmp_path: Path, kind: str) -> None:
-        """Every table of a selected or a tables file is a CSV member."""
+    def test_tables_are_csv(self, tmp_path: Path) -> None:
+        """Every table of a selected file is a CSV member."""
         members = [_csv(Member.COHORT), JSON_OTHER]
-        _assert_damaged(self._written(tmp_path, kind, members))
+        _assert_damaged(self._written(tmp_path, "selected", members))
 
     @pytest.mark.parametrize(
         ("kind", "name", "columns"),

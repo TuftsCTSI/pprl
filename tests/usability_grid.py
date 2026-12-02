@@ -55,15 +55,18 @@ from tests.helpers import (
     make_workspace,
     markdown_cell,
     markdown_page,
+    packed_tables,
     provenance,
     recipient_key_pair,
     run_scenario,
     strip_ansi,
     two_site_scenario,
     write_again,
+    write_agent_key_pair,
     write_bundle,
     write_cleaned,
     write_key_file,
+    write_locked_tables,
     write_packed,
     write_selected,
     write_yaml,
@@ -663,7 +666,8 @@ def build_inputs(folder: Path) -> None:
                                     agent's public key, as pprl hash locks it
     site_a.linkage.pprl, site_b...  each site's linkage file, the two sites
                                     linked
-    site_a.tables.pprl, site_b...   each site's table as pack writes it
+    site_a.tables.pprl, site_b...   each site's table as pack writes it,
+                                    locked to the merge agent's public key
     merge.keys.pprl                 the merge agent's key file, with the
                                     recipient's public key
     merged.pprl                     the merged dataset, as merge writes it
@@ -743,15 +747,22 @@ def build_inputs(folder: Path) -> None:
     write_key_file(
         folder / file_name("keys", "merge"), recipient_key_pair(staging / "keys")
     )
+    # The merge agent's private key unlocks the tables files for this merge
+    # only. The merge workspace has the same key pair of its own.
+    merge_key = file_name("private_key", "merge")
+    write_agent_key_pair(staging / "merge", "merge")
+    shutil.copy(staging / "merge" / merge_key, folder / merge_key)
     rc = _merge.merge(
         sites=["site_a", "site_b"],
         id_column=SYNTH_ID,
         tables=MERGE_TABLES,
         keys=file_name("keys", "merge"),
         output=file_name("merged"),
+        private_key=merge_key,
         provenance=provenance(),
         **call_kwargs(folder),
     )
+    (folder / merge_key).unlink()
     assert rc == 0, "Could not merge the inputs"
     shutil.copy(
         staging / "keys" / file_name("private_key", "recipient"),
@@ -784,21 +795,35 @@ def repacked(
     """Make file bytes by rewriting the workspace's pprl file ``name`` with changes.
 
     Its ``member`` (by default its only CSV member) is passed through
-    ``change``. ``header`` replaces any of the header's project, set, site,
-    kind or release. Only a deliberate edit could produce such a file.
+    ``change``. A tables file's tables are locked, so they are unlocked,
+    changed and locked again, as pprl pack locks them. ``header`` replaces
+    any of the header's project, set, site, kind or release. Only a
+    deliberate edit could produce such a file.
     """
 
     def data(folder: Path) -> bytes:
-        original = _pprl_file.read(Path(folder) / name, check_release=False)
+        path = Path(folder) / name
+        original = _pprl_file.read(path, check_release=False)
+        staged = Path(folder) / ".repacked.pprl"
+        kept = ("kind", "project", "set", "site", "inputs")
+        written = {k: original.header[k] for k in kept} | header
+        if change is not None and original.header["kind"] == "tables":
+            tables = packed_tables(path)
+            key = member or next(iter(tables))
+            tables[key] = change(tables[key])
+            write_locked_tables(
+                staged, tables, provenance=written, inputs=original.header["inputs"]
+            )
+            result = staged.read_bytes()
+            staged.unlink()
+            return result
         members = dict(original.members)
         if change is not None:
             key = member or next(
                 n for n, m in members.items() if not isinstance(m, dict)
             )
             members[key] = change(members[key])
-        staged = Path(folder) / ".repacked.pprl"
-        kept = ("kind", "project", "set", "site", "inputs")
-        write_again(staged, members, {k: original.header[k] for k in kept} | header)
+        write_again(staged, members, written)
         result = staged.read_bytes()
         staged.unlink()
         return result

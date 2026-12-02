@@ -1,12 +1,14 @@
-"""Lock the secret, the hashes and the merged dataset, each to its reader's key.
+"""Lock the secret, the hashes, the tables and the merged dataset, to their readers.
 
 ``pprl init`` makes a key pair for every role but the coordinator. The
 merge agent's also holds an Ed25519 signing key. ``pprl secrets`` holds no
 key: it locks the secret to each site's public key, with both agents'
 public keys beside it, and keeps no copy. ``pprl hash`` then unlocks the
 secret with the site's private key, and locks the hash file to the link
-agent's public key from beside it. ``pprl link`` unlocks the hash files
-with the link agent's private key.
+agent's public key from beside it. ``pprl pack`` locks the tables file to
+the merge agent's public key from beside it. ``pprl link`` unlocks the hash
+files with the link agent's private key, and ``pprl merge`` the tables files
+with the merge agent's.
 
 Locking uses HPKE (RFC 9180) in its base mode, with X25519, HKDF-SHA256 and
 AES-256-GCM. The project, bundle set and site from the file's header, and
@@ -30,21 +32,21 @@ A secret file's ``link`` and ``merge`` are the agents' public keys. The
 merge agent's key file holds the recipient's public key, and the
 recipient's holds the merge agent's public signing key.
 
-A hash file that ``pprl hash`` writes, ``site_a.hashes.pprl``, is locked to
-the link agent's public key, and the merged dataset file, ``merged.pprl``,
-to the recipient's. They are too large to lock the same way as a secret.
-Each one's ``key`` member, {"locked": "..."}, holds an HPKE seal, with the
-same suite, of a random file key and each table's rows and columns. The
+A hash file that ``pprl hash`` writes, ``site_a.hashes.pprl``, is locked
+to the link agent's public key, a tables file, ``site_a.tables.pprl``, to
+the merge agent's, and the merged dataset file, ``merged.pprl``, to the
+recipient's. They are too large to lock the same way as a secret. Each
+one's ``key`` member, {"locked": "..."}, holds an HPKE seal, with the same
+suite, of a random file key and each table's rows and columns. The
 ``info`` binds the seal to the kind of file, and to the project, bundle
-set, site, inputs and table names in the file's header. So a hash file
-cannot be passed off as a merged dataset file, or the other way around.
-A hash file's one table is its hashes. Each table follows as a locked
-member: its CSV, compressed with zlib, then encrypted with AES-256-GCM
-under the file key, CHUNK bytes at a time. Each chunk's nonce is the
-member's place in the file (4 bytes), the chunk's place in the member (7
-bytes) and whether it is the last chunk (1 byte). So a chunk that is
-changed, moved, dropped or added, or a member that is cut short or moved,
-does not decrypt.
+set, site, inputs and table names in the file's header. So no locked file
+can be passed off as one of another kind. A hash file's one table is its
+hashes. Each table follows as a locked member: its CSV, compressed with
+zlib, then encrypted with AES-256-GCM under the file key, CHUNK bytes at a
+time. Each chunk's nonce is the member's place in the file (4 bytes), the
+chunk's place in the member (7 bytes) and whether it is the last chunk (1
+byte). So a chunk that is changed, moved, dropped or added, or a member
+that is cut short or moved, does not decrypt.
 
 ``pprl link`` gives each group of linked records a random group id, and
 each record it leaves unlinked one of its own (see ``group_ids``).
@@ -107,7 +109,11 @@ if TYPE_CHECKING:
 _SUITE = Suite(KEM.X25519, KDF.HKDF_SHA256, AEAD.AES_256_GCM)
 _INFO = b"pprl secret 1 "
 # The labels of locked files' ``info``, by kind.
-_LOCKED_INFO = {"hashes": b"pprl hashes 1 ", "merged": b"pprl merged 1 "}
+_LOCKED_INFO = {
+    "hashes": b"pprl hashes 1 ",
+    "tables": b"pprl tables 1 ",
+    "merged": b"pprl merged 1 ",
+}
 _REKEY_INFO = b"pprl rekey 1 "
 # The length of a group id, in bytes: 128 random bits.
 _GROUP_ID_BYTES = 16
@@ -303,7 +309,7 @@ def person_key(key: bytes, group_id: str) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Locked files: hash files and merged dataset files
+# Locked files: hash files, tables files and merged dataset files
 # ---------------------------------------------------------------------------
 
 
@@ -384,6 +390,33 @@ def write_hashes(
         "hashes",
         {Member.HASHES: hashes},
         (secret_file, Role.LINK),
+        provenance=provenance,
+        inputs=inputs,
+    )
+
+
+def write_tables(
+    path: Path | str,
+    tables: dict[str, Compressed],
+    secret_file: PprlFile,
+    *,
+    provenance: dict,
+    inputs: Iterable[PprlFile | dict],
+) -> dict:
+    """Write a tables file at ``path``, locked to the merge agent's public key.
+
+    ``tables`` are the site's compressed tables, by name, in order.
+    ``secret_file`` is the site's secret file, which holds the merge agent's
+    public key beside the secret, as ``write_hashes`` takes it.
+    ``provenance`` and ``inputs`` are as ``write_merged`` takes them. Return
+    the file's header. Raise PprlFileError if the secret file holds no
+    usable public key.
+    """
+    return _write_locked(
+        path,
+        "tables",
+        tables,
+        (secret_file, Role.MERGE),
         provenance=provenance,
         inputs=inputs,
     )
@@ -479,7 +512,8 @@ def unlock_merged(
     changed, or if either file is unusable.
     """
     other_key = msg.MERGED_OTHER_KEY(name=display_name(merged_file.path))
-    return _unlock_locked(merged_file, private_file, folder, other_key)
+    tables = _unlock_locked(merged_file, private_file, folder, other_key)
+    return {name: rows for name, (rows, _columns) in tables.items()}
 
 
 def unlock_hashes(hash_file: PprlFile, private_file: PprlFile) -> pd.DataFrame:
@@ -501,12 +535,32 @@ def unlock_hashes(hash_file: PprlFile, private_file: PprlFile) -> pd.DataFrame:
         return read_strings_csv(folder / f"{Member.HASHES}.csv")
 
 
+def unlock_tables(
+    tables_file: PprlFile, private_file: PprlFile, folder: Path | str
+) -> dict[str, tuple[int, list]]:
+    """Decrypt the locked ``tables_file`` with the merge agent's ``private_file``.
+
+    Write each table as a CSV file in the new folder ``folder``, as
+    ``unlock_merged`` does, a chunk at a time, so that no table is ever held
+    whole. Return each table's rows and columns, by name, in order: the
+    header of a locked file does not give them.
+
+    Raise PprlFileError if the file was locked to another key, or was
+    changed, or if either file is unusable.
+    """
+    other_key = msg.TABLES_OTHER_KEY(
+        name=display_name(tables_file.path), site=tables_file.header["site"]
+    )
+    return _unlock_locked(tables_file, private_file, folder, other_key)
+
+
 def _unlock_locked(
     locked_file: PprlFile, private_file: PprlFile, folder: Path | str, other_key: str
-) -> dict[str, int]:
+) -> dict[str, tuple[int, list]]:
     """Decrypt ``locked_file`` into the new folder ``folder``, as unlock_merged does.
 
-    ``other_key`` is the message for a file locked to another key.
+    ``other_key`` is the message for a file locked to another key. Return
+    each table's rows and columns, by name.
     """
     try:
         private_key = X25519PrivateKey.from_private_bytes(
@@ -538,7 +592,7 @@ def _unlock_locked(
             csv_path = staged / f"{name}.csv"
             _decrypt(locked_file, aead, name, places[name], csv_path)
             _check_counts(locked_file, csv_path, rows, columns)
-    return {name: rows for name, (rows, _columns) in tables.items()}
+    return tables
 
 
 def _locked_info(kind: str, header: dict, tables: list[str]) -> bytes:

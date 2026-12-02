@@ -31,8 +31,10 @@ from tests.helpers import (
     SYNTH_ID,
     TEST_PROJECT,
     TEST_SET,
+    packed_tables,
     provenance,
     write_again,
+    write_locked_tables,
     write_selected,
 )
 from tests.helpers import SYNTH_FIELDS as FIELDS
@@ -2121,6 +2123,7 @@ SWEEP = [
 # ---------------------------------------------------------------------------
 
 MERGED = "merged into 12 rows"
+MERGE_PRIVATE_KEY = "merge.private_key.pprl"
 
 
 def scores_config(score: dict) -> dict:
@@ -2146,14 +2149,13 @@ def site_table(site: str, change: Callable[[pd.DataFrame], pd.DataFrame]) -> dic
 
 def _tables_without_scores(folder: Path) -> bytes:
     """Make file bytes for site_b's packed tables, without its scores table."""
-    original = _pprl_file.read(Path(folder) / "site_b.tables.pprl")
+    path = Path(folder) / "site_b.tables.pprl"
+    original = _pprl_file.read(path)
+    scores = packed_tables(path)["scores"]
     staged = Path(folder) / ".tables.pprl"
-    _pprl_file.write(
+    write_locked_tables(
         staged,
-        "tables",
-        {
-            "visits": original.members["scores"].rename(columns={"score": "visit"}),
-        },
+        {"visits": scores.rename(columns={"score": "visit"})},
         provenance=provenance("site_b"),
         inputs=original.header["inputs"],
     )
@@ -2168,17 +2170,17 @@ def _tables_of_another_link(folder: Path) -> bytes:
     They are written as pack writes them, with a linkage file from a run of
     pprl link on another hash file of site_a's.
     """
-    original = _pprl_file.read(Path(folder) / "site_b.tables.pprl")
+    path = Path(folder) / "site_b.tables.pprl"
+    original = _pprl_file.read(path)
     [linkage] = original.header["inputs"]
     hashes = [
         entry | {"id": OTHER_HASHES} if entry["site"] == "site_a" else entry
         for entry in linkage["inputs"]
     ]
     staged = Path(folder) / ".relinked.pprl"
-    _pprl_file.write(
+    write_locked_tables(
         staged,
-        "tables",
-        original.members,
+        packed_tables(path),
         provenance=provenance("site_b"),
         inputs=[linkage | {"inputs": hashes}],
     )
@@ -2273,6 +2275,13 @@ MERGE = [
         "has not received the key file (the coordinator has not sent it)",
         (msg.FILE_NOT_FOUND, "merge.keys.pprl"),
         files={"merge.keys.pprl": DROP},
+    ),
+    Case(
+        "merge",
+        "input-missing",
+        "has no private key (it was deleted)",
+        (msg.FILE_NOT_FOUND, MERGE_PRIVATE_KEY),
+        files={MERGE_PRIVATE_KEY: DROP},
     ),
     Case(
         "merge",

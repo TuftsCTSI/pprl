@@ -9,6 +9,8 @@ from typing import TYPE_CHECKING, ClassVar
 import numpy as np
 import pandas as pd
 import pytest
+from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 from pprl import _locking, _merge, _pprl_file
 from pprl import _messages as msg
@@ -32,7 +34,9 @@ from tests.helpers import (
     seeds,
     shows,
     strip_ansi,
+    write_agent_key_pair,
     write_key_file,
+    write_locked_tables,
 )
 
 if TYPE_CHECKING:
@@ -55,12 +59,13 @@ class MergeCase:
     and the recipient's merged dataset file is written in the folder output.
 
     Tables are given with study_ids. When the merge runs, each site's
-    tables are written into site_X.tables.pprl, as pprl pack writes them;
-    a site with no tables gets a file with none. Each study_id becomes a
-    person key (see ``person_key``), and each file names, as its input, a
-    linkage file of the case's one run of link (see ``lineage``). The merge
-    agent's key file, merge.keys.pprl, holds the public key of a key pair
-    made for the recipient in keys/. A file that already exists is kept.
+    tables are written into site_X.tables.pprl, locked to the merge agent's
+    public key, as pprl pack writes them; a site with no tables gets a file
+    with none. Each study_id becomes a person key (see ``person_key``), and
+    each file names, as its input, a linkage file of the case's one run of
+    link (see ``lineage``). The merge agent's key pair is in the folder, and
+    its key file, merge.keys.pprl, holds the public key of a key pair made
+    for the recipient in keys/. A file that already exists is kept.
     """
 
     def __init__(self, folder: Path, sites: Iterable[str] = SITES) -> None:
@@ -135,24 +140,28 @@ class MergeCase:
         sites: list[str] | None = None,
         output: str = "output",
         keys: str = file_name("keys", "merge"),
+        private_key: str = file_name("private_key", "merge"),
     ) -> int:
         """Merge with the rules in ``tables``, into the folder ``output``.
 
         The sites are in the order given, or the case's order by default.
-        The recipient's merged dataset file is written in the folder, locked
-        to the key in the key file named ``keys``. Return the exit code.
+        The sites' tables files are unlocked with the private key file named
+        ``private_key``. The recipient's merged dataset file is written in
+        the folder, locked to the key in the key file named ``keys``. Return
+        the exit code.
         """
         for site, members in self.tables.items():
             tables_file = self.folder / file_name("tables", site)
             if not tables_file.exists():
                 keyed = {name: self.keyed(site, rows) for name, rows in members.items()}
-                _pprl_file.write(
+                write_locked_tables(
                     tables_file,
-                    "tables",
                     keyed,
                     provenance=provenance(site),
                     inputs=[self.lineage(site)],
                 )
+        if not (self.folder / file_name("private_key", "merge")).exists():
+            write_agent_key_pair(self.folder, "merge")
         key_file = self.folder / file_name("keys", "merge")
         if not key_file.exists():
             write_key_file(key_file, recipient_key_pair(self.folder / "keys"))
@@ -162,6 +171,7 @@ class MergeCase:
             tables=tables,
             keys=keys,
             output=f"{output}/{file_name('merged')}",
+            private_key=private_key,
             provenance=provenance(),
             data_folder=self.folder,
             output_folder=self.folder,
@@ -1092,6 +1102,82 @@ class TestMergedFile:
         assert not (tmp_path / "output").exists()
 
 
+@pytest.mark.security
+class TestLockedTables:
+    """Merge unlocks each site's tables file with the merge agent's private key.
+
+    pprl pack locks each tables file to the merge agent's public key.
+    """
+
+    RULES: ClassVar = {
+        "scores": by_person({"score": ranked("take_highest", column="score")})
+    }
+
+    def _case(self, tmp_path: Path) -> MergeCase:
+        """Make a case of two sites, each with a scores table of one person."""
+        case = MergeCase(tmp_path).link(("1", "site_a", "p1"), ("1", "site_b", "p1"))
+        for site in SITES:
+            case.table("scores", site, study_id="p1", score="5")
+        return case
+
+    def _refused(
+        self,
+        case: MergeCase,
+        capsys: pytest.CaptureFixture[str],
+        says: Message,
+        private_key: str = file_name("private_key", "merge"),
+    ) -> str:
+        """Run the case's merge, and check that it is refused with ``says``.
+
+        The merge reads the private key file named ``private_key``. Nothing is
+        written, and no working file is left. Return the output.
+        """
+        assert case.run(self.RULES, private_key=private_key) == 1
+        captured = capsys.readouterr()
+        output = captured.out + captured.err
+        assert shows(says, output), output
+        assert not shows(msg.UNEXPECTED, output), output
+        assert not (case.folder / "output").exists()
+        assert not list(case.folder.glob(".tmp.*"))
+        return output
+
+    def test_merges(self, tmp_path: Path) -> None:
+        """Locked tables are merged, and no unlocked copy is left behind."""
+        case = self._case(tmp_path)
+        assert case.run(self.RULES) == 0
+        assert not list(tmp_path.glob(".tmp.*"))
+        assert case.output("scores")["score"].tolist() == ["5"]
+
+    def test_other_key(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A tables file locked to another public key is refused, and named."""
+        case = self._case(tmp_path)
+        other = X25519PrivateKey.generate().public_key()
+        write_locked_tables(
+            tmp_path / file_name("tables", "site_b"),
+            {"scores": case.keyed("site_b", pd.DataFrame({STUDY_ID: ["p1"]}))},
+            provenance=provenance("site_b"),
+            inputs=[case.lineage("site_b")],
+            merge_key=other.public_bytes(Encoding.Raw, PublicFormat.Raw).hex(),
+        )
+        output = self._refused(case, capsys, msg.TABLES_OTHER_KEY)
+        assert file_name("tables", "site_b") in output, output
+
+    def test_without_private_key(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Merge stops without the merge agent's private key, and names it."""
+        output = self._refused(
+            self._case(tmp_path),
+            capsys,
+            msg.FILE_NOT_FOUND,
+            private_key="other.private_key.pprl",
+        )
+        assert "other.private_key.pprl" in output, output
+        assert not shows(msg.TABLES_OTHER_KEY, output), output
+
+
 @pytest.mark.reliability
 class TestRuns:
     """Merge merges the sites' tables only if they come from one run of pprl link.
@@ -1117,9 +1203,8 @@ class TestRuns:
         """Tables packed with a linkage file from another run of link are refused."""
         case = MergeCase(tmp_path)
         other = {**case.hashes, "site_b": str(uuid.uuid4())}
-        _pprl_file.write(
+        write_locked_tables(
             tmp_path / file_name("tables", "site_b"),
-            "tables",
             {"scores": case.keyed("site_b", pd.DataFrame({STUDY_ID: ["1"]}))},
             provenance=provenance("site_b"),
             inputs=[case.lineage("site_b", other)],
@@ -1140,9 +1225,8 @@ class TestRuns:
         case = MergeCase(tmp_path)
         only = {"site_a": case.hashes["site_a"]}
         for site in SITES:
-            _pprl_file.write(
+            write_locked_tables(
                 tmp_path / file_name("tables", site),
-                "tables",
                 {"scores": case.keyed(site, pd.DataFrame({STUDY_ID: ["1"]}))},
                 provenance=provenance(site),
                 inputs=[case.lineage(site, only)],
