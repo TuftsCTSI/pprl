@@ -378,40 +378,50 @@ def _repaired(
     cleaned = df.copy()
     repairs = defaultdict(list)
     reasons = [[] for _ in range(len(df))]
-    positions = {label: i for i, label in enumerate(df.index)}
 
-    columns = [(id_column, None)]
-    columns += [(c, t) for c, t in types.items() if t in _REPAIRERS]
-    add_work(len(df) * (len(columns) + 1))
+    columns = [(c, t) for c, t in types.items() if t in _REPAIRERS]
+    add_work(len(df) * (len(columns) + 2))
+    # An id's only repair is removing the spaces around it.
+    ids = df[id_column].str.strip()
+    spaced = ids != df[id_column]
+    if spaced.any():
+        repairs[(id_column, "spaces")] = list(df.index[spaced])
+    cleaned[id_column] = ids
+    advance(len(df))
     for column, field_type in columns:
-        repair = _REPAIRERS.get(field_type, lambda v: (*_without_spaces(v), None))
+        repair = _REPAIRERS[field_type]
         values = []
-        for label, value in df[column].items():
+        for position, (label, value) in enumerate(df[column].items()):
             new_value, made, reason = repair(value)
             values.append(new_value)
             for kind in made:
                 repairs[(column, kind)].append(label)
             if reason:
-                reasons[positions[label]].append(
+                reasons[position].append(
                     msg.REASONS[reason](column=_wording.supplied(column))
                 )
         cleaned[column] = values
         advance(len(df))
 
-    ids = cleaned[id_column]
-    counts = ids[ids != ""].value_counts()
-    for label in df.index:
-        site_id = ids[label]
-        if site_id == "":
-            reason = msg.REASONS["id_empty"](column=id_column)
-            reasons[positions[label]].insert(0, reason)
-        elif counts[site_id] > 1:
-            reason = msg.REASONS["id_repeated"](column=id_column)
-            reasons[positions[label]].insert(0, reason)
-    for label in df.index[unidentifiable(cleaned, types)]:
-        reasons[positions[label]].append(msg.REASONS["no_identifiers"]())
+    # A reason about the id comes before every other reason of its row.
+    empty = ids == ""
+    repeated = ids.duplicated(keep=False) & ~empty
+    for found, reason in ((empty, "id_empty"), (repeated, "id_repeated")):
+        for position in _positions(found):
+            reasons[position].insert(0, msg.REASONS[reason](column=id_column))
+    for position in _positions(unidentifiable(cleaned, types)):
+        reasons[position].append(msg.REASONS["no_identifiers"]())
     advance(len(df))
     return cleaned, repairs, reasons
+
+
+def _positions(found: pd.Series) -> list[int]:
+    """List the positions of the rows that ``found`` marks True.
+
+    >>> _positions(pd.Series([False, True, True], index=[5, 9, 7]))
+    [1, 2]
+    """
+    return found.to_numpy().nonzero()[0].tolist()
 
 
 def _report(
