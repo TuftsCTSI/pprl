@@ -141,23 +141,21 @@ def precision_recall(
         >>> result["tp"], result["fp"], result["fn"]
         (1, 1, 1)
     """
-    tp = 0
-    fp = 0
-    for _, group in linkage_df.groupby("group_id"):
-        by_site = {}
-        for site, record_id in zip(
-            group["site"], group[column].astype(str), strict=True
-        ):
-            by_site.setdefault(site, set()).add(record_id)
+    rows = linkage_df[["group_id", "site"]].assign(
+        record_id=linkage_df[column].astype(str)
+    )
+    rows = rows.drop_duplicates()
 
-        sites = list(by_site.keys())
-        for i in range(len(sites)):
-            for j in range(i + 1, len(sites)):
-                ids_a = by_site[sites[i]]
-                ids_b = by_site[sites[j]]
-                matched = ids_a & ids_b
-                tp += len(matched)
-                fp += len(ids_a) * len(ids_b) - len(matched)
+    # An id that k sites hold in a group gives k(k-1)/2 true pairs.
+    sites_per_id = rows.groupby(["group_id", "record_id"]).size()
+    tp = int((sites_per_id * (sites_per_id - 1) // 2).sum())
+
+    # A group with n_s ids at site s, T in all, has (T² - Σ n_s²)/2
+    # cross-site pairs.
+    ids_per_site = rows.groupby(["group_id", "site"]).size()
+    ids_per_group = ids_per_site.groupby(level="group_id").sum()
+    pairs = int(((ids_per_group**2).sum() - (ids_per_site**2).sum()) // 2)
+    fp = pairs - tp
 
     fn = n - tp
     precision = tp / (tp + fp) if (tp + fp) > 0 else 1.0
