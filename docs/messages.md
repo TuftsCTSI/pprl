@@ -248,6 +248,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | `workers` should be a whole number of 1 or more, but is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Remove the line to use every processor, or give a number such as `workers: 4`.) |
 | More than one hash file comes from {sites}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
 | {name} has hashes (the hash column) that cannot be read. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
+| {name} has hashes of different lengths, which pprl hash never writes. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
 | {name} is not locked to the link agent's public key, as pprl hash locks it. | Ask the {site} participant for the hash file that pprl hash wrote to outbox/link/, sent over a secure channel. |
 | {name} is locked to the link agent's public key, so only pprl link can read its hashes. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
 | The hash files have different lengths: {details}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |

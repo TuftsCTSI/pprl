@@ -569,6 +569,42 @@ class TestReliability:
         ), "hash refuses an undeclared column"
         assert files_in(tmp_path) == before, "Nothing is written"
 
+    def test_hashes_of_uneven_length(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Link refuses a hash file whose hashes differ in length.
+
+        pprl hash never writes one. Link stops with a message, not a crash,
+        and writes nothing.
+        """
+        for site, bits in {"site_a": (64, 128), "site_b": (64, 64)}.items():
+            rows = pd.DataFrame(
+                {
+                    STUDY_ID: ["1", "2"],
+                    "hash": [serialize_bitarray(bitarray("1" * n)) for n in bits],
+                }
+            )
+            _pprl_file.write(
+                tmp_path / f"{site}.hashes.pprl",
+                "hashes",
+                {"hashes": rows},
+                provenance=provenance(site),
+            )
+        before = files_in(tmp_path)
+        capsys.readouterr()
+        rc = _link.link(
+            hashes=[f"{site}.hashes.pprl" for site in SITES],
+            threshold=0.9,
+            outputs=linkage_names(),
+            **call_kwargs(tmp_path),
+        )
+        assert rc == 1
+        shown = capsys.readouterr()
+        output = shown.out + shown.err
+        assert shows(msg.HASHES_UNEVEN, output), output
+        assert shows("site_a.hashes.pprl has hashes of different", output), output
+        assert files_in(tmp_path) == before, "Nothing is written"
+
     def test_outputs_together(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:

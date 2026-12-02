@@ -975,6 +975,10 @@ HASHES_UNREADABLE = Message(
     "{name} has hashes (the hash column) that cannot be read.",
     kind=ESCALATES,
 )
+HASHES_UNEVEN = Message(
+    "{name} has hashes of different lengths, which pprl hash never writes.",
+    kind=ESCALATES,
+)
 HASHES_NOT_LOCKED = Message(
     "{name} is not locked to the link agent's public key, as pprl hash locks it.",
     "Ask the {site} participant for the hash file that pprl hash wrote to "

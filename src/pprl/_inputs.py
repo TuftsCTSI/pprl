@@ -858,10 +858,8 @@ def check_hash_files(
 
     Check that there are at least 2 files, and that each is a complete hash
     file with rows (see check_pprl_input). Check that their sites differ and
-    that their hashes have the same length. Each file's first hash stands
-    for the whole file: hash writes all hashes at one length, and
-    check_pprl_input has confirmed the file is complete as hash wrote it.
-    With ``sites``, the i-th file must belong to the i-th site.
+    that every hash, in every file, has the same length, as pprl hash writes
+    them. With ``sites``, the i-th file must belong to the i-th site.
 
     If ``locked``, as in pprl link, each file must be locked, as pprl hash
     locks it, and is unlocked with the link agent's ``private_key`` file. If
@@ -960,8 +958,8 @@ def _check_hashes(
 ) -> None:
     """Read each file's hashes, and check that they all have the same length.
 
-    ``found`` comes from check_hash_files. A file whose hashes can't be read
-    is recorded as failed and set to None.
+    ``found`` comes from check_hash_files. A file whose hashes can't be read,
+    or differ in length, is recorded as failed and set to None.
     """
     bit_lengths = []
     for i, record in enumerate(found):
@@ -971,6 +969,10 @@ def _check_hashes(
             record.hashes = list(map(deserialize_bitarray, record.rows["hash"]))
         except ValueError:
             ctx.fail(Label.HASH_VALUES(n=i + 1), msg.HASHES_UNREADABLE(name=hashes[i]))
+            found[i] = None
+            continue
+        if len(set(map(len, record.hashes))) > 1:
+            ctx.fail(Label.HASH_VALUES(n=i + 1), msg.HASHES_UNEVEN(name=hashes[i]))
             found[i] = None
             continue
         bit_lengths.append((i, len(record.hashes[0])))
