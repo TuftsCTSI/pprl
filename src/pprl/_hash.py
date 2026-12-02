@@ -5,7 +5,7 @@ input files from ``data_folder`` and writes output to ``output_folder``.
 The CLI passes the workspace for both.
 """
 
-from itertools import islice, repeat
+from itertools import repeat
 from typing import TYPE_CHECKING
 
 from clkhash.clk import hash_chunk
@@ -100,7 +100,9 @@ def _hash_rows(
     ``record_salt_values``).
     """
     validate_header(schema.fields, ["", *rows.columns])
-    order, chunks, keys = [], [], []
+    # clkhash uses each chunk's offset only to number rows in its messages. A
+    # chunk's offset is the place in ``rows`` of its first record.
+    order, chunks, keys, offsets = [], [], [], []
     for salt, (places, salted) in _salted_records(rows, schema, record_salt).items():
         salted_keys = generate_key_lists(
             secret,
@@ -112,11 +114,10 @@ def _hash_rows(
             hash_algo=schema.kdf_hash,
         )
         order.extend(places)
-        records = iter(salted)
-        while chunk := list(islice(records, chunk_rows)):
-            chunks.append(chunk)
+        for start in range(0, len(salted), chunk_rows):
+            chunks.append(salted[start : start + chunk_rows])
             keys.append(salted_keys)
-    offsets = [i * chunk_rows for i in range(len(chunks))]
+            offsets.append(places[start])
     arguments = (chunks, keys, repeat(schema), repeat(True), offsets)  # noqa: FBT003 (a pool maps them)
     workers = min(workers or _system.cpus(), len(chunks))
     # zip is not strict here: the repeat() iterators never end, so the chunks
