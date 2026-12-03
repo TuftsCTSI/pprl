@@ -65,6 +65,7 @@ from tests.helpers import (
     groups_of,
     hash_both_sites,
     linkage_names,
+    linked_records,
     log_of,
     make_workspace,
     members,
@@ -156,7 +157,7 @@ def _run_case(folder: Path, case: str) -> tuple[Path, list[str], pd.DataFrame]:
     ground truth.
 
     Return the dataset folder, the hash file names and the records that link
-    (see _link.linked_records).
+    (see linked_records).
     """
     shutil.copy(CONFIG_DIR / f"synth_{case}.yml", folder)
     rc = synthesize(f"synth_{case}.yml", **call_kwargs(folder))
@@ -189,7 +190,7 @@ def _run_case(folder: Path, case: str) -> tuple[Path, list[str], pd.DataFrame]:
         **call_kwargs(folder),
     )
     assert rc == 0, f"{case}: link returned {rc}"
-    linked = _link.linked_records([_pprl_file.read(folder / o) for o in outputs])
+    linked = linked_records([_pprl_file.read(folder / o) for o in outputs])
     return folder / f"synth_{case}", hashes, linked
 
 

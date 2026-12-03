@@ -483,15 +483,28 @@ def linkage_names(sites: Sequence[str] = SITES) -> list[str]:
     return [file_name("linkage", site) for site in sites]
 
 
+def linked_records(linkage_files: list[PprlFile]) -> pd.DataFrame:
+    """Join the sites' linkage files into the records that link, by group.
+
+    Return one row for each record whose group holds records at two or more
+    of the files' sites, with the columns group_id, site and study_id. A
+    test judges a linkage by these rows.
+    """
+    return _link._linked(
+        [linkage_file.members[Member.LINKAGE] for linkage_file in linkage_files],
+        [linkage_file.header["site"] for linkage_file in linkage_files],
+    )
+
+
 def linked_groups(folder: Path, sites: Sequence[str] = SITES) -> pd.DataFrame:
     """Read the records that link, from each of ``sites``' linkage files in ``folder``.
 
     There is a row for each record whose group holds records at two or more
     sites, with the columns group_id, site and study_id (see
-    _link.linked_records).
+    linked_records).
     """
     files = [_pprl_file.read(Path(folder) / name) for name in linkage_names(sites)]
-    return _link.linked_records(files)
+    return linked_records(files)
 
 
 def groups_of(folder: Path, sites: Sequence[str] = SITES) -> list:

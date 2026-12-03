@@ -706,23 +706,11 @@ def _linkage_rows(hash_files: list[HashFile], groups: list) -> list[pd.DataFrame
     ]
 
 
-def linked_records(linkage_files: list[_pprl_file.PprlFile]) -> pd.DataFrame:
-    """Join the sites' linkage files into the records that link, by group.
-
-    Return one row for each record whose group holds records at two or more
-    of the files' sites, with the columns group_id, site and study_id. A
-    test judges a linkage by these rows.
-    """
-    return _linked(
-        [linkage_file.members[Member.LINKAGE] for linkage_file in linkage_files],
-        [linkage_file.header["site"] for linkage_file in linkage_files],
-    )
-
-
 def _linked(linkages: list[pd.DataFrame], sites: list[str]) -> pd.DataFrame:
     """Join each of ``sites``' ``linkages`` rows into the records that link.
 
-    See linked_records.
+    Return one row for each record whose group holds records at two or more
+    of the sites, with the columns group_id, site and study_id.
     """
     frames = [
         rows.assign(site=site) for rows, site in zip(linkages, sites, strict=True)
@@ -747,8 +735,8 @@ def linked_at(
     """Link the checked ``hash_files`` at each of ``thresholds``, as a sweep does.
 
     Compare the records once, then group them at each threshold. Return, for
-    each threshold in order, the records that link, as linked_records gives
-    them for the linkage files that link would write at that threshold.
+    each threshold in order, the records that link, as _linked gives them
+    for the linkage files that link would write at that threshold.
     Nothing is written.
     """
     sites = [hash_file.site for hash_file in hash_files]

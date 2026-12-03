@@ -41,6 +41,7 @@ from tests.helpers import (
     SYNTH_ID,
     SYNTH_SECRET,
     call_kwargs,
+    linked_records,
     log_of,
     make_workspace,
     members,
@@ -272,7 +273,7 @@ class TestSecurity:
                 **call_kwargs(tmp_path),
             )
         assert rc == 0
-        linked = _link.linked_records(
+        linked = linked_records(
             [_pprl_file.read(tmp_path / f"{s}.linkage.pprl") for s in ("x", "y")]
         )
         assert len(linked) == 0

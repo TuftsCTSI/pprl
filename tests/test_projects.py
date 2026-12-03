@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 import pandas as pd
 import pytest
 
-from pprl import _bundle, _link, _pprl_file
+from pprl import _bundle, _pprl_file
 from pprl import _messages as msg
 from pprl._commands import COMMANDS as ROLE_COMMANDS
 from pprl._io import read_csv_frame, read_text
@@ -28,6 +28,7 @@ from tests.helpers import (
     MERGE_TABLES,
     RECEIPT_GLOB,
     files_in,
+    linked_records,
     log_of,
     run_in,
     shows,
@@ -168,7 +169,7 @@ def _linked_truly(project: Project, agent: Path) -> None:
             person_of[site][study_id]
             for site, study_id in zip(group["site"], group["study_id"], strict=True)
         ]
-        for _, group in _link.linked_records(list(files.values())).groupby("group_id")
+        for _, group in linked_records(list(files.values())).groupby("group_id")
     ]
     assert len(groups) == AT_EVERY_SITE, "The people at every site, and only they, link"
     assert all(len(group) == len(SITES) for group in groups), "One record a site"
