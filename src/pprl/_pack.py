@@ -66,6 +66,7 @@ from ._shared import GROUP_ID, PERSON_KEY, STUDY_ID, Member, Role, present
 from ._ui import (
     ValidationContext,
     advance,
+    fact,
     finish_progress,
     ok_user,
     step,
@@ -215,11 +216,19 @@ def pack(
             stoppable("pack", size)
             step(msg.STEP_REPLACING_IDS, size)
             key_of = _person_keys(mapping, id_column, group_of, secret, provenance)
+            patients = key_of.nunique()
             packed = _bucketed(
                 ctx, tables, selected_file, key_of, id_column, working=working
             )
             step(msg.STEP_CHECKING_TABLES, sum(len(t.buckets) for t in packed.values()))
-            _check_rules(ctx, packed, selected_file)
+            with_rows = _check_rules(ctx, packed, selected_file, id_column)
+            fact(
+                "packed",
+                {
+                    name: {"with_rows": found, "without_rows": patients - found}
+                    for name, found in with_rows.items()
+                },
+            )
         if ctx.conclude():
             return 1
         # These are None only after a failure, which conclude has reported.
@@ -433,24 +442,30 @@ def _check_rules(
     ctx: ValidationContext,
     packed: dict[str, _Table],
     selected_file: PprlFile,
-) -> None:
+    id_column: str,
+) -> dict[str, int]:
     """Check that every row of every ``packed`` table meets the project's rules.
 
     Select should have written only such rows. Check one bucket at a time,
     every table's in turn. A table that rules look in has its bucket read
     once, both for those rules and for its own check. Record a failure in
     ``ctx`` for each table with a row that does not pass.
+
+    Return how many patients each table has rows for: its person keys in
+    ``id_column``. A person key's rows are all in one bucket, in every table.
     """
     buckets = {name: table.buckets for name, table in packed.items()}
     looked = looked_in({name: table.settings for name, table in packed.items()})
-    bad = dict.fromkeys(packed, 0)
+    bad, with_rows = dict.fromkeys(packed, 0), dict.fromkeys(packed, 0)
     # Every table has the same number of buckets (see _bucketed).
     count = max((len(b) for b in buckets.values()), default=0)
     for b in range(count):
         rows = bucket_rows(buckets, b, looked)
         keys = keys_from(rows)
         for name, table in packed.items():
-            bad[name] += violations(table.settings, rows(name), keys)
+            found = rows(name)
+            bad[name] += violations(table.settings, found, keys)
+            with_rows[name] += found[id_column].nunique()
             advance()
     for name, count_bad in bad.items():
         if count_bad:
@@ -460,6 +475,7 @@ def _check_rules(
                     count=count_bad, table=name, name=display_name(selected_file.path)
                 ),
             )
+    return with_rows
 
 
 def _sorted(table: _Table, spool: Path, id_column: str) -> Spooled:

@@ -256,6 +256,7 @@ def _counted_in_receipts(folder: Path, people: int) -> None:
 
     ``people`` is how many people the recipient's merged dataset holds.
     """
+    with_rows, hashed = {}, 0
     for site in SITES:
         facts = _receipt_facts(folder, site)
         assert {"select", "clean", "hash", "pack"} <= set(facts), facts
@@ -264,13 +265,35 @@ def _counted_in_receipts(folder: Path, people: int) -> None:
         assert clean["kept"] + clean["set_aside"] == clean["patients"], clean
         assert facts["hash"]["records"] == clean["kept"], "Every kept row is hashed"
         assert facts["hash"]["steps"], "Each step's time"
+        hashed += facts["hash"]["records"]
+        packed = facts["pack"]["packed"]
+        assert set(packed) == set(MERGE_TABLES), packed
+        for counts in packed.values():
+            assert counts["with_rows"] + counts["without_rows"] == clean["kept"]
+        with_rows[site] = packed["scores"]["with_rows"]
     linkage = _receipt_facts(folder, "link")["link"]["linkage"]
     assert len(linkage["pairs"]) == len(SITES) * (len(SITES) - 1) // 2, linkage
     assert sum(linkage["best"]) > 0, linkage
-    merged = _receipt_facts(folder, "merge")["merge"]["merge"]
+    linked = {int(n): count for n, count in linkage["groups_by_sites"].items()}
+    assert set(linked) == set(range(1, len(SITES) + 1)), linked
+    assert sum(n * count for n, count in linked.items()) == hashed, linked
+    assert linked[len(SITES)] > 0, "People at every site link at every site"
+    merge_facts = _receipt_facts(folder, "merge")["merge"]
+    merged = merge_facts["merge"]
     assert set(merged) == set(MERGE_TABLES), merged
     for parts in merged.values():
-        assert all(p["rows_out"] <= p["rows_in"] for p in parts), parts
+        for part in parts:
+            assert part["rows_out"] <= part["rows_in"], part
+            assert part["rows_in"] == sum(part["rows_by_site"].values()), part
+            assert part["several_sites"] <= part["people"], part
+            assert part["people"] <= sum(part["people_by_site"].values()), part
+    # The project merges one table, so its counts are the merged dataset's.
+    [scores] = merged["scores"]
+    assert scores["people_by_site"] == with_rows, "Merge has the people pack wrote"
+    by_sites = {int(n): count for n, count in merge_facts["people_by_sites"].items()}
+    assert sum(by_sites.values()) == scores["people"] == people, by_sites
+    assert sum(n * count for n, count in by_sites.items()) == sum(with_rows.values())
+    assert sum(by_sites.values()) - by_sites[1] == scores["several_sites"], by_sites
     tables = _receipt_facts(folder, "recipient")["unpack"]["tables"]
     assert tables["scores"] == people, tables
     ran = [

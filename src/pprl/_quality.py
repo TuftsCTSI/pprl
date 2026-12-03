@@ -28,6 +28,8 @@ those that fewer than RARE_COMBINATION linked groups have records at (see
 ``rare_combinations``). Whoever sees which sites each person key has rows
 from could tie a person key to a group at a rare combination, so the
 summary says how many there are. They are not findings, and stop nothing.
+It also counts the patients at each number of sites (see
+``groups_by_sites``).
 
 Before comparing anything, link stops if two sites hashed with different
 secrets (see ``bit_correlations``).
@@ -208,6 +210,26 @@ def rare_combinations(linked: list[set[int]]) -> dict:
     return {"combinations": len(rare), "groups": sum(rare)}
 
 
+def groups_by_sites(linked: list[set[int]], sizes: list[int]) -> dict:
+    """Count the patients that link found at each number of sites.
+
+    ``linked`` gives each group's datasets (see ``datasets_in``), and
+    ``sizes`` each dataset's records. Each group is one patient, and so is
+    each record in no group. A group holds at most one record from each
+    site. Return the count for each number of sites, from 1 to every site,
+    keyed by that number as text.
+
+    >>> groups_by_sites([{0, 2}, {1, 2}, {0, 1, 2}], [3, 3, 3])
+    {'1': 2, '2': 2, '3': 1}
+    """
+    found = np.bincount(
+        np.fromiter(map(len, linked), np.int64, len(linked)),
+        minlength=len(sizes) + 1,
+    )
+    found[1] = sum(sizes) - sum(map(len, linked))
+    return {str(count): int(found[count]) for count in range(1, len(sizes) + 1)}
+
+
 def group_strengths(pairs: tuple, groups: list, sizes: list[int]) -> tuple:
     """Find each group's strength, which is the score of its weakest pair.
 
@@ -374,6 +396,7 @@ def summary(
         "expected_overlap": expected_overlap,
         "pairs": found,
         "rare_combinations": rare_combinations(linked),
+        "groups_by_sites": groups_by_sites(linked, sizes),
         "best": np.sum(
             [histogram(scores_at) for _, scores_at, _ in best.values()], axis=0
         ).tolist(),

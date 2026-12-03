@@ -27,6 +27,7 @@ from dataclasses import dataclass, field
 from graphlib import CycleError, TopologicalSorter
 from typing import TYPE_CHECKING, Any, override
 
+import numpy as np
 import pandas as pd
 
 from . import _locking, _pprl_file, _wording
@@ -177,7 +178,7 @@ def merge(
 
         note_user(msg.MERGE_SITE_ORDER(sites=_wording.listed(sites)))
         try:
-            reports, compressed = _merged_tables(
+            reports, compressed, by_sites = _merged_tables(
                 tables, scanned, sources, sites, working
             )
         except _InconsistentError as problem:
@@ -195,6 +196,7 @@ def merge(
         )
     finish_progress()
     _report_merged(reports, output)
+    fact("people_by_sites", by_sites)
     return 0
 
 
@@ -314,15 +316,18 @@ def _merged_tables(
     sources: _Sources,
     sites: list[str],
     working: Path,
-) -> tuple[dict, dict[str, Compressed]]:
+) -> tuple[dict, dict[str, Compressed], dict]:
     """Merge every table, then compress it, in the working folder ``working``.
 
     Merge one bucket of people at a time (see _merge_in_buckets), into a CSV
     file that is deleted once it is compressed. Raise _InconsistentError if
     a table fails its check. Return what merging did and each compressed
-    table, each keyed by table name.
+    table, each keyed by table name, and how many people have rows from
+    each number of sites, in any table (see _people_by_sites).
     """
     reports, compressed = {}, {}
+    # Whether each person, by new id, has rows from each site, in any table.
+    held = np.zeros((len(sources.person_ids) + 1, len(sites)), dtype=bool)
     # Each row counts twice: once as it goes into a bucket, and once as its
     # bucket is merged.
     step(msg.STEP_MERGING, 2 * sum(table.facts.rows for table in scanned.values()))
@@ -337,10 +342,25 @@ def _merged_tables(
             sites,
             working=working,
             output=merged / f"{name}.csv",
+            held=held,
         )
         compressed[name] = _locking.compress(table, merged / f"{name}.csv.z")
         table.path.unlink()
-    return reports, compressed
+    return reports, compressed, _people_by_sites(held[1:])
+
+
+def _people_by_sites(held: np.ndarray) -> dict:
+    """Count the people with rows from each number of sites, from 1 to every site.
+
+    ``held`` has a row for each person and a column for each site, true
+    where the site has rows for the person. Keys are the numbers as text.
+
+    >>> _people_by_sites(np.array([[1, 0, 0], [1, 1, 0], [0, 1, 1]], dtype=bool))
+    {'1': 1, '2': 2, '3': 0}
+    """
+    sites = held.shape[1]
+    found = np.bincount(held.sum(axis=1), minlength=sites + 1)
+    return {str(count): int(found[count]) for count in range(1, sites + 1)}
 
 
 def _report_merged(reports: dict, written: str) -> None:
@@ -534,10 +554,12 @@ def _merge_in_buckets(
     *,
     working: Path,
     output: Path,
+    held: np.ndarray,
 ) -> tuple[dict[str | None, PartCounts], Spooled]:
     """Merge a table into the CSV file ``output``, one bucket of people at a time.
 
-    Return what merging did (see merge_table) and the table written.
+    Return what merging did (see merge_table) and the table written. Mark,
+    in ``held``, each site that has rows for each person (see _merged_tables).
 
     Every site's rows are written into buckets in ``working``. Each bucket
     covers a range of new person ids, so all of a person's rows land in one
@@ -555,12 +577,16 @@ def _merge_in_buckets(
     stored = [c for c in scanned.columns if c != id_column] + [GROUP_COLUMN]
     buckets = Buckets(working, table_name, count, stored)
     people = len(sources.person_ids)
+    site_of = {site: place for place, site in enumerate(sites)}
     for chunk in sources.chunks(table_name):
         ids = sources.people(chunk).map(sources.person_ids)
         rows = chunk.reindex(columns=stored[:-1]).assign(
             **{GROUP_COLUMN: ids.to_numpy()}
         )
-        buckets.append(rows, (ids.astype(int) - 1) * count // people)
+        numbers = ids.astype(int)
+        at_site = chunk[SITE_COLUMN].map(site_of).to_numpy(dtype=np.int64)
+        held[numbers.to_numpy(), at_site] = True
+        buckets.append(rows, (numbers - 1) * count // people)
         advance(len(chunk))
 
     report = {}
@@ -680,6 +706,10 @@ def _part_facts(part: PartCounts) -> dict:
     return {
         "rows_in": part.rows_in,
         "rows_out": part.rows_out,
+        "rows_by_site": part.rows_by_site,
+        "people": part.people,
+        "people_by_site": part.people_by_site,
+        "several_sites": part.several_sites,
         "columns": {
             column: {
                 "conflicts": counts.conflicts,
@@ -1207,12 +1237,22 @@ class ColumnCounts:
 class PartCounts:
     """What merging one table, or one partition of it, did.
 
-    It holds the rows read and written, and each column's counts.
+    It holds the rows read and written, and each column's counts. It also
+    holds each site's rows (``rows_by_site``), the people with rows
+    (``people``), each site's people with rows (``people_by_site``), and
+    the people with rows from two or more sites (``several_sites``).
+
+    The counts of people add up across buckets, which hold different
+    people, but not across partitions, which may hold the same people.
     """
 
     rows_in: int = 0
     rows_out: int = 0
     columns: dict = field(default_factory=dict)
+    rows_by_site: dict = field(default_factory=dict)
+    people: int = 0
+    people_by_site: dict = field(default_factory=dict)
+    several_sites: int = 0
 
     def add(self, other: PartCounts) -> None:
         """Add the counts from ``other``.
@@ -1223,6 +1263,14 @@ class PartCounts:
         self.rows_out += other.rows_out
         for column, counts in other.columns.items():
             self.columns.setdefault(column, ColumnCounts(counts.lead)).add(counts)
+        for mine, theirs in (
+            (self.rows_by_site, other.rows_by_site),
+            (self.people_by_site, other.people_by_site),
+        ):
+            for site, count in theirs.items():
+                mine[site] = mine.get(site, 0) + count
+        self.people += other.people
+        self.several_sites += other.several_sites
 
 
 def _criterion(
@@ -1272,6 +1320,25 @@ def _counted(
                 ColumnCounts(None, decided={_criterion(position, criteria): count})
             )
     return counts
+
+
+def _site_counts(df: pd.DataFrame, site_order: list[str]) -> PartCounts:
+    """Count the rows in ``df`` and the people they belong to, site by site.
+
+    ``df`` holds every site's rows, with GROUP_COLUMN and SITE_COLUMN. Every
+    site in ``site_order`` is counted, even one with no rows.
+    """
+    rows = df[SITE_COLUMN].value_counts()
+    held = df[[GROUP_COLUMN, SITE_COLUMN]].drop_duplicates()
+    people = held[SITE_COLUMN].value_counts()
+    sites_each = held[GROUP_COLUMN].value_counts()
+    return PartCounts(
+        rows_in=len(df),
+        rows_by_site={site: int(rows.get(site, 0)) for site in site_order},
+        people=len(sites_each),
+        people_by_site={site: int(people.get(site, 0)) for site in site_order},
+        several_sites=int((sites_each > 1).sum()),
+    )
 
 
 def merge_table(
@@ -1341,7 +1408,8 @@ def _merge_simple_table(
     group_cols = [GROUP_COLUMN if c == id_column else c for c in primary_key]
     groups = df.groupby(group_cols, sort=False).ngroup()
     result = df.loc[~groups.duplicated(), group_cols].reset_index(drop=True)
-    counts = PartCounts(rows_in=len(df), rows_out=len(result), columns={})
+    counts = _site_counts(df, site_order)
+    counts.rows_out = len(result)
 
     for lead, rule in _lead_rules(column_config).items():
         winners, decided = _winners(df, groups, lead, rule["criteria"], site_order)

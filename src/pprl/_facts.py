@@ -80,16 +80,33 @@ DEFINED = {
     # pprl hash
     "records": "the records hashed",
     # pprl link
-    "linkage": "the linkage summary's figures, without its wording",
+    "linkage": (
+        "the linkage summary's figures, without its wording, and the "
+        "patients at each number of sites (groups_by_sites: each group, and "
+        "each record in no group, is one patient)"
+    ),
+    # pprl pack
+    "packed": (
+        "for each table, the site's patients with rows (with_rows) and with "
+        "none (without_rows); together they are clean's kept rows"
+    ),
     # pprl merge
     "merge": (
         "for each table, each partition (null for the whole table): its rows "
-        "from the sites (rows_in), its merged rows (rows_out), and for each "
+        "from the sites (rows_in), each site's rows (rows_by_site), its "
+        "merged rows (rows_out), the people with rows (people), each site's "
+        "people with rows (people_by_site), the people with rows from two "
+        "or more sites (several_sites), and for each "
         "column, the merged rows whose sites differed (conflicts), the sites' "
         "values not kept (changed), the merged rows with no value (empty), "
         "and what decided the conflicts (decided: each strategy, the column "
         "it ranks by or null, and its count; the strategy 'sites' is the "
         "order of the sites)"
+    ),
+    "people_by_sites": (
+        "the people in the merged dataset with rows from each number of "
+        "sites, in any table; a patient that link found at several sites "
+        "counts at fewer if a site has no rows for them"
     ),
     # pprl unpack
     "tables": "the rows of each table that pprl unpack wrote",
