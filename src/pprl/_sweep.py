@@ -568,10 +568,7 @@ def _density_columns(hash_files: list[HashFile]) -> dict:
 
     The density covers all of the entry's files together.
     """
-    combined_hashes = pd.concat(
-        [hash_file.rows for hash_file in hash_files], ignore_index=True
-    )
-    density = density_stats(combined_hashes)
+    density = density_stats([h for hash_file in hash_files for h in hash_file.hashes])
     return {
         "density_mean": density["density_mean"],
         "density_min": density["density_min"],

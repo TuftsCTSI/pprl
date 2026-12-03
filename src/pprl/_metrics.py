@@ -4,9 +4,14 @@ These are plain numeric computations on hash and linkage DataFrames. The
 module imports nothing from pprl, so any module can use it.
 """
 
+from typing import TYPE_CHECKING
+
 import numpy as np
 import pandas as pd
 from clkhash.serialization import deserialize_bitarray
+
+if TYPE_CHECKING:
+    from bitarray import bitarray
 
 
 def hash_bits(encoded: str) -> int:
@@ -20,8 +25,8 @@ def hash_bits(encoded: str) -> int:
     return len(deserialize_bitarray(encoded))
 
 
-def density_stats(hash_df: pd.DataFrame) -> dict[str, float]:
-    """Compute Bloom filter density statistics from a hash DataFrame.
+def density_stats(hashes: list[bitarray]) -> dict[str, float]:
+    """Compute Bloom filter density statistics from hashes.
 
     Density is the proportion of bits set to 1 in each hash.
     Filters that are too sparse expose individual bigram contributions
@@ -30,8 +35,8 @@ def density_stats(hash_df: pd.DataFrame) -> dict[str, float]:
 
     Parameters
     ----------
-    hash_df : DataFrame
-        Hash output with a 'hash' column containing serialized bitarrays.
+    hashes : list of bitarray
+        Hashes of the same length.
 
     Returns
     -------
@@ -39,28 +44,20 @@ def density_stats(hash_df: pd.DataFrame) -> dict[str, float]:
 
     Examples
     --------
-        >>> import pandas as pd
-        >>> from clkhash.serialization import serialize_bitarray
         >>> from bitarray import bitarray
-        >>> ba = bitarray('10101010')
-        >>> df = pd.DataFrame({'hash': [serialize_bitarray(ba)]})
-        >>> result = density_stats(df)
+        >>> result = density_stats([bitarray('10101010'), bitarray('11111111')])
         >>> result['density_mean']
-        0.5
+        0.75
         >>> result['density_min']
         0.5
         >>> result['density_max']
-        0.5
+        1.0
     """
-    hashes = hash_df["hash"]
     if len(hashes) == 0:
         return {"density_mean": 0.0, "density_min": 0.0, "density_max": 0.0}
 
-    n_bits = hash_bits(hashes.iloc[0])
-    densities = (
-        np.array([deserialize_bitarray(s).count(1) for s in hashes], dtype=np.float64)
-        / n_bits
-    )
+    set_bits = np.fromiter((h.count() for h in hashes), np.float64, len(hashes))
+    densities = set_bits / len(hashes[0])
 
     return {
         "density_mean": float(densities.mean()),
