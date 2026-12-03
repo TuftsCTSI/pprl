@@ -491,7 +491,9 @@ def _install() -> str:
     if not isinstance(method, dict):  # None if it could not be found
         return msg.INFO_UNKNOWN
     kind = msg.INSTALL_KINDS[method["kind"]](**method)
-    source = msg.INSTALL_SOURCES[method["source"]](**{"wheel": "", "host": ""} | method)
+    source = msg.INSTALL_SOURCES[method["source"]](
+        **{"wheel": "", "host": "", "commit": ""} | method
+    )
     return f"{kind}, {source}"
 
 
@@ -525,13 +527,17 @@ def _run_info() -> tuple[str, ...]:
 def _data_line(facts: dict, started: float, exit_code: int) -> str:
     """Write the [INFO] data line that ends every run (see _facts).
 
-    To what the command recorded, it adds the exit code, how long the run
-    took, and its peak memory.
+    To what the command recorded, it adds which pprl ran, the versions of its
+    packages, the exit code, how long the run took, and its peak memory.
     """
     peak = _safely(_system.peak_memory)
     return _facts.line(
         facts
         | {
+            "release": RELEASE,
+            "install": _safely(_system.install_method),
+            "code": _safely(_system.code_fingerprint),
+            "packages": _safely(_system.packages),
             "exit_code": exit_code,
             "seconds": round(time.perf_counter() - started, 2),
             "peak_memory": peak if isinstance(peak, int) else None,

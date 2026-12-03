@@ -13,12 +13,14 @@ import io
 import os
 import platform
 import re
+import shutil
 import signal
 import struct
 import sys
 import warnings
 import zlib
 from importlib.metadata import version
+from pathlib import Path
 from typing import TYPE_CHECKING, Never, override
 
 import pandas as pd
@@ -48,7 +50,6 @@ from tests.test_usability import style_problems
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
-    from pathlib import Path
     from typing import TextIO
 
     from pprl._workspace import Marker
@@ -997,7 +998,13 @@ class TestDiagnostics:
             reason = "no such call on this computer"
             raise OSError(reason)
 
-        for name in ("install_method", "packages", "total_memory", "peak_memory"):
+        for name in (
+            "install_method",
+            "code_fingerprint",
+            "packages",
+            "total_memory",
+            "peak_memory",
+        ):
             monkeypatch.setattr(_system, name, broken)
         _hash_workspace(tmp_path)
         rc, output = run_in(tmp_path, ["hash"])
@@ -1006,7 +1013,8 @@ class TestDiagnostics:
         assert "installed: unknown" in info_lines, info_lines
         facts = log_facts(tmp_path)[-1]
         assert facts is not None
-        assert facts["peak_memory"] is None, facts
+        for key in ("install", "code", "packages", "peak_memory"):
+            assert facts[key] is None, facts
 
     @pytest.mark.skipif(sys.platform != "linux", reason="/proc is Linux's")
     def test_peak_memory_own(self) -> None:
@@ -1080,6 +1088,16 @@ class TestInstallMethod:
                 "other",
                 "remote wheel",
             ),
+            (
+                False,
+                {
+                    "INSTALLER": "pip",
+                    "direct_url.json": '{"url": "https://github.com/TuftsCTSI/pprl", '
+                    '"vcs_info": {"vcs": "git", "commit_id": "0123abc"}}',
+                },
+                "pip",
+                "git",
+            ),
             (False, {}, "unknown", "index"),
         ],
     )
@@ -1095,3 +1113,57 @@ class TestInstallMethod:
         method = _system.install_method(tmp_path, _Installed(**files))
         assert (method["kind"], method["source"]) == (kind, source), method
         assert "jdoe" not in repr(method), "No path on the computer"
+
+    @pytest.mark.parametrize(
+        ("archive", "sha256"),
+        [
+            ('{"hashes": {"sha256": "ab12"}}', "ab12"),
+            ('{"hash": "sha256=ab12"}', "ab12"),
+            ("{}", None),
+        ],
+    )
+    def test_wheel_hash(self, tmp_path: Path, archive: str, sha256: str | None) -> None:
+        """A wheel's SHA-256 is recorded when its installer recorded it."""
+        direct = (
+            '{"url": "https://github.com/TuftsCTSI/pprl/releases/download/v3.0.0/'
+            f'pprl-3.0.0-py3-none-any.whl", "archive_info": {archive}}}'
+        )
+        files = {"INSTALLER": "uv", "direct_url.json": direct}
+        method = _system.install_method(tmp_path, _Installed(**files))
+        assert method["sha256"] == sha256, method
+
+    def test_git_commit(self, tmp_path: Path) -> None:
+        """A git install records its commit, which the log shows."""
+        files = {
+            "INSTALLER": "uv",
+            "direct_url.json": '{"url": "https://github.com/TuftsCTSI/pprl", '
+            '"vcs_info": {"vcs": "git", "commit_id": "0123abc"}}',
+        }
+        method = _system.install_method(tmp_path, _Installed(**files))
+        assert method["commit"] == "0123abc", method
+        shown = msg.INSTALL_SOURCES[method["source"]](**method)
+        assert "0123abc" in shown, shown
+
+
+class TestCodeFingerprint:
+    """The fingerprint of pprl's code, which says exactly which code ran."""
+
+    def test_same_code_same_fingerprint(self, tmp_path: Path) -> None:
+        """A copy of pprl's files has its fingerprint; any change gives another.
+
+        Compiled files in __pycache__ are left out.
+        """
+        package = Path(_system.__file__).parent
+        copy = tmp_path / "pprl"
+        shutil.copytree(package, copy, ignore=shutil.ignore_patterns("__pycache__"))
+        fingerprint = _system.code_fingerprint()
+        assert _system.code_fingerprint(copy) == fingerprint
+        cache = copy / "__pycache__"
+        cache.mkdir()
+        write_text(cache / "extra.pyc", "compiled")
+        assert _system.code_fingerprint(copy) == fingerprint
+        source = copy / "_system.py"
+        write_text(source, read_text(source) + "\n", replace=True)
+        assert _system.code_fingerprint(copy) != fingerprint
+        source.unlink()
+        assert _system.code_fingerprint(copy) != fingerprint

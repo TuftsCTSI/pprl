@@ -15,12 +15,12 @@ from typing import TYPE_CHECKING
 import pandas as pd
 import pytest
 
-from pprl import _bundle, _facts, _pprl_file, _wording
+from pprl import _bundle, _facts, _pprl_file, _system, _wording
 from pprl import _messages as msg
 from pprl._commands import COMMANDS as ROLE_COMMANDS
 from pprl._io import read_csv_frame, read_text
 from pprl._merge import column_rules, merged_columns
-from pprl._shared import Member
+from pprl._shared import RELEASE, Member
 from pprl._ui import logged_runs
 from pprl._workspace import read as read_workspace
 from tests import project_flow as steps
@@ -273,6 +273,15 @@ def _counted_in_receipts(folder: Path, people: int) -> None:
         assert all(p["rows_out"] <= p["rows_in"] for p in parts), parts
     tables = _receipt_facts(folder, "recipient")["unpack"]["tables"]
     assert tables["scores"] == people, tables
+    ran = [
+        facts
+        for role in (*SITES, "link", "merge", "recipient")
+        for facts in _receipt_facts(folder, role).values()
+    ]
+    assert {(f["release"], f["code"]) for f in ran} == {
+        (RELEASE, _system.code_fingerprint())
+    }, "Every role ran the same code, which the data line identifies"
+    assert all(f["install"] and f["packages"] for f in ran), ran
 
 
 class TestProjects:

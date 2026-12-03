@@ -40,6 +40,18 @@ DEFINED = {
     "format": "the version of this line's format (see FORMAT)",
     "role": "whose workspace ran the command: the site, or else the role",
     "command": "the command that ran, or null if it was not one of pprl's",
+    "release": "the release of pprl that ran",
+    "install": (
+        "how pprl was installed (see _system.install_method), or null if it is unknown"
+    ),
+    "code": (
+        "the SHA-256 of pprl's own files as installed, the same for the same "
+        "code however it was installed (see _system.code_fingerprint), or null"
+    ),
+    "packages": (
+        "the version of each package that affects what pprl computes, null "
+        "for one not installed, or null if they are unknown"
+    ),
     "exit_code": "the run's exit code: 0 for success",
     "seconds": "the seconds the whole run took",
     "peak_memory": "the most memory the run used at one time, in bytes, or null",

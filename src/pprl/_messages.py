@@ -524,6 +524,7 @@ INSTALL_SOURCES = {
     "release wheel": Message("from the release's wheel, {wheel}, on GitHub"),
     "remote wheel": Message("from the wheel {wheel}, at {host}"),
     "local wheel": Message("from the wheel {wheel}, on this computer"),
+    "git": Message("from git, at commit {commit}"),
     "editable": Message("from source, editable"),
     "source": Message("from source"),
     "index": Message("from a package index"),

@@ -1,15 +1,17 @@
 """Gather the facts that the log's [INFO] lines report.
 
-The facts cover how pprl was installed, the versions of the packages that
-affect what it computes, the computer's processors and memory, the run's
-peak memory, and where a crash happened.
+The facts cover how pprl was installed, a fingerprint of its code, the
+versions of the packages that affect what it computes, the computer's
+processors and memory, the run's peak memory, and where a crash happened.
 
 Every function returns facts only. None returns text from a data file or a
 path on the computer. The only names they return are the file names that
 pprl publishes (its wheels), host names, and places in code. A place in code
-is named relative to its package.
+is named relative to its package. Besides names, they return hashes of
+pprl's code and wheels, and git commits.
 """
 
+import hashlib
 import json
 import os
 import sys
@@ -53,13 +55,15 @@ def install_method(prefix: Path | None = None, dist: _Metadata | None = None) ->
 
     - ``kind``: uv tool, uv, pip, other or unknown. For other, ``installer``
       names the installer.
-    - ``source``: release wheel, remote wheel, local wheel, editable, source
-      or index. ``wheel`` and ``host`` are added where they apply.
+    - ``source``: release wheel, remote wheel, local wheel, git, editable,
+      source or index. ``wheel``, ``host``, ``sha256`` (the wheel's, if the
+      installer recorded it) and ``commit`` (a git install's) are added where
+      they apply.
 
     ``uv tool install`` leaves uv-receipt.toml in the tool's environment. Any
     installer records its own name in INSTALLER. It records where it
-    installed from in direct_url.json (PEP 610): a URL, a local file, or a
-    source folder.
+    installed from in direct_url.json (PEP 610): a URL, a local file, a git
+    repository, or a source folder.
     """
     prefix = Path(sys.prefix if prefix is None else prefix)
     dist = distribution("pprl") if dist is None else dist
@@ -78,15 +82,58 @@ def install_method(prefix: Path | None = None, dist: _Metadata | None = None) ->
     if not isinstance(direct, dict):
         return method | {"source": "index"}
     url = urlsplit(str(direct.get("url", "")))
+    if isinstance(direct.get("vcs_info"), dict):
+        commit = direct["vcs_info"].get("commit_id")
+        return method | {"source": "git", "commit": str(commit or "")}
     if "dir_info" in direct:
         editable = bool(direct["dir_info"].get("editable"))
         return method | {"source": "editable" if editable else "source"}
-    wheel = Path(url.path).name
+    wheel = method | {"wheel": Path(url.path).name, "sha256": _wheel_hash(direct)}
     if url.scheme == "file":
-        return method | {"source": "local wheel", "wheel": wheel}
-    if direct["url"].startswith(RELEASES):
-        return method | {"source": "release wheel", "wheel": wheel}
-    return method | {"source": "remote wheel", "wheel": wheel, "host": url.hostname}
+        return wheel | {"source": "local wheel"}
+    if str(direct["url"]).startswith(RELEASES):
+        return wheel | {"source": "release wheel"}
+    return wheel | {"source": "remote wheel", "host": url.hostname}
+
+
+def _wheel_hash(direct: dict) -> str | None:
+    """Return the wheel's SHA-256 that the installer recorded, or None.
+
+    PEP 610 records it in archive_info's ``hashes``, or in its older ``hash``
+    as "sha256=...".
+    """
+    archive = direct.get("archive_info")
+    if not isinstance(archive, dict):
+        return None
+    hashes = archive.get("hashes")
+    if isinstance(hashes, dict) and isinstance(hashes.get("sha256"), str):
+        return hashes["sha256"]
+    old = archive.get("hash")
+    if isinstance(old, str) and old.startswith("sha256="):
+        return old.removeprefix("sha256=")
+    return None
+
+
+def code_fingerprint(package: Path | None = None) -> str:
+    """Return the SHA-256 of pprl's own files, as installed.
+
+    It covers every file in pprl's package folder (``package``) but those in
+    __pycache__ folders: each file's path in the folder and its contents, in
+    the order of their paths. The same code gives the same fingerprint
+    however it was installed, from a wheel or from source.
+    """
+    package = Path(__file__).parent if package is None else Path(package)
+    files = sorted(
+        (path.relative_to(package).as_posix(), path)
+        for path in package.rglob("*")
+        if path.is_file() and "__pycache__" not in path.relative_to(package).parts
+    )
+    digest = hashlib.sha256()
+    for name, path in files:
+        contents = path.read_bytes()
+        digest.update(f"{name}\0{len(contents)}\0".encode())
+        digest.update(contents)
+    return digest.hexdigest()
 
 
 def cpus() -> int:

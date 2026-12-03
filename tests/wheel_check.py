@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING
 
 import yaml
 
-from pprl import _pprl_file
+from pprl import _pprl_file, _system
 from pprl._io import read_text, write_text
 from pprl._shared import OUTBOX
 from pprl._workspace import MARKER_NAME
@@ -107,6 +107,14 @@ def _installed(wheel: Path, tools: Path) -> tuple[dict[str, str], str]:
     )
     if not Path(where.strip()).resolve().is_relative_to((tools / "tools").resolve()):
         _fail(f"the installed pprl imports pprl from {where.strip()}")
+    fingerprint = _run(
+        "pprl's code from the wheel",
+        [python, "-c", "from pprl import _system; print(_system.code_fingerprint())"],
+        tools,
+        env=env,
+    ).strip()
+    if fingerprint != _system.code_fingerprint(SOURCE_ROOT / "src" / "pprl"):
+        _fail("the wheel's code has another fingerprint than the source's")
     return env, pprl
 
 
