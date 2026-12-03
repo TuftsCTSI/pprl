@@ -173,12 +173,22 @@ def group_members(groups: list) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     return np.repeat(np.arange(len(groups)), lengths), flat[0::2], flat[1::2]
 
 
-def linked_between(linked: list[set[int]], first: int, second: int) -> int:
-    """Count the groups that link the datasets ``first`` and ``second``.
+def linked_between(groups: list, count: int) -> np.ndarray:
+    """Count, for each pair of ``count`` datasets, the groups that link them.
 
-    ``linked`` gives each group's datasets (see ``datasets_in``).
+    ``groups`` holds each group's (dataset, record) pairs. Entry [i, j] of
+    the result is the number of groups with records at both datasets i and
+    j, and entry [i, i] the number with records at dataset i.
+
+    >>> linked_between([((0, 12), (2, 5)), ((1, 3),), ((0, 1), (1, 4), (2, 2))], 3)
+    array([[2, 1, 2],
+           [1, 2, 1],
+           [2, 1, 2]])
     """
-    return sum(1 for datasets in linked if {first, second} <= datasets)
+    numbers, datasets, _ = group_members(groups)
+    at = np.zeros((len(groups), count), dtype=np.int64)
+    at[numbers, datasets] = 1
+    return at.T @ at
 
 
 def rare_combinations(linked: list[set[int]]) -> dict:
@@ -318,13 +328,14 @@ def summary(
     _, (within, w0, w1) = group_strengths(pairs, groups, sizes)
     _, (d0, d1), (r0, r1) = pairs
     d0, d1, r0, r1 = (np.asarray(a, dtype=np.int64) for a in (d0, d1, r0, r1))
+    together = linked_between(groups, len(sites))
     found = []
     for i, j in itertools.combinations(range(len(sites)), 2):
         between = ((w0 == i) & (w1 == j)) | ((w0 == j) & (w1 == i))
         scores = within[between]
         pair = {
             "sites": [sites[i], sites[j]],
-            "linked": linked_between(linked, i, j),
+            "linked": int(together[i, j]),
             "linked_pairs": int(between.sum()),
             "weak": int((scores < high).sum()),
             "bit_correlation": correlations[i, j] if correlations else None,
