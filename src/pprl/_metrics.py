@@ -4,13 +4,9 @@ These are plain numeric computations on hash and linkage DataFrames. The
 module imports nothing from pprl, so any module can use it.
 """
 
-from typing import TYPE_CHECKING
-
 import numpy as np
+import pandas as pd
 from clkhash.serialization import deserialize_bitarray
-
-if TYPE_CHECKING:
-    import pandas as pd
 
 
 def hash_bits(encoded: str) -> int:
@@ -98,11 +94,17 @@ def count_true_pairs(record_dfs: list[pd.DataFrame], column: str = "study_id") -
         >>> count_true_pairs([a, b, c])
         4
     """
-    sites_by_id = {}
-    for site, df in enumerate(record_dfs):
-        for record_id in df[column].astype(str):
-            sites_by_id.setdefault(record_id, set()).add(site)
-    return sum(len(s) * (len(s) - 1) // 2 for s in sites_by_id.values())
+    if not record_dfs:
+        return 0
+    rows = pd.concat(
+        [
+            pd.DataFrame({"record_id": df[column].astype(str), "site": site})
+            for site, df in enumerate(record_dfs)
+        ]
+    )
+    # An id that k sites hold gives k(k-1)/2 true pairs.
+    sites_per_id = rows.drop_duplicates()["record_id"].value_counts()
+    return int((sites_per_id * (sites_per_id - 1) // 2).sum())
 
 
 def precision_recall(
