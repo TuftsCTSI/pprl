@@ -16,8 +16,11 @@ reader knows of each count it doesn't see:
 A small count is safe when some other value of it, with some values of the
 other counts the reader doesn't see, meets every relation, just as the true
 values do. ``mask`` searches for such values within WINDOW of the true ones.
-If it finds none, it treats the count as one that can be worked out, even if
-values further away would do. While some small count can be worked out,
+If it finds none, or the search takes more than STEPS, it treats the count as
+one that can be worked out, even if values further away would do. Either way
+it hides more counts than it might need to, never fewer. A count found safe
+stays safe as more counts are hidden, so it isn't searched again. While some
+small count can be worked out,
 ``mask`` hides the smallest count shown, other than 0, of the relations that
 hold it.
 
@@ -35,6 +38,10 @@ SMALL = 10
 # How far from its true value ``mask`` moves a count that the reader doesn't
 # see, when it searches for other values that meet every relation.
 WINDOW = 2 * SMALL
+
+# How many times, at most, ``mask`` narrows the ranges of the counts the reader
+# doesn't see, while it searches for another value of one small count.
+STEPS = 1000
 
 type Name = Hashable
 # Counts by name. Its key is Any, so that a mapping with keys of any kind of
@@ -161,7 +168,8 @@ def mask(
         if name not in unseen and 1 <= count <= SMALL
     }
     derived: set[Name] = set()
-    while found := _found(counts, relations, small, derived, unseen):
+    safe: set[Name] = set()
+    while found := _found(counts, relations, small, derived, unseen, safe=safe):
         derived.add(_next_hidden(counts, relations, small | derived | unseen, found))
     return Masked(dict(counts), frozenset(small), frozenset(derived), unseen)
 
@@ -172,8 +180,14 @@ def _found(
     small: set[Name],
     derived: set[Name],
     unseen: frozenset,
+    *,
+    safe: set[Name],
 ) -> Name | None:
-    """Return a small count with no other value that meets every relation, or None."""
+    """Return a small count with no other value that meets every relation, or None.
+
+    Each small count found to have another value is added to ``safe``, and
+    the counts already in it aren't searched again.
+    """
     ranges = {}
     for name in small | derived | unseen:
         low, high = (
@@ -184,14 +198,27 @@ def _found(
             else (0, math.inf)
         )
         count = counts[name]
-        ranges[name] = range(
-            max(low, count - WINDOW), int(min(high, count + WINDOW)) + 1
-        )
-    for name in sorted(small, key=repr):
-        others = [value for value in ranges[name] if value != counts[name]]
-        if not _possible(counts, relations, ranges | {name: others}, name):
+        ranges[name] = (max(low, count - WINDOW), int(min(high, count + WINDOW)))
+    for name in sorted(small - safe, key=repr):
+        low, high = ranges[name]
+        count = counts[name]
+        steps = [STEPS]
+        try:
+            possible = any(
+                _possible(counts, relations, ranges | {name: other}, name, steps)
+                for other in ((low, count - 1), (count + 1, high))
+                if other[0] <= other[1]
+            )
+        except _OutOfStepsError:
+            possible = False
+        if not possible:
             return name
+        safe.add(name)
     return None
+
+
+class _OutOfStepsError(Exception):
+    """The search for another value took more than STEPS."""
 
 
 def _possible(
@@ -199,12 +226,15 @@ def _possible(
     relations: list[Relation],
     ranges: dict,
     name: Name,
+    steps: list[int],
 ) -> bool:
     """Whether values in ``ranges`` meet every relation that ``name`` reaches.
 
-    A relation holding ``name`` reaches it, and so does each relation that
-    shares a count in ``ranges`` with a relation that reaches it. Every
-    other count has its true value.
+    ``ranges`` gives the lowest and highest value of each count the reader
+    doesn't see. A relation holding ``name`` reaches it, and so does each
+    relation that shares a count in ``ranges`` with a relation that reaches
+    it. Every other count has its true value. ``steps`` holds how many more
+    times the ranges can be narrowed.
     """
     reached, near, held = {name}, [name], []
     while near:
@@ -214,53 +244,81 @@ def _possible(
         held += found
         near = [n for r in found for n in r.terms if n in ranges and n not in reached]
         reached.update(near)
-    domains = {
-        n: (ranges[n] if n in ranges else [counts[n]]) for r in held for n in r.terms
-    }
-    values = {n: domain[0] for n, domain in domains.items() if len(domain) == 1}
-    return all(domains.values()) and _search(held, domains, values)
+    bounds = {n: ranges.get(n, (counts[n], counts[n])) for r in held for n in r.terms}
+    return _search(held, bounds, steps)
 
 
-def _search(relations: list[Relation], domains: dict, values: dict) -> bool:
-    """Whether ``values``, and values from ``domains`` for the rest, meet them all.
+def _search(relations: list[Relation], bounds: dict, steps: list[int]) -> bool:
+    """Whether values within ``bounds`` meet every relation.
 
-    A relation with one count left to set fixes its value. Otherwise the
-    count with the fewest values left is tried with each.
+    The ranges are first narrowed to the values the relations allow. Then
+    the count with the narrowest range left is tried with each half of it.
     """
-    if not _feasible(relations, domains, values):
+    narrowed = _narrowed(relations, bounds, steps)
+    if narrowed is None:
         return False
-    for relation in relations:
-        unset = [name for name in relation.terms if name not in values]
-        if len(unset) == 1 and not relation.at_least:
-            [name] = unset
-            weight = relation.terms[name]
-            rest = sum(w * values[n] for n, w in relation.terms.items() if n != name)
-            if rest % weight or -rest // weight not in domains[name]:
-                return False
-            return _search(relations, domains, values | {name: -rest // weight})
-    rest = [name for name in domains if name not in values]
-    if not rest:
+    open_ = [name for name, (low, high) in narrowed.items() if low < high]
+    if not open_:
         return True
-    name = min(rest, key=lambda name: (len(domains[name]), repr(name)))
-    return any(
-        _search(relations, domains, values | {name: value}) for value in domains[name]
+    name = min(open_, key=lambda n: (narrowed[n][1] - narrowed[n][0], repr(n)))
+    low, high = narrowed[name]
+    middle = (low + high) // 2
+    return _search(relations, narrowed | {name: (low, middle)}, steps) or _search(
+        relations, narrowed | {name: (middle + 1, high)}, steps
     )
 
 
-def _feasible(relations: list[Relation], domains: dict, values: dict) -> bool:
-    """Whether each relation can still hold, given each unset count's domain."""
-    for relation in relations:
-        low = high = 0
-        for name, weight in relation.terms.items():
-            if name in values:
-                low += weight * values[name]
-                high += weight * values[name]
-            else:
-                ends = (weight * domains[name][0], weight * domains[name][-1])
-                low, high = low + min(ends), high + max(ends)
-        if high < 0 or (not relation.at_least and low > 0):
-            return False
-    return True
+def _narrowed(relations: list[Relation], bounds: dict, steps: list[int]) -> dict | None:
+    """Narrow each count's range to the values every relation still allows.
+
+    Repeat until no range changes, and return the ranges, or None if some
+    relation can't hold. A count whose range is one value is set to it, so
+    when every range is one value, those values meet every relation.
+
+    Raise _OutOfStepsError if the ranges are narrowed more than ``steps`` allows
+    in all.
+
+    >>> _narrowed([adds_up("total", ["a", "b"])],
+    ...           {"total": (20, 20), "a": (0, 30), "b": (15, 15)}, [10])
+    {'total': (20, 20), 'a': (5, 5), 'b': (15, 15)}
+    """
+    bounds = dict(bounds)
+    changed = True
+    while changed:
+        changed = False
+        steps[0] -= 1
+        if steps[0] < 0:
+            raise _OutOfStepsError
+        for relation in relations:
+            ends = {
+                name: sorted((weight * bounds[name][0], weight * bounds[name][1]))
+                for name, weight in relation.terms.items()
+            }
+            low = sum(end[0] for end in ends.values())
+            high = sum(end[1] for end in ends.values())
+            if high < 0 or (not relation.at_least and low > 0):
+                return None
+            for name, weight in relation.terms.items():
+                # weight * count is at least ``least``, and at most ``most``.
+                least = ends[name][1] - high
+                most = None if relation.at_least else ends[name][0] - low
+                old_low, old_high = bounds[name]
+                if weight > 0:
+                    new_low = max(old_low, -(-least // weight))
+                    new_high = (
+                        old_high if most is None else min(old_high, most // weight)
+                    )
+                else:
+                    new_high = min(old_high, least // weight)
+                    new_low = (
+                        old_low if most is None else max(old_low, -(-most // weight))
+                    )
+                if new_low > new_high:
+                    return None
+                if (new_low, new_high) != (old_low, old_high):
+                    bounds[name] = (new_low, new_high)
+                    changed = True
+    return bounds
 
 
 def _next_hidden(
