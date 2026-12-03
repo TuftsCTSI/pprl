@@ -35,9 +35,8 @@ from . import _facts, _quality
 from . import _messages as msg
 from ._commands import FILES
 from ._config import load_config
-from ._dates import as_datetime
 from ._destroy import REPORT
-from ._guides import DEPLOYMENT_FILE, DEPLOYMENT_KEYS, TEMPLATES, TIMES, pdf
+from ._guides import TEMPLATES, pdf
 from ._histogram import histogram_svg
 from ._io import display_name, for_writing, read_text
 from ._masking import SMALL, Masked, Relation, adds_up, mask
@@ -54,7 +53,7 @@ from ._ui import (
     logged_runs,
     ok_user,
 )
-from ._wording import TIME_FORMAT, listed
+from ._wording import TIME_FORMAT, listed, listed_and
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -69,16 +68,6 @@ _RECEIPT = re.compile(r"([A-Za-z0-9_]+)\.receipt_\d{4}-\d{2}-\d{2}(?:_\d+)?\.txt
 # A run's header and footer in a log (see _ui.logged_runs).
 _HEADER = re.compile(r"^===== (.+?) · pprl \S+ · .+ · (.+) =====$")
 _FOOTER = re.compile(r"^----- exit code (-?\d+) -----$")
-# The planned time that each command's finished times are listed beside.
-_PLANNED = {
-    "guides": "bundles",
-    "secrets": "secrets",
-    "hash": "hash",
-    "link": "link",
-    "pack": "pack",
-    "merge": "merge",
-    "unpack": "unpack",
-}
 # The roles other than the sites whose receipts the report uses.
 _OTHERS = tuple(str(role) for role in BUNDLE_ROLES)
 _COORDINATOR = str(Role.COORDINATOR)
@@ -346,7 +335,6 @@ class _Data:
     known: dict[str, dict]
     received: _Received
     coordinator: _Role
-    planned: dict[str, str]
 
 
 def _select(data: _Data, cells: _Cells) -> str:
@@ -788,7 +776,28 @@ def _took(seconds: object) -> str:
 
 
 def _at(moment: datetime | None) -> str:
-    return moment.strftime("%Y-%m-%d %H:%M") if moment else ""
+    """Write ``moment`` in the coordinator's computer's local time, if known."""
+    return moment.astimezone().strftime("%Y-%m-%d %H:%M") if moment else ""
+
+
+def _offset(moment: datetime) -> str:
+    """Write the offset from UTC of ``moment``, such as UTC−05:00."""
+    offset = moment.strftime("%z")
+    return f"UTC{offset[0].replace('-', '−')}{offset[1:3]}:{offset[3:5]}"
+
+
+def _zone(data: _Data, generated: datetime) -> str:
+    """List the offsets from UTC of the timeline's times, in local time.
+
+    Each time has the offset in force when it happened, so a timeline that
+    spans a change of daylight saving time lists both. A timeline with no
+    times lists the offset of ``generated``.
+    """
+    roles = [data.coordinator, *data.received.used.values()]
+    moments = [m for role in roles for m in role.finished.values()]
+    moments += [role.destroyed for role in roles if role.destroyed]
+    local = [m.astimezone() for m in moments] or [generated]
+    return listed_and(sorted({_offset(m) for m in local}))
 
 
 def _timeline(data: _Data) -> str:
@@ -804,38 +813,32 @@ def _timeline(data: _Data) -> str:
     ]
     rows = []
     for command, owners in steps:
-        planned = _PLANNED[command]
         for i, owner in enumerate(owners):
-            first = i == 0
             role = roles.get(owner)
-            label = msg.REPORT_TIMES[planned] if first else ""
-            when = data.planned.get(planned, "") if first else ""
+            label = msg.REPORT_TIMES[command] if i == 0 else ""
             if role is None:
                 finished, took = "missing", "missing"
             else:
                 ran = role.ran.get(command, {})
                 finished = _literal(_at(role.finished.get(command)))
                 took = _literal(_took(ran.get("seconds")))
-            rows.append(
-                [_literal(label), _literal(when), _literal(owner), finished, took]
-            )
+            rows.append([_literal(label), _literal(owner), finished, took])
     destroyed = [*data.sites, *_OTHERS]
     for i, owner in enumerate(destroyed):
         role = roles.get(owner)
         rows.append(
             [
                 _literal(msg.REPORT_TIMES["destroy"] if i == 0 else ""),
-                _literal(data.planned.get("destroy", "") if i == 0 else ""),
                 _literal(owner),
                 "missing" if role is None else _literal(_at(role.destroyed)),
                 "[]",
             ]
         )
     return _table(
-        "(auto, auto, auto, auto, 1fr)",
-        ["[Step]", "[Planned]", "[Role]", "[Finished]", "[Took]"],
+        "(auto, auto, auto, 1fr)",
+        ["[Step]", "[Role]", "[Finished]", "[Took]"],
         rows,
-        align="(x, _) => if x == 4 { right } else { left }",
+        align="(x, _) => if x == 3 { right } else { left }",
     )
 
 
@@ -1002,15 +1005,14 @@ def build(
     folder: Path,
     marker: Marker,
     project: dict,
-    deployment: dict | None,
     *,
     generated: datetime,
 ) -> str:
     """Write the final report as a complete Typst document.
 
     ``folder`` is the coordinator's workspace, whose marker is ``marker``,
-    with its settings ``project`` and, if it has one, ``deployment``.
-    ``generated`` is when the report is written, which it shows.
+    with its settings ``project``. ``generated`` is when the report is
+    written, in the coordinator's local time, which it shows.
     """
     sites = [str(site) for site in project["sites"]]
     coordinator = _read_role(
@@ -1020,13 +1022,7 @@ def build(
     )
     bundle_set = _bundle_set(folder, sites)
     received = _receipts(folder, [*sites, *_OTHERS], marker.project, bundle_set)
-    times = (deployment or {}).get("times") or {}
-    planned = {}
-    for key in TIMES:
-        moment = as_datetime(times.get(key))
-        if moment is not None:
-            planned[key] = moment.strftime("%Y-%m-%d %H:%M")
-    data = _Data(project, sites, _known(received.used), received, coordinator, planned)
+    data = _Data(project, sites, _known(received.used), received, coordinator)
 
     counts = _facts.counts(data.known)
     relations = _facts.relations(data.known)
@@ -1054,6 +1050,7 @@ def build(
         "via_used": "true" if via else "false",
         **_summary(data, masked),
         "timeline": _timeline(data),
+        "zone": _literal(_zone(data, generated)),
         "code_ran": _code_ran(data),
         **sections,
     }
@@ -1063,18 +1060,12 @@ def build(
 def write_report(marker: Marker, folder: Path) -> int:
     """Run ``pprl report``: write the final report, and return the exit code.
 
-    It reads project.yml, deployment.yml if there is one, the coordinator's
-    log and the receipts saved in the coordinator's workspace ``folder``,
+    It reads project.yml, the coordinator's log and the receipts saved in the coordinator's workspace ``folder``,
     whose marker is ``marker``.
     """
     project = load_config(PROJECT_FILE, PROJECT_KEYS)
     if isinstance(project, int):
         return project
-    deployment = None
-    if (folder / DEPLOYMENT_FILE).is_file():
-        deployment = load_config(DEPLOYMENT_FILE, DEPLOYMENT_KEYS)
-        if isinstance(deployment, int):
-            return deployment
     if (folder / REPORT).exists():
         return ValidationContext().fail_once(
             Label.OUTPUT_FILE, msg.REPORT_EXISTS(name=REPORT)
@@ -1082,7 +1073,7 @@ def write_report(marker: Marker, folder: Path) -> int:
 
     add_work(1)
     generated = now()
-    source = build(folder, marker, project, deployment, generated=generated)
+    source = build(folder, marker, project, generated=generated)
     with for_writing(folder / REPORT, binary=True) as handle:
         handle.write(pdf(source, generated))
     advance()

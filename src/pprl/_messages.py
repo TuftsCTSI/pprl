@@ -484,7 +484,7 @@ REPORT_REASONS = {
     "state": "State code not valid",
 }
 REPORT_TIMES = {
-    "bundles": "Bundles and guides written",
+    "guides": "Bundles and guides written",
     "secrets": "Secrets written",
     "hash": "Hashes written",
     "link": "Linkage files written",

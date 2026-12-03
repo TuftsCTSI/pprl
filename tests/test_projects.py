@@ -9,8 +9,9 @@ ever holds anything its role must not have.
 """
 
 import json
+import re
 import shutil
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING
 
 import pandas as pd
@@ -21,11 +22,11 @@ from pprl import _messages as msg
 from pprl._commands import COMMANDS as ROLE_COMMANDS
 from pprl._config import read_config
 from pprl._destroy import REPORT
-from pprl._guides import DEPLOYMENT_FILE
 from pprl._io import read_csv_frame, read_text
 from pprl._merge import column_rules, merged_columns
 from pprl._shared import PROJECT_FILE, RELEASE, Member
 from pprl._ui import logged_runs
+from pprl._wording import TIME_FORMAT
 from pprl._workspace import read as read_workspace
 from tests import project_flow as steps
 from tests.commands import DESTROY_YES
@@ -337,14 +338,51 @@ def _related_in_receipts(folder: Path) -> None:
 
 def _report_source(coordinator: Path) -> str:
     """Return the report that the receipts saved in ``coordinator`` make, as Typst."""
-    deployment = coordinator / DEPLOYMENT_FILE
     return _report.build(
         coordinator,
         read_workspace(coordinator),
         read_config(coordinator / PROJECT_FILE),
-        read_config(deployment) if deployment.exists() else None,
         generated=datetime.now().astimezone(),
     )
+
+
+# When a run started, at the start of its header in a log or receipt
+_RUN_STARTED = re.compile(
+    r"^(===== )(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} [+-]\d{4})", re.MULTILINE
+)
+
+
+def _timeline(source: str) -> str:
+    """Return the report's timeline, with its footnote."""
+    return source.split("== Timeline", 1)[1].split("== ", 1)[0]
+
+
+def _in_other_zones(coordinator: Path) -> None:
+    """Check that the report shows every time in the coordinator's local zone.
+
+    Two receipts are rewritten as if logged in zones far apart, at the same
+    moments. The timeline is unchanged, and names the coordinator's offset
+    from UTC.
+    """
+    before = _timeline(_report_source(coordinator))
+    zones = {"site_a": 13, "link": -11}
+    for who, hours in zones.items():
+        [path] = coordinator.glob(f"{who}.receipt_*.txt")
+        zone = timezone(timedelta(hours=hours))
+        text = _RUN_STARTED.sub(
+            lambda m, z=zone: m.group(1)
+            + datetime.strptime(m.group(2), TIME_FORMAT).astimezone(z).strftime(
+                TIME_FORMAT
+            ),
+            read_text(path),
+        )
+        path.write_text(text, encoding="utf-8")
+    offsets = {m.group(2)[-5:] for m in _RUN_STARTED.finditer(text)}
+    assert offsets == {"-1100"}, "The link agent's times are in another zone"
+    after = _timeline(_report_source(coordinator))
+    assert after == before, "The same moments show the same times"
+    local = datetime.now().astimezone().strftime("%z")
+    assert f"UTC{local[0].replace('-', '−')}{local[1:3]}:{local[3:]}" in after, after
 
 
 def _reported(project: Project, coordinator: Path) -> None:
@@ -390,6 +428,7 @@ def _reported(project: Project, coordinator: Path) -> None:
     assert 'via("' not in source, "No count is taken from another role's receipt"
     for text in (SITE_ID, _wording.WITHHELD):
         assert text not in source, text
+    _in_other_zones(coordinator)
 
 
 class TestProjects:

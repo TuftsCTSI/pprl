@@ -99,7 +99,7 @@ $merged
 
 $timeline
 
-#fine[Planned: the times in #code("deployment.yml"), for scheduling only. Finished: the time on each role's computer when its command ended. Took: the command's run time.]
+#fine[Finished: when each role's command ended, in the coordinator's local time (#$zone). Took: the command's run time.]
 
 == Code each role ran
 
