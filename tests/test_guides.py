@@ -150,7 +150,7 @@ def _known_files(project: dict, role: str, site: str) -> set[str]:
     sites, tables = project["sites"], project["tables"]
     folder = workspace_name(project["name"], role, site)
     common = {log_name(role, site), f"{OUTBOX}/", MARKER_NAME, folder}
-    common.add(f"{RECEIPTS}/{receipt_name(owner_name(role, site), '<date>', 1)}")
+    common.add(f"{RECEIPTS}/{receipt_name(owner_name(role, site), 1)}")
     if role == "site":
         files = site_files(site)
         return common | {

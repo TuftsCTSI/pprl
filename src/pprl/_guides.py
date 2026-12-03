@@ -529,7 +529,7 @@ def _values(
         "init": _literal("pprl init"),
         "destroy": _literal("pprl destroy"),
         "receipt": code(
-            f"{RECEIPTS}/{receipt_name(owner_name(role, site), '<date>', 1)}", "file"
+            f"{RECEIPTS}/{receipt_name(owner_name(role, site), 1)}", "file"
         ),
         "log": code(log_name(role, site), "file"),
         "marker": code(MARKER_NAME, "file"),

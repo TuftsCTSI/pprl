@@ -3,7 +3,7 @@
 At the end of a project, every role but the coordinator destroys its
 workspace and sends its receipt to the coordinator, who saves each in the
 coordinator's workspace, under the name it came with (such as
-site_a.receipt_2026-11-16.txt). ``pprl report`` then reads the data line of
+site_a.receipt.txt). ``pprl report`` then reads the data line of
 each run in those receipts and in the coordinator's own log (see _facts),
 and writes the final report, outbox/report.pdf: a PDF/A file of counts and
 times, for readers inside and outside the organization. The coordinator's
@@ -63,8 +63,8 @@ if TYPE_CHECKING:
     from ._ui import LoggedRun
     from ._workspace import Marker
 
-# A receipt as the coordinator saves it: its owner, then the date and any _2.
-_RECEIPT = re.compile(r"([A-Za-z0-9_]+)\.receipt_\d{4}-\d{2}-\d{2}(?:_\d+)?\.txt")
+# A receipt as the coordinator saves it: its owner, then any _2.
+_RECEIPT = re.compile(r"([A-Za-z0-9_]+)\.receipt(?:_\d+)?\.txt")
 # A run's header and footer in a log (see _ui.logged_runs).
 _HEADER = re.compile(r"^===== (.+?) · pprl \S+ · .+ · (.+) =====$")
 _FOOTER = re.compile(r"^----- exit code (-?\d+) -----$")

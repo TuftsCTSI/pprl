@@ -131,7 +131,7 @@ class Project:
         log = read_text(log_of(workspace))
         self.run(workspace, ["destroy"], DESTROY_YES)
         [receipt] = workspace.glob(RECEIPT_GLOB)
-        assert receipt.name.startswith(f"{role_name}.receipt_"), receipt.name
+        assert receipt.name.startswith(f"{role_name}.receipt"), receipt.name
         assert read_text(receipt).endswith(log), "The receipt holds the log"
         assert receipt.stat().st_size < RECEIPT_AT_MOST, receipt.stat().st_size
         self.upload(role_name, receipt, "coordinator")
@@ -367,7 +367,7 @@ def _in_other_zones(coordinator: Path) -> None:
     before = _timeline(_report_source(coordinator))
     zones = {"site_a": 13, "link": -11}
     for who, hours in zones.items():
-        [path] = coordinator.glob(f"{who}.receipt_*.txt")
+        [path] = coordinator.glob(f"{who}.receipt*.txt")
         zone = timezone(timedelta(hours=hours))
         text = _RUN_STARTED.sub(
             lambda m, z=zone: m.group(1)
@@ -398,12 +398,12 @@ def _reported(project: Project, coordinator: Path) -> None:
     for who in (*SITES, *OTHER_ROLES):
         if who != held_back:
             [name] = [
-                p.name for p in (project.sent / "coordinator").glob(f"{who}.receipt_*")
+                p.name for p in (project.sent / "coordinator").glob(f"{who}.receipt*")
             ]
             project.download("coordinator", name, coordinator)
     # A receipt from a workspace that is not one of the project's roles.
-    other = coordinator / "other.receipt_2026-11-16.txt"
-    shutil.copy(next(coordinator.glob("link.receipt_*.txt")), other)
+    other = coordinator / "other.receipt.txt"
+    shutil.copy(next(coordinator.glob("link.receipt*.txt")), other)
     project.run(coordinator, ["report"])
     assert (coordinator / REPORT).read_bytes().startswith(b"%PDF-"), "A PDF"
     source = _report_source(coordinator)
@@ -419,7 +419,7 @@ def _reported(project: Project, coordinator: Path) -> None:
 
     (coordinator / REPORT).unlink()
     [name] = [
-        p.name for p in (project.sent / "coordinator").glob(f"{held_back}.receipt_*")
+        p.name for p in (project.sent / "coordinator").glob(f"{held_back}.receipt*")
     ]
     project.download("coordinator", name, coordinator)
     project.run(coordinator, ["report"])

@@ -82,7 +82,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | Deleted the workspace's files permanently. |  |
 | Nothing was deleted: pprl could not write its receipt in this folder. | Check that you can create files in this folder, then run pprl destroy again. |
 | {count:file(s)} in this folder could not be deleted, and are left: | Close any program that has one of them open, then run pprl destroy again. |
-| {owner}.receipt_{date}{suffix}.txt |  |
+| {owner}.receipt{suffix}.txt |  |
 | Wrote the receipt {name}. |  |
 | Kept the final report, {name}. |  |
 | Nothing was deleted. | To delete them, run pprl destroy again, and type "yes". |

@@ -196,7 +196,7 @@ def _every_role(
             env,
         )
         left = [p for p in folder.rglob("*") if p.is_file()]
-        if len(left) != 1 or not left[0].name.startswith(f"{name}.receipt_"):
+        if len(left) != 1 or not left[0].name.startswith(f"{name}.receipt"):
             _fail(f"{name} was not destroyed, with a receipt")
 
 

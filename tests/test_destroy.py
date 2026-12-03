@@ -20,7 +20,6 @@ import yaml
 from pprl import _destroy, _wording
 from pprl import _messages as msg
 from pprl._io import read_text, write_text
-from pprl._shared import now
 from tests.commands import DESTROY_YES
 from tests.helpers import (
     Logged,
@@ -59,13 +58,13 @@ def _destroy_in(folder: Path, answers: str) -> tuple[int, str]:
 
 def _receipt(folder: Path) -> Path:
     """Find the one receipt in ``folder``."""
-    [receipt] = folder.glob("outbox/coordinator/*.receipt_*.txt")
+    [receipt] = folder.glob("outbox/coordinator/*.receipt*.txt")
     return receipt
 
 
 def _receipts(folder: Path) -> list[Path]:
     """List every receipt in ``folder``, in order."""
-    return sorted(folder.glob("outbox/coordinator/*.receipt_*.txt"))
+    return sorted(folder.glob("outbox/coordinator/*.receipt*.txt"))
 
 
 def _relative(receipt: Path, folder: Path) -> str:
@@ -469,7 +468,7 @@ class TestDeleting:
         assert rc == 0, output
         second = earlier.with_name(earlier.name.replace(".txt", "_2.txt"))
         assert _receipts(study) == sorted([earlier, second]), files_in(study)
-        assert earlier.name == f"site_a.receipt_{now():%Y-%m-%d}.txt", earlier.name
+        assert earlier.name == "site_a.receipt.txt", earlier.name
 
 
 def _unchanged(study: Path, before: list[str]) -> bool:

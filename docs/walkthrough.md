@@ -540,11 +540,11 @@ This deletes every file in each workspace. Each workspace keeps only its receipt
 Each site participant, the link agent, the merge agent and the recipient send their receipts to the coordinator by encrypted email. From `build/walkthrough`, run:
 
 ```text
-cp site_a/outbox/coordinator/site_a.receipt_*.txt coordinator/
-cp site_b/outbox/coordinator/site_b.receipt_*.txt coordinator/
-cp link/outbox/coordinator/link.receipt_*.txt coordinator/
-cp merge/outbox/coordinator/merge.receipt_*.txt coordinator/
-cp recipient/outbox/coordinator/recipient.receipt_*.txt coordinator/
+cp site_a/outbox/coordinator/site_a.receipt.txt coordinator/
+cp site_b/outbox/coordinator/site_b.receipt.txt coordinator/
+cp link/outbox/coordinator/link.receipt.txt coordinator/
+cp merge/outbox/coordinator/merge.receipt.txt coordinator/
+cp recipient/outbox/coordinator/recipient.receipt.txt coordinator/
 ```
 
 ## Step 28. Coordinator: reads the linkage summary
@@ -565,6 +565,6 @@ In `coordinator`, run:
 pprl destroy
 ```
 
-This deletes the receipts the coordinator received, along with everything else, and leaves only the coordinator's receipt, `coordinator/outbox/coordinator/coordinator.receipt_<date>.txt`.
+This deletes the receipts the coordinator received, along with everything else, and leaves only the coordinator's receipt, `coordinator/outbox/coordinator/coordinator.receipt.txt`.
 
 Every workspace now holds only its receipt. In a real project, the only copy of the data left is the recipient's merged dataset. Here, you can delete `build/walkthrough/` when you're done.

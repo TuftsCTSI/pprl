@@ -60,7 +60,7 @@ CONFIG_DIR = TEST_DIR / "configs"
 EXPECTED_DIR = TEST_DIR / "expected"
 
 # Where pprl destroy leaves a workspace's receipt, as a glob.
-RECEIPT_GLOB = "outbox/coordinator/*.receipt_*.txt"
+RECEIPT_GLOB = "outbox/coordinator/*.receipt*.txt"
 
 # Set UPDATE_FIXTURES=1 to rewrite stored output instead of comparing with it.
 UPDATE_FIXTURES = os.environ.get("UPDATE_FIXTURES", "").lower() in ("1", "true", "yes")

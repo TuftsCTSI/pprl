@@ -482,7 +482,7 @@ def _assert_own_receipts_alone(root: Path) -> None:
         files = [f for f in workspace.rglob("*") if f.is_file()]
         receipts = list(workspace.glob(RECEIPT_GLOB))
         assert files == receipts, f"{workspace.name} holds more than its receipt"
-        assert [r.name.split(".receipt_")[0] for r in receipts] == [workspace.name], (
+        assert [r.name.split(".receipt")[0] for r in receipts] == [workspace.name], (
             f"{workspace.name} holds a receipt other than its own"
         )
 

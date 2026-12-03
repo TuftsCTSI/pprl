@@ -11,10 +11,10 @@ the following:
 3. Delete every file it can. The marker is deleted last, once nothing else
    is left. The receipt is the record of this run, followed by the
    workspace's log. Like everything a role sends, it is written to the
-   outbox: outbox/coordinator/<owner>.receipt_<date>.txt, such as
-   outbox/coordinator/site_a.receipt_2026-11-16.txt. A second receipt on the
-   same day ends in _2, then _3 and so on. If the marker cannot be read,
-   the owner is unknown, and the receipt is named workspace.receipt_<date>.
+   outbox: outbox/coordinator/<owner>.receipt.txt, such as
+   outbox/coordinator/site_a.receipt.txt. If a receipt is already there, the
+   new one ends in _2, then _3 and so on. If the marker cannot be read, the
+   owner is unknown, and the receipt is named workspace.receipt.txt.
 
 The folder itself stays, because the user created it. It holds the receipt
 and any files that could not be deleted, which the receipt lists. Running
@@ -68,8 +68,6 @@ from ._ui import (
 from ._workspace import WorkspaceError
 
 if TYPE_CHECKING:
-    from datetime import datetime
-
     from ._commands import File
     from ._workspace import Marker
 
@@ -292,7 +290,7 @@ def _delete(
         if marker
         else msg.DESTROY_UNKNOWN_OWNER
     )
-    receipt = _receipt_path(folder, marker, now())
+    receipt = _receipt_path(folder, marker)
     log = folder / marker.log_name if marker else None
     # Users may edit the log, perhaps in another encoding, which must not
     # stop destroy.
@@ -389,18 +387,16 @@ RECEIPTS = f"{OUTBOX}/coordinator"
 REPORT = f"{OUTBOX}/report.pdf"
 # A receipt's path in the workspace, whoever's it is (see receipt_name).
 _RECEIPT = re.compile(
-    rf"{re.escape(RECEIPTS)}/[A-Za-z0-9_]+\.receipt_\d{{4}}-\d{{2}}-\d{{2}}(_\d+)?\.txt"
+    rf"{re.escape(RECEIPTS)}/[A-Za-z0-9_]+\.receipt(_\d+)?\.txt"
 )
 
 
-def receipt_name(owner: str, date: str, n: int) -> str:
-    """Return the name of ``owner``'s receipt on ``date``.
+def receipt_name(owner: str, n: int) -> str:
+    """Return the name of ``owner``'s ``n``th receipt.
 
-    For the ``n``th receipt of the same day, add _2, _3... to the name.
+    After the first, add _2, _3... to the name.
     """
-    return msg.DESTROY_RECEIPT_NAME(
-        owner=owner, date=date, suffix="" if n == 1 else f"_{n}"
-    )
+    return msg.DESTROY_RECEIPT_NAME(owner=owner, suffix="" if n == 1 else f"_{n}")
 
 
 def _is_receipt(name: str) -> bool:
@@ -408,15 +404,15 @@ def _is_receipt(name: str) -> bool:
     return _RECEIPT.fullmatch(name) is not None
 
 
-def _receipt_path(folder: Path, marker: Marker | None, now: datetime) -> Path:
-    """Return the receipt's path, in the outbox, named for the owner and date.
+def _receipt_path(folder: Path, marker: Marker | None) -> Path:
+    """Return the receipt's path, in the outbox, named for the owner.
 
     The owner is unknown if the marker cannot be read. Add _2, _3... if a
     file with that name is already there.
     """
     owner = owner_name(marker.role, marker.site) if marker else msg.DESTROY_NO_OWNER
     for n in range(1, 1000):
-        path = folder / RECEIPTS / receipt_name(owner, now.strftime("%Y-%m-%d"), n)
+        path = folder / RECEIPTS / receipt_name(owner, n)
         if not path.exists():
             return path
     raise FileExistsError(path)

@@ -290,7 +290,7 @@ DESTROY_RECORD = {
     "created": "Created:",
     "destroyed": "Destroyed:",
 }
-DESTROY_RECEIPT_NAME = Message("{owner}.receipt_{date}{suffix}.txt")
+DESTROY_RECEIPT_NAME = Message("{owner}.receipt{suffix}.txt")
 # The owner in a receipt's name when the marker cannot be read.
 DESTROY_NO_OWNER = "workspace"
 DESTROY_RECEIPT = Message("Wrote the receipt {name}.")
