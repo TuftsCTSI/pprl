@@ -5,11 +5,15 @@ The shared test helpers live in the ``tests.helpers`` module.
 
 import signal
 import time
+from typing import TYPE_CHECKING
 
 import pytest
 
 import pprl  # noqa: F401 (installs the handler restored below)
 from tests.objectives import OBJECTIVES
+
+if TYPE_CHECKING:
+    from collections.abc import Generator
 
 # Importing pprl installs a handler that makes Ctrl+C stop pprl quietly while
 # it starts. Restore the default handler so pytest keeps its own handling of
@@ -75,7 +79,7 @@ def pytest_collection_modifyitems(
 @pytest.hookimpl(wrapper=True)
 def pytest_runtest_makereport(
     item: pytest.Item, call: pytest.CallInfo
-) -> pytest.TestReport:
+) -> Generator[None, pytest.TestReport, pytest.TestReport]:
     """Fail a test that passes but takes longer than its limit.
 
     The limit is EXTENDED_TEST_LIMIT for a test marked ``extended``, and

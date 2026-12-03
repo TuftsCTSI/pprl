@@ -1054,8 +1054,8 @@ def build(
 def write_report(marker: Marker, folder: Path) -> int:
     """Run ``pprl report``: write the final report, and return the exit code.
 
-    It reads project.yml, the coordinator's log and the receipts saved in the coordinator's workspace ``folder``,
-    whose marker is ``marker``.
+    It reads project.yml, the coordinator's log and the receipts saved in the
+    coordinator's workspace ``folder``, whose marker is ``marker``.
     """
     project = load_config(PROJECT_FILE, PROJECT_KEYS)
     if isinstance(project, int):

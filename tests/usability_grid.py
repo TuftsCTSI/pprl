@@ -512,6 +512,7 @@ NOT_APPLICABLE = {
     ),
     **_na("unknown-choice", "no setting with a fixed set of choices", "guides"),
     **_na("too-few", "no list settings", "guides"),
+    **_na("out-of-range", "no numeric settings", "guides"),
     **_na(
         "unknown-choice",
         "no setting with a fixed set of choices",

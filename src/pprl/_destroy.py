@@ -386,9 +386,7 @@ RECEIPTS = f"{OUTBOX}/coordinator"
 # Where pprl report writes the final report, in the coordinator's workspace.
 REPORT = f"{OUTBOX}/report.pdf"
 # A receipt's path in the workspace, whoever's it is (see receipt_name).
-_RECEIPT = re.compile(
-    rf"{re.escape(RECEIPTS)}/[A-Za-z0-9_]+\.receipt(_\d+)?\.txt"
-)
+_RECEIPT = re.compile(rf"{re.escape(RECEIPTS)}/[A-Za-z0-9_]+\.receipt(_\d+)?\.txt")
 
 
 def receipt_name(owner: str, n: int) -> str:

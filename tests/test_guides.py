@@ -339,7 +339,7 @@ class TestGuides:
         project = read_config(EXAMPLES / PROJECT_FILE)
         deployment = read_config(EXAMPLES / DEPLOYMENT_FILE)
         pages = guides(project, deployment, RELEASE, EXAMPLE_GENERATED)
-        shown = "2026-11-16 08:30:00"
+        shown = "2026-11-16 08:30:00 UTC-05:00"
         assert len(pages) == len(roles_sent_to(project["sites"], GUIDE_ROLES))
         for name, page in pages.items():
             text = _unescaped(page)

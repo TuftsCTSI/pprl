@@ -22,7 +22,7 @@ from pprl import _messages as msg
 from pprl._commands import COMMANDS as ROLE_COMMANDS
 from pprl._config import read_config
 from pprl._destroy import REPORT
-from pprl._io import read_csv_frame, read_text
+from pprl._io import read_csv_frame, read_text, write_text
 from pprl._merge import column_rules, merged_columns
 from pprl._shared import PROJECT_FILE, RELEASE, Member
 from pprl._ui import logged_runs
@@ -354,7 +354,7 @@ _RUN_STARTED = re.compile(
 
 def _timeline(source: str) -> str:
     """Return the report's timeline, with its footnote."""
-    return source.split("== Timeline", 1)[1].split("== ", 1)[0]
+    return source.split("\n== Timeline\n", 1)[1].split("\n== ", 1)[0]
 
 
 def _in_other_zones(coordinator: Path) -> None:
@@ -370,13 +370,15 @@ def _in_other_zones(coordinator: Path) -> None:
         [path] = coordinator.glob(f"{who}.receipt*.txt")
         zone = timezone(timedelta(hours=hours))
         text = _RUN_STARTED.sub(
-            lambda m, z=zone: m.group(1)
-            + datetime.strptime(m.group(2), TIME_FORMAT).astimezone(z).strftime(
-                TIME_FORMAT
+            lambda m, z=zone: (
+                m.group(1)
+                + datetime.strptime(m.group(2), TIME_FORMAT)
+                .astimezone(z)
+                .strftime(TIME_FORMAT)
             ),
             read_text(path),
         )
-        path.write_text(text, encoding="utf-8")
+        write_text(path, text, replace=True)
     offsets = {m.group(2)[-5:] for m in _RUN_STARTED.finditer(text)}
     assert offsets == {"-1100"}, "The link agent's times are in another zone"
     after = _timeline(_report_source(coordinator))
