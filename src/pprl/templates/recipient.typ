@@ -1,7 +1,5 @@
 You are *the recipient* of $project: you receive the merged dataset of its sites, $sites, from the merge agent, unpack it, and move it to storage approved for it. You never see a name, nor any site's hashes or tables.
 
-$part_times
-
 $part_transfers
 
 $part_install
@@ -23,13 +21,13 @@ Check that it shows your role. Open a terminal in your workspace for every step 
 == #step[$step_keys.] Exchange keys$pprl_keys
 
 + Send $key_out, your public key, to $contact by encrypted email.
-+ $contact_name sends back your key file, which holds the merge agent's public key, by encrypted email, around $time_secrets. Save it in your workspace, without opening it.
++ $contact_name sends back your key file, which holds the merge agent's public key, by encrypted email. Save it in your workspace, without opening it.
 
 Never send or copy your private key, $private_key: it unlocks the merged dataset.
 
 == #step[$step_unpack.] Unpack the merged dataset$pprl_unpack
 
-The merge agent, $contact_merge, sends you the merged dataset, $merged, over a secure channel, around $time_merge. Save it in your workspace under that name, without opening it. Then run:
+The merge agent, $contact_merge, sends you the merged dataset, $merged, over a secure channel. Save it in your workspace under that name, without opening it. Then run:
 
 #cmd("pprl unpack")
 
@@ -40,7 +38,7 @@ $id holds each person's new id, the same in every table. Then delete $merged fro
 
 == #step[$step_store.] Store the merged dataset$pprl_store
 
-Move the $merged_folder folder from your workspace to the storage approved for the project's merged dataset. Then tell $contact by encrypted email that the merged dataset is stored, around $time_unpack.
+Move the $merged_folder folder from your workspace to the storage approved for the project's merged dataset. Then tell $contact by encrypted email that the merged dataset is stored.
 
 == #step[$step_end.] At the end of the project$pprl_end
 

@@ -1,5 +1,0 @@
-  [$time_bundles], [Receive bundle and this guide],
-  [$time_secrets], [Send public key (steps $step_install to $step_keys)],
-  [$time_hash], [Each site sends hashes to you],
-  [$time_link], [Send linkage file to each site (steps $step_link to $step_send_linkage)],
-  [$time_destroy], [Destroy workspace and send receipt (step $step_end)],

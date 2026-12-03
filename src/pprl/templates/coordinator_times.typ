@@ -1,8 +1,0 @@
-  [$time_bundles], [Send bundles and guides (step $step_send_bundles)],
-  [$time_secrets], [Receive public keys, and send secret files and key files (step $step_secrets)],
-  [$time_hash], [Each site sends hashes to link agent],
-  [$time_link], [Link agent sends linkage file to each site],
-  [$time_pack], [Each site sends tables to merge agent],
-  [$time_merge], [Merge agent sends merged dataset to recipient],
-  [$time_unpack], [Recipient tells you that the merged dataset is stored],
-  [$time_destroy], [Every role destroys workspace and sends receipt to you (step $step_end)],

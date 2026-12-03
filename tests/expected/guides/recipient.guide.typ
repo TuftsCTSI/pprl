@@ -63,20 +63,6 @@
 
 You are *the recipient* of Example project: you receive the merged dataset of its sites, site\_a and site\_b, from the merge agent, unpack it, and move it to storage approved for it. You never see a name, nor any site's hashes or tables.
 
-The project's times:
-
-#table(
-  columns: 2,
-  table.header([Planned], [What happens]),
-  [09:00 on Monday 16 November 2026], [Receive bundle and this guide],
-  [09:30 on Monday 16 November 2026], [Send public key and receive key file (steps B to D)],
-  [16:30 on Monday 16 November 2026], [Merge agent sends merged dataset to you],
-  [16:45 on Monday 16 November 2026], [Unpack and store merged dataset, and tell Jo Example (steps E to F)],
-  [17:00 on Monday 16 November 2026], [Destroy workspace and send receipt (step G)],
-)
-
-All times are Eastern time.
-
 == Who sends what
 
 Before the first step, each pair\'s channel is set up and tested.
@@ -425,13 +411,13 @@ Check that it shows your role. Open a terminal in your workspace for every step 
 == #step[D.] Exchange keys #pprl-step[(PPRL steps 6 and 9)]
 
 + Send #file("outbox/coordinator/recipient.public_key.pprl"), your public key, to Jo Example (#link("mailto:jo@example.org")[jo\@example.org]) by encrypted email.
-+ Jo Example sends back your key file, which holds the merge agent's public key, by encrypted email, around 09:30 on Monday 16 November 2026. Save it in your workspace, without opening it.
++ Jo Example sends back your key file, which holds the merge agent's public key, by encrypted email. Save it in your workspace, without opening it.
 
 Never send or copy your private key, #file("recipient.private_key.pprl"): it unlocks the merged dataset.
 
 == #step[E.] Unpack the merged dataset #pprl-step[(PPRL steps 21 and 22)]
 
-The merge agent, Max Example (#link("mailto:max@example.org")[max\@example.org]), sends you the merged dataset, #file("merged.pprl"), over a secure channel, around 16:30 on Monday 16 November 2026. Save it in your workspace under that name, without opening it. Then run:
+The merge agent, Max Example (#link("mailto:max@example.org")[max\@example.org]), sends you the merged dataset, #file("merged.pprl"), over a secure channel. Save it in your workspace under that name, without opening it. Then run:
 
 #cmd("pprl unpack")
 
@@ -442,7 +428,7 @@ pprl writes the #file("merged/") folder, with each table as a CSV file:
 
 == #step[F.] Store the merged dataset #pprl-step[(PPRL steps 23 and 24)]
 
-Move the #file("merged/") folder from your workspace to the storage approved for the project's merged dataset. Then tell Jo Example (#link("mailto:jo@example.org")[jo\@example.org]) by encrypted email that the merged dataset is stored, around 16:45 on Monday 16 November 2026.
+Move the #file("merged/") folder from your workspace to the storage approved for the project's merged dataset. Then tell Jo Example (#link("mailto:jo@example.org")[jo\@example.org]) by encrypted email that the merged dataset is stored.
 
 == #step[G.] At the end of the project #pprl-step[(PPRL steps 25 to 27)]
 

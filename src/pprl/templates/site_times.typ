@@ -1,6 +1,0 @@
-  [$time_bundles], [Receive bundle and this guide],
-  [$time_secrets], [Send public key and receive secret file (steps $step_install to $step_keys)],
-  [$time_hash], [Send hashes to link agent (steps $step_export_tables to $step_send_hashes)],
-  [$time_link], [Receive linkage file from link agent (step $step_wait_linkage)],
-  [$time_pack], [Send tables to merge agent (steps $step_pack to $step_send_tables)],
-  [$time_destroy], [Destroy workspace and send receipt (step $step_end)],

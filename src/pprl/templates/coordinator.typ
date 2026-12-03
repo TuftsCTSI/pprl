@@ -2,8 +2,6 @@ You are *the coordinator* of $project: you choose its settings, and write and se
 
 #note[Each role is held by a different person: the site participants, the link agent, the merge agent and the recipient. The link agent sees the sites' hashes, and the merge agent their tables: neither holds the project's secret.]
 
-$part_times
-
 $part_transfers
 
 == Before the project: the channels
@@ -30,7 +28,7 @@ Choose the fields' weights, the hash length, the fill ratio and the threshold on
 
 #cmd($bundles)
 
-Write $deployment_file beside $project_file: whom each role writes to, and the times. Then write every guide:
+Write $deployment_file beside $project_file: whom each role writes to. Then write every guide:
 
 #cmd($guides)
 
@@ -64,7 +62,7 @@ $secret_sends
 
 == #step[$step_end.] At the end of the project$pprl_end
 
-When the recipient tells you that the merged dataset is stored, around $time_unpack, tell every site participant, both agents and the recipient that the project's transfers are complete, and that the workspaces may be destroyed. Each destroys its workspace and sends you its receipt. Save each receipt in your workspace, under the name it came with. Then write the final report:
+When the recipient tells you that the merged dataset is stored, tell every site participant, both agents and the recipient that the project's transfers are complete, and that the workspaces may be destroyed. Each destroys its workspace and sends you its receipt. Save each receipt in your workspace, under the name it came with. Then write the final report:
 
 #cmd($report)
 

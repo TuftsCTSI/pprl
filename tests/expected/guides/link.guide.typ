@@ -63,20 +63,6 @@
 
 You are *the link agent* of Example project: you link the hashes of its sites, site\_a and site\_b, and send each site its linkage file. You never see a name, nor any site's tables.
 
-The project's times:
-
-#table(
-  columns: 2,
-  table.header([Planned], [What happens]),
-  [09:00 on Monday 16 November 2026], [Receive bundle and this guide],
-  [09:30 on Monday 16 November 2026], [Send public key (steps B to D)],
-  [12:00 on Monday 16 November 2026], [Each site sends hashes to you],
-  [14:00 on Monday 16 November 2026], [Send linkage file to each site (steps E to F)],
-  [17:00 on Monday 16 November 2026], [Destroy workspace and send receipt (step G)],
-)
-
-All times are Eastern time.
-
 == Who sends what
 
 Before the first step, each pair\'s channel is set up and tested.
@@ -429,7 +415,7 @@ Send #file("outbox/coordinator/link.public_key.pprl"), your public key, to Jo Ex
 
 == #step[E.] Link the sites' hashes #pprl-step[(PPRL steps 15 and 16)]
 
-Each site participant sends you the site's hashes over a secure channel, around 12:00 on Monday 16 November 2026. Save each in your workspace under the name it has, without opening or renaming it:
+Each site participant sends you the site's hashes over a secure channel. Save each in your workspace under the name it has, without opening or renaming it:
 
 - #file("site_a.hashes.pprl"), from site\_a
 - #file("site_b.hashes.pprl"), from site\_b

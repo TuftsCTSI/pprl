@@ -63,21 +63,6 @@
 
 You are *the site\_a participant* of Example project: you run pprl for site\_a, one of its 2 sites, site\_a and site\_b. No patient's details, and none of your own ids, leave your site.
 
-The project's times:
-
-#table(
-  columns: 2,
-  table.header([Planned], [What happens]),
-  [09:00 on Monday 16 November 2026], [Receive bundle and this guide],
-  [09:30 on Monday 16 November 2026], [Send public key and receive secret file (steps B to D)],
-  [12:00 on Monday 16 November 2026], [Send hashes to link agent (steps E to J)],
-  [14:00 on Monday 16 November 2026], [Receive linkage file from link agent (step K)],
-  [15:00 on Monday 16 November 2026], [Send tables to merge agent (steps L to M)],
-  [17:00 on Monday 16 November 2026], [Destroy workspace and send receipt (step N)],
-)
-
-All times are Eastern time.
-
 == Who sends what
 
 Before the first step, each pair\'s channel is set up and tested.
@@ -425,7 +410,7 @@ Check that it shows your role and site\_a. Open a terminal in your workspace for
 == #step[D.] Exchange keys for the project's secret #pprl-step[(PPRL steps 6 and 8)]
 
 + Send #file("outbox/coordinator/site_a.public_key.pprl"), your public key, to Jo Example (#link("mailto:jo@example.org")[jo\@example.org]) by encrypted email.
-+ Jo Example sends back your secret file by encrypted email, around 09:30 on Monday 16 November 2026. Save it in your workspace as #file("site_a.secret.pprl"), without opening it.
++ Jo Example sends back your secret file by encrypted email. Save it in your workspace as #file("site_a.secret.pprl"), without opening it.
 
 Never send or copy your private key, #file("site_a.private_key.pprl"): it unlocks the secret.
 
@@ -478,7 +463,7 @@ Never run #ic("pprl clean") again: the study ids would no longer match your link
 
 == #step[K.] Wait for your linkage file #pprl-step[(PPRL step 17)]
 
-Lee Example (#link("mailto:lee@example.org")[lee\@example.org]) sends you your linkage file, #file("site_a.linkage.pprl"), over a secure channel, around 14:00 on Monday 16 November 2026. Save it in your workspace under that name, without opening it. Then delete it from the channel, including the service's own trash and version history.
+Lee Example (#link("mailto:lee@example.org")[lee\@example.org]) sends you your linkage file, #file("site_a.linkage.pprl"), over a secure channel. Save it in your workspace under that name, without opening it. Then delete it from the channel, including the service's own trash and version history.
 
 == #step[L.] Pack your tables #pprl-step[(PPRL step 18)]
 

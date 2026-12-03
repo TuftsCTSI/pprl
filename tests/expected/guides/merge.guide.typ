@@ -63,20 +63,6 @@
 
 You are *the merge agent* of Example project: you merge the tables of its sites, site\_a and site\_b, into one dataset for the recipient, Rae Example (#link("mailto:rae@example.org")[rae\@example.org]). You never see a name, nor any hash.
 
-The project's times:
-
-#table(
-  columns: 2,
-  table.header([Planned], [What happens]),
-  [09:00 on Monday 16 November 2026], [Receive bundle and this guide],
-  [09:30 on Monday 16 November 2026], [Send public key and receive key file (steps B to D)],
-  [15:00 on Monday 16 November 2026], [Each site sends tables to you],
-  [16:30 on Monday 16 November 2026], [Send merged dataset to recipient (steps E to F)],
-  [17:00 on Monday 16 November 2026], [Destroy workspace and send receipt (step G)],
-)
-
-All times are Eastern time.
-
 == Who sends what
 
 Before the first step, each pair\'s channel is set up and tested.
@@ -427,11 +413,11 @@ Check that it shows your role. You use this one workspace for merging: open a te
 == #step[D.] Exchange keys #pprl-step[(PPRL steps 6 and 9)]
 
 + Send #file("outbox/coordinator/merge.public_key.pprl"), your public key, to Jo Example (#link("mailto:jo@example.org")[jo\@example.org]) by encrypted email.
-+ Jo Example sends back your key file, which holds the recipient's public key, by encrypted email, around 09:30 on Monday 16 November 2026. Save it in your workspace as #file("merge.keys.pprl"), without opening it.
++ Jo Example sends back your key file, which holds the recipient's public key, by encrypted email. Save it in your workspace as #file("merge.keys.pprl"), without opening it.
 
 == #step[E.] Merge the sites' tables #pprl-step[(PPRL steps 19 and 20)]
 
-Each site participant sends you the site's tables over a secure channel, around 15:00 on Monday 16 November 2026. Save each in your workspace under the name it has, without opening or renaming it:
+Each site participant sends you the site's tables over a secure channel. Save each in your workspace under the name it has, without opening or renaming it:
 
 - #file("site_a.tables.pprl"), from site\_a
 - #file("site_b.tables.pprl"), from site\_b

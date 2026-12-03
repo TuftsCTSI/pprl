@@ -65,23 +65,6 @@ You are *the coordinator* of Example project: you choose its settings, and write
 
 #note[Each role is held by a different person: the site participants, the link agent, the merge agent and the recipient. The link agent sees the sites' hashes, and the merge agent their tables: neither holds the project's secret.]
 
-The project's times:
-
-#table(
-  columns: 2,
-  table.header([Planned], [What happens]),
-  [09:00 on Monday 16 November 2026], [Send bundles and guides (step E)],
-  [09:30 on Monday 16 November 2026], [Receive public keys, and send secret files and key files (step F)],
-  [12:00 on Monday 16 November 2026], [Each site sends hashes to link agent],
-  [14:00 on Monday 16 November 2026], [Link agent sends linkage file to each site],
-  [15:00 on Monday 16 November 2026], [Each site sends tables to merge agent],
-  [16:30 on Monday 16 November 2026], [Merge agent sends merged dataset to recipient],
-  [16:45 on Monday 16 November 2026], [Recipient tells you that the merged dataset is stored],
-  [17:00 on Monday 16 November 2026], [Every role destroys workspace and sends receipt to you (step G)],
-)
-
-All times are Eastern time.
-
 == Who sends what
 
 Before the first step, each pair\'s channel is set up and tested.
@@ -443,7 +426,7 @@ Choose the fields' weights, the hash length, the fill ratio and the threshold on
 
 #cmd("pprl bundles")
 
-Write #file("deployment.yml") beside #file("project.yml"): whom each role writes to, and the times. Then write every guide:
+Write #file("deployment.yml") beside #file("project.yml"): whom each role writes to. Then write every guide:
 
 #cmd("pprl guides")
 
@@ -484,7 +467,7 @@ Check that it writes #file("outbox/site_a/site_a.secret.pprl") and #file("outbox
 
 == #step[G.] At the end of the project #pprl-step[(PPRL steps 24, 25, 27, 28 and 29)]
 
-When the recipient tells you that the merged dataset is stored, around 16:45 on Monday 16 November 2026, tell every site participant, both agents and the recipient that the project's transfers are complete, and that the workspaces may be destroyed. Each destroys its workspace and sends you its receipt. Save each receipt in your workspace, under the name it came with. Then write the final report:
+When the recipient tells you that the merged dataset is stored, tell every site participant, both agents and the recipient that the project's transfers are complete, and that the workspaces may be destroyed. Each destroys its workspace and sends you its receipt. Save each receipt in your workspace, under the name it came with. Then write the final report:
 
 #cmd("pprl report")
 

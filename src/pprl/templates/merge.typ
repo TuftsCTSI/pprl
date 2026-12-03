@@ -1,7 +1,5 @@
 You are *the merge agent* of $project: you merge the tables of its sites, $sites, into one dataset for the recipient, $contact_recipient. You never see a name, nor any hash.
 
-$part_times
-
 $part_transfers
 
 $part_install
@@ -23,11 +21,11 @@ Check that it shows your role. You use this one workspace for merging: open a te
 == #step[$step_keys.] Exchange keys$pprl_keys
 
 + Send $key_out, your public key, to $contact by encrypted email.
-+ $contact_name sends back your key file, which holds the recipient's public key, by encrypted email, around $time_secrets. Save it in your workspace as $keys, without opening it.
++ $contact_name sends back your key file, which holds the recipient's public key, by encrypted email. Save it in your workspace as $keys, without opening it.
 
 == #step[$step_merge.] Merge the sites' tables$pprl_merge
 
-Each site participant sends you the site's tables over a secure channel, around $time_pack. Save each in your workspace under the name it has, without opening or renaming it:
+Each site participant sends you the site's tables over a secure channel. Save each in your workspace under the name it has, without opening or renaming it:
 
 $tables_received
 Only once every site's tables are in, run:

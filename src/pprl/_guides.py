@@ -176,7 +176,6 @@ TEMPLATES = Path(__file__).parent / "templates"
 # value part_<name>, which a role's template places.
 PARTS = (
     "install",
-    "times",
     "transfers",
     "workspace",
     "destroy",
@@ -438,14 +437,6 @@ def _cells(*cells: str) -> str:
     return "  " + " ".join(f"[{c}]," for c in cells)
 
 
-def _when(value: object) -> str:
-    """Format a time the way a guide shows it: 09:00 on Monday 16 November 2026."""
-    moment = as_datetime(value)
-    if moment is None:  # Never: guides are made only from checked times.
-        raise AssertionError
-    return f"{moment:%H:%M on %A} {moment.day} {moment:%B %Y}"
-
-
 def _patient_columns(id_column: str, fields: dict) -> str:
     rows = [
         (
@@ -558,7 +549,6 @@ def _values(
     A command is a Typst string, which the template shows on a line of its
     own or in a sentence.
     """
-    times = {f"time_{k}": _when(deployment["times"][k]) for k in TIMES}
     sites = project["sites"]
     wheel = deployment.get("wheel") or WHEEL_URL.format(release=release)
     contacts = deployment["contacts"]
@@ -596,7 +586,6 @@ def _values(
         "sites": _listed(_e(s) for s in sites),
         "site_count": len(sites),
         "id": code(project["id"]),
-        **times,
         **step_numbers(role),
         "install_help": (
             ""
@@ -653,12 +642,11 @@ def _fragment(name: str, values: dict) -> str:
     return Template(read_text(TEMPLATES / name)).substitute(values).rstrip("\n")
 
 
-def _parts(role: str, values: dict) -> dict:
-    """Render the role's rows of the times table, then every part, with ``values``.
+def _parts(values: dict) -> dict:
+    """Render every part, with ``values``.
 
     Return each as the value that a template places it by.
     """
-    values = values | {"time_rows": _fragment(f"{role}_times.typ", values)}
     return {f"part_{name}": _fragment(f"parts/{name}.typ", values) for name in PARTS}
 
 
@@ -895,7 +883,7 @@ def render(
     ``generated`` is when ``pprl guides`` ran, which the guide shows.
     """
     values = _values(project, deployment, release, role, site, generated=generated)
-    values |= _parts(role, values)
+    values |= _parts(values)
     body = Template(read_text(TEMPLATES / f"{role}.typ"))
     body = body.substitute(values)
     page = Template(read_text(TEMPLATES / "base.typ"))

@@ -1,7 +1,5 @@
 You are *the link agent* of $project: you link the hashes of its sites, $sites, and send each site its linkage file. You never see a name, nor any site's tables.
 
-$part_times
-
 $part_transfers
 
 $part_install
@@ -26,7 +24,7 @@ Send $key_out, your public key, to $contact by encrypted email.
 
 == #step[$step_link.] Link the sites' hashes$pprl_link
 
-Each site participant sends you the site's hashes over a secure channel, around $time_hash. Save each in your workspace under the name it has, without opening or renaming it:
+Each site participant sends you the site's hashes over a secure channel. Save each in your workspace under the name it has, without opening or renaming it:
 
 $hashes_received
 Once every site's hashes are in, run:

@@ -1,7 +1,5 @@
 You are *the $site participant* of $project: you run pprl for $site, one of its $site_count sites, $sites. No patient's details, and none of your own ids, leave your site.
 
-$part_times
-
 $part_transfers
 
 $part_install
@@ -21,7 +19,7 @@ Check that it shows your role and $site. Open a terminal in your workspace for e
 == #step[$step_keys.] Exchange keys for the project's secret$pprl_keys
 
 + Send $key_out, your public key, to $contact by encrypted email.
-+ $contact_name sends back your secret file by encrypted email, around $time_secrets. Save it in your workspace as $secret, without opening it.
++ $contact_name sends back your secret file by encrypted email. Save it in your workspace as $secret, without opening it.
 
 Never send or copy your private key, $private_key: it unlocks the secret.
 
@@ -69,7 +67,7 @@ Never run #ic("pprl clean") again: the study ids would no longer match your link
 
 == #step[$step_wait_linkage.] Wait for your linkage file$pprl_wait_linkage
 
-$contact_link sends you your linkage file, $linkage, over a secure channel, around $time_link. Save it in your workspace under that name, without opening it. Then delete it from the channel, including the service's own trash and version history.
+$contact_link sends you your linkage file, $linkage, over a secure channel. Save it in your workspace under that name, without opening it. Then delete it from the channel, including the service's own trash and version history.
 
 == #step[$step_pack.] Pack your tables$pprl_pack
 

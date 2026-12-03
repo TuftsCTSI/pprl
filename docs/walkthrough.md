@@ -128,7 +128,7 @@ Files that should be transferred are written to a workspace's `outbox/`.
 
 > **Guide:** coordinator guide, step D.
 
-Each role follows a guide written for this project, covering what to install, which files to export or expect, which commands to run, and what to send to whom, and when. The guides are generated from `project.yml` and `deployment.yml`.
+Each role follows a guide written for this project, covering what to install, which files to export or expect, which commands to run, and what to send to whom. The guides are generated from `project.yml` and `deployment.yml`.
 
 Create `coordinator/deployment.yml`:
 
