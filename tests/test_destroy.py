@@ -279,6 +279,27 @@ class TestDeleting:
         assert _wording.WITHHELD in text, text
         assert "patients.csv" in text, text
 
+    def test_coordinator_guides_named(self, tmp_path: Path) -> None:
+        """The receipt names the guides in the coordinator's workspace.
+
+        pprl guides named them: the coordinator's own, and each other role's,
+        for each site in project.yml.
+        """
+        study = tmp_path / "study"
+        make_workspace(study, role="coordinator")
+        write_text(study / "project.yml", "sites: [north, south]\n")
+        guides = [
+            "coordinator.guide.pdf",
+            *(f"outbox/{who}/{who}.guide.pdf" for who in ("north", "south", "link")),
+        ]
+        for name in guides:
+            write_text(study / name, "a guide\n")
+        rc, output = _destroy_in(study, DESTROY_YES)
+        assert rc == 0, output
+        text = read_text(_receipt(study))
+        for name in guides:
+            assert name in text, name
+
     def test_recipient_files_named(self, tmp_path: Path) -> None:
         """The receipt names the recipient's own files, which pprl named."""
         study = tmp_path / "study"

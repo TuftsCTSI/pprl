@@ -65,8 +65,8 @@ pprl = [
   "process.yml",
   "py.typed",
   "synth/cdm/*",
-  "templates/*.html",
-  "templates/parts/*.html",
+  "templates/*.typ",
+  "templates/parts/*.typ",
 ]
 
 [tool.pprl]

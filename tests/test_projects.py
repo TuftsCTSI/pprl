@@ -329,10 +329,10 @@ class TestProjects:
         coordinator = steps.coordinator(flow, SCENARIO, guides=True)
         outbox = coordinator / "outbox"
         for who in (*SITES, *OTHER_ROLES):
-            project.upload("coordinator", outbox / who / f"{who}.guide.html", who)
+            project.upload("coordinator", outbox / who / f"{who}.guide.pdf", who)
         guides = [
-            *outbox.glob("*/*.guide.html"),
-            coordinator / "coordinator.guide.html",
+            *outbox.glob("*/*.guide.pdf"),
+            coordinator / "coordinator.guide.pdf",
         ]
         assert len(guides) == len(SITES) + len(OTHER_ROLES) + 1, (
             "A guide for every role"
@@ -395,7 +395,7 @@ class TestProjects:
             *(
                 (name, "coordinator", who)
                 for who in (*SITES, *OTHER_ROLES)
-                for name in (_bundle_of(who), f"{who}.guide.html")
+                for name in (_bundle_of(who), f"{who}.guide.pdf")
             ),
             *(
                 (f"{who}.public_key.pprl", who, "coordinator")

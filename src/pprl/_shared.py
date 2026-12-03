@@ -264,6 +264,15 @@ def owner_name(role: str, site: str | None = None) -> str:
     return site if role == Role.SITE and site else str(role)
 
 
+def guide_name(role: str, site: str | None = None) -> str:
+    """Return the file name of a role's guide.
+
+    >>> guide_name(Role.SITE, "site_a"), guide_name(Role.LINK)
+    ('site_a.guide.pdf', 'link.guide.pdf')
+    """
+    return f"{site or role}.guide.pdf"
+
+
 def log_name(role: str, site: str | None = None) -> str:
     """Return the name of a workspace's log, such as site_a.log or link.log."""
     return f"{owner_name(role, site)}.log"

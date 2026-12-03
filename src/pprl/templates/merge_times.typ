@@ -1,0 +1,5 @@
+  [$time_bundles], [Receive bundle and this guide],
+  [$time_secrets], [Send public key and receive key file (steps $step_install to $step_keys)],
+  [$time_pack], [Each site sends tables to you],
+  [$time_merge], [Send merged dataset to recipient (steps $step_merge to $step_send_merged)],
+  [$time_destroy], [Destroy workspace and send receipt (step $step_end)],

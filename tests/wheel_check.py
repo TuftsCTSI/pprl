@@ -137,7 +137,7 @@ def _coordinator(
         _run(f"pprl {command}", [pprl, command], coordinator, env=env)
     if not (coordinator / "synth" / "site_a" / "patients.csv").is_file():
         _fail("pprl synth wrote no patient file for site_a")
-    if not (coordinator / "coordinator.guide.html").is_file():
+    if not (coordinator / "coordinator.guide.pdf").is_file():
         _fail("pprl guides wrote no guide for the coordinator")
     bundles = sorted((coordinator / OUTBOX).glob("*/*.pprl"))
     roles = {_pprl_file.read_header(b)["role"] for b in bundles}

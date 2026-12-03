@@ -16,8 +16,9 @@ recipient) and one row for each step, read from top to bottom:
 
 The README shows the diagram as a file of its own for each colour scheme,
 ``docs/process.svg`` (light) and ``docs/process-dark.svg``, and picks the
-one for the reader's theme. A guide shows it inline, with its own role's
-lane highlighted and every row that doesn't involve that role faded.
+one for the reader's theme. A guide shows it in the light scheme, with its
+own role's lane highlighted and every row that doesn't involve that role
+faded.
 """
 
 import html
@@ -84,9 +85,8 @@ ARROWS_MARGIN = 5
 HEADS = {"email": (9, 3.5), "channel": (14, 8.5)}
 STROKES = {"email": 2.25, "channel": 6.5}
 HOPS = {"email": (7, 5), "channel": (12, 8)}
-# The diagram's colours, light and dark. A guide's page defines them, and
-# follows the reader's light or dark setting. A diagram that stands alone,
-# as the README's do, is in one scheme, on a background of its own.
+# The diagram's colours, light and dark. A diagram is in one scheme, on a
+# background of its own.
 COLOURS = {
     "light": {
         "--text": "#1d1d1f",
@@ -373,16 +373,12 @@ def _key(top: float) -> list[str]:
     return ['<g class="key">', *parts, "</g>"]
 
 
-def _style(scheme: str | None) -> str:
-    """Return the diagram's style, in ``scheme``'s colours if it stands alone.
+def _style(scheme: str) -> str:
+    """Return the diagram's style, in ``scheme``'s colours.
 
-    A diagram that stands alone has each colour written in place of its
-    variable, since some viewers, such as those built on librsvg, don't
-    read CSS variables. A guide's diagram (``scheme`` None) uses the
-    variables, which its page defines.
+    Each colour is written in place of its variable, since some viewers,
+    such as those built on librsvg, don't read CSS variables.
     """
-    if scheme is None:
-        return _RULES
     rules = ".pprl-process .backdrop { fill: var(--background); }\n" + _RULES
     colours = COLOURS[scheme]
     return re.sub(r"var\((--[a-z-]+)\)", lambda m: colours[m.group(1)], rules)
@@ -408,19 +404,17 @@ def faded_steps(highlight: str | None) -> set[int]:
     }
 
 
-def draw(
-    highlight: str | None = None, *, standalone: bool = False, scheme: str = "light"
-) -> str:
+def draw(highlight: str | None = None, *, scheme: str = "light") -> str:
     """Draw the process as SVG, with ``highlight``'s lane highlighted.
 
-    A ``standalone`` diagram is a file of its own, in the colours of
-    ``scheme`` (light or dark), on a background of its own.
+    The diagram is in the colours of ``scheme`` (light or dark), on a
+    background of its own.
     """
     all_steps = steps()
     faded = faded_steps(highlight)
     rows_bottom = _row_top(len(all_steps))
     height = rows_bottom + KEY_HEIGHT
-    size = f' width="{WIDTH}" height="{_n(height)}"' if standalone else ""
+    size = f'viewBox="0 0 {WIDTH} {_n(height)}" width="{WIDTH}" height="{_n(height)}"'
     title = "The steps of a project"
     if highlight:
         title += f", with the {LANE_NAMES[highlight].lower()}'s steps highlighted"
@@ -428,18 +422,14 @@ def draw(
     parts = [
         (
             '<svg xmlns="http://www.w3.org/2000/svg" class="pprl-process" role="img" '
-            f'viewBox="0 0 {WIDTH} {_n(height)}"{size} '
+            f"{size} "
             'aria-labelledby="process-title process-desc">'
         ),
         f'<title id="process-title">{_e(title)}</title>',
         f'<desc id="process-desc">{_e(desc)}</desc>',
-        f"<style>\n{_style(scheme if standalone else None)}\n</style>",
+        f"<style>\n{_style(scheme)}\n</style>",
+        f'<rect class="backdrop" x="0" y="0" width="{WIDTH}" height="{_n(height)}"/>',
     ]
-    if standalone:
-        parts.append(
-            f'<rect class="backdrop" x="0" y="0" width="{WIDTH}" '
-            f'height="{_n(height)}"/>'
-        )
     parts.append(
         f'<text class="number-heading" x="{NUMBER_X}" '
         f'y="{HEADER_TOP + HEADER_HEIGHT // 2 + 4}">Step</text>'

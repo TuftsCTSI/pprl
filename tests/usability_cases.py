@@ -2718,8 +2718,8 @@ COLUMN_NAME_CASES = [
 ]
 
 GUIDES_WROTE = (
-    "Wrote outbox/site_a/site_a.guide.html, outbox/site_b/site_b.guide.html, "
-    "outbox/link/link.guide.html, outbox/merge/merge.guide.html"
+    "Wrote outbox/site_a/site_a.guide.pdf, outbox/site_b/site_b.guide.pdf, "
+    "outbox/link/link.guide.pdf, outbox/merge/merge.guide.pdf"
 )
 TIMES = cast("dict[str, str]", DEFAULT_CONFIGS["guides"]["times"])
 CONTACTS = cast("dict[str, dict]", DEFAULT_CONFIGS["guides"]["contacts"])
@@ -2864,17 +2864,17 @@ GUIDES = [
     Case(
         "guides",
         "output-exists",
-        "already has outbox/site_a/site_a.guide.html",
-        (msg.GUIDE_EXISTS, "outbox/site_a/site_a.guide.html"),
-        files={"outbox/site_a/site_a.guide.html": "an earlier guide\n"},
+        "already has outbox/site_a/site_a.guide.pdf",
+        (msg.GUIDE_EXISTS, "outbox/site_a/site_a.guide.pdf"),
+        files={"outbox/site_a/site_a.guide.pdf": "an earlier guide\n"},
     ),
     Case(
         "guides",
         "valid",
         "wrote the guides for a project with two sites",
-        (GUIDES_WROTE, "and coordinator.guide.html, for you."),
+        (GUIDES_WROTE, "and coordinator.guide.pdf, for you."),
         accepted=True,
-        creates="coordinator.guide.html",
+        creates="coordinator.guide.pdf",
     ),
 ]
 

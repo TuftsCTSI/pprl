@@ -1,0 +1,5 @@
+  [$time_bundles], [Receive bundle and this guide],
+  [$time_secrets], [Send public key and receive key file (steps $step_install to $step_keys)],
+  [$time_merge], [Merge agent sends merged dataset to you],
+  [$time_unpack], [Unpack and store merged dataset, and tell $contact_name (steps $step_unpack to $step_store)],
+  [$time_destroy], [Destroy workspace and send receipt (step $step_end)],

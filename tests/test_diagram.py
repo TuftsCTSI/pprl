@@ -1,7 +1,7 @@
 """Test the steps of a project, in process.yml, and the diagram drawn from them.
 
 The README shows the diagram as docs/process.svg, or docs/process-dark.svg
-under a dark theme, and every guide shows it inline, with its own role
+under a dark theme, and every guide shows it too, with its own role
 highlighted, the rows that don't involve that role faded, and in the
 other rows, the arrows that don't involve it faded.
 """
@@ -27,8 +27,6 @@ from pprl._diagram import (
     steps,
     text_width,
 )
-from pprl._guides import TEMPLATES
-from pprl._io import read_text
 from pprl._shared import PROJECT_FILE, RELEASE
 from pprl.cli import PROJECT_COMMANDS
 from tests.helpers import EXAMPLES, SOURCE_ROOT, assert_text_matches
@@ -89,7 +87,7 @@ def _guide_diagrams() -> dict[str, tuple[str, ET.Element]]:
     for name, page in render_examples(RELEASE).items():
         svg = re.search(r"<svg .*?</svg>", page, re.DOTALL)
         assert svg, f"{name} holds no diagram"
-        role = name.removesuffix(".guide.html")
+        role = name.removesuffix(".guide.pdf")
         found[name] = (
             "site" if role in project["sites"] else role,
             _parsed(svg.group()),
@@ -100,7 +98,7 @@ def _guide_diagrams() -> dict[str, tuple[str, ET.Element]]:
 @pytest.fixture(name="diagrams", scope="module")
 def _diagrams() -> dict[str, tuple[str | None, ET.Element]]:
     """Draw the README's diagram, and render every example guide's, by where shown."""
-    readme = _parsed(draw(standalone=True))
+    readme = _parsed(draw())
     return {"README": (None, readme), **_guide_diagrams()}
 
 
@@ -192,16 +190,8 @@ class TestDiagram:
     def test_readme_diagram_current(self) -> None:
         """The README's diagrams, light and dark, are what pprl draws now."""
         for scheme, path in README_DIAGRAMS.items():
-            drawn = draw(standalone=True, scheme=scheme)
+            drawn = draw(scheme=scheme)
             assert_text_matches(drawn, path, f"{scheme} diagram")
-
-    def test_colours(self) -> None:
-        """The guides' page defines each of the diagram's colours, light and dark."""
-        page = read_text(TEMPLATES / "base.html")
-        light, dark = page.split("@media (prefers-color-scheme: dark)")
-        for scheme, text in (("light", light), ("dark", dark)):
-            for name, value in _diagram.COLOURS[scheme].items():
-                assert f"{name}: {value};" in text, f"{scheme} {name}"
 
     def test_described(self, diagrams: dict) -> None:
         """Each diagram is an image, with a title, and a desc that names every step."""

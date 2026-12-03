@@ -1,79 +1,93 @@
-<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Example project: guide for the coordinator</title>
-<style>
-  :root {
-    --text: #1d1d1f; --muted: #5c5c66; --background: #ffffff;
-    --panel: #f4f4f7; --rule: #d9d9e0; --accent: #2b5a9e; --warning: #8a4b00;
-    --transfer: #1f6aa5; --email: #2a7f62; --command: #7a3d99;
-    --command-fill: #f3e9f8; --shade: #f0f0f4;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --text: #e8e8ed; --muted: #a5a5b0; --background: #17171a;
-      --panel: #222227; --rule: #3a3a42; --accent: #8fb4ec; --warning: #f0b46a;
-      --transfer: #7fb2ea; --email: #72cfa9; --command: #d3a4f0;
-      --command-fill: #33253d; --shade: #232329;
-    }
-  }
-  body {
-    margin: 0 auto; max-width: 46rem; padding: 2rem 1rem 4rem;
-    font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
-    color: var(--text); background: var(--background);
-  }
-  header { border-bottom: 1px solid var(--rule); margin-bottom: 1.5rem; }
-  header p { color: var(--muted); margin: 0.25rem 0 1rem; }
-  h1 { font-size: 1.6rem; margin: 0; }
-  h2 { font-size: 1.2rem; margin-top: 2.2rem; }
-  h2 .step, h2 .pprl-step { color: var(--muted); font-weight: normal; }
-  a { color: var(--accent); }
-  code {
-    font: 0.9em ui-monospace, "Cascadia Mono", Consolas, monospace;
-    background: var(--panel); padding: 0.1em 0.3em; border-radius: 3px;
-    overflow-wrap: anywhere;
-  }
-  pre { background: var(--panel); padding: 0.75rem 1rem; border-radius: 4px; overflow-x: auto; }
-  pre code { background: none; padding: 0; }
-  table { border-collapse: collapse; width: 100%; margin: 0.75rem 0; }
-  th, td { text-align: left; vertical-align: top; padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--rule); }
-  th { font-weight: 600; }
-  .note { border-left: 3px solid var(--warning); padding: 0.25rem 0 0.25rem 0.9rem; margin: 1rem 0; }
-  footer { margin-top: 3rem; border-top: 1px solid var(--rule); color: var(--muted); font-size: 0.9rem; }
-  @media print {
-    body { max-width: none; padding: 0; font-size: 11pt; }
-    a { color: inherit; }
-    h2 { break-after: avoid; }
-  }
-</style>
-</head>
-<body>
-<header>
-<h1>Example project: guide for the coordinator</h1>
-<p>pprl 3.0.0, generated at 2026-11-16 08:30:00. Questions: Jo Example (<a href="mailto:jo@example.org">jo@example.org</a>).</p>
-</header>
-<p>You are <strong>the coordinator</strong> of Example project: you choose its settings, and write and send every role's bundle and guide. This guide stays in your workspace, and is never sent.</p>
-<div class="note"><p>Each role is held by a different person: the site participants, the link agent, the merge agent and the recipient. The link agent sees the sites' hashes, and the merge agent their tables: neither holds the project's secret.</p></div>
+#set document(title: [Example project: guide for the coordinator], author: "pprl")
+#set page(paper: "us-letter", margin: 0.75in, numbering: "1 of 1")
+#set text(font: "Libertinus Serif", size: 11pt, lang: "en")
+#set par(justify: false)
+#show raw: set text(font: "DejaVu Sans Mono")
+#show heading: set block(above: 1.6em, below: 0.8em)
+#show heading.where(level: 1): set text(size: 18pt)
+#show link: set text(fill: rgb("#2b5a9e"))
+#set table(
+  stroke: (_, y) => (bottom: 0.5pt + luma(200)),
+  inset: (x: 4pt, y: 5pt),
+  align: left + top,
+)
+#show table.cell.where(y: 0): strong
 
-<p>The project's times:</p>
-<table>
-<tr><th>Planned</th><th>What happens</th></tr>
-<tr><td>09:00 on Monday 16 November 2026</td><td>Send bundles and guides (step E)</td></tr>
-<tr><td>09:30 on Monday 16 November 2026</td><td>Receive public keys, and send secret files and key files (step F)</td></tr>
-<tr><td>12:00 on Monday 16 November 2026</td><td>Each site sends hashes to link agent</td></tr>
-<tr><td>14:00 on Monday 16 November 2026</td><td>Link agent sends linkage file to each site</td></tr>
-<tr><td>15:00 on Monday 16 November 2026</td><td>Each site sends tables to merge agent</td></tr>
-<tr><td>16:30 on Monday 16 November 2026</td><td>Merge agent sends merged dataset to recipient</td></tr>
-<tr><td>16:45 on Monday 16 November 2026</td><td>Recipient tells you that the merged dataset is stored</td></tr>
-<tr><td>17:00 on Monday 16 November 2026</td><td>Every role destroys workspace and sends receipt to you (step G)</td></tr>
-</table>
-<p>All times are Eastern time.</p>
+#let muted = rgb("#5c5c66")
+// A step's letter, and the steps of the process it holds, in its heading.
+#let step(body) = text(fill: muted, weight: "regular", body)
+#let pprl-step(body) = text(fill: muted, weight: "regular", body)
+// Commands to type, each on a line of its own that never wraps. A command
+// too wide for the line is set smaller until it fits. Raw text is set at
+// 0.8em, so 11.25pt gives 9pt.
+#let cmd(..commands) = layout(size => {
+  let inset = 6pt
+  let body = commands.pos().join("\n")
+  let full = measure(text(size: 11.25pt, raw(body, block: true))).width
+  let room = size.width - 2 * inset
+  let fitted = if full > room { 11.25pt * (room / full) * 0.995 } else { 11.25pt }
+  block(
+    width: 100%,
+    inset: inset,
+    radius: 2pt,
+    fill: luma(242),
+    breakable: false,
+    text(size: fitted, raw(body, block: true)),
+  )
+})
+// A command in a sentence, which never breaks across lines.
+#let ic(body) = box(text(size: 0.9em, raw(body)))
+// A file or folder, and a column or value.
+#let file(body) = text(size: 0.9em, raw(body))
+#let code(body) = text(size: 0.9em, raw(body))
+// A note the reader must not miss.
+#let note(body) = block(
+  stroke: (left: 3pt + rgb("#8a4b00")),
+  inset: (left: 0.9em, y: 0.25em),
+  body,
+)
+// The process diagram, drawn as SVG.
+#let diagram(svg) = image(bytes(svg), format: "svg", width: 100%)
+// The closing lines of the guide.
+#let generated-by(body) = {
+  v(2em)
+  line(length: 100%, stroke: 0.5pt + luma(200))
+  text(size: 0.9em, fill: muted, body)
+}
 
-<h2>Who sends what</h2>
-<p>Before the first step, each pair&#x27;s channel is set up and tested.</p>
-<svg xmlns="http://www.w3.org/2000/svg" class="pprl-process" role="img" viewBox="0 0 950 950" aria-labelledby="process-title process-desc">
+= Example project: guide for the coordinator
+
+#text(fill: muted)[pprl 3.0.0, generated at 2026\-11\-16 08:30:00. Questions: Jo Example (#link("mailto:jo@example.org")[jo\@example.org]).]
+
+#line(length: 100%, stroke: 0.5pt + luma(200))
+
+You are *the coordinator* of Example project: you choose its settings, and write and send every role's bundle and guide. This guide stays in your workspace, and is never sent.
+
+#note[Each role is held by a different person: the site participants, the link agent, the merge agent and the recipient. The link agent sees the sites' hashes, and the merge agent their tables: neither holds the project's secret.]
+
+The project's times:
+
+#table(
+  columns: 2,
+  table.header([Planned], [What happens]),
+  [09:00 on Monday 16 November 2026], [Send bundles and guides (step E)],
+  [09:30 on Monday 16 November 2026], [Receive public keys, and send secret files and key files (step F)],
+  [12:00 on Monday 16 November 2026], [Each site sends hashes to link agent],
+  [14:00 on Monday 16 November 2026], [Link agent sends linkage file to each site],
+  [15:00 on Monday 16 November 2026], [Each site sends tables to merge agent],
+  [16:30 on Monday 16 November 2026], [Merge agent sends merged dataset to recipient],
+  [16:45 on Monday 16 November 2026], [Recipient tells you that the merged dataset is stored],
+  [17:00 on Monday 16 November 2026], [Every role destroys workspace and sends receipt to you (step G)],
+)
+
+All times are Eastern time.
+
+== Who sends what
+
+Before the first step, each pair\'s channel is set up and tested.
+
+#diagram(```svg
+<svg xmlns="http://www.w3.org/2000/svg" class="pprl-process" role="img" viewBox="0 0 950 950" width="950" height="950" aria-labelledby="process-title process-desc">
 <title id="process-title">The steps of a project, with the coordinator&#x27;s steps highlighted</title>
 <desc id="process-desc">1. The coordinator: pprl init.
 2. The coordinator: pprl bundles.
@@ -105,30 +119,32 @@
 28. The coordinator: Read linkage summary.
 29. The coordinator: pprl destroy.</desc>
 <style>
+.pprl-process .backdrop { fill: #ffffff; }
 .pprl-process { width: 100%; height: auto; max-width: 950px; }
-.pprl-process text { font: 11px system-ui, sans-serif; fill: var(--text); }
-.pprl-process .band.shaded { fill: var(--shade); }
+.pprl-process text { font: 11px system-ui, sans-serif; fill: #1d1d1f; }
+.pprl-process .band.shaded { fill: #f0f0f4; }
 .pprl-process .band { fill: none; }
 .pprl-process .number, .pprl-process .number-heading {
   font-size: 12px; font-weight: 600; text-anchor: middle;
 }
-.pprl-process .lane rect { fill: none; stroke: var(--text); stroke-width: 1; }
+.pprl-process .lane rect { fill: none; stroke: #1d1d1f; stroke-width: 1; }
 .pprl-process .lane text { font-size: 12px; font-weight: 600; text-anchor: middle; }
-.pprl-process .lane.own rect { fill: var(--accent); stroke-width: 3; }
-.pprl-process .lane.own text { fill: var(--background); }
-.pprl-process .lifeline { stroke: var(--muted); stroke-width: 1; }
-.pprl-process .lifeline.own { stroke: var(--text); stroke-width: 3; }
-.pprl-process .pill rect { fill: var(--background); stroke: var(--command); }
+.pprl-process .lane.own rect { fill: #2b5a9e; stroke-width: 3; }
+.pprl-process .lane.own text { fill: #ffffff; }
+.pprl-process .lifeline { stroke: #5c5c66; stroke-width: 1; }
+.pprl-process .lifeline.own { stroke: #1d1d1f; stroke-width: 3; }
+.pprl-process .pill rect { fill: #ffffff; stroke: #7a3d99; }
 .pprl-process .pill rect { stroke-width: 1.5; }
-.pprl-process .pill.command rect { fill: var(--command-fill); stroke-dasharray: 4 3; }
+.pprl-process .pill.command rect { fill: #f3e9f8; stroke-dasharray: 4 3; }
 .pprl-process .pill text, .pprl-process .label { text-anchor: middle; }
-.pprl-process .arrow line, .pprl-process .arrow path { stroke: var(--transfer); }
+.pprl-process .arrow line, .pprl-process .arrow path { stroke: #1f6aa5; }
 .pprl-process .arrow path { fill: none; }
-.pprl-process .arrow polygon { fill: var(--transfer); }
-.pprl-process .email line, .pprl-process .email path { stroke: var(--email); }
-.pprl-process .email polygon { fill: var(--email); }
+.pprl-process .arrow polygon { fill: #1f6aa5; }
+.pprl-process .email line, .pprl-process .email path { stroke: #2a7f62; }
+.pprl-process .email polygon { fill: #2a7f62; }
 .pprl-process .faded { opacity: 0.2; }
 </style>
+<rect class="backdrop" x="0" y="0" width="950" height="950"/>
 <text class="number-heading" x="28" y="22">Step</text>
 <g class="lane own" data-role="coordinator"><rect x="60" y="2" width="160" height="32" rx="4"/><text x="140" y="22">Coordinator</text></g>
 <g class="lane" data-role="site"><rect x="238" y="2" width="160" height="32" rx="4"/><text x="318" y="22">Site participant</text></g>
@@ -348,123 +364,169 @@
 <g class="pill action"><rect x="520" y="924" width="28" height="14" rx="7"/></g><text x="556" y="935">Other action</text>
 </g>
 </svg>
+```.text)
 
-<p>Files go between two roles in one of two ways: through the pair's secure channel, which only those two people share, or by encrypted email. Each pair in the project sends these:</p>
-<table>
-<tr><th>Between</th><th>And</th><th>The first sends</th><th>The second sends</th><th>How</th></tr>
-<tr><td>You</td><td>the site_a participant: Ana Example (<a href="mailto:ana@example.org">ana@example.org</a>)</td><td>Bundle and guide; secret file; signal to wrap up</td><td>Public key; receipt</td><td>Encrypted email</td></tr>
-<tr><td>You</td><td>the site_b participant: Ben Example (<a href="mailto:ben@example.org">ben@example.org</a>)</td><td>Bundle and guide; secret file; signal to wrap up</td><td>Public key; receipt</td><td>Encrypted email</td></tr>
-<tr><td>You</td><td>the link agent: Lee Example (<a href="mailto:lee@example.org">lee@example.org</a>)</td><td>Bundle and guide; signal to wrap up</td><td>Public key; receipt</td><td>Encrypted email</td></tr>
-<tr><td>You</td><td>the merge agent: Max Example (<a href="mailto:max@example.org">max@example.org</a>)</td><td>Bundle and guide; key file; signal to wrap up</td><td>Public key; receipt</td><td>Encrypted email</td></tr>
-<tr><td>You</td><td>the recipient: Rae Example (<a href="mailto:rae@example.org">rae@example.org</a>)</td><td>Bundle and guide; key file; signal to wrap up</td><td>Public key; confirmation; receipt</td><td>Encrypted email</td></tr>
-<tr><td>the site_a participant: Ana Example (<a href="mailto:ana@example.org">ana@example.org</a>)</td><td>the link agent: Lee Example (<a href="mailto:lee@example.org">lee@example.org</a>)</td><td>Hashes</td><td>Linkage file</td><td>Secure channel, set up by the link agent</td></tr>
-<tr><td>the site_b participant: Ben Example (<a href="mailto:ben@example.org">ben@example.org</a>)</td><td>the link agent: Lee Example (<a href="mailto:lee@example.org">lee@example.org</a>)</td><td>Hashes</td><td>Linkage file</td><td>Secure channel, set up by the link agent</td></tr>
-<tr><td>the site_a participant: Ana Example (<a href="mailto:ana@example.org">ana@example.org</a>)</td><td>the merge agent: Max Example (<a href="mailto:max@example.org">max@example.org</a>)</td><td>Tables</td><td>Nothing</td><td>Secure channel, set up by the merge agent</td></tr>
-<tr><td>the site_b participant: Ben Example (<a href="mailto:ben@example.org">ben@example.org</a>)</td><td>the merge agent: Max Example (<a href="mailto:max@example.org">max@example.org</a>)</td><td>Tables</td><td>Nothing</td><td>Secure channel, set up by the merge agent</td></tr>
-<tr><td>the merge agent: Max Example (<a href="mailto:max@example.org">max@example.org</a>)</td><td>the recipient: Rae Example (<a href="mailto:rae@example.org">rae@example.org</a>)</td><td>Merged dataset</td><td>Nothing</td><td>Secure channel, set up by the merge agent</td></tr>
-</table>
-<p>Each channel is set up and tested before the project starts with pprl. If one stops working, its pair writes to you.</p>
+Files go between two roles in one of two ways: through the pair's secure channel, which only those two people share, or by encrypted email. Each pair in the project sends these:
 
-<h2>Before the project: the channels</h2>
-<p>Ask the link agent, Lee Example (<a href="mailto:lee@example.org">lee@example.org</a>), to set up a secure channel with each site participant, and the merge agent, Max Example (<a href="mailto:max@example.org">max@example.org</a>), to set up one with each site participant and one with the recipient, Rae Example (<a href="mailto:rae@example.org">rae@example.org</a>). Participants should verify that they have access.</p>
+#table(
+  columns: 5,
+  table.header([Between], [And], [The first sends], [The second sends], [How]),
+  [You], [the site\_a participant: Ana Example (#link("mailto:ana@example.org")[ana\@example.org])], [Bundle and guide; secret file; signal to wrap up], [Public key; receipt], [Encrypted email],
+  [You], [the site\_b participant: Ben Example (#link("mailto:ben@example.org")[ben\@example.org])], [Bundle and guide; secret file; signal to wrap up], [Public key; receipt], [Encrypted email],
+  [You], [the link agent: Lee Example (#link("mailto:lee@example.org")[lee\@example.org])], [Bundle and guide; signal to wrap up], [Public key; receipt], [Encrypted email],
+  [You], [the merge agent: Max Example (#link("mailto:max@example.org")[max\@example.org])], [Bundle and guide; key file; signal to wrap up], [Public key; receipt], [Encrypted email],
+  [You], [the recipient: Rae Example (#link("mailto:rae@example.org")[rae\@example.org])], [Bundle and guide; key file; signal to wrap up], [Public key; confirmation; receipt], [Encrypted email],
+  [the site\_a participant: Ana Example (#link("mailto:ana@example.org")[ana\@example.org])], [the link agent: Lee Example (#link("mailto:lee@example.org")[lee\@example.org])], [Hashes], [Linkage file], [Secure channel, set up by the link agent],
+  [the site\_b participant: Ben Example (#link("mailto:ben@example.org")[ben\@example.org])], [the link agent: Lee Example (#link("mailto:lee@example.org")[lee\@example.org])], [Hashes], [Linkage file], [Secure channel, set up by the link agent],
+  [the site\_a participant: Ana Example (#link("mailto:ana@example.org")[ana\@example.org])], [the merge agent: Max Example (#link("mailto:max@example.org")[max\@example.org])], [Tables], [Nothing], [Secure channel, set up by the merge agent],
+  [the site\_b participant: Ben Example (#link("mailto:ben@example.org")[ben\@example.org])], [the merge agent: Max Example (#link("mailto:max@example.org")[max\@example.org])], [Tables], [Nothing], [Secure channel, set up by the merge agent],
+  [the merge agent: Max Example (#link("mailto:max@example.org")[max\@example.org])], [the recipient: Rae Example (#link("mailto:rae@example.org")[rae\@example.org])], [Merged dataset], [Nothing], [Secure channel, set up by the merge agent],
+)
 
-<h2><span class="step">A.</span> Install uv</h2>
-<p>uv is a tool that installs pprl and what it needs, without changing your computer's own Python. You install it, and run pprl, in a terminal: a window where you type commands and press Enter to run each one.</p>
-<ul>
-<li>On Windows, open PowerShell from the Start menu. Its prompt starts with <code>PS</code>.</li>
-<li>On macOS, open Terminal, in Applications &gt; Utilities.</li>
-<li>On Linux, open your system's terminal.</li>
-</ul>
-<p>Later steps open a terminal in a folder. On Windows, open the folder in File Explorer, type <code>powershell</code> in its address bar, and press Enter. On macOS, right-click the folder in Finder and choose New Terminal at Folder. On Linux, right-click in the folder in your file manager and choose Open in Terminal.</p>
-<p>Check whether uv is installed already:</p>
-<pre><code class="command">uv --version</code></pre>
-<p>If it shows a version, uv is installed: go on to step B. Otherwise, install it. On Windows, run:</p>
-<pre><code class="command">powershell -ExecutionPolicy ByPass -c &quot;irm https://astral.sh/uv/install.ps1 | iex&quot;</code></pre>
-<p>On macOS or Linux, run:</p>
-<pre><code class="command">curl -LsSf https://astral.sh/uv/install.sh | sh</code></pre>
-<p>Then open a new terminal, and run <code class="command">uv --version</code> again: it shows a version.</p>
+Each channel is set up and tested before the project starts with pprl. If one stops working, its pair writes to you.
 
-<h2><span class="step">B.</span> Install pprl</h2>
-<p>Install pprl 3.0.0:</p>
-<pre><code class="command">uv tool install --compile-bytecode https://github.com/TuftsCTSI/pprl/releases/download/v3.0.0/pprl-3.0.0-py3-none-any.whl</code></pre>
-<p>Open a new terminal, and run <code class="command">pprl</code>: it lists its commands. If the terminal says that <code class="command">pprl</code> is not found, run <code class="command">uv tool update-shell</code>, open a new terminal, and try again.</p>
+== Before the project: the channels
 
-<h2><span class="step">C.</span> Your workspace and the project's settings <span class="pprl-step">(PPRL step 1)</span></h2>
-<p>Your workspace is a new, empty folder you create, such as <code class="file">example-project-coordinator</code>. It must be somewhere your organization has approved for the project's data, on an encrypted drive, where files can be deleted permanently. Keep it out of search indexing, cloud sync and backups.</p>
-<div class="note"><p>Every file in this folder is deleted at the end of the project, so keep nothing else here, such as your notes.</p><p>Open no file in your workspace but <code class="file">project.yml</code>, <code class="file">deployment.yml</code> and the guides, not even to look: an editor, a spreadsheet or your computer itself can leave copies of a file elsewhere on the disk, such as backup and AutoRecover files or a search index, which pprl cannot delete. To see what a file holds, run <code class="command">pprl inspect</code> on it.</p></div>
-<p>In it, write <code class="file">project.yml</code>, the project's settings: its sites, each site's id column, the fields to hash and their weights, the threshold, and how each table is merged. List first the site whose records for the study's tables are the most complete and current (then the enrolling site, then the one with the most patients), and note why beside it: the order of the sites breaks every tie in the merge.</p>
-<p>Then open a terminal in the folder, and run:</p>
-<pre><code class="command">pprl init</code></pre>
-<p>Open a terminal in your workspace for every step below.</p>
+Ask the link agent, Lee Example (#link("mailto:lee@example.org")[lee\@example.org]), to set up a secure channel with each site participant, and the merge agent, Max Example (#link("mailto:max@example.org")[max\@example.org]), to set up one with each site participant and one with the recipient, Rae Example (#link("mailto:rae@example.org")[rae\@example.org]). Participants should verify that they have access.
 
-<h2><span class="step">D.</span> The bundles and the guides <span class="pprl-step">(PPRL steps 2 and 3)</span></h2>
-<p>Choose the fields' weights, the hash length, the fill ratio and the threshold on synthetic data, with <code class="command">pprl synth</code> and <code class="command">pprl sweep</code>. Then write every bundle:</p>
-<pre><code class="command">pprl bundles</code></pre>
-<p>Write <code class="file">deployment.yml</code> beside <code class="file">project.yml</code>: whom each role writes to, and the times. Then write every guide:</p>
-<pre><code class="command">pprl guides</code></pre>
-<p>Read each role's guide, in its folder in <code class="file">outbox/</code>, before you send it.</p>
+== #step[A.] Install uv
 
-<h2><span class="step">E.</span> Send the bundles and guides <span class="pprl-step">(PPRL step 4)</span></h2>
-<p>Send the <code class="file">outbox/</code> files to each role by encrypted email:</p>
-<table>
-<tr><th>To</th><th>Contact</th><th>Files</th></tr>
-<tr><td>the site_a participant</td><td>Ana Example (<a href="mailto:ana@example.org">ana@example.org</a>)</td><td><code class="file">outbox/site_a/site_a.pprl</code> and <code class="file">outbox/site_a/site_a.guide.html</code></td></tr>
-<tr><td>the site_b participant</td><td>Ben Example (<a href="mailto:ben@example.org">ben@example.org</a>)</td><td><code class="file">outbox/site_b/site_b.pprl</code> and <code class="file">outbox/site_b/site_b.guide.html</code></td></tr>
-<tr><td>the link agent</td><td>Lee Example (<a href="mailto:lee@example.org">lee@example.org</a>)</td><td><code class="file">outbox/link/link.pprl</code> and <code class="file">outbox/link/link.guide.html</code></td></tr>
-<tr><td>the merge agent</td><td>Max Example (<a href="mailto:max@example.org">max@example.org</a>)</td><td><code class="file">outbox/merge/merge.pprl</code> and <code class="file">outbox/merge/merge.guide.html</code></td></tr>
-<tr><td>the recipient</td><td>Rae Example (<a href="mailto:rae@example.org">rae@example.org</a>)</td><td><code class="file">outbox/recipient/recipient.pprl</code> and <code class="file">outbox/recipient/recipient.guide.html</code></td></tr>
-</table>
-<p>A site's bundle holds the fields' weights, so it goes to that site's participant only.</p>
+uv is a tool that installs pprl and what it needs, without changing your computer's own Python. You install it, and run pprl, in a terminal: a window where you type commands and press Enter to run each one.
 
-<h2><span class="step">F.</span> Send the secret and the key files <span class="pprl-step">(PPRL steps 6 to 9)</span></h2>
-<p>Each site participant, the link agent, the merge agent and the recipient sends you a public key by encrypted email. Accept each only from the contact you already know for that role: pprl has no other check of whose it is. Save each in your workspace as <code class="file">site_a.public_key.pprl</code>, <code class="file">site_b.public_key.pprl</code>, <code class="file">link.public_key.pprl</code>, <code class="file">merge.public_key.pprl</code> and <code class="file">recipient.public_key.pprl</code>, then run:</p>
-<pre><code class="command">pprl secrets</code></pre>
-<p>Check that it writes <code class="file">outbox/site_a/site_a.secret.pprl</code> and <code class="file">outbox/site_b/site_b.secret.pprl</code>, and the key files for the merge agent and the recipient, such as <code class="file">outbox/merge/merge.keys.pprl</code>. Send each file by encrypted email:</p>
-<table>
-<tr><th>To</th><th>Contact</th><th>File</th></tr>
-<tr><td>the site_a participant</td><td>Ana Example (<a href="mailto:ana@example.org">ana@example.org</a>)</td><td><code class="file">outbox/site_a/site_a.secret.pprl</code></td></tr>
-<tr><td>the site_b participant</td><td>Ben Example (<a href="mailto:ben@example.org">ben@example.org</a>)</td><td><code class="file">outbox/site_b/site_b.secret.pprl</code></td></tr>
-<tr><td>the merge agent</td><td>Max Example (<a href="mailto:max@example.org">max@example.org</a>)</td><td><code class="file">outbox/merge/merge.keys.pprl</code></td></tr>
-<tr><td>the recipient</td><td>Rae Example (<a href="mailto:rae@example.org">rae@example.org</a>)</td><td><code class="file">outbox/recipient/recipient.keys.pprl</code></td></tr>
-</table>
+- On Windows, open PowerShell from the Start menu. Its prompt starts with #code("PS").
+- On macOS, open Terminal, in Applications > Utilities.
+- On Linux, open your system's terminal.
 
-<h2><span class="step">G.</span> At the end of the project <span class="pprl-step">(PPRL steps 24, 25, 27, 28 and 29)</span></h2>
-<p>When the recipient tells you that the merged dataset is stored, around 16:45 on Monday 16 November 2026, tell every site participant, both agents and the recipient that the project's transfers are complete, and that the workspaces may be destroyed. Each destroys its workspace and sends you its receipt. Save each receipt in your workspace, and read it for any sign of a problem with pprl.</p>
-<p>The link agent's receipt also holds the linkage summary, after the line "Linkage summary, for the coordinator:", in its last run of link that ended with exit code 0. No one waits on you to read it. Check:</p>
-<ul>
-<li>each pair of sites: same secret, or not checked, and why;</li>
-<li>each pair's linked records, beside the expected overlap in <code class="file">project.yml</code>;</li>
-<li>in the histogram of best scores, a clear gap at the threshold, with few near misses;</li>
-<li>an estimate of false pairs small enough for the study;</li>
-<li>each finding, and the count of groups whose combination of sites few groups share.</li>
-</ul>
-<p>If something looks wrong, the project is reviewed.</p>
-<p>Delete any copy of the bundles and guides you sent. Each agent deletes its channels. Then, in your workspace, run:</p>
-<pre><code class="command">pprl destroy</code></pre>
-<p>pprl lists every file in your workspace, asks you to type "yes", and deletes them permanently. It leaves the folder, with only your receipt, <code class="file">outbox/coordinator/coordinator.receipt_&lt;date&gt;.txt</code>. The receipt holds your workspace's <code class="file">coordinator.log</code>, and no patient details or secret.</p>
-<p><code class="command">pprl destroy</code> cannot delete copies kept by your storage (recycle bins, version history, retention policies and backups; OneDrive keeps deleted files for up to 93 days), so follow these up. Nor can it delete files you sent on, such as hashes at the link agent: each role that receives a file destroys its copy, and confirms that. Your drive's encryption protects data left on the drive after deletion.</p>
+Later steps open a terminal in a folder. On Windows, open the folder in File Explorer, type #code("powershell") in its address bar, and press Enter. On macOS, right-click the folder in Finder and choose New Terminal at Folder. On Linux, right-click in the folder in your file manager and choose Open in Terminal.
 
-<h2><span class="step">H.</span> Uninstall pprl</h2>
-<p>Once your workspace is destroyed, you may uninstall pprl:</p>
-<pre><code class="command">uv tool uninstall pprl</code></pre>
+Check whether uv is installed already:
 
-<h2><span class="step">I.</span> Remove uv</h2>
-<p>You may also wish to remove uv. First run:</p>
-<pre><code class="command">uv cache clean</code>
-<code class="command">rm -r &quot;$(uv python dir)&quot;</code>
-<code class="command">rm -r &quot;$(uv tool dir)&quot;</code></pre>
-<p>Then, on Windows, run:</p>
-<pre><code class="command">rm $HOME\.local\bin\uv.exe</code>
-<code class="command">rm $HOME\.local\bin\uvx.exe</code>
-<code class="command">rm $HOME\.local\bin\uvw.exe</code></pre>
-<p>On macOS or Linux, run:</p>
-<pre><code class="command">rm ~/.local/bin/uv ~/.local/bin/uvx</code></pre>
+#cmd("uv --version")
 
-<h2>Questions</h2>
-<p>Welcome every question a role writes to you with, however small, and when pprl's message doesn't settle a problem, the role sends you the workspace's log by encrypted email.</p>
+If it shows a version, uv is installed: go on to step B. Otherwise, install it. On Windows, run:
 
-<footer>
-<p>This guide was generated at 2026-11-16 08:30:00 for Example project by pprl guides, for pprl 3.0.0. If anything in it does not match what pprl shows you, stop, and write to Jo Example (<a href="mailto:jo@example.org">jo@example.org</a>).</p>
-</footer>
-</body>
-</html>
+#cmd("powershell -ExecutionPolicy ByPass -c \"irm https://astral.sh/uv/install.ps1 | iex\"")
+
+On macOS or Linux, run:
+
+#cmd("curl -LsSf https://astral.sh/uv/install.sh | sh")
+
+Then open a new terminal, and run #ic("uv --version") again: it shows a version.
+
+== #step[B.] Install pprl
+
+Install pprl 3.0.0:
+
+#cmd("uv tool install --compile-bytecode https://github.com/TuftsCTSI/pprl/releases/download/v3.0.0/pprl-3.0.0-py3-none-any.whl")
+
+Open a new terminal, and run #ic("pprl"): it lists its commands. If the terminal says that #ic("pprl") is not found, run #ic("uv tool update-shell"), open a new terminal, and try again.
+
+== #step[C.] Your workspace and the project's settings #pprl-step[(PPRL step 1)]
+
+Your workspace is a new, empty folder you create, such as #file("example-project-coordinator"). It must be somewhere your organization has approved for the project's data, on an encrypted drive, where files can be deleted permanently. Keep it out of search indexing, cloud sync and backups.
+
+#note[Every file in this folder is deleted at the end of the project, so keep nothing else here, such as your notes.
+
+Open no file in your workspace but #file("project.yml"), #file("deployment.yml") and the guides, not even to look: an editor, a spreadsheet or your computer itself can leave copies of a file elsewhere on the disk, such as backup and AutoRecover files or a search index, which pprl cannot delete. To see what a file holds, run #ic("pprl inspect") on it.]
+
+In it, write #file("project.yml"), the project's settings: its sites, each site's id column, the fields to hash and their weights, the threshold, and how each table is merged. List first the site whose records for the study's tables are the most complete and current (then the enrolling site, then the one with the most patients), and note why beside it: the order of the sites breaks every tie in the merge.
+
+Then open a terminal in the folder, and run:
+
+#cmd("pprl init")
+
+Open a terminal in your workspace for every step below.
+
+== #step[D.] The bundles and the guides #pprl-step[(PPRL steps 2 and 3)]
+
+Choose the fields' weights, the hash length, the fill ratio and the threshold on synthetic data, with #ic("pprl synth") and #ic("pprl sweep"). Then write every bundle:
+
+#cmd("pprl bundles")
+
+Write #file("deployment.yml") beside #file("project.yml"): whom each role writes to, and the times. Then write every guide:
+
+#cmd("pprl guides")
+
+Read each role's guide, in its folder in #file("outbox/"), before you send it.
+
+== #step[E.] Send the bundles and guides #pprl-step[(PPRL step 4)]
+
+Send the #file("outbox/") files to each role by encrypted email:
+
+#table(
+  columns: 3,
+  table.header([To], [Contact], [Files]),
+  [the site\_a participant], [Ana Example (#link("mailto:ana@example.org")[ana\@example.org])], [#file("outbox/site_a/site_a.pprl") and #file("outbox/site_a/site_a.guide.pdf")],
+  [the site\_b participant], [Ben Example (#link("mailto:ben@example.org")[ben\@example.org])], [#file("outbox/site_b/site_b.pprl") and #file("outbox/site_b/site_b.guide.pdf")],
+  [the link agent], [Lee Example (#link("mailto:lee@example.org")[lee\@example.org])], [#file("outbox/link/link.pprl") and #file("outbox/link/link.guide.pdf")],
+  [the merge agent], [Max Example (#link("mailto:max@example.org")[max\@example.org])], [#file("outbox/merge/merge.pprl") and #file("outbox/merge/merge.guide.pdf")],
+  [the recipient], [Rae Example (#link("mailto:rae@example.org")[rae\@example.org])], [#file("outbox/recipient/recipient.pprl") and #file("outbox/recipient/recipient.guide.pdf")],
+)
+
+A site's bundle holds the fields' weights, so it goes to that site's participant only.
+
+== #step[F.] Send the secret and the key files #pprl-step[(PPRL steps 6 to 9)]
+
+Each site participant, the link agent, the merge agent and the recipient sends you a public key by encrypted email. Accept each only from the contact you already know for that role: pprl has no other check of whose it is. Save each in your workspace as #file("site_a.public_key.pprl"), #file("site_b.public_key.pprl"), #file("link.public_key.pprl"), #file("merge.public_key.pprl") and #file("recipient.public_key.pprl"), then run:
+
+#cmd("pprl secrets")
+
+Check that it writes #file("outbox/site_a/site_a.secret.pprl") and #file("outbox/site_b/site_b.secret.pprl"), and the key files for the merge agent and the recipient, such as #file("outbox/merge/merge.keys.pprl"). Send each file by encrypted email:
+
+#table(
+  columns: 3,
+  table.header([To], [Contact], [File]),
+  [the site\_a participant], [Ana Example (#link("mailto:ana@example.org")[ana\@example.org])], [#file("outbox/site_a/site_a.secret.pprl")],
+  [the site\_b participant], [Ben Example (#link("mailto:ben@example.org")[ben\@example.org])], [#file("outbox/site_b/site_b.secret.pprl")],
+  [the merge agent], [Max Example (#link("mailto:max@example.org")[max\@example.org])], [#file("outbox/merge/merge.keys.pprl")],
+  [the recipient], [Rae Example (#link("mailto:rae@example.org")[rae\@example.org])], [#file("outbox/recipient/recipient.keys.pprl")],
+)
+
+== #step[G.] At the end of the project #pprl-step[(PPRL steps 24, 25, 27, 28 and 29)]
+
+When the recipient tells you that the merged dataset is stored, around 16:45 on Monday 16 November 2026, tell every site participant, both agents and the recipient that the project's transfers are complete, and that the workspaces may be destroyed. Each destroys its workspace and sends you its receipt. Save each receipt in your workspace, and read it for any sign of a problem with pprl.
+
+The link agent's receipt also holds the linkage summary, after the line "Linkage summary, for the coordinator:", in its last run of link that ended with exit code 0. No one waits on you to read it. Check:
+
+- each pair of sites: same secret, or not checked, and why;
+- each pair's linked records, beside the expected overlap in #file("project.yml");
+- in the histogram of best scores, a clear gap at the threshold, with few near misses;
+- an estimate of false pairs small enough for the study;
+- each finding, and the count of groups whose combination of sites few groups share.
+
+If something looks wrong, the project is reviewed.
+
+Delete any copy of the bundles and guides you sent. Each agent deletes its channels. Then, in your workspace, run:
+
+#cmd("pprl destroy")
+
+pprl lists every file in your workspace, asks you to type "yes", and deletes them permanently. It leaves the folder, with only your receipt, #file("outbox/coordinator/coordinator.receipt_<date>.txt"). The receipt holds your workspace's #file("coordinator.log"), and no patient details or secret.
+
+#ic("pprl destroy") cannot delete copies kept by your storage (recycle bins, version history, retention policies and backups; OneDrive keeps deleted files for up to 93 days), so follow these up. Nor can it delete files you sent on, such as hashes at the link agent: each role that receives a file destroys its copy, and confirms that. Your drive's encryption protects data left on the drive after deletion.
+
+== #step[H.] Uninstall pprl
+
+Once your workspace is destroyed, you may uninstall pprl:
+
+#cmd("uv tool uninstall pprl")
+
+== #step[I.] Remove uv
+
+You may also wish to remove uv. First run:
+
+#cmd("uv cache clean", "rm -r \"$(uv python dir)\"", "rm -r \"$(uv tool dir)\"")
+
+Then, on Windows, run:
+
+#cmd("rm $HOME\\.local\\bin\\uv.exe", "rm $HOME\\.local\\bin\\uvx.exe", "rm $HOME\\.local\\bin\\uvw.exe")
+
+On macOS or Linux, run:
+
+#cmd("rm ~/.local/bin/uv ~/.local/bin/uvx")
+
+== Questions
+
+Welcome every question a role writes to you with, however small, and when pprl's message doesn't settle a problem, the role sends you the workspace's log by encrypted email.
+
+
+#generated-by[This guide was generated at 2026\-11\-16 08:30:00 for Example project by pprl guides, for pprl 3.0.0. If anything in it does not match what pprl shows you, stop, and write to Jo Example (#link("mailto:jo@example.org")[jo\@example.org]).]

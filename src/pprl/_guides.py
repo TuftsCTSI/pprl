@@ -1,11 +1,12 @@
 """Check deployment.yml, and render the guides that ``pprl guides`` writes from it.
 
-Each role follows a guide, which is one HTML page. pprl renders each guide
-from the role's template, using the project's settings (project.yml) and
-the deployment's details. Text that every guide holds, such as the install
-step, is written once, as a part in templates/parts/, which each role's
-template places. The coordinator writes those details in
-deployment.yml, next to project.yml:
+Each role follows a guide, which is one PDF file. pprl renders each guide
+from the role's template, in Typst's markup, using the project's settings
+(project.yml) and the deployment's details, then compiles it to PDF/A with
+Typst. Text that every guide holds, such as the install step, is written
+once, as a part in templates/parts/, which each role's template places.
+The coordinator writes those details in deployment.yml, next to
+project.yml:
 
     contacts:  # one person for each role, and for each of the project's sites
       coordinator: {name: Jo Example, email: jo@example.org}
@@ -27,10 +28,10 @@ deployment.yml, next to project.yml:
                            # #sha256=... if known
 
 ``pprl guides`` writes every other role's guide into that role's outbox
-folder, next to its bundle: outbox/site_a/site_a.guide.html and one for each other
-site, outbox/link/link.guide.html, outbox/merge/merge.guide.html and
-outbox/recipient/recipient.guide.html.
-The coordinator's own guide, coordinator.guide.html, is never sent, so it
+folder, next to its bundle: outbox/site_a/site_a.guide.pdf and one for each other
+site, outbox/link/link.guide.pdf, outbox/merge/merge.guide.pdf and
+outbox/recipient/recipient.guide.pdf.
+The coordinator's own guide, coordinator.guide.pdf, is never sent, so it
 goes in the workspace itself. Every guide names the installed pprl release, as the
 bundles do. A guide holds nothing from another role's bundle unless its own
 role needs it.
@@ -39,7 +40,6 @@ Wherever a guide says to send a file, it names the person who receives it.
 Questions and problems always go to the coordinator.
 """
 
-import html
 import itertools
 import re
 import string
@@ -47,6 +47,7 @@ from pathlib import Path
 from string import Template
 from typing import TYPE_CHECKING
 
+import typst
 from anyascii import anyascii
 
 from . import _messages as msg
@@ -75,6 +76,7 @@ from ._shared import (
     PROJECT_FILE,
     RELEASE,
     Role,
+    guide_name,
     is_text,
     log_name,
     now,
@@ -221,6 +223,11 @@ WHEEL_URL = (
 )
 # How a guide shows when it was generated: local time, with no time zone.
 GENERATED_FORMAT = "%Y-%m-%d %H:%M:%S"
+# The PDF standard the guides meet: PDF/A-3b, for archiving.
+PDF_STANDARD = "a-3b"
+# The characters that have a meaning in Typst's markup. Text from elsewhere
+# has each escaped with a backslash.
+_MARKUP = re.compile(r"""([\\#$*_`<>@\[\]~=+/"'-])""")
 # What a value of each field type must look like in a site's patient file.
 _FIELD_FORMATS = {
     "text": "As your records have it.",
@@ -228,15 +235,6 @@ _FIELD_FORMATS = {
     "zip": "5 digits, such as 02111: in Excel, format the column as text.",
     "state": "2 capital letters, such as MA.",
 }
-
-
-def guide_name(role: str, site: str | None = None) -> str:
-    """Return the file name of a role's guide.
-
-    >>> guide_name(Role.SITE, "site_a"), guide_name(Role.LINK)
-    ('site_a.guide.html', 'link.guide.html')
-    """
-    return f"{site or role}.guide.html"
 
 
 def _guide_path(role: str, site: str | None = None) -> str:
@@ -384,22 +382,35 @@ def check_deployment(
 
 
 def _e(value: object) -> str:
-    return html.escape(str(value), quote=True)
+    r"""Escape text for Typst's markup, so that it shows as it is.
+
+    >>> print(_e("a_b [c] @d"))
+    a\_b \[c\] \@d
+    """
+    return _MARKUP.sub(r"\\\1", str(value))
+
+
+def _literal(text: str) -> str:
+    r"""Write text as a Typst string, such as a command for a template to show.
+
+    >>> print(_literal('rm -r "$(uv tool dir)"'))
+    "rm -r \"$(uv tool dir)\""
+    """
+    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
 def code(text: str, kind: str | None = None) -> str:
-    """Format text as code: a file or folder, a command, or a column or value.
+    """Format text as code: a file or folder, or a column or value.
 
-    ``kind`` is "file", "command", or None. The guides' tests check every
-    file and command marked this way against the code.
+    ``kind`` is "file" or None. The guides' tests check every file marked
+    this way against the code.
     """
-    attribute = f' class="{kind}"' if kind else ""
-    return f"<code{attribute}>{_e(text)}</code>"
+    return f"#{kind or 'code'}({_literal(text)})"
 
 
-def _lines(commands: Iterable[str]) -> str:
-    """Format commands as code, one to a line, for a <pre> block."""
-    return "\n".join(code(c, "command") for c in commands)
+def _commands(commands: Iterable[str]) -> str:
+    """Write commands as Typst strings, for a template to show one to a line."""
+    return ", ".join(map(_literal, commands))
 
 
 def _listed(items: Iterable[str]) -> str:
@@ -417,8 +428,14 @@ def _listed(items: Iterable[str]) -> str:
 
 def _person(person: dict) -> str:
     """Format a contact as a name with an email link: Jo Example (jo@example.org)."""
-    email = _e(person["email"])
-    return f'{_e(person["name"])} (<a href="mailto:{email}">{email}</a>)'
+    email = person["email"]
+    mailto = _literal(f"mailto:{email}")
+    return f"{_e(person['name'])} (#link({mailto})[{_e(email)}])"
+
+
+def _cells(*cells: str) -> str:
+    """Write one row of a Typst table, from cells already formatted."""
+    return "  " + " ".join(f"[{c}]," for c in cells)
 
 
 def _when(value: object) -> str:
@@ -440,7 +457,7 @@ def _patient_columns(id_column: str, fields: dict) -> str:
         (code(name), _e(_FIELD_FORMATS[kind]) + " Empty if unknown.")
         for name, kind in field_types(fields).items()
     ]
-    return "\n".join(f"<tr><td>{c}</td><td>{d}</td></tr>" for c, d in rows)
+    return "\n".join(_cells(c, d) for c, d in rows)
 
 
 def _site_tables(tables: dict) -> str:
@@ -450,7 +467,7 @@ def _site_tables(tables: dict) -> str:
         listed = _listed(code(c) for c in table_columns(rules))
         key = _listed(code(c) for c in rules["primary_key"])
         text = (
-            f"<li>{code(f'{folder}{name}.csv', 'file')}: exactly the columns "
+            f"- {code(f'{folder}{name}.csv', 'file')}: exactly the columns "
             f"{listed}; one row for each {key}."
         )
         if rules.get("keep"):
@@ -459,7 +476,7 @@ def _site_tables(tables: dict) -> str:
         if rules.get("censor"):
             censored = _listed(code(c) for c in rules["censor"])
             text += f" pprl empties {censored} in every row."
-        items.append(text + "</li>")
+        items.append(text)
     return "\n".join(items)
 
 
@@ -475,7 +492,7 @@ def _merged_tables(rules: dict, folder: str | None = None) -> str:
         listed = _listed(code(c) for c in columns)
         key = _listed(code(c) for c in table["primary_key"])
         shown = code(name) if folder is None else code(f"{folder}/{name}.csv", "file")
-        items.append(f"<li>{shown}: {listed}; one row for each {key}.</li>")
+        items.append(f"- {shown}: {listed}; one row for each {key}.")
     return "\n".join(items)
 
 
@@ -513,7 +530,7 @@ def step_numbers(role: str) -> dict[str, str]:
 
     >>> agent = step_numbers(Role.MERGE)
     >>> agent["step_merge"], agent["step_end"], agent["pprl_merge"]
-    ('E', 'G', ' <span class="pprl-step">(PPRL steps 19 and 20)</span>')
+    ('E', 'G', ' #pprl-step[(PPRL steps 19 and 20)]')
     >>> site = step_numbers(Role.SITE)
     >>> site["step_end"], site["pprl_install"]
     ('N', '')
@@ -523,9 +540,7 @@ def step_numbers(role: str) -> dict[str, str]:
         string.ascii_uppercase, guide_steps(role).items(), strict=False
     ):
         values[f"step_{name}"] = letter
-        values[f"pprl_{name}"] = (
-            f' <span class="pprl-step">{pprl_steps(held)}</span>' if held else ""
-        )
+        values[f"pprl_{name}"] = f" #pprl-step[{pprl_steps(held)}]" if held else ""
     return values
 
 
@@ -538,7 +553,11 @@ def _values(
     *,
     generated: datetime,
 ) -> dict:
-    """Return every placeholder value a template may use, escaped or as HTML."""
+    """Return every placeholder value a template may use, escaped or as Typst.
+
+    A command is a Typst string, which the template shows on a line of its
+    own or in a sentence.
+    """
     times = {f"time_{k}": _when(deployment["times"][k]) for k in TIMES}
     sites = project["sites"]
     wheel = deployment.get("wheel") or WHEEL_URL.format(release=release)
@@ -556,18 +575,18 @@ def _values(
         "contact": _person(contact),
         # Whom each role sends files to
         **{f"contact_{r}": _person(contacts[r]) for r in CONTACT_ROLES},
-        "install": code(f"uv tool install --compile-bytecode {wheel}", "command"),
-        "uv_install_unix": code(UV_INSTALL_UNIX, "command"),
-        "uv_install_windows": code(UV_INSTALL_WINDOWS, "command"),
-        "uv_version": code(UV_VERSION, "command"),
-        "uv_update_shell": code(UV_UPDATE_SHELL, "command"),
-        "uninstall_pprl": code(UNINSTALL_PPRL, "command"),
-        "uv_remove_data": _lines(UV_REMOVE_DATA),
-        "uv_remove_unix": _lines(UV_REMOVE_UNIX),
-        "uv_remove_windows": _lines(UV_REMOVE_WINDOWS),
+        "install": _literal(f"uv tool install --compile-bytecode {wheel}"),
+        "uv_install_unix": _literal(UV_INSTALL_UNIX),
+        "uv_install_windows": _literal(UV_INSTALL_WINDOWS),
+        "uv_version": _literal(UV_VERSION),
+        "uv_update_shell": _literal(UV_UPDATE_SHELL),
+        "uninstall_pprl": _literal(UNINSTALL_PPRL),
+        "uv_remove_data": _commands(UV_REMOVE_DATA),
+        "uv_remove_unix": _commands(UV_REMOVE_UNIX),
+        "uv_remove_windows": _commands(UV_REMOVE_WINDOWS),
         "folder": code(workspace_name(project["name"], role, site), "file"),
-        "init": code("pprl init", "command"),
-        "destroy": code("pprl destroy", "command"),
+        "init": _literal("pprl init"),
+        "destroy": _literal("pprl destroy"),
         "receipt": code(
             f"{RECEIPTS}/{receipt_name(owner_name(role, site), '<date>', 1)}", "file"
         ),
@@ -586,7 +605,7 @@ def _values(
             f"install, write to {_person(contact)}."
         ),
         "may_open": "",
-        "diagram": draw(role),
+        "diagram": f"#diagram(```svg\n{draw(role)}```.text)",
         "before_diagram": _e(before()),
         **_transfer_values(role, site, sites, contacts),
     }
@@ -618,7 +637,7 @@ def _values(
     if role == Role.COORDINATOR:
         values |= _coordinator_values(sites, contacts)
         values |= {
-            command: code(f"pprl {command}", "command")
+            command: _literal(f"pprl {command}")
             for command in ("synth", "sweep", "bundles", "secrets", "guides")
         }
         values["may_open"] = (
@@ -638,8 +657,8 @@ def _parts(role: str, values: dict) -> dict:
 
     Return each as the value that a template places it by.
     """
-    values = values | {"time_rows": _fragment(f"{role}_times.html", values)}
-    return {f"part_{name}": _fragment(f"parts/{name}.html", values) for name in PARTS}
+    values = values | {"time_rows": _fragment(f"{role}_times.typ", values)}
+    return {f"part_{name}": _fragment(f"parts/{name}.typ", values) for name in PARTS}
 
 
 def _file_values(role: str, site: str | None, project: dict) -> dict:
@@ -661,7 +680,7 @@ def _file_values(role: str, site: str | None, project: dict) -> dict:
         file = FILES[key]
         if file.sent_to == SITE and site is None:
             values[f"{key}_out"] = "\n".join(
-                f"<li>{code(file.written(s), 'file')}, for {_e(s)}</li>"
+                f"- {code(file.written(s), 'file')}, for {_e(s)}"
                 for s in file.sites(project)
             )
         else:
@@ -670,7 +689,7 @@ def _file_values(role: str, site: str | None, project: dict) -> dict:
         file = FILES[key]
         if file.of_site and file.sent_to != SITE:
             values[f"{key}_received"] = "\n".join(
-                f"<li>{code(file.named(s), 'file')}, from {_e(s)}</li>"
+                f"- {code(file.named(s), 'file')}, from {_e(s)}"
                 for s in file.sites(project)
             )
         else:
@@ -742,9 +761,6 @@ def _transfer_values(
     """
     me = (str(role), site)
 
-    def row(*cells: str, tag: str = "td") -> str:
-        return "<tr>" + "".join(f"<{tag}>{c}</{tag}>" for c in cells) + "</tr>"
-
     def name(party: tuple) -> str:
         if party == me:
             return "You"
@@ -767,7 +783,7 @@ def _transfer_values(
         lead = "Each pair in the project sends these:"
         header = ("Between", "And", "The first sends", "The second sends", "How")
         rows = [
-            row(
+            _cells(
                 f"{name(a)}: {person(a)}" if a != me else name(a),
                 f"{name(b)}: {person(b)}",
                 _what(there),
@@ -787,7 +803,7 @@ def _transfer_values(
                     (b, there, back) if a == me else (a, back, there)
                 )
                 rows.append(
-                    row(
+                    _cells(
                         name(other),
                         person(other),
                         _what(sent),
@@ -800,7 +816,9 @@ def _transfer_values(
         )
     return {
         "transfers_lead": lead,
-        "transfers": "\n".join([row(*header, tag="th"), *rows]),
+        "transfers": "\n".join(
+            ["  table.header(" + ", ".join(f"[{h}]" for h in header) + "),", *rows]
+        ),
         "channel_help": help_line,
     }
 
@@ -808,8 +826,11 @@ def _transfer_values(
 def _sends(key: str, sites: list[str], contacts: dict) -> str:
     """List whom an agent's guide sends each of ``sites``' copies of FILES[key] to."""
     return "\n".join(
-        f"<tr><td>{_e(msg.owner(Role.SITE, s))}</td><td>{_person(contacts[s])}</td>"
-        f"<td>{code(FILES[key].written(s), 'file')}</td></tr>"
+        _cells(
+            _e(msg.owner(Role.SITE, s)),
+            _person(contacts[s]),
+            code(FILES[key].written(s), "file"),
+        )
         for s in sites
     )
 
@@ -818,8 +839,7 @@ def _coordinator_values(sites: list[str], contacts: dict) -> dict:
     """List which files the coordinator's guide sends to whom."""
 
     def send(who: str, contact: str, what: str) -> str:
-        person = _person(contacts[contact])
-        return f"<tr><td>{_e(who)}</td><td>{person}</td><td>{what}</td></tr>"
+        return _cells(_e(who), _person(contacts[contact]), what)
 
     rows = []
     for role, site in roles_sent_to(sites):
@@ -869,22 +889,39 @@ def render(
     *,
     generated: datetime,
 ) -> str:
-    """Render a role's guide as a complete HTML page.
+    """Render a role's guide as a complete Typst document.
 
     ``generated`` is when ``pprl guides`` ran, which the guide shows.
     """
     values = _values(project, deployment, release, role, site, generated=generated)
     values |= _parts(role, values)
-    body = Template(read_text(TEMPLATES / f"{role}.html"))
+    body = Template(read_text(TEMPLATES / f"{role}.typ"))
     body = body.substitute(values)
-    page = Template(read_text(TEMPLATES / "base.html"))
+    page = Template(read_text(TEMPLATES / "base.typ"))
     return page.substitute(values | {"body": body})
 
 
-def guides(project: dict, deployment: dict, release: str, generated: datetime) -> dict:
-    """Return every guide, keyed by its path in the coordinator's workspace.
+def pdf(source: str, generated: datetime) -> bytes:
+    """Compile a guide's Typst document to PDF/A.
 
-    Every guide shows the same time, ``generated``.
+    Only the fonts built into Typst are used, and the PDF is dated
+    ``generated``, to the second, so the same document always gives the
+    same bytes.
+    """
+    return typst.compile(
+        source.encode(),
+        ignore_system_fonts=True,
+        format="pdf",
+        pdf_standards=PDF_STANDARD,
+        timestamp=generated.replace(microsecond=0),
+    )
+
+
+def guides(project: dict, deployment: dict, release: str, generated: datetime) -> dict:
+    """Return every guide's Typst document, keyed by its path in the workspace.
+
+    The path is the one in the coordinator's workspace. Every guide shows
+    the same time, ``generated``.
     """
     return {
         _guide_path(role, site): render(
@@ -919,12 +956,13 @@ def write_guides(folder: Path) -> int:
     if ctx.conclude():
         return 1
 
-    written = guides(project, deployment, RELEASE, now())
+    generated = now()
+    written = guides(project, deployment, RELEASE, generated)
     add_work(len(written))
     with for_writing_together(*(folder / name for name in written)):
-        for name, page in written.items():
-            with for_writing(folder / name) as handle:
-                handle.write(page)
+        for name, source in written.items():
+            with for_writing(folder / name, binary=True) as handle:
+                handle.write(pdf(source, generated))
             advance()
     finish_progress()
     ok_user(

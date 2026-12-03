@@ -1856,7 +1856,7 @@ HELP_FILES = {
     ),
     "guides": (
         "project.yml and deployment.yml",
-        "every other role's guide, in outbox/<role>/, and coordinator.guide.html",
+        "every other role's guide, in outbox/<role>/, and coordinator.guide.pdf",
     ),
     "destroy": (
         "this workspace, to list its files",

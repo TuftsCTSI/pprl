@@ -33,14 +33,20 @@ from typing import TYPE_CHECKING
 from . import _messages as msg
 from . import _wording, _workspace
 from ._commands import FILES, ROLE_FILES, SITE, workspace_bundle
+from ._config import ConfigError, read_config
 from ._io import read_text, remove, workspace, write_text
 from ._shared import (
+    AGENTS,
     KEY_ROLES,
     OUTBOX,
+    PROJECT_FILE,
     RELEASE,
     Role,
+    guide_name,
     is_other_release,
+    is_text,
     now,
+    outbox,
     owner_name,
 )
 from ._ui import (
@@ -99,7 +105,7 @@ def known_names(marker: Marker | None, settings: dict | None) -> set:
     The names include the marker, the log and the bundle, the role's inputs
     and outputs, and the files the role receives. An upload is listed under
     its own name and also under the name the role that receives it gives it.
-    The coordinator's are its settings.
+    The coordinator's are its settings and the guides (see ``_guides``).
     Each table's CSV file in a folder of tables is listed too. If the marker
     cannot be read, no role-specific names are included.
     """
@@ -108,7 +114,7 @@ def known_names(marker: Marker | None, settings: dict | None) -> set:
         return known
     known.add(marker.log_name)
     if marker.role == Role.COORDINATOR:
-        return known | {"project.yml", "deployment.yml"}
+        return known | {PROJECT_FILE, "deployment.yml", *_guides(settings or {})}
     known.add(marker.bundle_name)
     settings = settings or {}
     files = ROLE_FILES[marker.role]
@@ -142,6 +148,26 @@ def known_names(marker: Marker | None, settings: dict | None) -> set:
     return known
 
 
+def _guides(settings: dict) -> list[str]:
+    """List the guides that pprl guides writes in the coordinator's workspace.
+
+    The coordinator's own guide is in the workspace itself, and every other
+    role's in that role's outbox folder. ``settings`` are the project's, in
+    which only the sites that are text are listed.
+
+    >>> _guides({"sites": ["site_a", 2]})[:2]
+    ['coordinator.guide.pdf', 'outbox/site_a/site_a.guide.pdf']
+    """
+    sites = settings.get("sites")
+    sites = [s for s in sites if is_text(s)] if isinstance(sites, list) else []
+    others = (*AGENTS, Role.RECIPIENT)
+    sent = [*((Role.SITE, s) for s in sites), *((r, None) for r in others)]
+    return [
+        guide_name(Role.COORDINATOR),
+        *(outbox(site or role, guide_name(role, site)) for role, site in sent),
+    ]
+
+
 def _written(file: File, site: str | None, settings: dict) -> list[str]:
     """List where a role keeps ``file``, which it writes to send.
 
@@ -170,13 +196,19 @@ def contents(folder: Path) -> list[tuple[str, int]]:
 
 
 def _settings(folder: Path, marker: Marker | None) -> dict | None:
-    """Return the workspace's bundle settings, or None if they cannot be read.
+    """Return the workspace's settings, or None if they cannot be read.
 
-    A missing, damaged or replaced marker or bundle must not stop a workspace
-    from being destroyed.
+    These are the bundle's, or in the coordinator's workspace project.yml's.
+    A missing, damaged or replaced marker, bundle or project.yml must not
+    stop a workspace from being destroyed.
     """
-    if marker is None or marker.role == Role.COORDINATOR:
+    if marker is None:
         return {}
+    if marker.role == Role.COORDINATOR:
+        try:
+            return read_config(folder / PROJECT_FILE)
+        except ConfigError, OSError:
+            return {}
     try:
         return workspace_bundle(marker, folder)
     except WorkspaceError:

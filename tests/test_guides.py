@@ -4,13 +4,14 @@ Each role follows its guide, which pprl guides renders from a template. So
 every command, file and folder that a guide names is checked here against
 the code. Each command must be one its role can run, in the order the role
 runs them. Each file must have the name that pprl reads or writes it by. The
-example project's rendered guides are stored with the expected outputs.
+example project's rendered guides are stored with the expected outputs, as
+the Typst documents that pprl compiles to PDF.
 """
 
 import re
 import string
 from datetime import datetime
-from html.parser import HTMLParser
+from pathlib import Path
 
 import pytest
 
@@ -40,6 +41,7 @@ from pprl._guides import (
     guide_name,
     guide_steps,
     guides,
+    pdf,
     render,
     workspace_name,
 )
@@ -59,7 +61,7 @@ EXAMPLE_GUIDES = EXPECTED_DIR / "guides"
 EXAMPLE_GENERATED = datetime.fromisoformat("2026-11-16T08:30:00-05:00")
 # Commands that every pprl role may run.
 EVERY_ROLE = {"init", "inspect", "destroy"}
-_FILE_LIKE = re.compile(r"/|\.(csv|pprl|html|txt|log|yml|md)\b")
+_FILE_LIKE = re.compile(r"/|\.(csv|pprl|pdf|txt|log|yml|md)\b")
 WALKTHROUGH = SOURCE_ROOT / "docs" / "walkthrough.md"
 # The line under each walkthrough step's heading that names the guide steps
 # it follows, such as "> **Guide:** site guide, step D; coordinator guide,
@@ -73,47 +75,51 @@ _WALKTHROUGH_COMMAND = re.compile(r"^(pprl \w+)", re.MULTILINE)
 _STEP_CITED = re.compile(r"\bsteps? ([A-Z])\b(?: (to|and) ([A-Z])\b)?")
 # A step letter or number written into a template, in a heading or after "step"
 _STEP_WRITTEN = re.compile(
-    r'class="step">\w|\bsteps? (?:\$step_\w+ (?:to|and) )?(?:[A-Z]\b|\d)'
+    r"#step\[\w|\bsteps? (?:\$step_\w+ (?:to|and) )?(?:[A-Z]\b|\d)"
 )
 # A guide step's heading: its letter, and the process steps it holds, such
 # as "(PPRL steps 4 and 5)", if any
 _HEADING = re.compile(
-    r'<h2><span class="step">([A-Z])\.</span>[^<]*'
-    r'(?:<span class="pprl-step">\(PPRL steps? ([^)]+)\)</span>)?</h2>'
+    r"^== #step\[([A-Z])\.\][^\n]*?(?: #pprl-step\[\(PPRL steps? ([^)]+)\)\])?$",
+    re.MULTILINE,
 )
+# A Typst string, and a guide's call that shows code: commands (cmd, on lines
+# of their own, or ic, in a sentence), a file or folder, or a column or value
+_STRING = re.compile(r'"((?:[^"\\]|\\.)*)"')
+_SHOWN = re.compile(r'#(cmd|ic|file|code)\(((?:"(?:[^"\\]|\\.)*"(?:, )?)+)\)')
+_KINDS = {"cmd": "command", "ic": "command", "file": "file", "code": None}
+
+
+def _unescaped(text: str) -> str:
+    """Remove the backslashes that escape characters in Typst."""
+    return re.sub(r"\\(.)", r"\1", text)
 
 
 def _guide_steps(page: str) -> dict[str, str]:
     """Split a rendered guide into its steps, keyed by letter."""
     found = re.findall(
-        r'<h2><span class="step">([A-Z])\.</span>(.*?)(?=<h2>|<footer>)',
+        r"^== #step\[([A-Z])\.\](.*?)(?=^== |^#generated-by)",
         page,
-        re.DOTALL,
+        re.DOTALL | re.MULTILINE,
     )
     return dict(found)
 
 
-class _Code(HTMLParser):
-    """Collect every <code> element's class (None if it has none) and text."""
+def _code(page: str) -> list[tuple[str | None, str]]:
+    """List every piece of code a guide shows, as its kind and its text.
 
-    def __init__(self, page: str) -> None:
-        super().__init__()
-        self.found: list = []
-        self._open: list | None = None
-        self.feed(page)
+    The kind is "command", "file", or None for a column or value.
+    """
+    return [
+        (_KINDS[call.group(1)], _unescaped(text))
+        for call in _SHOWN.finditer(page)
+        for text in _STRING.findall(call.group(2))
+    ]
 
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        if tag == "code":
-            self._open = [dict(attrs).get("class"), ""]
 
-    def handle_data(self, data: str) -> None:
-        if self._open is not None:
-            self._open[1] += data
-
-    def handle_endtag(self, tag: str) -> None:
-        if tag == "code" and self._open is not None:
-            self.found.append(tuple(self._open))
-            self._open = None
+def _stored(name: str) -> Path:
+    """Return where the example guide ``name`` is stored, as its Typst document."""
+    return EXAMPLE_GUIDES / Path(name).with_suffix(".typ").name
 
 
 def _stored_sites(project: dict) -> list[str]:
@@ -132,9 +138,11 @@ def _example() -> tuple[dict, dict]:
 
 def _transfer_rows(page: str) -> list[str]:
     """Return the rows of a guide's table of transfers, without its header row."""
-    section = re.search(r"<h2>Who sends what</h2>(.*?)(?=<h2>)", page, re.DOTALL)
+    section = re.search(
+        r"^== Who sends what$(.*?)(?=^== )", page, re.DOTALL | re.MULTILINE
+    )
     assert section, "The guide has no section Who sends what"
-    return re.findall(r"<tr><td>.*?</tr>", section.group(1))
+    return re.findall(r"^  \[.*$", section.group(1), re.MULTILINE)
 
 
 def _known_files(project: dict, role: str, site: str) -> set[str]:
@@ -257,8 +265,14 @@ class TestGuides:
     def test_example_guides_current(self, guides: dict) -> None:
         """The stored example guides match what pprl guides renders now."""
         for name, page in guides.items():
-            assert_text_matches(page, EXAMPLE_GUIDES / name, f"guide {name}")
-        assert sorted(p.name for p in EXAMPLE_GUIDES.iterdir()) == sorted(guides)
+            assert_text_matches(page, _stored(name), f"guide {name}")
+        stored = sorted(p.name for p in EXAMPLE_GUIDES.iterdir())
+        assert stored == sorted(_stored(name).name for name in guides)
+
+    @pytest.mark.parametrize("name", list(_example()[1]))
+    def test_compiles(self, guides: dict, name: str) -> None:
+        """Each example guide compiles to a PDF/A file."""
+        assert pdf(guides[name], EXAMPLE_GENERATED).startswith(b"%PDF-"), name
 
     def test_walkthrough_cites_guides(self, guides: dict) -> None:
         """The walkthrough's steps are the process's, citing the guides correctly.
@@ -327,8 +341,9 @@ class TestGuides:
         shown = "2026-11-16 08:30:00"
         assert len(pages) == len(roles_sent_to(project["sites"], GUIDE_ROLES))
         for name, page in pages.items():
-            assert f"pprl {RELEASE}, generated at {shown}." in page, name
-            assert f"This guide was generated at {shown} for " in page, name
+            text = _unescaped(page)
+            assert f"pprl {RELEASE}, generated at {shown}." in text, name
+            assert f"This guide was generated at {shown} for " in text, name
 
     @pytest.mark.parametrize("name", list(_example()[1]))
     def test_steps_numbered(self, guides: dict, name: str) -> None:
@@ -368,7 +383,7 @@ class TestGuides:
         step before last uninstalls pprl, and the last removes uv.
         """
         steps = list(_guide_steps(guides[name]).values())
-        shown = [[t for k, t in _Code(s).found if k == "command"] for s in steps]
+        shown = [[t for k, t in _code(s) if k == "command"] for s in steps]
         first, second, before_last, last = shown[0], shown[1], shown[-2], shown[-1]
         assert {UV_INSTALL_UNIX, UV_INSTALL_WINDOWS} <= set(first), name
         assert any(c.startswith("uv tool install ") for c in second), name
@@ -395,9 +410,7 @@ class TestGuides:
 
     @pytest.mark.parametrize(
         "template",
-        sorted(
-            p.relative_to(TEMPLATES).as_posix() for p in TEMPLATES.glob("**/*.html")
-        ),
+        sorted(p.relative_to(TEMPLATES).as_posix() for p in TEMPLATES.glob("**/*.typ")),
     )
     def test_no_written_step_numbers(self, template: str) -> None:
         """A template refers to each step by its name, never by a letter or number."""
@@ -415,7 +428,7 @@ class TestGuides:
         """
         project, roles = _example()
         role, site = roles[name]
-        found = _Code(guides[name]).found
+        found = _code(guides[name])
         files = _known_files(project, role, site)
         problems = []
         for kind, text in found:

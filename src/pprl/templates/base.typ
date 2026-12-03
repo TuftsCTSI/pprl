@@ -1,0 +1,66 @@
+#set document(title: [$project: guide for $role_title], author: "pprl")
+#set page(paper: "us-letter", margin: 0.75in, numbering: "1 of 1")
+#set text(font: "Libertinus Serif", size: 11pt, lang: "en")
+#set par(justify: false)
+#show raw: set text(font: "DejaVu Sans Mono")
+#show heading: set block(above: 1.6em, below: 0.8em)
+#show heading.where(level: 1): set text(size: 18pt)
+#show link: set text(fill: rgb("#2b5a9e"))
+#set table(
+  stroke: (_, y) => (bottom: 0.5pt + luma(200)),
+  inset: (x: 4pt, y: 5pt),
+  align: left + top,
+)
+#show table.cell.where(y: 0): strong
+
+#let muted = rgb("#5c5c66")
+// A step's letter, and the steps of the process it holds, in its heading.
+#let step(body) = text(fill: muted, weight: "regular", body)
+#let pprl-step(body) = text(fill: muted, weight: "regular", body)
+// Commands to type, each on a line of its own that never wraps. A command
+// too wide for the line is set smaller until it fits. Raw text is set at
+// 0.8em, so 11.25pt gives 9pt.
+#let cmd(..commands) = layout(size => {
+  let inset = 6pt
+  let body = commands.pos().join("\n")
+  let full = measure(text(size: 11.25pt, raw(body, block: true))).width
+  let room = size.width - 2 * inset
+  let fitted = if full > room { 11.25pt * (room / full) * 0.995 } else { 11.25pt }
+  block(
+    width: 100%,
+    inset: inset,
+    radius: 2pt,
+    fill: luma(242),
+    breakable: false,
+    text(size: fitted, raw(body, block: true)),
+  )
+})
+// A command in a sentence, which never breaks across lines.
+#let ic(body) = box(text(size: 0.9em, raw(body)))
+// A file or folder, and a column or value.
+#let file(body) = text(size: 0.9em, raw(body))
+#let code(body) = text(size: 0.9em, raw(body))
+// A note the reader must not miss.
+#let note(body) = block(
+  stroke: (left: 3pt + rgb("#8a4b00")),
+  inset: (left: 0.9em, y: 0.25em),
+  body,
+)
+// The process diagram, drawn as SVG.
+#let diagram(svg) = image(bytes(svg), format: "svg", width: 100%)
+// The closing lines of the guide.
+#let generated-by(body) = {
+  v(2em)
+  line(length: 100%, stroke: 0.5pt + luma(200))
+  text(size: 0.9em, fill: muted, body)
+}
+
+= $project: guide for $role_title
+
+#text(fill: muted)[pprl $release, generated at $generated. Questions: $contact.]
+
+#line(length: 100%, stroke: 0.5pt + luma(200))
+
+$body
+
+#generated-by[This guide was generated at $generated for $project by pprl guides, for pprl $release. If anything in it does not match what pprl shows you, stop, and write to $contact.]
