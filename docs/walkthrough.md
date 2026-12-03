@@ -157,7 +157,7 @@ In `coordinator`, run:
 pprl guides
 ```
 
-`guides` writes a guide for each other role next to its bundle, such as `coordinator/outbox/site_a/site_a.guide.html`. Try opening the guides in a browser.
+`guides` writes a guide for each other role next to its bundle, such as `coordinator/outbox/site_a/site_a.guide.pdf`.
 
 ## Step 4. Transfer: coordinator → every role
 
