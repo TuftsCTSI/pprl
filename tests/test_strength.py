@@ -17,6 +17,7 @@ from clkhash.serialization import deserialize_bitarray
 from pprl import _hash, _histogram, _link, _pprl_file, _quality
 from pprl import _messages as msg
 from pprl._link import _comparing, best_scores
+from pprl._masking import SMALL
 from pprl._pprl_file import file_name
 from pprl._ui import TEXT_COLUMN, held
 from tests.helpers import (
@@ -158,17 +159,16 @@ class TestStrength:
         """The report counts the combinations of sites that few groups share.
 
         Of three sites, two link in 12 groups, which isn't rare, and every
-        other combination in fewer than 10. A group at one site isn't
-        counted.
+        other combination in 10 or fewer. A group at one site isn't counted.
         """
         linked = [{0, 1}] * 12 + [{0, 2}] * 9 + [{1, 2}] * 2 + [{0, 1, 2}] + [{2}]
         assert _quality.rare_combinations(linked) == {"combinations": 3, "groups": 12}
         alone = _quality.rare_combinations([{0}, {1}])
         assert alone == {"combinations": 0, "groups": 0}
 
-    @pytest.mark.parametrize(("groups", "rare"), [(9, 1), (10, 0)])
+    @pytest.mark.parametrize(("groups", "rare"), [(SMALL, 1), (SMALL + 1, 0)])
     def test_rare_with_two_sites(self, groups: int, rare: int) -> None:
-        """With two sites, the one combination is rare if fewer than 10 groups link."""
+        """With two sites, the one combination is rare if SMALL or fewer groups link."""
         found = _quality.rare_combinations([{0, 1}] * groups)
         assert found == {"combinations": rare, "groups": groups * rare}
 
@@ -457,7 +457,7 @@ class TestLinkageFile:
     ) -> None:
         """A linkage whose combination of sites is rare is counted, not stopped.
 
-        The two sites share 5 patients, fewer than RARE_COMBINATION, so link
+        The two sites share 5 patients, no more than SMALL, so link
         counts their combination in the summary, and warns of nothing.
         """
         quality = _summarized(tmp_path, shared=5)
@@ -757,7 +757,7 @@ class TestChecklist:
             "site_a-site_b 7 (95% range 2 or more)",
             "[WARN] Finding:",
             "scored just above the threshold",
-            "shared by fewer than 10 groups: 1, holding 3 groups",
+            f"shared by {SMALL} or fewer groups: 1, holding 3 groups",
         ):
             assert text in " ".join(output.split()), (text, output)
         assert output.index("Finding:") < output.index("Rare combinations"), output

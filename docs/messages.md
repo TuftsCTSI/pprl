@@ -438,7 +438,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | False pairs, estimated: {first}-{second} {false:,} (95% range {low:,} or more). |  |
 | False pairs, estimated: {first}-{second}, half or more of the linked pairs. |  |
 | Finding: {text} |  |
-| Rare combinations of sites, each shared by fewer than {limit} groups: {combinations:,}, holding {groups:,} groups. |  |
+| Rare combinations of sites, each shared by {limit} or fewer groups: {combinations:,}, holding {groups:,} groups. |  |
 | {threshold_mark} threshold {threshold:.2f}; {band_mark} review band {low:.2f}-{high:.2f}. |  |
 
 ## Words used inside messages

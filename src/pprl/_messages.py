@@ -1912,7 +1912,7 @@ REPORT_MOSTLY_FALSE = Message(
 REPORT_NO_FINDINGS = "Findings: none."
 REPORT_FINDING = Message("Finding: {text}")
 REPORT_RARE = Message(
-    "Rare combinations of sites, each shared by fewer than {limit} groups: "
+    "Rare combinations of sites, each shared by {limit} or fewer groups: "
     "{combinations:,}, holding {groups:,} groups."
 )
 # The text histogram that link writes to the link agent's log, after

@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 import pandas as pd
 import pytest
 
-from pprl import _bundle, _facts, _pprl_file, _system, _wording
+from pprl import _bundle, _facts, _masking, _pprl_file, _system, _wording
 from pprl import _messages as msg
 from pprl._commands import COMMANDS as ROLE_COMMANDS
 from pprl._io import read_csv_frame, read_text
@@ -305,6 +305,30 @@ def _counted_in_receipts(folder: Path, people: int) -> None:
         (RELEASE, _system.code_fingerprint())
     }, "Every role ran the same code, which the data line identifies"
     assert all(f["install"] and f["packages"] for f in ran), ran
+    _related_in_receipts(folder)
+
+
+def _related_in_receipts(folder: Path) -> None:
+    """Check that the counts in the receipts meet every relation declared for them.
+
+    Every count a relation names is in a receipt, and masking accepts them.
+    """
+    known = {
+        role: {
+            key: value
+            for facts in _receipt_facts(folder, role).values()
+            for key, value in facts.items()
+        }
+        for role in (*SITES, "link", "merge", "recipient")
+    }
+    counted = _facts.counts(known)
+    relations = _facts.relations(known)
+    for relation in relations:
+        assert set(relation.terms) <= set(counted), relation
+        assert relation.holds(counted), relation
+    masked = _masking.mask(counted, relations)
+    small = {name for name, count in counted.items() if 1 <= count <= _masking.SMALL}
+    assert masked.small == small, masked
 
 
 class TestProjects:

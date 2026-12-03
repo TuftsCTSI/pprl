@@ -24,7 +24,7 @@ of sites, the summary holds what falls around the threshold:
   pairs. They are for the coordinator to weigh, and stop nothing.
 
 Across every site, the summary also counts the rare combinations of sites:
-those that fewer than RARE_COMBINATION linked groups have records at (see
+those that SMALL or fewer linked groups have records at (see _masking and
 ``rare_combinations``). Whoever sees which sites each person key has rows
 from could tie a person key to a group at a rare combination, so the
 summary says how many there are. They are not findings, and stop nothing.
@@ -49,6 +49,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from . import _messages as msg
+from ._masking import SMALL
 from ._ui import info_block, note_user, ok_user, warn_user
 
 if TYPE_CHECKING:
@@ -63,8 +64,6 @@ SAMPLE = 20_000  # How many records per site get their best score found
 MOST_LINKED = 0.95
 MANY_FALSE = 0.10
 MOSTLY_WEAK = 0.5
-# A combination of sites that fewer groups than this have records at is rare.
-RARE_COMBINATION = 10
 # Below this correlation, two sites did not hash with the same secret.
 # (This may not apply to all hash configurations)
 SAME_SECRET = 0.3
@@ -197,16 +196,16 @@ def rare_combinations(linked: list[set[int]]) -> dict:
 
     ``linked`` gives each group's datasets (see ``datasets_in``). Each group
     with records at two or more sites counts toward the combination of
-    exactly those sites. A combination is rare if fewer than
-    RARE_COMBINATION groups have it. A group at one site matches no other
-    site's records, so it is not counted. Only the counts are returned,
-    never a combination or a group.
+    exactly those sites. A combination is rare if SMALL or fewer groups
+    have it. A group at one site matches no other site's records, so it is
+    not counted. Only the counts are returned, never a combination or a
+    group.
 
     >>> rare_combinations([{0, 1}] * 12 + [{0, 2}] * 3 + [{0, 1, 2}] + [{1}])
     {'combinations': 2, 'groups': 4}
     """
     counts = Counter(frozenset(sites) for sites in linked if len(sites) > 1)
-    rare = [count for count in counts.values() if count < RARE_COMBINATION]
+    rare = [count for count in counts.values() if count <= SMALL]
     return {"combinations": len(rare), "groups": sum(rare)}
 
 
@@ -477,7 +476,7 @@ def show_checklist(quality: dict) -> None:
     rare = quality["rare_combinations"]
     note_user(
         msg.REPORT_RARE(
-            limit=RARE_COMBINATION,
+            limit=SMALL,
             combinations=int(rare["combinations"]),
             groups=int(rare["groups"]),
         )
