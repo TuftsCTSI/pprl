@@ -84,6 +84,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | {count:file(s)} in this folder could not be deleted, and are left: | Close any program that has one of them open, then run pprl destroy again. |
 | {owner}.receipt_{date}{suffix}.txt |  |
 | Wrote the receipt {name}. |  |
+| Kept the final report, {name}. |  |
 | Nothing was deleted. | To delete them, run pprl destroy again, and type "yes". |
 | This folder is not a pprl workspace, so nothing was deleted. | Open a terminal in your workspace folder, and run pprl destroy there. |
 
@@ -116,6 +117,21 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | `wheel` should be the https address of pprl's wheel, optionally ending in #sha256= and the wheel's 64-character SHA-256, but is {value}. | Leave `wheel` out to use the wheel of pprl {release} on GitHub, or give the address your sites install from. |
 | {name} already exists, and pprl never replaces a file or folder. | To write them again, first delete every earlier guide. |
 | Wrote {guides}, one for each other role, and {own}, for you. |  |
+
+## The final report
+
+| Message | [IDEA] |
+| --- | --- |
+| {name} already exists, and pprl never replaces a file or folder. | To write it again, first delete the earlier report. |
+| Wrote the final report, {name}. |  |
+| {project}: final report |  |
+| {count:,} ({small:,} from 1 to {limit}, {derived:,} by subtraction) |  |
+| {count:site(s)} |  |
+| {table} {n}, {rule} |  |
+| Combinations of sites shared by {limit} or fewer linked patients: {combinations}, holding {groups} patients. |  |
+| {seconds} s |  |
+| {minutes} min {seconds} s |  |
+| different for {roles}. |  |
 
 ## Run log
 
@@ -439,6 +455,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | False pairs, estimated: {first}-{second}, half or more of the linked pairs. |  |
 | Finding: {text} |  |
 | Rare combinations of sites, each shared by {limit} or fewer groups: {combinations:,}, holding {groups:,} groups. |  |
+| Records (≤{sample:,} per site, log scale) |  |
 | {threshold_mark} threshold {threshold:.2f}; {band_mark} review band {low:.2f}-{high:.2f}. |  |
 
 ## Words used inside messages

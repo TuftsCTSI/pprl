@@ -97,7 +97,7 @@ steps:
     to: [coordinator]
     method: email
     text: Receipt
-  - {name: read_summary, kind: action, roles: [coordinator], text: Read linkage summary}
+  - {name: report, kind: command, roles: [coordinator], text: pprl report}
   - name: coordinator_destroy
     kind: command
     roles: [coordinator]

@@ -64,17 +64,11 @@ $secret_sends
 
 == #step[$step_end.] At the end of the project$pprl_end
 
-When the recipient tells you that the merged dataset is stored, around $time_unpack, tell every site participant, both agents and the recipient that the project's transfers are complete, and that the workspaces may be destroyed. Each destroys its workspace and sends you its receipt. Save each receipt in your workspace, and read it for any sign of a problem with pprl.
+When the recipient tells you that the merged dataset is stored, around $time_unpack, tell every site participant, both agents and the recipient that the project's transfers are complete, and that the workspaces may be destroyed. Each destroys its workspace and sends you its receipt. Save each receipt in your workspace, under the name it came with. Then write the final report:
 
-The link agent's receipt also holds the linkage summary, after the line "$linkage_summary", in its last run of link that ended with exit code 0. No one waits on you to read it. Check:
+#cmd($report)
 
-- each pair of sites: same secret, or not checked, and why;
-- each pair's linked records, beside the expected overlap in $project_file;
-- in the histogram of best scores, a clear gap at the threshold, with few near misses;
-- an estimate of false pairs small enough for the study;
-- each finding, and the count of groups whose combination of sites few groups share.
-
-If something looks wrong, the project is reviewed.
+It writes $report_file from the receipts you saved and your workspace's log: what each step counted, and when it finished, for readers inside and outside your organization. It shows no count from 1 to 10, nor any count that would give one away. A receipt that never arrives doesn't stop it: the report says which receipts it used, and which were not received. No one waits on you to read it, and #ic($destroy_command) keeps it, so share it from there once the workspace is destroyed.
 
 Delete any copy of the bundles and guides you sent. Each agent deletes its channels. Then, in your workspace, run:
 

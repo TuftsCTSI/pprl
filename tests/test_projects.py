@@ -10,17 +10,21 @@ ever holds anything its role must not have.
 
 import json
 import shutil
+from datetime import datetime
 from typing import TYPE_CHECKING
 
 import pandas as pd
 import pytest
 
-from pprl import _bundle, _facts, _masking, _pprl_file, _system, _wording
+from pprl import _bundle, _facts, _masking, _pprl_file, _report, _system, _wording
 from pprl import _messages as msg
 from pprl._commands import COMMANDS as ROLE_COMMANDS
+from pprl._config import read_config
+from pprl._destroy import REPORT
+from pprl._guides import DEPLOYMENT_FILE
 from pprl._io import read_csv_frame, read_text
 from pprl._merge import column_rules, merged_columns
-from pprl._shared import RELEASE, Member
+from pprl._shared import PROJECT_FILE, RELEASE, Member
 from pprl._ui import logged_runs
 from pprl._workspace import read as read_workspace
 from tests import project_flow as steps
@@ -331,6 +335,63 @@ def _related_in_receipts(folder: Path) -> None:
     assert masked.small == small, masked
 
 
+def _report_source(coordinator: Path) -> str:
+    """Return the report that the receipts saved in ``coordinator`` make, as Typst."""
+    deployment = coordinator / DEPLOYMENT_FILE
+    return _report.build(
+        coordinator,
+        read_workspace(coordinator),
+        read_config(coordinator / PROJECT_FILE),
+        read_config(deployment) if deployment.exists() else None,
+        generated=datetime.now().astimezone(),
+    )
+
+
+def _reported(project: Project, coordinator: Path) -> None:
+    """Have the coordinator write the report, with a receipt missing and with all.
+
+    The report is written even when site_b's receipt was not received: it
+    names it, and takes site_b's records from the link agent's receipt. A
+    receipt from another workspace is listed, and not used. The report
+    holds no site's ids and no withheld text. With every receipt, it lists
+    none as not received. pprl report never replaces an earlier report.
+    """
+    held_back = "site_b"
+    for who in (*SITES, *OTHER_ROLES):
+        if who != held_back:
+            [name] = [
+                p.name for p in (project.sent / "coordinator").glob(f"{who}.receipt_*")
+            ]
+            project.download("coordinator", name, coordinator)
+    # A receipt from a workspace that is not one of the project's roles.
+    other = coordinator / "other.receipt_2026-11-16.txt"
+    shutil.copy(next(coordinator.glob("link.receipt_*.txt")), other)
+    project.run(coordinator, ["report"])
+    assert (coordinator / REPORT).read_bytes().startswith(b"%PDF-"), "A PDF"
+    source = _report_source(coordinator)
+    assert f'flag("{held_back}")' in source, "The report names the receipt missing"
+    assert "[Not used], flag(" in source, "The report names the receipt not used"
+    other.unlink()
+    assert 'via("' in source, "A count taken from another role's receipt"
+    for text in (SITE_ID, _wording.WITHHELD):
+        assert text not in source, text
+    rc, output = run_in(coordinator, ["report"])
+    assert rc == 1, output
+    assert shows(msg.REPORT_EXISTS, output), output
+
+    (coordinator / REPORT).unlink()
+    [name] = [
+        p.name for p in (project.sent / "coordinator").glob(f"{held_back}.receipt_*")
+    ]
+    project.download("coordinator", name, coordinator)
+    project.run(coordinator, ["report"])
+    source = _report_source(coordinator)
+    assert f'flag("{held_back}")' not in source, "Every receipt was received"
+    assert 'via("' not in source, "No count is taken from another role's receipt"
+    for text in (SITE_ID, _wording.WITHHELD):
+        assert text not in source, text
+
+
 class TestProjects:
     """Whole projects, each role in its own workspace."""
 
@@ -405,9 +466,11 @@ class TestProjects:
         ], "New ids, 1 to M"
 
         roles = (*SITES, *OTHER_ROLES, "coordinator")
-        for role in roles:
+        for role in roles[:-1]:
             project.finish(role)
         _counted_in_receipts(tmp_path, len(scores))
+        _reported(project, coordinator)
+        project.finish("coordinator")
         receipt = read_text(next((tmp_path / "link").glob(RECEIPT_GLOB)))
         for text in (
             msg.LINKAGE_SUMMARY,
@@ -443,5 +506,18 @@ class TestProjects:
         }
         assert all(
             [f for f in p.rglob("*") if f.is_file()] == list(p.glob(RECEIPT_GLOB))
-            for p in (tmp_path / role for role in roles)
+            for p in (tmp_path / role for role in roles[:-1])
         ), "Each folder is left with its receipt alone"
+        assert sorted(
+            f.relative_to(coordinator).as_posix()
+            for f in coordinator.rglob("*")
+            if f.is_file()
+        ) == sorted(
+            [
+                REPORT,
+                *(
+                    p.relative_to(coordinator).as_posix()
+                    for p in coordinator.glob(RECEIPT_GLOB)
+                ),
+            ]
+        ), "The coordinator is left with its receipt and the report"

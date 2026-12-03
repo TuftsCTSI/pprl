@@ -112,7 +112,7 @@ Before the first step, each pair\'s channel is set up and tested.
 25. Signal to wrap up, by encrypted email, from the coordinator to each site participant and the link agent and the merge agent and the recipient.
 26. Each site participant and the link agent and the merge agent and the recipient: pprl destroy.
 27. Receipt, by encrypted email, from each site participant and the link agent and the merge agent and the recipient to the coordinator.
-28. The coordinator: Read linkage summary.
+28. The coordinator: pprl report.
 29. The coordinator: pprl destroy.</desc>
 <style>
 .pprl-process .backdrop { fill: #ffffff; }
@@ -347,7 +347,7 @@ Before the first step, each pair\'s channel is set up and tested.
 </g>
 <g class="row faded" data-step="28">
 <text class="number" x="28" y="871">28</text>
-<g class="pill action" data-role="coordinator"><rect x="66" y="858" width="148" height="18" rx="9"/><text x="140" y="871">Read linkage summary</text></g>
+<g class="pill command" data-role="coordinator"><rect x="95.7" y="858" width="88.6" height="18" rx="9"/><text x="140" y="871">pprl report</text></g>
 </g>
 <g class="row faded" data-step="29">
 <text class="number" x="28" y="901">29</text>

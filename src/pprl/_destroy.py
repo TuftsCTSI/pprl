@@ -18,7 +18,9 @@ the following:
 
 The folder itself stays, because the user created it. It holds the receipt
 and any files that could not be deleted, which the receipt lists. Running
-``pprl destroy`` again deletes the rest and keeps the receipts.
+``pprl destroy`` again deletes the rest and keeps the receipts. The
+coordinator's final report, outbox/report.pdf, is kept too, and the receipt
+says so (see _report).
 
 The command writes no log, since it deletes the log. The receipt serves
 as its log.
@@ -184,7 +186,8 @@ def contents(folder: Path) -> list[tuple[str, int]]:
 
     Links are never followed, so nothing outside the folder is listed or
     deleted. Each entry is (path relative to ``folder``, size), and the list
-    is sorted. Receipts from earlier runs of pprl destroy are left out.
+    is sorted. Receipts from earlier runs of pprl destroy, and the final
+    report, are left out.
     """
     found = []
     for root, folders, files in os.walk(folder, followlinks=False):
@@ -192,7 +195,9 @@ def contents(folder: Path) -> list[tuple[str, int]]:
             path = Path(root) / name
             size = path.lstat().st_size if not path.is_symlink() else 0
             found.append((path.relative_to(folder).as_posix(), size))
-    return sorted(entry for entry in found if not _is_receipt(entry[0]))
+    return sorted(
+        entry for entry in found if not _is_receipt(entry[0]) and entry[0] != REPORT
+    )
 
 
 def _settings(folder: Path, marker: Marker | None) -> dict | None:
@@ -325,6 +330,8 @@ def _delete(
             show(_listing(left, known))
         else:
             _report(marker, receipt.relative_to(folder).as_posix())
+            if (folder / REPORT).is_file():
+                ok_user(msg.DESTROY_KEPT_REPORT(name=REPORT))
     code = 1 if left else 0
     write_text(
         receipt,
@@ -367,6 +374,7 @@ def _report(marker: Marker | None, receipt: str) -> None:
         rows += [
             (labels["workspace"], marker.workspace),
             (labels["project"], marker.project),
+            *([(labels["set"], marker.bundle_set)] if marker.bundle_set else []),
             (labels["created"], _wording.when(marker.created)),
         ]
     rows.append((labels["destroyed"], _wording.when(now())))
@@ -377,6 +385,8 @@ def _report(marker: Marker | None, receipt: str) -> None:
 
 # Where receipts are written, in the workspace: they are sent to the coordinator.
 RECEIPTS = f"{OUTBOX}/coordinator"
+# Where pprl report writes the final report, in the coordinator's workspace.
+REPORT = f"{OUTBOX}/report.pdf"
 # A receipt's path in the workspace, whoever's it is (see receipt_name).
 _RECEIPT = re.compile(
     rf"{re.escape(RECEIPTS)}/[A-Za-z0-9_]+\.receipt_\d{{4}}-\d{{2}}-\d{{2}}(_\d+)?\.txt"

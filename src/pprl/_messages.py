@@ -286,6 +286,7 @@ DESTROY_INCOMPLETE = Message(
 DESTROY_RECORD = {
     "workspace": "Workspace:",
     "project": "Project:",
+    "set": "Bundle set:",
     "created": "Created:",
     "destroyed": "Destroyed:",
 }
@@ -293,6 +294,7 @@ DESTROY_RECEIPT_NAME = Message("{owner}.receipt_{date}{suffix}.txt")
 # The owner in a receipt's name when the marker cannot be read.
 DESTROY_NO_OWNER = "workspace"
 DESTROY_RECEIPT = Message("Wrote the receipt {name}.")
+DESTROY_KEPT_REPORT = Message("Kept the final report, {name}.")
 # The receipt holds this run's record, then the workspace's log.
 DESTROY_RECEIPT_UNFINISHED = (
     "pprl destroy began deleting the workspace, and had not finished when "
@@ -439,6 +441,72 @@ GUIDE_EXISTS = Message(
 WROTE_GUIDES = Message(
     "Wrote {guides}, one for each other role, and {own}, for you.",
 )
+
+# ---------------------------------------------------------------------------
+begin_section("The final report")
+# ---------------------------------------------------------------------------
+
+# pprl report writes the final report from the receipts the coordinator saved.
+REPORT_EXISTS = Message(
+    _EXISTS,
+    "To write it again, first delete the earlier report.",
+)
+WROTE_REPORT = Message("Wrote the final report, {name}.")
+# The words the report fills in around its counts. Its other words are in
+# its template, templates/report.typ.
+REPORT_TITLE = Message("{project}: final report")
+REPORT_NONE = "none"
+REPORT_MASKED = Message(
+    "{count:,} ({small:,} from 1 to {limit}, {derived:,} by subtraction)"
+)
+# Why a receipt the coordinator saved was not used.
+REPORT_UNUSED = {
+    "other project": Message("{owner}, from another project or bundle set"),
+    "other format": Message("{owner}, written by a pprl whose data lines differ"),
+}
+REPORT_WHOLE_TABLE = "all"
+REPORT_TOTAL = "Total"
+REPORT_AT_SITES = Message("{count:site(s)}")
+REPORT_RULE = Message("{table} {n}, {rule}")
+REPORT_SECRET = {"same": "yes", "other": "no", "unchecked": "not checked"}
+REPORT_MOSTLY_FALSE_PAIRS = "half or more"
+REPORT_RARE_COMBINATIONS = Message(
+    "Combinations of sites shared by {limit} or fewer linked patients: "
+    "{combinations}, holding {groups} patients."
+)
+REPORT_REASONS = {
+    "id_empty": "Id empty",
+    "id_repeated": "Same id on another row",
+    "no_identifiers": "No identifying value",
+    "date": "Date not valid",
+    "zip_short": "ZIP code of 4 digits",
+    "zip": "ZIP code not valid",
+    "state": "State code not valid",
+}
+REPORT_TIMES = {
+    "bundles": "Bundles and guides written",
+    "secrets": "Secrets written",
+    "hash": "Hashes written",
+    "link": "Linkage files written",
+    "pack": "Tables packed",
+    "merge": "Merged dataset written",
+    "unpack": "Merged dataset unpacked",
+    "destroy": "Workspace destroyed",
+}
+REPORT_SECONDS = Message("{seconds} s")
+REPORT_MINUTES = Message("{minutes} min {seconds} s")
+REPORT_SOURCES = {
+    "release wheel": "released package",
+    "remote wheel": "another wheel",
+    "local wheel": "a wheel on the computer",
+    "git": "git",
+    "editable": "source code, editable",
+    "source": "source code",
+    "index": "a package index",
+}
+REPORT_UNKNOWN = "unknown"
+REPORT_PACKAGES_SAME = "the same for every role."
+REPORT_PACKAGES_DIFFER = Message("different for {roles}.")
 
 # ---------------------------------------------------------------------------
 begin_section("Run log")
@@ -1746,6 +1814,7 @@ STEP_READING_FILE = "Reading file"
 STEP_WRITING_BUNDLES = "Writing bundles"
 STEP_LOCKING_SECRETS = "Locking secrets"
 STEP_WRITING_GUIDES = "Writing guides"
+STEP_WRITING_REPORT = "Writing the report"
 STEP_DELETING = "Deleting files"
 
 # Labels for inspect.
@@ -1779,7 +1848,7 @@ HELP_TITLE = Message("pprl {version} · Privacy-Preserving Record Linkage")
 # role runs them. Every role runs the workspace's commands.
 HELP_GROUPS = (
     ("Workspace", ("init", "inspect <file>", "destroy")),
-    ("Coordinator", ("synth", "sweep", "bundles", "secrets", "guides")),
+    ("Coordinator", ("synth", "sweep", "bundles", "secrets", "guides", "report")),
     ("Site", ("select", "clean", "hash", "pack")),
     ("Link", ("link",)),
     ("Merge", ("merge",)),
@@ -1796,6 +1865,7 @@ HELP_DESCRIPTIONS = {
     "bundles": "Write every role's bundle from project.yml",
     "secrets": "Lock a new secret to each site's public key",
     "guides": "Write every role's guide from project.yml and deployment.yml",
+    "report": "Write the final report from the receipts of every role",
     "select": "Filter and validate data files for merging",
     "clean": "Filter and validate patient identifiers for hashing",
     "hash": "Hash a set of patient identifiers",
@@ -1858,6 +1928,10 @@ HELP_FILES = {
         "project.yml and deployment.yml",
         "every other role's guide, in outbox/<role>/, and coordinator.guide.pdf",
     ),
+    "report": (
+        "project.yml, deployment.yml, this workspace's log and each receipt saved here",
+        "outbox/report.pdf, which pprl destroy keeps",
+    ),
     "destroy": (
         "this workspace, to list its files",
         "a receipt in this folder, once every other file is deleted",
@@ -1915,6 +1989,9 @@ REPORT_RARE = Message(
     "Rare combinations of sites, each shared by {limit} or fewer groups: "
     "{combinations:,}, holding {groups:,} groups."
 )
+# The axes of the histogram in the coordinator's final report.
+HISTOGRAM_SCORE = "Best score"
+HISTOGRAM_RECORDS = Message("Records (≤{sample:,} per site, log scale)")
 # The text histogram that link writes to the link agent's log, after
 # the linkage summary.
 HISTOGRAM_TEXT_TITLE = (

@@ -24,7 +24,7 @@ from pprl._commands import (
     site_files,
 )
 from pprl._config import read_config
-from pprl._destroy import RECEIPTS, receipt_name
+from pprl._destroy import RECEIPTS, REPORT, receipt_name
 from pprl._diagram import step_roles
 from pprl._diagram import steps as process_steps
 from pprl._guides import (
@@ -202,6 +202,7 @@ def _known_files(project: dict, role: str, site: str) -> set[str]:
         *(outbox(s, site_files(s)["secret"]) for s in sites),
         FILES["keys"].written(),
         FILES["recipient_keys"].written(),
+        REPORT,
         *sent,
     }
 

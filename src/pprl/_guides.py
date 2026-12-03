@@ -56,7 +56,7 @@ from ._bundle import bundle_name
 from ._commands import FILES, ROLE_FILES, SITE
 from ._config import load_config
 from ._dates import as_datetime
-from ._destroy import RECEIPTS, receipt_name
+from ._destroy import RECEIPTS, REPORT, receipt_name
 from ._diagram import before, draw
 from ._diagram import steps as process_steps
 from ._io import display_name, for_writing, for_writing_together, read_text
@@ -165,7 +165,7 @@ GUIDE_STEPS: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
         ("secrets", ("public_key", "secrets", "secret_file", "key_file")),
         (
             "end",
-            ("confirmation", "end", "receipts", "read_summary", "coordinator_destroy"),
+            ("confirmation", "end", "receipts", "report", "coordinator_destroy"),
         ),
         ("uninstall", ()),
         ("remove_uv", ()),
@@ -638,12 +638,13 @@ def _values(
         values |= _coordinator_values(sites, contacts)
         values |= {
             command: _literal(f"pprl {command}")
-            for command in ("synth", "sweep", "bundles", "secrets", "guides")
+            for command in ("synth", "sweep", "bundles", "secrets", "guides", "report")
         }
         values["may_open"] = (
             f" but {values['project_file']}, {values['deployment_file']} and the guides"
         )
-        values["linkage_summary"] = _e(msg.LINKAGE_SUMMARY)
+        values["report_file"] = code(REPORT, "file")
+        values["destroy_command"] = _literal("pprl destroy")
     return values
 
 
