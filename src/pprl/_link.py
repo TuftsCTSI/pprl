@@ -45,6 +45,7 @@ from ._ui import (
     advance,
     fact,
     finish_progress,
+    info_log,
     logged_only,
     note_user,
     ok_user,
@@ -492,8 +493,7 @@ def link(
     finish_progress()
     ok_user(
         msg.WROTE_LINKAGES(
-            groups=len(groups),
-            names=_wording.listed([display_name(p) for p in linkage_paths]),
+            names=_wording.listed([display_name(p) for p in linkage_paths])
         )
     )
     if quality is not None:
@@ -506,7 +506,7 @@ def link(
 def _delete_hashes(files: list[_pprl_file.PprlFile]) -> None:
     """Permanently delete each of the hash files ``files``, as pprl destroy does.
 
-    Warn of any that could not be deleted.
+    Warn of any that could not be deleted, and log the rest.
     """
     left = []
     for file in files:
@@ -520,7 +520,7 @@ def _delete_hashes(files: list[_pprl_file.PprlFile]) -> None:
         )
     else:
         names = _wording.listed([display_name(f.path) for f in files])
-        ok_user(msg.DELETED_HASHES(names=names))
+        info_log(msg.DELETED_HASHES(names=names))
 
 
 def _linkage_outputs(

@@ -32,6 +32,8 @@ from tests.helpers import (
     SYNTH_SECRET,
     assert_terminal_output_matches,
     call_kwargs,
+    has_log,
+    log_info_lines,
     log_sections,
     provenance,
     run_scenario,
@@ -235,8 +237,12 @@ class TestUsability:
             assert result == expected, (
                 f"Expected exit code {expected}, got {result}\n{output}"
             )
+        folder = tmp_path / "workspace"
+        logged = "\n".join(log_info_lines(folder)[-1]) if has_log(folder) else ""
         for says in case.says_all:
-            assert shows(says, output), f"Expected {says!r} in:\n{output}"
+            assert shows(says, output) or shows(says, logged), (
+                f"Expected {says!r} in:\n{output}\nor in the log:\n{logged}"
+            )
         # pprl on its own prints the help and exits with 1, but reports no problem.
         rejected = result == 1 and case.argv != ()
         # A full path may be shown only if the user gave one.
@@ -249,7 +255,7 @@ class TestUsability:
                 f"{case.creates} should have been written"
             )
         if not case.crashes:
-            problems = log_problems(case, result, output, tmp_path / "workspace")
+            problems = log_problems(case, result, output, folder)
             assert not problems, "\n".join(problems) + f"\nin:\n{output}"
 
     def test_all_errors_reported(
@@ -507,9 +513,7 @@ class TestLayout:
         A count is written with its noun in the singular or plural, and with
         thousands separators.
         """
-        assert msg.WROTE_HASHES(count=1, site="site_a", output="x") == (
-            "Wrote 1 hash from site_a to x."
-        )
+        assert msg.SELECT_RULE_REPORT(count=1, rule="x") == "Left out 1 row: x."
         assert "1,200 rows" in msg.SELECT_TABLE_REPORT(
             table="scores", kept=1, rows=1200
         )

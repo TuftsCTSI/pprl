@@ -967,7 +967,7 @@ def pprl_cases(
 # select
 # ---------------------------------------------------------------------------
 
-SELECTED = "Wrote 1 table to site_a.selected.pprl, for 10 patients."
+SELECTED = "Wrote the selected tables to site_a.selected.pprl."
 
 
 def exported(text: str) -> dict:
@@ -999,7 +999,7 @@ SELECT = [
         "select",
         "header-only",
         "gave a table with only a header (written as it is)",
-        "Wrote 1 table to site_a.selected.pprl, for 0 patients.",
+        ("scores: kept 0 of 0 rows.", SELECTED),
         **exported("person_id,score\n"),
         accepted=True,
     ),
@@ -1035,7 +1035,7 @@ SELECT = [
         "select",
         "duplicate-id",
         "gave two rows with the same primary key, one left out by a rule",
-        "Wrote 1 table to site_a.selected.pprl, for 2 patients.",
+        ("scores: kept 2 of 3 rows.", SELECTED),
         **_scores_selection(keep=[{"not_empty": "score"}]),
         **exported("person_id,score\n1,5\n1,\n2,3\n"),
         accepted=True,
@@ -1048,7 +1048,7 @@ SELECT = [
             "scores: kept 2 of 4 rows.",
             "Left out 1 row: score is empty.",
             "Left out 1 row: score is not one of 2 listed values.",
-            "for 2 patients",
+            SELECTED,
         ),
         **_scores_selection(
             keep=[{"not_empty": "score"}, {"one_of": {"score": ["5", "7"]}}]
@@ -1067,7 +1067,7 @@ SELECT = [
             "had 1 value",
             "no row of 7",
             _wording.ESCALATE,
-            "for 2 patients",
+            SELECTED,
         ),
         **_scores_selection(keep=[{"one_of": {"score": ["5", "7"]}}]),
         **exported("person_id,score\n1,5\n2,8\n3,8\n4,5\n"),
@@ -1102,7 +1102,7 @@ SELECT = [
 # clean
 # ---------------------------------------------------------------------------
 
-ALL_CLEAR = "Wrote 10 rows to site_a.clean.pprl"
+ALL_CLEAR = "Wrote site_a.clean.pprl, with a new study_id"
 
 
 def raw_file(text: str) -> dict:
@@ -1139,7 +1139,7 @@ CLEAN = [
         "clean",
         "selection",
         "gave patients that pprl select did not keep (left out)",
-        (msg.CLEAN_NOT_SELECTED, "Left out 6 rows of patients.csv", "Wrote 4 rows"),
+        (msg.CLEAN_NOT_SELECTED, "Left out 6 rows of patients.csv", ALL_CLEAR),
         files={SELECTED_FILE: _only_patients(4)},
         accepted=True,
     ),
@@ -1226,7 +1226,7 @@ CLEAN = [
         "clean",
         "bad-format",
         "wrote a date of birth as mm/dd/yyyy (set aside, not guessed)",
-        (msg.CLEAN_SET_ASIDE, "its dob is not a date written yyyy-mm-dd: row 2"),
+        (msg.CLEAN_SET_ASIDE, "is not a date written yyyy-mm-dd: row 2"),
         **raw(JOHN.replace("1990-01-01", "03/15/1990"), JANE),
         accepted=True,
         creates="site_a.set_aside.csv",
@@ -1246,11 +1246,7 @@ CLEAN = [
             ),
             (
                 "put spaces around a state and a person_id (removed)",
-                (
-                    msg.CLEAN_REPAIRED,
-                    "In the person_id column, removed spaces",
-                    "In the state column, removed spaces",
-                ),
+                (msg.CLEAN_REPAIRED, "removed spaces around the value"),
                 " " + JOHN.replace(",MA,", ", MA ,"),
             ),
             (
@@ -1265,7 +1261,7 @@ CLEAN = [
             ),
             (
                 "wrote a state in full (set aside, not guessed)",
-                (msg.CLEAN_SET_ASIDE, "its state is not a 2-letter state code"),
+                (msg.CLEAN_SET_ASIDE, "is not a 2-letter state code"),
                 JOHN.replace(",MA,", ",Massachusetts,"),
             ),
             (
@@ -1280,12 +1276,12 @@ CLEAN = [
             ),
             (
                 "gave names with spaces, accents and odd characters (kept as they are)",
-                "Wrote 2 rows to site_a.clean.pprl",
+                ALL_CLEAR,
                 JOHN.replace("John Example", " José ??? O'Example "),
             ),
             (
                 "gave a placeholder name, NULL (kept: names are never judged)",
-                "Wrote 2 rows to site_a.clean.pprl",
+                ALL_CLEAR,
                 JOHN.replace("John Example", "NULL"),
             ),
         )
@@ -1314,7 +1310,7 @@ def copied(name: str) -> Callable[[Path], bytes]:
 # hash
 # ---------------------------------------------------------------------------
 
-# The message says "Wrote 1 hash" for one patient and "Wrote 2 hashes" for two.
+# The end of the message that hash shows once it has written its file.
 HASHED = "from site_a to outbox/link/site_a.hashes.pprl."
 CLEANED_FILE = "site_a.clean.pprl"
 
@@ -1509,8 +1505,8 @@ HASH = [
 # ---------------------------------------------------------------------------
 
 PACKED = (
-    "Wrote 1 table to outbox/merge/site_a.tables.pprl, with person keys in "
-    "place of person_id."
+    "Wrote the selected tables to outbox/merge/site_a.tables.pprl, with person "
+    "keys in place of person_id."
 )
 LINKAGE_FILE = "site_a.linkage.pprl"
 SENT_HASHES = "outbox/link/site_a.hashes.pprl"
@@ -1674,7 +1670,7 @@ PACK = [
         "pack",
         "unknown-ids",
         "gave rows whose person_id has no study_id (left out, as clean reported)",
-        (msg.WROTE_TABLES, "Wrote 1 table"),
+        msg.WROTE_TABLES,
         **selected("person_id,score\n1,5\n999,7\n,3\n"),
         accepted=True,
     ),
@@ -1805,7 +1801,7 @@ UNPACK = [
         "unpack",
         "valid",
         "unpacked the merged dataset that the merge agent sent",
-        f"Unlocked {MERGED_FILE}, and wrote 1 table to merged/.",
+        f"Unlocked {MERGED_FILE}, and wrote its tables to merged/.",
         accepted=True,
         creates="merged/scores.csv",
     ),

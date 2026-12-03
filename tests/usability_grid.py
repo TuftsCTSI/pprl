@@ -581,7 +581,8 @@ class Case:
 
     The outcome is ``accepted`` (exit code 0), rejected (exit code 1), or
     ``crashes`` (an uncaught exception of that type). In every case, the
-    output (or the exception's message) must contain ``says``. That is a
+    output (or the exception's message), or else the [INFO] lines that the
+    run logged, must contain ``says``. That is a
     text, a Message from the catalog (with any details in its
     placeholders), or a tuple of these, which must all be shown.
     """

@@ -107,11 +107,5 @@ def unpack(
     rows, out_path = present(rows), present(out_path)
     finish_progress()
     fact("tables", rows)
-    ok_user(
-        msg.UNPACKED(
-            name=merged,
-            count=len(rows),
-            output=display_name(out_path) + "/",
-        )
-    )
+    ok_user(msg.UNPACKED(name=merged, output=display_name(out_path) + "/"))
     return 0

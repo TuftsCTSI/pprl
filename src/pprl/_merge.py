@@ -51,9 +51,8 @@ from ._ui import (
     fact,
     fail,
     finish_progress,
-    note_user,
+    info_log,
     ok_user,
-    show,
     step,
     stoppable,
 )
@@ -176,7 +175,7 @@ def merge(
         # Give each person one new id, the same in every table.
         sources.person_ids = _merged_person_ids(people)
 
-        note_user(msg.MERGE_SITE_ORDER(sites=_wording.listed(sites)))
+        info_log(msg.MERGE_SITE_ORDER(sites=_wording.listed(sites)))
         try:
             reports, compressed, by_sites = _merged_tables(
                 tables, scanned, sources, sites, working
@@ -366,11 +365,11 @@ def _people_by_sites(held: np.ndarray) -> dict:
 def _report_merged(reports: dict, written: str) -> None:
     """Report what merging each table did, and the file ``written``.
 
-    See _show_report. Record the same, partition by partition, in the run's
+    See _log_report. Record the same, partition by partition, in the run's
     data line (see _facts).
     """
     for name, report in reports.items():
-        _show_report(name, report)
+        _log_report(name, report)
     fact(
         "merge",
         {
@@ -381,7 +380,7 @@ def _report_merged(reports: dict, written: str) -> None:
             for name, report in reports.items()
         },
     )
-    ok_user(msg.WROTE_MERGED(count=len(reports), name=written))
+    ok_user(msg.WROTE_MERGED(name=written))
 
 
 # A bucket holds about this many rows of a table, from all sites together.
@@ -725,26 +724,25 @@ def _part_facts(part: PartCounts) -> dict:
     }
 
 
-def _show_report(table_name: str, report: dict[str | None, PartCounts]) -> None:
-    """Show what merging a table did, column by column, across its partitions."""
+def _log_report(table_name: str, report: dict[str | None, PartCounts]) -> None:
+    """Log what merging a table did, column by column, across its partitions."""
     total = PartCounts()
     for part in report.values():
         total.add(part)
-    note_user(
+    info_log(
         msg.MERGE_TABLE_REPORT(
             table=table_name, rows_in=total.rows_in, rows_out=total.rows_out
         )
     )
     for column, counts in total.columns.items():
-        show(
+        info_log(
             msg.MERGE_COLUMN_REPORT(
                 column=column,
                 conflicts=counts.conflicts,
                 how=_how(counts),
                 changed=counts.changed,
                 empty=counts.empty,
-            ),
-            hang=2,
+            )
         )
 
 

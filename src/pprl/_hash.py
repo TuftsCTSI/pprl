@@ -327,11 +327,5 @@ def hash_records(
 
     finish_progress()
     fact("records", len(output_df))
-    ok_user(
-        msg.WROTE_HASHES(
-            count=len(output_df),
-            site=site,
-            output=display_name(output_file_path),
-        )
-    )
+    ok_user(msg.WROTE_HASHES(site=site, output=display_name(output_file_path)))
     return 0

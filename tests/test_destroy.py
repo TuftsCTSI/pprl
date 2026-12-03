@@ -321,7 +321,8 @@ class TestDeleting:
         lines = run.splitlines()
         assert lines[0].startswith("===== ")
         assert lines[0].endswith(" · site_a · pprl destroy =====")
-        body = Logged("\n".join(lines[2:]) + "\n")
+        shown = [line for line in lines[2:] if not line.startswith(msg.INFO_TAG)]
+        body = Logged("\n".join(shown) + "\n")
         assert body == output, "The receipt is the run, with folder names withheld"
         assert appendix == f"\n{msg.DESTROY_RECEIPT_LOG}\n{log}", "Then the log"
         assert marker["workspace"] in text

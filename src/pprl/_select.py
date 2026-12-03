@@ -57,9 +57,8 @@ from ._ui import (
     advance,
     fact,
     finish_progress,
-    note_user,
+    info_log,
     ok_user,
-    show,
     step,
     stoppable,
     warn_user,
@@ -84,30 +83,28 @@ UNLISTED_COUNTED = 1000
 
 
 def _report(exported: dict[str, _Table], id_column: str) -> None:
-    """Show, for each table, the rows kept and what each rule left out.
+    """Log, for each table, the rows kept and what each rule left out.
 
-    Also show the ids whose spaces were removed, the censored columns, and
-    values that the rules do not list.
+    Also log the ids whose spaces were removed and the censored columns. Warn
+    of values that the rules do not list.
     """
     for name, table in exported.items():
-        note_user(
+        info_log(
             msg.SELECT_TABLE_REPORT(
                 table=name, kept=table.kept_buckets.rows, rows=table.rows
             )
         )
         if len(table.spaced):
-            show(
+            info_log(
                 msg.SELECT_IDS_STRIPPED(
                     id=id_column, count=len(table.spaced), rows=table.spaced
-                ),
-                hang=2,
+                )
             )
         for rule, left_out in zip(table.settings["keep"], table.left_out, strict=True):
-            show(msg.SELECT_RULE_REPORT(count=left_out, rule=described(rule)), hang=2)
+            info_log(msg.SELECT_RULE_REPORT(count=left_out, rule=described(rule)))
         if table.settings["censor"]:
-            show(
-                msg.SELECT_CENSORED(columns=_wording.listed(table.settings["censor"])),
-                hang=2,
+            info_log(
+                msg.SELECT_CENSORED(columns=_wording.listed(table.settings["censor"]))
             )
         for column, count, absent in _unexpected(table):
             warn_user(
@@ -249,11 +246,7 @@ def select(
     finish_progress()
     _report(exported, id_column)
     _record(exported, len(cohort))
-    ok_user(
-        msg.WROTE_SELECTED(
-            count=len(exported), output=display_name(out_path), people=len(cohort)
-        )
-    )
+    ok_user(msg.WROTE_SELECTED(output=display_name(out_path)))
     return 0
 
 

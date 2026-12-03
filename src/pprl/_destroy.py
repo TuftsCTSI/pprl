@@ -50,7 +50,7 @@ from ._ui import (
     fail,
     finish_progress,
     held,
-    info_block,
+    info_log,
     note_user,
     ok_user,
     progress,
@@ -292,7 +292,7 @@ def _delete(
             fail(msg.DESTROY_INCOMPLETE(count=len(left)))
             show(_listing(left, known))
         else:
-            _report(marker, files, receipt.relative_to(folder).as_posix())
+            _report(marker, receipt.relative_to(folder).as_posix())
     code = 1 if left else 0
     write_text(
         receipt,
@@ -323,9 +323,12 @@ def _delete_files(folder: Path, files: list[tuple[str, int]]) -> list[tuple[str,
     return left
 
 
-def _report(marker: Marker | None, files: list[tuple[str, int]], receipt: str) -> None:
-    """Show what was deleted, the record that the receipt keeps, and its path."""
-    ok_user(msg.DESTROYED(count=len(files)))
+def _report(marker: Marker | None, receipt: str) -> None:
+    """Show what was deleted and the receipt's path.
+
+    Log the workspace's record, which the receipt keeps.
+    """
+    ok_user(msg.DESTROYED())
     labels = msg.DESTROY_RECORD
     rows = []
     if marker:
@@ -335,7 +338,8 @@ def _report(marker: Marker | None, files: list[tuple[str, int]], receipt: str) -
             (labels["created"], _wording.when(marker.created)),
         ]
     rows.append((labels["destroyed"], _wording.when(now())))
-    info_block(rows)
+    for label, value in rows:
+        info_log(f"{label} {value}")
     ok_user(msg.DESTROY_RECEIPT(name=receipt))
 
 

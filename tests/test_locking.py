@@ -1666,9 +1666,7 @@ class TestUnpack:
         rc, output = run_in(folder, ["unpack"])
         assert rc == 0, output
         assert shows(
-            msg.UNPACKED(
-                name="merged.pprl", count=len(MERGED_TABLES), output="merged/"
-            ),
+            msg.UNPACKED(name="merged.pprl", output="merged/"),
             output,
         ), output
         merged = folder / "merged"

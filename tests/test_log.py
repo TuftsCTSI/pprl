@@ -692,7 +692,7 @@ class TestProgress:
         terminal = _in_terminal(monkeypatch)
         monkeypatch.setenv("NO_COLOR", "1")
         with _ui.progress("hash", ((msg.STEP_HASHING, 1),)):
-            _ui.ok_user(msg.WROTE_MERGED(count=2, name="merged.pprl"))
+            _ui.ok_user(msg.SWEPT(count=2))
         assert not any(ANSI.search(write) for write in terminal.writes)
 
     def test_counts_bold_in_results_only(
@@ -703,16 +703,16 @@ class TestProgress:
         Other lines' counts are not bold.
         """
         terminal = _in_terminal(monkeypatch)
-        message = msg.WROTE_MERGED(count=1200, name="merged.pprl")
+        message = msg.SWEPT(count=1200)
         assert ANSI.search(message) is None
         with _ui.run_log(tmp_path / "site_a.log", "site", "pprl test"):
             _ui.ok_user(message)
             _ui.warn_user(message)
-        ok, warn = [w for w in terminal.writes if "merged" in w]
-        assert "\x1b[1m1,200 merged tables\x1b[22m" in ok
+        ok, warn = [w for w in terminal.writes if "Linked at" in w]
+        assert "\x1b[1m1,200 thresholds\x1b[22m" in ok
         assert "\x1b[1m1,200" not in warn
         log = read_text(tmp_path / "site_a.log")
-        assert "1,200 merged tables" in log
+        assert "1,200 thresholds" in log
         assert "\x1b" not in log
 
     def test_writing_a_file_counts_every_row(

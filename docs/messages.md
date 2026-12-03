@@ -11,8 +11,8 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | Message | [IDEA] |
 | --- | --- |
 | Nothing was written. |  |
-| Wrote {count:hash(es)} from {site} to {output}. |  |
-| Found {groups:group(s)} of linked records. Wrote each site's linkage file: {names}. |  |
+| Wrote the hashes from {site} to {output}. |  |
+| Wrote each site's linkage file: {names}. |  |
 | Deleted every site's hashes from the workspace: {names}. |  |
 | Could not delete {names}, which hold a site's hashes. | Close any program that has them open, and delete them permanently. |
 | {first} and {second} linked {share:.0%} of the records of {smaller}, the smaller site. This can be right, if nearly every patient of one site is the other's too. |  |
@@ -26,9 +26,9 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | Emptied {columns} in every row kept. |  |
 | Removed spaces around the {id} in {count:row(s)}: {rows:row(s)} (the header is row 1). |  |
 | {table}: {column} had {values} that its rule does not list, and no row of {absent}, which it does: a value may have been renamed. pprl select wrote the rows it kept, without these. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
-| Wrote {count:table(s)} to {output}, for {people:patient(s)}. |  |
+| Wrote the selected tables to {output}. |  |
 | Left out {count:row(s)} of {name}, whose {id} is in none of the selected tables. |  |
-| Wrote {kept:row(s)} to {output}, each with a new study_id in place of its {id}, and {flagged:set-aside row(s)} to {flagged_name}. |  |
+| Wrote {output}, with a new study_id in place of each {id}. |  |
 | Where the sites' values tie, the first site's is kept, in this order: {sites}. |  |
 | {table}: {rows_in:row(s)} from the sites, merged into {rows_out:row(s)}. |  |
 | {column}: {conflicts:merged row(s)} where the sites differed{how}; {changed:site value(s)} not kept; {empty:merged row(s)} with no value. |  |
@@ -36,7 +36,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | {strategy} on {column} |  |
 | each from the row its {lead} came from |  |
 | pprl's own check of the merged {table} failed: {check}. Nothing was written. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
-| Wrote {count:merged table(s)}, locked to the recipient's public key, to {name}. |  |
+| Wrote the merged tables, locked to the recipient's public key, to {name}. |  |
 | Wrote the dataset to the folder {output}: {individuals:individual(s)} at {sites:site(s)}. |  |
 | Linked at {count:threshold(s)}. |  |
 | Linked at {count:threshold(s)}. Wrote {output}. |  |
@@ -79,7 +79,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | --- | --- |
 | This folder, {folder}, the workspace for {owner}, holds {count:file(s)}, {size} in all: |  |
 | This workspace was created with pprl {release}; this is pprl {version}. |  |
-| Deleted {count:file(s)} permanently. |  |
+| Deleted the workspace's files permanently. |  |
 | Nothing was deleted: pprl could not write its receipt in this folder. | Check that you can create files in this folder, then run pprl destroy again. |
 | {count:file(s)} in this folder could not be deleted, and are left: | Close any program that has one of them open, then run pprl destroy again. |
 | {owner}.receipt_{date}{suffix}.txt |  |
@@ -292,7 +292,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | {linkage} was not linked from {hashes}, the hashes this site sent: it is from another run of pprl link, or pprl hash ran again after the hashes were sent. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
 | {linkage} does not give each study_id in {cleaned} exactly one group id, as pprl link writes it. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
 | {count:row(s)} of the table {table} in {name} do not meet the project's rules for it, so pprl select did not write them. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
-| Wrote {count:table(s)} to {output}, with person keys in place of {id}. |  |
+| Wrote the selected tables to {output}, with person keys in place of {id}. |  |
 
 ## Merging
 
@@ -345,7 +345,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | pprl unpack runs only in the recipient's workspace, and this is another role's. | If you are the recipient, run pprl unpack in your own workspace. |
 | {name} was not locked to this workspace's public key. | Ask the merge agent for the merged dataset file made for this project's recipient, sent over a secure channel. |
 | {name} was not signed by this project's merge agent, or has changed since it was signed. | Ask the merge agent to send the merged dataset file again, over a secure channel. |
-| Unlocked {name}, and wrote {count:table(s)} to {output}. |  |
+| Unlocked {name}, and wrote its tables to {output}. |  |
 
 ## Synthetic data scenarios
 

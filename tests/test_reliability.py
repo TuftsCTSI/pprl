@@ -66,6 +66,7 @@ from tests.helpers import (
     hash_both_sites,
     linkage_names,
     linked_records,
+    log_facts,
     log_of,
     make_workspace,
     members,
@@ -1122,7 +1123,7 @@ class TestSelection:
         """Select applies each table's rules in order, and clean and pack follow it.
 
         Each table is selected after the tables its rules look in. Select
-        reports what each rule left out and empties the censored column.
+        logs what each rule left out and empties the censored column.
         Clean and pack keep only the study's patients and rows.
         """
         self._site(tmp_path)
@@ -1138,13 +1139,15 @@ class TestSelection:
             "measures: kept 2 of 5 rows.",
             "Left out 2 rows: residence has no row with the same person_id, year.",
             "Left out 1 row: measure_id is not one of 2 listed values.",
-            "for 3 patients",
         ):
-            assert line in output, line
+            assert line in read_text(log_of(tmp_path)), line
+        facts = log_facts(tmp_path)[-1]
+        assert facts is not None
+        assert facts["cohort"] == 3
         rc, output = run_in(tmp_path, ["clean"])
         assert rc == 0, output
-        assert shows(msg.CLEAN_NOT_SELECTED, output)
-        assert "Left out 3 rows" in output
+        assert shows(msg.CLEAN_NOT_SELECTED, read_text(log_of(tmp_path)))
+        assert "Left out 3 rows" in read_text(log_of(tmp_path))
         assert shows(msg.CLEAN_NO_PATIENT, output)
         assert "for 1 patient " in output
         study_ids = members(tmp_path / "site_a.clean.pprl", "study_ids")
@@ -1174,7 +1177,7 @@ class TestSelection:
     def test_ids_with_spaces(self, tmp_path: Path) -> None:
         """Ids with spaces around them in a table still match their patients.
 
-        Select removes the spaces and says which rows it repaired, as clean
+        Select removes the spaces and logs which rows it repaired, as clean
         does in the patient file. So every patient is cleaned and hashed, and
         pack keeps every row.
         """
@@ -1200,7 +1203,8 @@ class TestSelection:
         rc, output = run_in(tmp_path, ["select"])
         assert rc == 0, output
         assert shows(
-            "Removed spaces around the person_id in 2 rows: rows 2, 4", output
+            "Removed spaces around the person_id in 2 rows: rows 2, 4",
+            read_text(log_of(tmp_path)),
         ), output
         for command in ("clean", "hash"):
             rc, output = run_in(tmp_path, [command])

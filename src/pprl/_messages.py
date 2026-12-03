@@ -59,11 +59,8 @@ begin_section("Results and summaries")
 NOTHING_WRITTEN = Message(
     "Nothing was written.",
 )
-WROTE_HASHES = Message("Wrote {count:hash(es)} from {site} to {output}.")
-WROTE_LINKAGES = Message(
-    "Found {groups:group(s)} of linked records. Wrote each site's linkage file: "
-    "{names}."
-)
+WROTE_HASHES = Message("Wrote the hashes from {site} to {output}.")
+WROTE_LINKAGES = Message("Wrote each site's linkage file: {names}.")
 # Link deletes every site's hashes once its outputs are written.
 DELETED_HASHES = Message("Deleted every site's hashes from the workspace: {names}.")
 HASHES_LEFT = Message(
@@ -112,15 +109,12 @@ SELECT_VALUES_UNLISTED = Message(
     "select wrote the rows it kept, without these.",
     kind=ESCALATES,
 )
-WROTE_SELECTED = Message(
-    "Wrote {count:table(s)} to {output}, for {people:patient(s)}.",
-)
+WROTE_SELECTED = Message("Wrote the selected tables to {output}.")
 CLEAN_NOT_SELECTED = Message(
     "Left out {count:row(s)} of {name}, whose {id} is in none of the selected tables.",
 )
 WROTE_CLEANED = Message(
-    "Wrote {kept:row(s)} to {output}, each with a new study_id in place of its "
-    "{id}, and {flagged:set-aside row(s)} to {flagged_name}.",
+    "Wrote {output}, with a new study_id in place of each {id}.",
 )
 # What merge decided, by table and then by column.
 MERGE_SITE_ORDER = Message(
@@ -154,7 +148,7 @@ MERGE_CHECKS = {
     ),
 }
 WROTE_MERGED = Message(
-    "Wrote {count:merged table(s)}, locked to the recipient's public key, to {name}."
+    "Wrote the merged tables, locked to the recipient's public key, to {name}."
 )
 WROTE_DATASET = Message(
     "Wrote the dataset to the folder {output}: {individuals:individual(s)} at "
@@ -279,7 +273,7 @@ SENT_TO = {
 }
 DESTROY_PROMPT = 'To delete these files permanently, type "yes": '
 DESTROY_YES = "yes"
-DESTROYED = Message("Deleted {count:file(s)} permanently.")
+DESTROYED = Message("Deleted the workspace's files permanently.")
 DESTROY_RECEIPT_FAILED = Message(
     "Nothing was deleted: pprl could not write its receipt in this folder.",
     "Check that you can create files in this folder, then run pprl destroy again.",
@@ -1171,7 +1165,7 @@ PACK_NOT_SELECTED = Message(
     kind=ESCALATES,
 )
 WROTE_TABLES = Message(
-    "Wrote {count:table(s)} to {output}, with person keys in place of {id}."
+    "Wrote the selected tables to {output}, with person keys in place of {id}."
 )
 
 # ---------------------------------------------------------------------------
@@ -1414,7 +1408,7 @@ MERGED_NOT_SIGNED = Message(
     "it was signed.",
     "Ask the merge agent to send the merged dataset file again, over a secure channel.",
 )
-UNPACKED = Message("Unlocked {name}, and wrote {count:table(s)} to {output}.")
+UNPACKED = Message("Unlocked {name}, and wrote its tables to {output}.")
 
 # ---------------------------------------------------------------------------
 begin_section("Synthetic data scenarios")

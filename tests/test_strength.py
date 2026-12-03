@@ -411,15 +411,17 @@ class TestLinkageFile:
     ) -> None:
         """Once every output is written, link deletes every site's hashes.
 
-        It says so in one line, and every output stays.
+        It logs so in one line, without showing it, and every output stays.
         """
-        _linked(tmp_path, summary=True, delete_hashes=True)
+        with held() as lines:
+            _linked(tmp_path, summary=True, delete_hashes=True)
         captured = capsys.readouterr()
         for site in SITES:
             assert not (tmp_path / file_name("hashes", site)).exists(), site
         for name in linkage_names():
             assert (tmp_path / name).is_file(), name
-        assert shows(msg.DELETED_HASHES, captured.out), captured.out
+        assert shows(msg.DELETED_HASHES, "\n".join(lines)), lines
+        assert not shows(msg.DELETED_HASHES, captured.out), captured.out
         assert not style_problems(captured.out, rejected=False), captured.out
 
     def test_hashes_left(

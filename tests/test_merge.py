@@ -13,7 +13,7 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
-from pprl import _locking, _merge, _pprl_file
+from pprl import _locking, _merge, _pprl_file, _ui
 from pprl import _messages as msg
 from pprl._io import read_csv_frame, read_text
 from pprl._merge import (
@@ -1597,11 +1597,11 @@ class TestMergeReport:
         assert rc == 1
         assert not (tmp_path / "output").exists()
 
-    def test_shown(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-        """Merge shows the order of the sites and each table's counts.
+    def test_logged(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+        """Merge logs the order of the sites and each table's counts.
 
-        For each table, it shows the rows in and out, and each column's counts
-        across its partitions.
+        For each table, it logs the rows in and out, and each column's counts
+        across its partitions. It shows none of them.
         """
         case = MergeCase(tmp_path).link(*ONE_PERSON)
         for site, study_id, value in (("site_a", "p1", "5"), ("site_b", "p2", "9")):
@@ -1613,24 +1613,28 @@ class TestMergeReport:
                 value=[value] * 2,
             )
         rule = {"column": {"value": ranked("take_highest", column="value")}}
-        rc = case.run(
-            {
-                "labs": {
-                    "primary_key": ["person_id", "test"],
-                    "partition_by": "test",
-                    "partitions": {"a": rule, "b": rule},
+        log = tmp_path / "merge.log"
+        with _ui.run_log(log, "merge", "pprl merge"):
+            rc = case.run(
+                {
+                    "labs": {
+                        "primary_key": ["person_id", "test"],
+                        "partition_by": "test",
+                        "partitions": {"a": rule, "b": rule},
+                    }
                 }
-            }
-        )
+            )
         output = strip_ansi(capsys.readouterr().out)
         assert rc == 0, output
-        assert shows(msg.MERGE_SITE_ORDER(sites="site_a, site_b"), output), output
-        assert shows(
-            msg.MERGE_TABLE_REPORT(table="labs", rows_in=4, rows_out=2), output
-        )
+        logged = read_text(log)
+        order = msg.MERGE_SITE_ORDER(sites="site_a, site_b")
+        counts = msg.MERGE_TABLE_REPORT(table="labs", rows_in=4, rows_out=2)
+        for message in (order, counts):
+            assert shows(message, logged), logged
+            assert not shows(message, output), output
         assert "value: 2 merged rows where the sites differed (2 by take_highest" in (
-            output
-        ), output
+            logged
+        ), logged
 
 
 # ---------------------------------------------------------------------------

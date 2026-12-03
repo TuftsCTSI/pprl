@@ -251,11 +251,7 @@ def pack(
             inputs=[linkage_file],
         )
     finish_progress()
-    ok_user(
-        msg.WROTE_TABLES(
-            count=len(compressed), output=display_name(out_path), id=id_column
-        )
-    )
+    ok_user(msg.WROTE_TABLES(output=display_name(out_path), id=id_column))
     return 0
 
 

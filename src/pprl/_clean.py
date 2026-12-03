@@ -71,7 +71,7 @@ from ._ui import (
     advance,
     fact,
     finish_progress,
-    note_user,
+    info_log,
     ok_user,
     step,
     stoppable,
@@ -282,7 +282,7 @@ def clean(
 
     finish_progress()
     if not_selected:
-        note_user(
+        info_log(
             msg.CLEAN_NOT_SELECTED(
                 count=not_selected, name=display_name(path), id=id_column
             )
@@ -301,7 +301,6 @@ def clean(
         repairs=repairs,
         reasons=reasons,
         set_aside=set_aside,
-        kept=len(df) - int(set_aside.sum()),
     )
     _record(
         rows=len(df),
@@ -467,18 +466,17 @@ def _report(
     repairs: dict,
     reasons: list[list[tuple[str, str]]],
     set_aside: pd.Series,
-    kept: int,
 ) -> None:
-    """Show what clean repaired and set aside.
+    """Log what clean repaired and set aside.
 
-    A single warning covers everything that was set aside.
+    A single warning on screen covers everything that was set aside.
     """
     if converted:
-        note_user(msg.CLEAN_CONVERTED(name=names["name"]))
+        info_log(msg.CLEAN_CONVERTED(name=names["name"]))
     for (column, kind), found in repairs.items():
         labels = [label for label in found if not set_aside[label]]
         if labels:
-            note_user(
+            info_log(
                 msg.CLEAN_REPAIRED(
                     column=_wording.supplied(column),
                     what=msg.REPAIRS[kind],
@@ -493,7 +491,7 @@ def _report(
         for _, reason in row_reasons:
             by_reason[reason].append(label)
     for reason, labels in by_reason.items():
-        note_user(
+        info_log(
             msg.CLEAN_SET_ASIDE(
                 count=len(labels),
                 name=names["name"],
@@ -505,12 +503,4 @@ def _report(
         warn_user(
             msg.CLEAN_SET_ASIDE_FILE(flagged=names["flagged"], name=names["name"])
         )
-    ok_user(
-        msg.WROTE_CLEANED(
-            kept=kept,
-            output=names["output"],
-            id=names["id"],
-            flagged=int(set_aside.sum()),
-            flagged_name=names["flagged"],
-        )
-    )
+    ok_user(msg.WROTE_CLEANED(output=names["output"], id=names["id"]))
