@@ -23,7 +23,7 @@ from ._io import display_name
 from ._messages import Label
 from ._pprl_file import PprlFileError
 from ._shared import Role, present
-from ._ui import ValidationContext, finish_progress, ok_user
+from ._ui import ValidationContext, fact, finish_progress, ok_user
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -106,6 +106,7 @@ def unpack(
     # These are None only after a failure, which conclude has reported.
     rows, out_path = present(rows), present(out_path)
     finish_progress()
+    fact("tables", rows)
     ok_user(
         msg.UNPACKED(
             name=merged,

@@ -508,7 +508,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         or _unknown_outside(argv[0])
     ):
         return guarded(lambda: parsed(None, None))
-    return in_workspace(logged, parsed)
+    return in_workspace(logged, parsed, argv[0] if argv[0] in _COMMANDS else None)
 
 
 # The options a command line may have. The log shows them as typed.

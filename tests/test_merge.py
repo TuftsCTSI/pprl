@@ -17,6 +17,7 @@ from pprl import _locking, _merge, _pprl_file
 from pprl import _messages as msg
 from pprl._io import read_csv_frame, read_text
 from pprl._merge import (
+    BY_SITES,
     GROUP_COLUMN,
     SITE_COLUMN,
     ColumnCounts,
@@ -1496,8 +1497,8 @@ class TestMergeReport:
         score, date, note = (part.columns[c] for c in ("score", "date", "note"))
         assert (score.conflicts, score.changed, score.empty) == (3, 3, 1)
         assert score.decided == {
-            "take_latest on date": 1,
-            "take_highest on score": 2,
+            ("take_latest", "date"): 1,
+            ("take_highest", "score"): 2,
         }, "score 6 and 8: no date, so take_highest decides"
         assert score.lead is None
         assert note.lead == "score"
@@ -1539,7 +1540,7 @@ class TestMergeReport:
             rank_by = config["column"][column].get("rank_by", [])
             if counts.lead or any("take_first_site" in item for item in rank_by):
                 continue
-            by_sites = counts.decided.get(msg.MERGE_BY_SITES, 0)
+            by_sites = counts.decided.get((BY_SITES, None), 0)
             differ = int((first[column] != second[column]).sum())
             assert differ <= by_sites, (column, differ, by_sites)
 

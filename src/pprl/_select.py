@@ -55,6 +55,7 @@ from ._ui import (
     ValidationContext,
     add_work,
     advance,
+    fact,
     finish_progress,
     note_user,
     ok_user,
@@ -247,12 +248,30 @@ def select(
         )
     finish_progress()
     _report(exported, id_column)
+    _record(exported, len(cohort))
     ok_user(
         msg.WROTE_SELECTED(
             count=len(exported), output=display_name(out_path), people=len(cohort)
         )
     )
     return 0
+
+
+def _record(exported: dict[str, _Table], cohort: int) -> None:
+    """Record what select counted in the run's data line (see _facts)."""
+    fact(
+        "select",
+        {
+            name: {
+                "rows": table.rows,
+                "kept": table.kept_buckets.rows,
+                "left_out": list(table.left_out),
+                "ids_stripped": len(table.spaced),
+            }
+            for name, table in exported.items()
+        },
+    )
+    fact("cohort", cohort)
 
 
 @dataclass

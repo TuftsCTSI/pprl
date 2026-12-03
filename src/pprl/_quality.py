@@ -47,7 +47,6 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from . import _messages as msg
-from . import _wording
 from ._ui import info_block, note_user, ok_user, warn_user
 
 if TYPE_CHECKING:
@@ -415,33 +414,6 @@ def findings(quality: dict) -> list:
                 )
             )
     return shown
-
-
-def info_lines(quality: dict) -> list:
-    """Write the [INFO] lines for a linkage's ``quality``.
-
-    They go to the link agent's own log, for troubleshooting, after
-    the linkage summary (see ``show_checklist``). They hold only what the
-    summary leaves out: what each estimate of false pairs was made from,
-    and the count in every bin of best scores.
-    """
-    lines = []
-    for pair in quality["pairs"]:
-        first, second = pair["sites"]
-        lines.append(
-            msg.INFO_LINK_FALSE(
-                first=first,
-                second=second,
-                **{
-                    key: msg.INFO_UNKNOWN if value is None else value
-                    for key, value in pair["false"].items()
-                },
-                several=sum(pair["ambiguous"].values()),
-                candidates=sum(pair["candidates"].values()),
-            )
-        )
-    lines.append(msg.INFO_LINK_BEST(counts=_wording.listed(quality["best"])))
-    return lines
 
 
 def show_checklist(quality: dict) -> None:

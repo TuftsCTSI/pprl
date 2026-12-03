@@ -15,12 +15,13 @@ from typing import TYPE_CHECKING
 import pandas as pd
 import pytest
 
-from pprl import _bundle, _pprl_file
+from pprl import _bundle, _facts, _pprl_file, _wording
 from pprl import _messages as msg
 from pprl._commands import COMMANDS as ROLE_COMMANDS
 from pprl._io import read_csv_frame, read_text
 from pprl._merge import column_rules, merged_columns
 from pprl._shared import Member
+from pprl._ui import logged_runs
 from pprl._workspace import read as read_workspace
 from tests import project_flow as steps
 from tests.commands import DESTROY_YES
@@ -224,6 +225,56 @@ def _separation(project: Project, secret: str, names: set) -> None:
         assert not any(name.startswith(tuple(others)) for name in held), site
 
 
+def _receipt_facts(folder: Path, role: str) -> dict:
+    """Read the data lines in ``role``'s receipt, keyed by command.
+
+    Each command's is from its last successful run. Every run has a data line
+    but destroy, whose record the receipt itself is. No data line holds text
+    the user supplied or a site's id.
+    """
+    text = read_text(next((folder / role).glob(RECEIPT_GLOB)))
+    found = {}
+    for run in logged_runs(text):
+        facts = _facts.read(run.lines)
+        if facts is None:
+            assert "pprl destroy" in run.header, run.header
+            continue
+        assert facts["format"] == _facts.FORMAT, facts
+        assert facts["role"] == role, facts
+        if facts["exit_code"] == 0:
+            found[facts["command"]] = facts
+    lead = f"{msg.INFO_TAG} {_facts.LEAD}"
+    for line in text.splitlines():
+        if line.startswith(lead):
+            assert _wording.WITHHELD not in line, line
+            assert SITE_ID not in line, line
+    return found
+
+
+def _counted_in_receipts(folder: Path, people: int) -> None:
+    """Check that each command's counts can be read back from the receipts.
+
+    ``people`` is how many people the recipient's merged dataset holds.
+    """
+    for site in SITES:
+        facts = _receipt_facts(folder, site)
+        assert {"select", "clean", "hash", "pack"} <= set(facts), facts
+        assert set(facts["select"]["select"]) == set(MERGE_TABLES), facts["select"]
+        clean = facts["clean"]
+        assert clean["kept"] + clean["set_aside"] == clean["patients"], clean
+        assert facts["hash"]["records"] == clean["kept"], "Every kept row is hashed"
+        assert facts["hash"]["steps"], "Each step's time"
+    linkage = _receipt_facts(folder, "link")["link"]["linkage"]
+    assert len(linkage["pairs"]) == len(SITES) * (len(SITES) - 1) // 2, linkage
+    assert sum(linkage["best"]) > 0, linkage
+    merged = _receipt_facts(folder, "merge")["merge"]["merge"]
+    assert set(merged) == set(MERGE_TABLES), merged
+    for parts in merged.values():
+        assert all(p["rows_out"] <= p["rows_in"] for p in parts), parts
+    tables = _receipt_facts(folder, "recipient")["unpack"]["tables"]
+    assert tables["scores"] == people, tables
+
+
 class TestProjects:
     """Whole projects, each role in its own workspace."""
 
@@ -300,6 +351,7 @@ class TestProjects:
         roles = (*SITES, *OTHER_ROLES, "coordinator")
         for role in roles:
             project.finish(role)
+        _counted_in_receipts(tmp_path, len(scores))
         receipt = read_text(next((tmp_path / "link").glob(RECEIPT_GLOB)))
         for text in (
             msg.LINKAGE_SUMMARY,

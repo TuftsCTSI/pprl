@@ -43,8 +43,8 @@ from ._shared import GROUP_ID, LINKAGE_COLUMNS, STUDY_ID, Member, present
 from ._ui import (
     ValidationContext,
     advance,
+    fact,
     finish_progress,
-    info_log,
     logged_only,
     note_user,
     ok_user,
@@ -843,13 +843,12 @@ def _log_quality(quality: dict) -> None:
     The summary is a checklist of what link found (see
     ``_quality.show_checklist``), then the text histogram of best scores. The
     link agent can act on none of it, so it is never shown. The
-    receipt carries the log to the coordinator. The [INFO] lines that follow
-    hold the figures for troubleshooting that the summary leaves out.
+    receipt carries the log to the coordinator. The run's data line holds
+    the summary's figures, without the wording of its findings.
     """
     with logged_only():
         note_user(msg.LINKAGE_SUMMARY)
         _quality.show_checklist(quality)
         note_user(msg.HISTOGRAM_TEXT_TITLE)
         show(_histogram.histogram_text(quality))
-    for line in _quality.info_lines(quality):
-        info_log(line)
+    fact("linkage", {k: v for k, v in quality.items() if k != "findings"})

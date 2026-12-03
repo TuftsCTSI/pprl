@@ -36,7 +36,7 @@ the site's id.
 
 import re
 import secrets
-from collections import defaultdict
+from collections import Counter, defaultdict
 from typing import TYPE_CHECKING
 
 import pandas as pd
@@ -69,6 +69,7 @@ from ._ui import (
     ValidationContext,
     add_work,
     advance,
+    fact,
     finish_progress,
     note_user,
     ok_user,
@@ -302,11 +303,45 @@ def clean(
         set_aside=set_aside,
         kept=len(df) - int(set_aside.sum()),
     )
+    _record(
+        rows=len(df),
+        not_selected=not_selected,
+        without=without,
+        repairs=repairs,
+        reasons=reasons,
+        set_aside=set_aside,
+    )
     return 0
 
 
+def _record(
+    *,
+    rows: int,
+    not_selected: int,
+    without: int,
+    repairs: dict,
+    reasons: list[list[tuple[str, str]]],
+    set_aside: pd.Series,
+) -> None:
+    """Record what clean counted in the run's data line (see _facts).
+
+    The repairs counted are those of the rows kept, as clean shows them.
+    """
+    repaired = Counter()
+    for (_column, kind), labels in repairs.items():
+        repaired[kind] += int((~set_aside.loc[labels]).sum())
+    flagged = int(set_aside.sum())
+    fact("patients", rows)
+    fact("not_selected", not_selected)
+    fact("without_patient", without)
+    fact("kept", rows - flagged)
+    fact("set_aside", flagged)
+    fact("set_aside_by", dict(Counter(k for r in reasons for k in {k for k, _ in r})))
+    fact("repaired", {kind: count for kind, count in repaired.items() if count})
+
+
 def _set_aside_rows(
-    rows: pd.DataFrame, id_column: str, reasons: list[list[str]]
+    rows: pd.DataFrame, id_column: str, reasons: list[list[tuple[str, str]]]
 ) -> pd.DataFrame:
     """Build the file of set-aside rows, for the site's data team.
 
@@ -319,7 +354,9 @@ def _set_aside_rows(
             msg.ROW_COLUMN: [str(row) for row in spreadsheet_rows(rows.index)],
             id_column: rows[id_column].to_numpy(),
             msg.REASON_COLUMN: [
-                _wording.shown_text(msg.REASON_SEPARATOR.join(r)) for r in reasons if r
+                _wording.shown_text(msg.REASON_SEPARATOR.join(t for _, t in r))
+                for r in reasons
+                if r
             ],
         }
     )
@@ -368,11 +405,12 @@ def _with_study_ids(kept: pd.DataFrame, id_column: str) -> tuple[pd.DataFrame, .
 
 def _repaired(
     df: pd.DataFrame, id_column: str, types: dict
-) -> tuple[pd.DataFrame, dict, list[list[str]]]:
+) -> tuple[pd.DataFrame, dict, list[list[tuple[str, str]]]]:
     """Repair what can be repaired, and record why each other row is set aside.
 
     Return the repaired DataFrame, {(column, repair): [index]}, and each
-    row's reasons as message texts (empty for a kept row).
+    row's reasons, each as (its key in REASONS, its message text), and
+    empty for a kept row.
     """
     cleaned = df.copy()
     repairs = defaultdict(list)
@@ -396,9 +434,8 @@ def _repaired(
             for kind in made:
                 repairs[(column, kind)].append(label)
             if reason:
-                reasons[position].append(
-                    msg.REASONS[reason](column=_wording.supplied(column))
-                )
+                text = msg.REASONS[reason](column=_wording.supplied(column))
+                reasons[position].append((reason, text))
         cleaned[column] = values
         advance(len(df))
 
@@ -407,9 +444,9 @@ def _repaired(
     repeated = ids.duplicated(keep=False) & ~empty
     for found, reason in ((empty, "id_empty"), (repeated, "id_repeated")):
         for position in _positions(found):
-            reasons[position].insert(0, msg.REASONS[reason](column=id_column))
+            reasons[position].insert(0, (reason, msg.REASONS[reason](column=id_column)))
     for position in _positions(unidentifiable(cleaned, types)):
-        reasons[position].append(msg.REASONS["no_identifiers"]())
+        reasons[position].append(("no_identifiers", msg.REASONS["no_identifiers"]()))
     advance(len(df))
     return cleaned, repairs, reasons
 
@@ -428,7 +465,7 @@ def _report(
     *,
     converted: bool,
     repairs: dict,
-    reasons: list[list[str]],
+    reasons: list[list[tuple[str, str]]],
     set_aside: pd.Series,
     kept: int,
 ) -> None:
@@ -453,7 +490,7 @@ def _report(
             )
     by_reason = defaultdict(list)
     for label, row_reasons in zip(set_aside.index, reasons, strict=True):
-        for reason in row_reasons:
+        for _, reason in row_reasons:
             by_reason[reason].append(label)
     for reason, labels in by_reason.items():
         note_user(

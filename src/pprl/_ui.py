@@ -95,8 +95,8 @@ from typing import TYPE_CHECKING, Self, TextIO
 
 from colorama import Fore, Style
 
+from . import _facts, _system, _wording
 from . import _messages as msg
-from . import _system, _wording
 from ._io import for_appending
 from ._shared import RELEASE, UserFacingError, is_disk_full, now
 
@@ -140,6 +140,7 @@ class _Output:
     held: list | None = None  # Lines shown before a log exists (see held)
     bar: _Bar | None = None  # The innermost open bar, if any (see progress)
     on_screen: _Bar | None = None  # The bar drawn on screen, if any
+    facts: dict | None = None  # The run's data line, while it is logged (see fact)
 
 
 _state = _Output()
@@ -452,6 +453,17 @@ def _header(role: str, command: str) -> tuple[str, str]:
     )
 
 
+def fact(key: str, value: object) -> None:
+    """Record ``value`` under ``key`` in the run's data line (see _facts).
+
+    Nothing is recorded while no run is logged, or while output is silenced
+    (during a step of another command).
+    """
+    _facts.check(key)
+    if _state.facts is not None and not _state.silent:
+        _state.facts[key] = value
+
+
 def info_log(text: str) -> None:
     """Log an [INFO] line for the coordinator.
 
@@ -510,15 +522,20 @@ def _run_info() -> tuple[str, ...]:
     )
 
 
-def _finished(started: float) -> str:
-    """Write the [INFO] line that ends every run.
+def _data_line(facts: dict, started: float, exit_code: int) -> str:
+    """Write the [INFO] data line that ends every run (see _facts).
 
-    It gives how long the run took and its peak memory.
+    To what the command recorded, it adds the exit code, how long the run
+    took, and its peak memory.
     """
     peak = _safely(_system.peak_memory)
-    return msg.INFO_FINISHED(
-        seconds=time.perf_counter() - started,
-        memory=msg.INFO_UNKNOWN if peak is None else _wording.size(peak),
+    return _facts.line(
+        facts
+        | {
+            "exit_code": exit_code,
+            "seconds": round(time.perf_counter() - started, 2),
+            "peak_memory": peak if isinstance(peak, int) else None,
+        }
     )
 
 
@@ -535,14 +552,18 @@ def record(role: str, command: str, lines: Iterable[str], exit_code: int) -> str
 
 
 @contextlib.contextmanager
-def run_log(path: Path, role: str, command: str) -> Generator[Run]:
+def run_log(
+    path: Path, role: str, command: str, about: dict | None = None
+) -> Generator[Run]:
     """Log the block's run in the log file ``path``.
 
-    Write a header, every line the block shows, and a footer with the exit
-    code. The footer is written even when the block raises.
+    Write a header, every line the block shows, the data line, and a footer
+    with the exit code. The data line and the footer are written even when
+    the block raises.
 
     ``role`` says whose workspace it is, and ``command`` is the command as
-    typed. Raise LogFailedError if the log cannot be opened or written.
+    typed. ``about`` starts the data line (see _facts), with the role and the
+    command. Raise LogFailedError if the log cannot be opened or written.
     """
     try:
         handle = for_appending(path)
@@ -554,6 +575,7 @@ def run_log(path: Path, role: str, command: str) -> Generator[Run]:
     started = time.perf_counter()
     try:
         _state.log, _state.log_name = handle, path.name
+        _state.facts = dict(about or {})
         for line in _header(role, command):
             _log_line(line)
         for line in _run_info():
@@ -562,11 +584,14 @@ def run_log(path: Path, role: str, command: str) -> Generator[Run]:
     finally:
         try:
             if _state.log is not None:
-                info_log(_finished(started))
+                facts = _state.facts or {}
+                line = _safely(lambda: _data_line(facts, started, run.exit_code))
+                if line is not None:
+                    info_log(line)
             _log_line(msg.LOG_FOOTER(code=run.exit_code))
             _log_line("")
         finally:
-            _state.log = None
+            _state.log, _state.facts = None, None
             with contextlib.suppress(OSError):  # If it failed, it was reported.
                 handle.close()
 
@@ -1030,14 +1055,16 @@ class _Bar:
     def _end_step(self, later: Sequence[tuple[str, float]]) -> None:
         """Record the time spent on this step.
 
-        Log it too, unless the step's words come up again in ``later``.
+        Record it in the data line too, unless the step's words come up
+        again in ``later``.
         """
         word = self.steps[self.place][0]
         moment = time.perf_counter()
         self.spent[word] = self.spent.get(word, 0.0) + moment - self.step_started
         self.step_started = moment
-        if all(w != word for w, _ in later):
-            info_log(msg.INFO_STEP(step=word, seconds=self.spent[word]))
+        if all(w != word for w, _ in later) and _state.facts is not None:
+            steps = _state.facts.get("steps", {})
+            fact("steps", steps | {word: round(self.spent[word], 2)})
 
     def step(self, word: str, total: float | None) -> None:
         """Move on to the next step named ``word``, which has ``total`` units.

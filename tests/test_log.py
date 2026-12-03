@@ -32,6 +32,7 @@ from tests.commands import run_text
 from tests.helpers import (
     PROJECT_SETTINGS,
     files_in,
+    log_facts,
     log_info_lines,
     log_of,
     log_sections,
@@ -457,9 +458,9 @@ class TestProgress:
         _hash_workspace(tmp_path)
         rc, output = run_in(tmp_path, ["hash"])
         assert rc == 0, output
-        log = read_text(log_of(tmp_path))
-        steps = re.findall(r"\[INFO\] step: (.*?) ·", log.split("pprl hash")[-1])
-        assert steps == [
+        facts = log_facts(tmp_path)[-1]
+        assert facts is not None
+        assert list(facts["steps"]) == [
             msg.STEP_READING_CLEANED,
             msg.STEP_HASHING,
             msg.STEP_WRITING_HASHES,
@@ -924,9 +925,10 @@ class TestDiagnostics:
     def test_every_run(self, tmp_path: Path) -> None:
         """Every run logs how it ran, in lines that are never shown.
 
-        The lines give how pprl was installed, its packages, the computer,
-        each file it read, how long each step took, and its peak memory. Each
-        line is one of the catalog's messages.
+        The lines give how pprl was installed, its packages, the computer and
+        each file it read. The last is the run's data line, with how long each
+        step took and the peak memory. Each line is one of the catalog's
+        messages.
         """
         _hash_workspace(tmp_path)
         rc, output = run_in(tmp_path, ["hash"])
@@ -934,9 +936,8 @@ class TestDiagnostics:
         info_lines = log_info_lines(tmp_path)[-1]
         kinds = [line.split(":")[0] for line in info_lines]
         assert kinds[:3] == ["installed", "packages", "computer"], info_lines
-        assert kinds[-1] == "finished", info_lines
+        assert kinds[-1] == "facts", info_lines
         assert any(line.startswith("read site_a.clean.pprl: ") for line in info_lines)
-        assert any(line.startswith("step: Hashing") for line in info_lines)
         patterns = _diag_patterns()
         for line in info_lines:
             assert any(p.fullmatch(line) for p in patterns), line
@@ -1003,7 +1004,9 @@ class TestDiagnostics:
         assert rc == 0, output
         info_lines = log_info_lines(tmp_path)[-1]
         assert "installed: unknown" in info_lines, info_lines
-        assert info_lines[-1].endswith("peak memory unknown"), info_lines
+        facts = log_facts(tmp_path)[-1]
+        assert facts is not None
+        assert facts["peak_memory"] is None, facts
 
     @pytest.mark.skipif(sys.platform != "linux", reason="/proc is Linux's")
     def test_peak_memory_own(self) -> None:

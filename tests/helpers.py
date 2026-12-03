@@ -23,7 +23,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
-from pprl import _bundle, _hash, _link, _locking, _pprl_file, _wording
+from pprl import _bundle, _facts, _hash, _link, _locking, _pprl_file, _wording
 from pprl import _messages as msg
 from pprl._io import (
     for_writing,
@@ -810,6 +810,11 @@ def log_sections(folder: Path) -> list[tuple]:
 def log_info_lines(folder: Path) -> list[list[str]]:
     """Return each logged run's [INFO] lines, oldest first, without their tag."""
     return [info_lines for *_, info_lines in _sections(folder)]
+
+
+def log_facts(folder: Path) -> list[dict | None]:
+    """Read each logged run's data line, oldest first (see _facts.read)."""
+    return [_facts.read(run.lines) for run in logged_runs(read_text(log_of(folder)))]
 
 
 def write_yaml(path: Path, contents: object, *, replace: bool = False) -> None:

@@ -143,17 +143,11 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | {name} {rows:row(s)} × {columns:column(s)} |  |
 |  · made from {files} |  |
 | {kind} {id} |  |
-| step: {step} · {seconds:.2f} s |  |
 | crash: {chain} |  |
 | {file}, line {line}, in {function} |  |
 |  · raised while handling {kind} |  |
 | other bundles here: {names} |  |
-| finished: {seconds:.2f} s · peak memory {memory} |  |
-| link best scores of every site's sample, by 0.01: {counts} |  |
-| link false pairs of {first} and {second}: {estimate}, from {low} to {high}; {several} records with several candidates, of {candidates} with any |  |
-| merged {table}{part}: {rows_in:row(s)} in, {rows_out:row(s)} out |  |
-| merged {table}{part}, {column}: {conflicts:,} differed{how}, {changed:,} not kept, {empty:,} with no value |  |
-| , partition {value} |  |
+| facts: {data} |  |
 
 ## Config files
 

@@ -47,9 +47,9 @@ from ._shared import PERSON_KEY, present, repeated
 from ._ui import (
     ValidationContext,
     advance,
+    fact,
     fail,
     finish_progress,
-    info_log,
     note_user,
     ok_user,
     show,
@@ -346,10 +346,21 @@ def _merged_tables(
 def _report_merged(reports: dict, written: str) -> None:
     """Report what merging each table did, and the file ``written``.
 
-    See _show_report.
+    See _show_report. Record the same, partition by partition, in the run's
+    data line (see _facts).
     """
     for name, report in reports.items():
         _show_report(name, report)
+    fact(
+        "merge",
+        {
+            name: [
+                {"partition": part_value, **_part_facts(part)}
+                for part_value, part in report.items()
+            ]
+            for name, report in reports.items()
+        },
+    )
     ok_user(msg.WROTE_MERGED(count=len(reports), name=written))
 
 
@@ -637,6 +648,16 @@ def inconsistency(
     return None
 
 
+def _described(criterion: tuple[str, str | None]) -> str:
+    """Describe what decided a conflict: a strategy, on a column or not."""
+    strategy, column = criterion
+    if strategy == BY_SITES:
+        return msg.MERGE_BY_SITES
+    if column is None:
+        return strategy
+    return msg.MERGE_BY_STRATEGY(strategy=strategy, column=column)
+
+
 def _how(counts: ColumnCounts) -> str:
     """Describe, in brackets, what decided a column's rows where the sites differed."""
     if not counts.conflicts:
@@ -647,42 +668,38 @@ def _how(counts: ColumnCounts) -> str:
     return (
         " ("
         + _wording.listed(
-            msg.MERGE_DECIDED(count=count, criterion=criterion)
+            msg.MERGE_DECIDED(count=count, criterion=_described(criterion))
             for criterion, count in decided
         )
         + ")"
     )
 
 
-def _show_report(table_name: str, report: dict[str | None, PartCounts]) -> None:
-    """Show what merging a table did, column by column, across its partitions.
+def _part_facts(part: PartCounts) -> dict:
+    """Write a table's or partition's counts for the run's data line."""
+    return {
+        "rows_in": part.rows_in,
+        "rows_out": part.rows_out,
+        "columns": {
+            column: {
+                "conflicts": counts.conflicts,
+                "changed": counts.changed,
+                "empty": counts.empty,
+                "decided": [
+                    [strategy, on, count]
+                    for (strategy, on), count in counts.decided.items()
+                ],
+            }
+            for column, counts in part.columns.items()
+        },
+    }
 
-    Also log the same, partition by partition.
-    """
+
+def _show_report(table_name: str, report: dict[str | None, PartCounts]) -> None:
+    """Show what merging a table did, column by column, across its partitions."""
     total = PartCounts()
-    for part_value, part in report.items():
+    for part in report.values():
         total.add(part)
-        part_name = "" if part_value is None else msg.INFO_PARTITION(value=part_value)
-        info_log(
-            msg.INFO_MERGE_PART(
-                table=table_name,
-                part=part_name,
-                rows_in=part.rows_in,
-                rows_out=part.rows_out,
-            )
-        )
-        for column, counts in part.columns.items():
-            info_log(
-                msg.INFO_MERGE_COLUMN(
-                    table=table_name,
-                    part=part_name,
-                    column=column,
-                    conflicts=counts.conflicts,
-                    how=_how(counts),
-                    changed=counts.changed,
-                    empty=counts.empty,
-                )
-            )
     note_user(
         msg.MERGE_TABLE_REPORT(
             table=table_name, rows_in=total.rows_in, rows_out=total.rows_out
@@ -1164,8 +1181,9 @@ class ColumnCounts:
     - ``conflicts``: merged rows whose sites had different values.
     - ``changed``: sites' values that differ from the merged row's value.
     - ``empty``: merged rows with no value.
-    - ``decided``: for a column with rank_by, what decided each conflict
-      (see BY_SITES).
+    - ``decided``: for a column with rank_by, how many conflicts each
+      criterion decided, keyed by (strategy, the column it ranks by or None).
+      The order of the sites is (BY_SITES, None).
     - ``lead``: for a tethered column, the column whose row its value
       comes from.
     """
@@ -1207,18 +1225,20 @@ class PartCounts:
             self.columns.setdefault(column, ColumnCounts(counts.lead)).add(counts)
 
 
-def _criterion(position: object, criteria: Sequence[tuple[_Strategy, dict]]) -> str:
-    """Describe what decided a conflict.
+def _criterion(
+    position: object, criteria: Sequence[tuple[_Strategy, dict]]
+) -> tuple[str, str | None]:
+    """Name what decided a conflict, as (strategy, the column it ranks by or None).
 
     That is a strategy in ``criteria``, given by its position, or the order
-    of the sites.
+    of the sites, (BY_SITES, None).
     """
     if not isinstance(position, int):  # BY_SITES
-        return msg.MERGE_BY_SITES
+        return BY_SITES, None
     strategy, settings = criteria[position]
     if "column" not in strategy.settings:
-        return strategy.name
-    return msg.MERGE_BY_STRATEGY(strategy=strategy.name, column=settings["column"])
+        return strategy.name, None
+    return strategy.name, settings["column"]
 
 
 def _counted(

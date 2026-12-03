@@ -17,7 +17,7 @@ from . import _messages as msg
 from . import _system
 from ._commands import workspace_bundle
 from ._io import workspace
-from ._shared import RELEASE, error_place, is_disk_full
+from ._shared import RELEASE, error_place, is_disk_full, owner_name
 from ._starting import take_line
 from ._ui import LogFailedError, fail, info_log, run_log, show_warning
 from ._workspace import WorkspaceError
@@ -113,10 +113,15 @@ def guarded(body: Callable[[], int]) -> int:
         return fail(_unexpected(e))
 
 
-def in_workspace(command_line: str, body: Callable[[Marker, dict | None], int]) -> int:
+def in_workspace(
+    command_line: str,
+    body: Callable[[Marker, dict | None], int],
+    command: str | None,
+) -> int:
     """Run ``body(marker, bundle)`` in the workspace and return its exit code.
 
-    The workspace is the current folder.
+    The workspace is the current folder. ``command`` names the command, for
+    the log's data line (see _facts), or is None if it is not one of pprl's.
 
     Every run in a workspace starts the same way: find the marker, open the
     log, check the marker and the bundle, and then run the body. A problem
@@ -129,9 +134,10 @@ def in_workspace(command_line: str, body: Callable[[Marker, dict | None], int]) 
     except WorkspaceError as e:
         return fail(str(e))
     role = msg.LOG_ROLES[marker.role](site=marker.site)
+    about = {"role": owner_name(marker.role, marker.site), "command": command}
     try:
         with (
-            run_log(folder / marker.log_name, role, command_line) as run,
+            run_log(folder / marker.log_name, role, command_line, about) as run,
             warnings.catch_warnings(),
         ):
             # This is the documented hook, though typeshed declares it a

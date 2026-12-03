@@ -241,7 +241,7 @@ def _create(
         _files(role, site, statuses)
         return 0
 
-    return in_workspace(command_line, created)
+    return in_workspace(command_line, created, "init")
 
 
 def init(command_line: str) -> int:
@@ -295,4 +295,4 @@ def show_files(command_line: str) -> int:
         _files(marker.role, marker.site, here)
         return 0
 
-    return in_workspace(command_line, body)
+    return in_workspace(command_line, body, "init")

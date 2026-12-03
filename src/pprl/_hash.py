@@ -32,7 +32,15 @@ from ._io import display_name, scratch
 from ._messages import Label
 from ._schema import expand_schema, record_salt_values
 from ._shared import HASH_COLUMNS, RECORD_COLUMNS, Member, Role, present
-from ._ui import ValidationContext, advance, finish_progress, ok_user, step, stoppable
+from ._ui import (
+    ValidationContext,
+    advance,
+    fact,
+    finish_progress,
+    ok_user,
+    step,
+    stoppable,
+)
 from ._workers import worker_pool
 
 if TYPE_CHECKING:
@@ -318,6 +326,7 @@ def hash_records(
             )
 
     finish_progress()
+    fact("records", len(output_df))
     ok_user(
         msg.WROTE_HASHES(
             count=len(output_df),

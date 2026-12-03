@@ -541,25 +541,12 @@ INFO_INPUT_PPRL = Message(
 INFO_MEMBER = Message("{name} {rows:row(s)} × {columns:column(s)}")
 INFO_FROM = Message(" · made from {files}")
 INFO_FROM_FILE = Message("{kind} {id}")
-INFO_STEP = Message("step: {step} · {seconds:.2f} s")
 INFO_CRASH = Message("crash: {chain}")
 INFO_CRASH_FRAME = Message("{file}, line {line}, in {function}")
 INFO_CRASH_CAUSE = Message(" · raised while handling {kind}")
 INFO_OTHER_BUNDLES = Message("other bundles here: {names}")
-INFO_FINISHED = Message("finished: {seconds:.2f} s · peak memory {memory}")
-INFO_LINK_BEST = Message("link best scores of every site's sample, by 0.01: {counts}")
-INFO_LINK_FALSE = Message(
-    "link false pairs of {first} and {second}: {estimate}, from {low} to {high}; "
-    "{several} records with several candidates, of {candidates} with any"
-)
-INFO_MERGE_PART = Message(
-    "merged {table}{part}: {rows_in:row(s)} in, {rows_out:row(s)} out"
-)
-INFO_MERGE_COLUMN = Message(
-    "merged {table}{part}, {column}: {conflicts:,} differed{how}, {changed:,} "
-    "not kept, {empty:,} with no value"
-)
-INFO_PARTITION = Message(", partition {value}")
+# The data line that ends every run's record: a JSON object (see _facts).
+INFO_FACTS = Message("facts: {data}")
 INFO_UNKNOWN = "unknown"
 ENCODINGS = {
     "utf-8": "UTF-8",
