@@ -15,15 +15,6 @@ project.yml:
       link: {name: Lee Example, email: lee@example.org}
       merge: {name: Max Example, email: max@example.org}
       recipient: {name: Rae Example, email: rae@example.org}
-    times:  # planned times, for scheduling; no command reads them
-      bundles: 2026-11-16 09:00  # bundles and guides sent
-      secrets: 2026-11-16 09:30  # secrets generated and sent
-      hash: 2026-11-16 12:00     # hashes shared
-      link: 2026-11-16 14:00     # linkage files sent
-      pack: 2026-11-16 15:00     # tables packed and sent
-      merge: 2026-11-16 16:30    # merging finished
-      unpack: 2026-11-16 16:45   # merged dataset unpacked and stored
-      destroy: 2026-11-16 17:00  # workspaces destroyed, receipts sent
     wheel: https://...     # optional: where pprl is installed from, and its
                            # #sha256=... if known
 
@@ -40,7 +31,6 @@ Wherever a guide says to send a file, it names the person who receives it.
 Questions and problems always go to the coordinator.
 """
 
-import itertools
 import re
 import string
 from pathlib import Path
@@ -55,7 +45,6 @@ from . import _wording
 from ._bundle import bundle_name
 from ._commands import FILES, ROLE_FILES, SITE
 from ._config import load_config
-from ._dates import as_datetime
 from ._destroy import RECEIPTS, REPORT, receipt_name
 from ._diagram import before, draw
 from ._diagram import steps as process_steps
@@ -91,10 +80,7 @@ if TYPE_CHECKING:
     from datetime import datetime
 
 DEPLOYMENT_FILE = "deployment.yml"
-DEPLOYMENT_KEYS = ("contacts", "times", "wheel")
-# The project's planned times, in the order the project runs, for scheduling.
-# Each is named for a command. No command reads these times.
-TIMES = ("bundles", "secrets", "hash", "link", "pack", "merge", "unpack", "destroy")
+DEPLOYMENT_KEYS = ("contacts", "wheel")
 # Every role other than the sites that gets a guide: the agents, the
 # recipient, and the coordinator, last.
 GUIDE_ROLES = (*BUNDLE_ROLES, Role.COORDINATOR)
@@ -314,40 +300,6 @@ def _check_contacts(
         fail(problems["invalid"](keys=_wording.listed(invalid)))
 
 
-def _check_times(ctx: ValidationContext, times: object) -> None:
-    keys = _wording.listed(TIMES)
-    if not isinstance(times, dict):
-        problem = msg.TIMES_PROBLEMS["not times"](value=_wording.shown(times))
-        ctx.fail(Label.TIMES, msg.TIMES_INVALID(keys=keys, problem=problem))
-        return
-    wrong = [key for key in TIMES if as_datetime(times.get(key)) is None]
-    unknown = sorted(map(str, set(times) - set(TIMES)))
-    if wrong or unknown:
-        problem = (
-            msg.TIMES_PROBLEMS["wrong"](keys=_wording.listed(wrong))
-            if wrong
-            else msg.TIMES_PROBLEMS["unknown"](keys=_wording.listed(unknown))
-        )
-        ctx.fail(Label.TIMES, msg.TIMES_INVALID(keys=keys, problem=problem))
-        return
-    for earlier, later in itertools.pairwise(TIMES):
-        earlier_at, later_at = as_datetime(times[earlier]), as_datetime(times[later])
-        if not (earlier_at and later_at):  # Already reported by the check above
-            raise AssertionError
-        if later_at < earlier_at:
-            ctx.fail(
-                Label.TIMES,
-                msg.TIMES_OUT_OF_ORDER(
-                    later=later,
-                    later_time=times[later],
-                    earlier=earlier,
-                    earlier_time=times[earlier],
-                    keys=keys,
-                ),
-            )
-            return
-
-
 def _check_wheel(ctx: ValidationContext, wheel: object, release: str) -> None:
     if wheel is None:
         return
@@ -371,7 +323,6 @@ def check_deployment(
     ``sites`` are project.yml's sites, or None if they are not valid.
     """
     _check_contacts(ctx, deployment.get("contacts"), sites)
-    _check_times(ctx, deployment.get("times"))
     _check_wheel(ctx, deployment.get("wheel"), release)
 
 

@@ -12,15 +12,5 @@ contacts:
   link: {name: Lee Example, email: lee@example.org}
   merge: {name: Max Example, email: max@example.org}
   recipient: {name: Rae Example, email: rae@example.org}
-# Planned times, for scheduling, on a 24-hour clock. No command reads them.
-times:
-  bundles: 2026-11-16 09:00  # bundles and guides sent
-  secrets: 2026-11-16 09:30  # secrets and key files sent
-  hash: 2026-11-16 12:00     # hashes shared
-  link: 2026-11-16 14:00     # linkage files sent
-  pack: 2026-11-16 15:00     # tables packed and sent
-  merge: 2026-11-16 16:30    # merged dataset sent
-  unpack: 2026-11-16 16:45   # merged dataset unpacked and stored
-  destroy: 2026-11-16 17:00  # workspaces destroyed, receipts sent
 # wheel: https://...   # where pprl is installed from, if not GitHub's release;
 #                      # it may end in #sha256= and the wheel's SHA-256

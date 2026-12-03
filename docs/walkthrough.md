@@ -140,15 +140,6 @@ contacts:
   link: {name: Lee Example, email: lee@example.org}
   merge: {name: Max Example, email: max@example.org}
   recipient: {name: Rae Example, email: rae@example.org}
-times:
-  bundles: 2026-11-16 09:00
-  secrets: 2026-11-16 09:30
-  hash: 2026-11-16 12:00
-  link: 2026-11-16 14:00
-  pack: 2026-11-16 15:00
-  merge: 2026-11-16 16:30
-  unpack: 2026-11-16 16:45
-  destroy: 2026-11-16 17:00
 ```
 
 In `coordinator`, run:

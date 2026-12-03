@@ -2721,7 +2721,6 @@ GUIDES_WROTE = (
     "Wrote outbox/site_a/site_a.guide.pdf, outbox/site_b/site_b.guide.pdf, "
     "outbox/link/link.guide.pdf, outbox/merge/merge.guide.pdf"
 )
-TIMES = cast("dict[str, str]", DEFAULT_CONFIGS["guides"]["times"])
 CONTACTS = cast("dict[str, dict]", DEFAULT_CONFIGS["guides"]["contacts"])
 
 
@@ -2740,19 +2739,12 @@ GUIDES = [
         (msg.CONFIG_NOT_FOUND, "deployment.yml"),
         config_text=DROP,
     ),
-    *(
-        Case("guides", "missing-key", f"left out {what}", says, config={key: DROP})
-        for key, what, says in (
-            ("contacts", "the contacts", (msg.CONTACTS_INVALID, "it is missing")),
-            ("times", "the times", (msg.TIMES_INVALID, "it is missing")),
-        )
-    ),
     Case(
         "guides",
         "missing-key",
-        "left out the destroy time",
-        (msg.TIMES_INVALID, "destroy is missing or not a time"),
-        config={"times": {k: v for k, v in TIMES.items() if k != "destroy"}},
+        "left out the contacts",
+        (msg.CONTACTS_INVALID, "it is missing"),
+        config={"contacts": DROP},
     ),
     Case(
         "guides",
@@ -2801,33 +2793,9 @@ GUIDES = [
     Case(
         "guides",
         "wrong-type",
-        "wrote a time's date as mm/dd/yyyy",
-        (msg.TIMES_INVALID, "bundles is missing or not a time"),
-        config={"times": TIMES | {"bundles": "11/16/2026 09:00"}},
-    ),
-    Case(
-        "guides",
-        "wrong-type",
-        "gave a date that does not exist (2026-02-30)",
-        (msg.TIMES_INVALID, "bundles is missing or not a time"),
-        config={"times": TIMES | {"bundles": "2026-02-30 09:00"}},
-    ),
-    Case(
-        "guides",
-        "wrong-type",
         "gave the wheel's address over http",
         msg.WHEEL_INVALID,
         config={"wheel": "http://example.org/pprl-3.0.0-py3-none-any.whl"},
-    ),
-    Case(
-        "guides",
-        "out-of-range",
-        "gave the destroy time before the unpacking",
-        (
-            msg.TIMES_OUT_OF_ORDER,
-            "destroy (2026-11-16 13:00) before unpack (2026-11-16 16:45)",
-        ),
-        config={"times": TIMES | {"destroy": "2026-11-16 13:00"}},
     ),
     Case(
         "guides",
@@ -2839,13 +2807,6 @@ GUIDES = [
             + "0123456789abcdef" * 4
         },
         accepted=True,
-    ),
-    Case(
-        "guides",
-        "deployment",
-        "added a time of its own (kickoff)",
-        (msg.TIMES_INVALID, "it also has kickoff"),
-        config={"times": TIMES | {"kickoff": "2026-11-16 08:00"}},
     ),
     Case(
         "guides",

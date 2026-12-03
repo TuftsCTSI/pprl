@@ -2,7 +2,6 @@
 
 - A date that a project hashes must be a real date written yyyy-mm-dd
   (``is_date``). Clean repairs dates before it checks them.
-- Times in deployment.yml are written yyyy-mm-dd HH:MM (``as_datetime``).
 - Merge's ``take_latest`` and ``take_earliest`` rules compare ISO 8601 dates
   or datetimes. pandas reads them one column at a time (``as_iso_8601`` and
   ``are_iso_8601``), and converts those with a time zone to UTC. A column
@@ -13,36 +12,13 @@ This module imports nothing from pprl, so any module can use it.
 """
 
 import re
-from datetime import date, datetime
+from datetime import date
 
 import pandas as pd
 
 # A regular expression for a date written yyyy-mm-dd. Clean also uses it to
 # find a date that has a time after it.
 DATE = r"[0-9]{4}-[0-9]{2}-[0-9]{2}"
-
-
-def as_datetime(value: object) -> datetime | None:
-    """Read a date and time written yyyy-mm-dd HH:MM (or H:MM) as a datetime.
-
-    The time must use a 24-hour clock, and the date and time must exist.
-    Return None for anything else.
-
-    >>> as_datetime("2026-11-16 09:00"), as_datetime("2026-11-16 9:30")
-    (datetime.datetime(2026, 11, 16, 9, 0), datetime.datetime(2026, 11, 16, 9, 30))
-    >>> as_datetime("2026-02-30 09:00"), as_datetime("2026-11-16 24:00")
-    (None, None)
-    >>> as_datetime("2026-11-16"), as_datetime("09:00"), as_datetime(540)
-    (None, None, None)
-    """
-    if not isinstance(value, str):
-        return None
-    if not re.fullmatch(DATE + r" [0-9]{1,2}:[0-9]{2}", value):
-        return None
-    try:
-        return datetime.strptime(value, "%Y-%m-%d %H:%M")  # noqa: DTZ007 (local time)
-    except ValueError:
-        return None
 
 
 def is_date(value: object) -> bool:

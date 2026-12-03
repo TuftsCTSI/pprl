@@ -413,21 +413,6 @@ CONTACTS_PROBLEMS = {
     "unknown": Message("it also has {keys}"),
     "invalid": Message("{keys} has no valid name and email address"),
 }
-TIMES_INVALID = Message(
-    "`times` should give each of {keys}, written yyyy-mm-dd HH:MM, but {problem}.",
-    "Write each time as yyyy-mm-dd HH:MM, on a 24-hour clock, such as "
-    "`destroy: 2026-11-16 17:00`.",
-)
-# What is wrong with `times`, as the ending of TIMES_INVALID.
-TIMES_PROBLEMS = {
-    "not times": Message("it is {value}"),
-    "wrong": Message("{keys} is missing or not a time"),
-    "unknown": Message("it also has {keys}"),
-}
-TIMES_OUT_OF_ORDER = Message(
-    "`times` has {later} ({later_time}) before {earlier} ({earlier_time}).",
-    "Give the times in the order the project runs: {keys}.",
-)
 WHEEL_INVALID = Message(
     "`wheel` should be the https address of pprl's wheel, optionally ending in "
     "#sha256= and the wheel's 64-character SHA-256, but is {value}.",
@@ -1713,7 +1698,6 @@ class Label:
     BUNDLE = Message("{who} bundle")
     GUIDE = Message("{who} guide")
     CONTACTS = "contacts"
-    TIMES = "times"
     WHEEL = "wheel"
     SITE = "site"
     METADATA_COLUMNS = "metadata columns"
