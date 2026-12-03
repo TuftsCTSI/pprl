@@ -57,7 +57,7 @@
 
 = Example project: guide for the merge agent
 
-#text(fill: muted)[pprl 3.0.0, generated at 2026\-11\-16 08:30:00. Questions: Jo Example (#link("mailto:jo@example.org")[jo\@example.org]).]
+#text(fill: muted)[pprl 3.0.0, generated at 2026\-11\-16 08:30:00 UTC\-05:00. Questions: Jo Example (#link("mailto:jo@example.org")[jo\@example.org]).]
 
 #line(length: 100%, stroke: 0.5pt + luma(200))
 
@@ -478,4 +478,4 @@ On macOS or Linux, run:
 Write to Jo Example (#link("mailto:jo@example.org")[jo\@example.org]) about anything unclear, however small: a step in this guide, a message you did not expect, or anything that did not seem right. Each question helps the project. If pprl stops with a problem and its message doesn't settle it, send #file("merge.log"), in your workspace, to Jo Example by encrypted email: it holds what pprl showed you, and no patient details or secret.
 
 
-#generated-by[This guide was generated at 2026\-11\-16 08:30:00 for Example project by pprl guides, for pprl 3.0.0. If anything in it does not match what pprl shows you, stop, and write to Jo Example (#link("mailto:jo@example.org")[jo\@example.org]).]
+#generated-by[This guide was generated at 2026\-11\-16 08:30:00 UTC\-05:00 for Example project by pprl guides, for pprl 3.0.0. If anything in it does not match what pprl shows you, stop, and write to Jo Example (#link("mailto:jo@example.org")[jo\@example.org]).]

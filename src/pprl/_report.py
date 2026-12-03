@@ -53,7 +53,7 @@ from ._ui import (
     logged_runs,
     ok_user,
 )
-from ._wording import TIME_FORMAT, listed, listed_and
+from ._wording import TIME_FORMAT, listed, listed_and, utc_offset
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -780,12 +780,6 @@ def _at(moment: datetime | None) -> str:
     return moment.astimezone().strftime("%Y-%m-%d %H:%M") if moment else ""
 
 
-def _offset(moment: datetime) -> str:
-    """Write the offset from UTC of ``moment``, such as UTC−05:00."""
-    offset = moment.strftime("%z")
-    return f"UTC{offset[0].replace('-', '−')}{offset[1:3]}:{offset[3:5]}"
-
-
 def _zone(data: _Data, generated: datetime) -> str:
     """List the offsets from UTC of the timeline's times, in local time.
 
@@ -797,7 +791,7 @@ def _zone(data: _Data, generated: datetime) -> str:
     moments = [m for role in roles for m in role.finished.values()]
     moments += [role.destroyed for role in roles if role.destroyed]
     local = [m.astimezone() for m in moments] or [generated]
-    return listed_and(sorted({_offset(m) for m in local}))
+    return listed_and(sorted({utc_offset(m) for m in local}))
 
 
 def _timeline(data: _Data) -> str:

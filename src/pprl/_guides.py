@@ -206,7 +206,7 @@ WHEEL_URL = (
     "https://github.com/TuftsCTSI/pprl/releases/download/"
     "v{release}/pprl-{release}-py3-none-any.whl"
 )
-# How a guide shows when it was generated: local time, with no time zone.
+# How a guide shows when it was generated: local time, then its offset from UTC.
 GENERATED_FORMAT = "%Y-%m-%d %H:%M:%S"
 # The PDF standard the guides meet: PDF/A-3b, for archiving.
 PDF_STANDARD = "a-3b"
@@ -507,7 +507,9 @@ def _values(
     values = {
         "project": _e(project["name"]),
         "release": _e(release),
-        "generated": _e(f"{generated:{GENERATED_FORMAT}}"),
+        "generated": _e(
+            f"{generated:{GENERATED_FORMAT}} {_wording.utc_offset(generated)}"
+        ),
         "role_title": _e(
             msg.owner(role, site) if role == Role.SITE else msg.SENT_TO[role]
         ),

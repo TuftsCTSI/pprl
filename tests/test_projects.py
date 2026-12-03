@@ -382,7 +382,7 @@ def _in_other_zones(coordinator: Path) -> None:
     after = _timeline(_report_source(coordinator))
     assert after == before, "The same moments show the same times"
     local = datetime.now().astimezone().strftime("%z")
-    assert f"UTC{local[0].replace('-', '−')}{local[1:3]}:{local[3:]}" in after, after
+    assert f"UTC{local[:3]}:{local[3:]}" in after, after
 
 
 def _reported(project: Project, coordinator: Path) -> None:

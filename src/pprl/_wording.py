@@ -336,6 +336,16 @@ def when(moment: object) -> str:
     return moment.strftime(TIME_FORMAT)
 
 
+def utc_offset(moment: datetime) -> str:
+    """Write the offset from UTC of ``moment``, for a reader.
+
+    >>> utc_offset(datetime.fromisoformat("2026-11-16T09:15:02-05:00"))
+    'UTC-05:00'
+    """
+    offset = moment.strftime("%z")
+    return f"UTC{offset[:3]}:{offset[3:5]}"
+
+
 def listed_some(items: Iterable[object] | Some) -> str:
     """List up to LISTED_AT_MOST items, then say how many more there are.
 

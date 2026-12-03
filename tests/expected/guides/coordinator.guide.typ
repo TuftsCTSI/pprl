@@ -57,7 +57,7 @@
 
 = Example project: guide for the coordinator
 
-#text(fill: muted)[pprl 3.0.0, generated at 2026\-11\-16 08:30:00. Questions: Jo Example (#link("mailto:jo@example.org")[jo\@example.org]).]
+#text(fill: muted)[pprl 3.0.0, generated at 2026\-11\-16 08:30:00 UTC\-05:00. Questions: Jo Example (#link("mailto:jo@example.org")[jo\@example.org]).]
 
 #line(length: 100%, stroke: 0.5pt + luma(200))
 
@@ -506,4 +506,4 @@ On macOS or Linux, run:
 Welcome every question a role writes to you with, however small, and when pprl's message doesn't settle a problem, the role sends you the workspace's log by encrypted email.
 
 
-#generated-by[This guide was generated at 2026\-11\-16 08:30:00 for Example project by pprl guides, for pprl 3.0.0. If anything in it does not match what pprl shows you, stop, and write to Jo Example (#link("mailto:jo@example.org")[jo\@example.org]).]
+#generated-by[This guide was generated at 2026\-11\-16 08:30:00 UTC\-05:00 for Example project by pprl guides, for pprl 3.0.0. If anything in it does not match what pprl shows you, stop, and write to Jo Example (#link("mailto:jo@example.org")[jo\@example.org]).]
