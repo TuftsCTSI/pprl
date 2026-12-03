@@ -39,6 +39,7 @@ dependencies = [
   "rpds-py==2026.9.1",
   "tqdm==4.70.1",
   "typing-extensions==4.16.0",
+  "typst==0.15.2",
   "tzdata==2026.6",
 ]
 license = "MIT"
@@ -85,6 +86,7 @@ requires = [
   "pandas>=2.2.3",
   "PyYAML>=6.0.0",
   "typing-extensions>=4.0.0", # imported by Mimesis
+  "typst>=0.15.2",
 ]
 
 [tool.ruff]
