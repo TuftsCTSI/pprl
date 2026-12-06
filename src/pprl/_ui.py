@@ -203,9 +203,16 @@ def _reason(error: OSError) -> str:
     return msg.LOG_REASONS[kind]
 
 
-def colored(text: str) -> str:
-    """Return ``text`` as a terminal shows it, without colors if NO_COLOR is set."""
-    return ANSI.sub("", text) if os.environ.get("NO_COLOR") else text
+def colored(text: str, *, error: bool = False) -> str:
+    """Return ``text`` as it is to be shown, on stderr if ``error`` is true.
+
+    Colors are kept only when that stream is a terminal and NO_COLOR is not
+    set, so output piped or redirected to a file holds no color codes.
+    """
+    stream = sys.stderr if error else sys.stdout
+    if _is_terminal(stream) and not os.environ.get("NO_COLOR"):
+        return text
+    return ANSI.sub("", text)
 
 
 def _as_logged(text: str) -> str:
@@ -249,7 +256,9 @@ def _emit(text: str, *, error: bool = False, hang: int = 0) -> None:
     if _state.log_only:
         return
     stream = sys.stderr if error else sys.stdout
-    shown = colored(_fitted(_wording.shown_text(text), hang, _wrap_width(stream)))
+    shown = colored(
+        _fitted(_wording.shown_text(text), hang, _wrap_width(stream)), error=error
+    )
     bar = _state.on_screen
     if bar is None:
         print(shown, file=stream)

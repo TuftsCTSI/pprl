@@ -407,16 +407,25 @@ class TestLayout:
     def test_fix_without_color(
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """A fix's tag is coloured, and not when NO_COLOR is set."""
+        """A fix's tag is coloured in a terminal.
+
+        It is not when NO_COLOR is set, or when the output is not a terminal
+        (such as output piped or redirected to a file).
+        """
         message = _wording.Message("It stopped.", "Do this.")()
         monkeypatch.delenv("NO_COLOR", raising=False)
+        monkeypatch.setattr(_ui, "_wrap_width", lambda _stream: None)
+        with monkeypatch.context() as terminal:
+            terminal.setattr(_ui, "_is_terminal", lambda _stream: True)
+            _ui.error_user(message)
+            assert ANSI.search(capsys.readouterr().err.splitlines()[1])
+            terminal.setenv("NO_COLOR", "1")
+            _ui.error_user(message)
+            shown = capsys.readouterr().err
+            assert not ANSI.search(shown), shown
+            assert shown.splitlines() == ["[STOP] It stopped.", "[IDEA] Do this."]
         _ui.error_user(message)
-        assert ANSI.search(capsys.readouterr().err.splitlines()[1])
-        monkeypatch.setenv("NO_COLOR", "1")
-        _ui.error_user(message)
-        shown = capsys.readouterr().err
-        assert not ANSI.search(shown), shown
-        assert shown.splitlines() == ["[STOP] It stopped.", "[IDEA] Do this."]
+        assert capsys.readouterr().err == shown
 
     def test_splash_page(self) -> None:
         """The splash page lists every command once, on one line for each role.
@@ -442,7 +451,11 @@ class TestLayout:
         monkeypatch: pytest.MonkeyPatch,
         capsys: pytest.CaptureFixture[str],
     ) -> None:
-        """A help page has colors, and none when NO_COLOR is set."""
+        """A help page has colors in a terminal.
+
+        It has none when NO_COLOR is set, or when the output is not a
+        terminal.
+        """
         monkeypatch.chdir(tmp_path)
 
         def shown() -> str:
@@ -452,11 +465,13 @@ class TestLayout:
             return capsys.readouterr().out
 
         monkeypatch.delenv("NO_COLOR", raising=False)
-        assert ANSI.search(shown())
-        monkeypatch.setenv("NO_COLOR", "1")
         help_page = shown()
         assert help_page.strip(), help_page
         assert not ANSI.search(help_page), help_page
+        monkeypatch.setattr(_ui, "_is_terminal", lambda _stream: True)
+        assert ANSI.search(shown())
+        monkeypatch.setenv("NO_COLOR", "1")
+        assert shown() == help_page
 
     def test_wrapped_in_terminal(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
