@@ -185,6 +185,13 @@ PPRL = [
     ),
     Case(
         "pprl",
+        "misspelled-command",
+        "ran pprl hahs",
+        (msg.UNKNOWN_COMMAND_NEAR, "hahs", "pprl hash"),
+        argv=("hahs",),
+    ),
+    Case(
+        "pprl",
         "version",
         "ran pprl --version",
         f"pprl {version('pprl')}",

@@ -16,6 +16,7 @@ Every run in a workspace starts with ``_runs.in_workspace``.
 
 import argparse
 import contextlib
+import difflib
 import sys
 from typing import TYPE_CHECKING, Never
 
@@ -552,9 +553,7 @@ def _parse_and_run(
 ) -> int:
     """Parse the command line, run its command (see ``main``), return the exit code."""
     if argv and not argv[0].startswith("-") and argv[0] not in _COMMANDS:
-        return fail(
-            msg.UNKNOWN_COMMAND(program=parser.prog, command=_wording.supplied(argv[0]))
-        )
+        return fail(_unknown_command(parser.prog, argv[0]))
     try:
         args = parser.parse(argv)
     except CommandLineError as e:
@@ -567,6 +566,19 @@ def _parse_and_run(
         print(parser.format_help())  # noqa: T201 (the help, as --help shows it)
         return 1
     return _run(args, marker, bundle, logged)
+
+
+def _unknown_command(program: str, command: str) -> str:
+    """Refuse ``command``, which is not a command, naming the nearest one if any.
+
+    >>> "Did you mean pprl hash?" in _unknown_command("pprl", "hahs")
+    True
+    """
+    near = difflib.get_close_matches(command.lower(), _COMMANDS, n=1)
+    shown = _wording.supplied(command)
+    if near:
+        return msg.UNKNOWN_COMMAND_NEAR(program=program, command=shown, near=near[0])
+    return msg.UNKNOWN_COMMAND(program=program, command=shown)
 
 
 def _run(

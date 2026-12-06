@@ -165,6 +165,12 @@ UNKNOWN_COMMAND = Message(
     "{program} {command} is not a command.",
     "Run {program} on its own to see every command.",
 )
+# An unknown command that is close to one of pprl's, such as a typo.
+UNKNOWN_COMMAND_NEAR = Message(
+    "{program} {command} is not a command.",
+    "Did you mean {program} {near}? Otherwise, run {program} on its own to see "
+    "every command.",
+)
 MISSING_ARGUMENTS = Message(
     "{command} needs {missing} on the command line.",
     "Write it as {example}.",

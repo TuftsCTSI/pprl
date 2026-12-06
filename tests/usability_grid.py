@@ -302,6 +302,7 @@ INPUTS = {
     for i in (
         Input("no-command", "Command line", "No command", "cli"),
         Input("unknown-command", "Command line", "Unknown command", "cli"),
+        Input("misspelled-command", "Command line", "Misspelled command", "cli"),
         Input("version", "Command line", "Asking for the version", "cli"),
         Input("no-arguments", "Command line", "Required arguments missing", "args"),
         Input(
