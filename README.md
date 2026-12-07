@@ -133,7 +133,9 @@ Contact the coordinator for questions regarding a deployment, or [open a public 
 
 ## Acknowledgements
 
-This software includes portions of [clkhash](https://github.com/data61/clkhash) and [anonlink](https://github.com/data61/anonlink), by CSIRO's Data61, available under the Apache License 2.0. See [`src/pprl/derived`](src/pprl/derived) for more information. If you use this software in your research, please cite Anonlink:
+In order to generate synthetic data, this software includes portions of [OHDSI/CommonDataModel](https://github.com/OHDSI/CommonDataModel), by OHDSI, available under the Apache License 2.0. For more information, see [`src/pprl/derived/OHDSI/CommonDataModel`](src/pprl/derived/OHDSI/CommonDataModel).
+
+In order to perform PPRL, this software includes portions of [clkhash](https://github.com/data61/clkhash) and [anonlink](https://github.com/data61/anonlink), by CSIRO's Data61, available under the Apache License 2.0. For more information, see [`src/pprl/derived/data61`](src/pprl/derived/data61). If you use this software in your research, please cite Anonlink:
 
 ```bibtex
 @misc{Anonlink,

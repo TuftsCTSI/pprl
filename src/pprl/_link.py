@@ -50,7 +50,7 @@ from ._ui import (
     warn_user,
 )
 from ._workers import worker_pool
-from .derived.anonlink import probabilistic_greedy_solve, split_to_chunks
+from .derived.data61.anonlink import probabilistic_greedy_solve, split_to_chunks
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator

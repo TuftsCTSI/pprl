@@ -221,7 +221,7 @@ def _tracked_files() -> list[str]:
 # format checks it, and a string in it may hold any whitespace on purpose),
 # CSV data, the stored outputs (pprl wrote them, and they must match what it
 # writes), and the OMOP CDM files (copied unchanged from their source).
-_WHITESPACE_SKIPPED = ("*.py", "*.csv", "tests/expected/*", "src/pprl/synth/cdm/*")
+_WHITESPACE_SKIPPED = ("*.py", "*.csv", "tests/expected/*", "src/pprl/derived/OHDSI/*")
 
 # The tracked text files whose format requires tabs.
 _TABS_ALLOWED = ("Makefile",)

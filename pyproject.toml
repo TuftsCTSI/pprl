@@ -34,8 +34,7 @@ dependencies = [
 license = "MIT AND Apache-2.0"
 license-files = [
   "LICENSE",
-  "src/pprl/derived/*/LICENSE",
-  "src/pprl/synth/cdm/LICENSE",
+  "src/pprl/derived/*/*/LICENSE",
 ]
 
 [project.urls]
@@ -55,11 +54,11 @@ include = ["pprl*"]
 
 [tool.setuptools.package-data]
 pprl = [
-  "derived/*/LICENSE",
-  "derived/*/README.md",
+  "derived/*/*/LICENSE",
+  "derived/*/*/README.md",
+  "derived/OHDSI/CommonDataModel/*.csv",
   "process.yml",
   "py.typed",
-  "synth/cdm/*",
   "templates/*.typ",
   "templates/parts/*.typ",
 ]

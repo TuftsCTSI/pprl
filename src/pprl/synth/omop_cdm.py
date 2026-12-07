@@ -29,7 +29,13 @@ from pathlib import Path
 
 from pprl._io import for_reading
 
-CDM_SPEC_PATH = Path(__file__).parent / "cdm" / "OMOP_CDMv5.4_Field_Level.csv"
+CDM_SPEC_PATH = (
+    Path(__file__).parent.parent
+    / "derived"
+    / "OHDSI"
+    / "CommonDataModel"
+    / "OMOP_CDMv5.4_Field_Level.csv"
+)
 
 # Tables in the CDM's field-level file that synth does not write.
 EXCLUDED_TABLES = ("cohort", "cohort_definition")

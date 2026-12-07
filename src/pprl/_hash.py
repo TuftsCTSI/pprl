@@ -43,7 +43,7 @@ from ._ui import (
     stoppable,
 )
 from ._workers import worker_pool
-from .derived import clkhash
+from .derived.data61 import clkhash
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence

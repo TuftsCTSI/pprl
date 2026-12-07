@@ -126,7 +126,7 @@ FORMATS = {
 #
 # Everything else is fixed here and is not a setting: the key derivation
 # (HKDF-SHA256, with a fixed label naming the protocol) and the encoding
-# (keyed BLAKE2b, see ``derived.clkhash``). No log holds any of the settings.
+# (keyed BLAKE2b, see ``derived.data61.clkhash``). No log holds any of the settings.
 # ---------------------------------------------------------------------------
 
 # The limits of `hash_length` and `fill_ratio`. A hash is stored as whole

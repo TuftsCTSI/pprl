@@ -1,7 +1,7 @@
 """Test hashing and linkage against the answers of clkhash and anonlink.
 
 pprl's hashing and grouping are adapted from clkhash and anonlink (see
-src/pprl/derived), and its Dice coefficient is its own. The answers in
+src/pprl/derived/data61), and its Dice coefficient is its own. The answers in
 tests/expected/known_answers were made with clkhash 0.18.3+tufts.3 and
 anonlink 0.16.0+tufts.4, so that pprl gives the same hashes and the same
 links as those libraries, bit for bit:

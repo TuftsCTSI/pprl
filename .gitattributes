@@ -1,2 +1,2 @@
 * text=auto eol=lf
-src/pprl/synth/cdm/* -text
+src/pprl/derived/OHDSI/CommonDataModel/* -text
