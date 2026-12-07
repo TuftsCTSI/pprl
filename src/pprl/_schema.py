@@ -129,8 +129,10 @@ FORMATS = {
 # (keyed BLAKE2b, see ``derived.data61.clkhash``). No log holds any of the settings.
 # ---------------------------------------------------------------------------
 
-# The limits of `hash_length` and `fill_ratio`. A hash is stored as whole
-# bytes, so its length is a multiple of 8.
+# The limits of `hash_length` and `fill_ratio`. A hash's length is a power of
+# 2, and so is the length it is hashed into before folding, hash_length × 2 **
+# xor_folds, which can be at most HASH_LENGTH_MAX: clkhash's MAX_LENGTH (see
+# derived.data61.clkhash).
 HASH_LENGTH_MIN = 64
 HASH_LENGTH_MAX = 65_536
 FILL_RATIO_MAX = 4.0

@@ -13,6 +13,7 @@ generated histories are checked to be split between sites as their
 scenario says.
 """
 
+import dataclasses
 import shutil
 import signal
 from typing import TYPE_CHECKING, Never
@@ -27,7 +28,12 @@ from pprl import _messages as msg
 from pprl._config import read_config
 from pprl._guides import DEPLOYMENT_FILE
 from pprl._hash import _hash_rows
-from pprl._inputs import check_hash_files, checked_hash_files
+from pprl._inputs import (
+    check_hash_files,
+    check_hash_length,
+    check_xor_folds,
+    checked_hash_files,
+)
 from pprl._io import (
     read_csv_frame,
     read_text,
@@ -37,7 +43,13 @@ from pprl._io import (
 from pprl._link import _candidate_pairs, _comparing
 from pprl._metrics import count_true_pairs, precision_recall
 from pprl._rules import in_order
-from pprl._schema import hash_from_text, hash_text
+from pprl._schema import (
+    HASH_LENGTH_MAX,
+    HASH_LENGTH_MIN,
+    encoding,
+    hash_from_text,
+    hash_text,
+)
 from pprl._shared import PERSON_KEY, STUDY_ID
 from pprl._workers import worker_pool
 from pprl.synth import synthesize
@@ -457,6 +469,45 @@ class TestReliability:
             assert list(found[0]) == list(expected[0]), case
             assert [list(a) for a in found[1]] == [list(a) for a in expected[1]], case
             assert [list(a) for a in found[2]] == [list(a) for a in expected[2]], case
+
+    def test_accepted_settings_hash(self) -> None:
+        """Every hash length and number of folds that the checks accept can be hashed.
+
+        One fold more is refused, by the checks and by hashing itself, as are
+        lengths that are not a power of 2 or are too long. Shorter lengths are
+        refused by the checks.
+        """
+        rows = pd.DataFrame({STUDY_ID: ["1"], "name": ["XQ ZV"]})
+        fields = {"name": 1}
+
+        def problems(length: int, folds: int) -> list:
+            ctx = _ui.ValidationContext()
+            check_hash_length(ctx, length, fields)
+            check_xor_folds(ctx, folds, length)
+            return ctx.rows
+
+        lengths = [2**power for power in range(6, 17)]
+        assert lengths[0] == HASH_LENGTH_MIN
+        assert lengths[-1] == HASH_LENGTH_MAX
+        for length in lengths:
+            folds = 0
+            while not problems(length, folds + 1):
+                folds += 1
+            settled = encoding(
+                fields, hash_length=length, fill_ratio=1.0, xor_folds=folds
+            )
+            (clk,) = _hash_rows(rows, SYNTH_SECRET, settled, workers=1)
+            assert len(clk) == length
+            assert length * 2 ** (folds + 1) > HASH_LENGTH_MAX
+            refused = dataclasses.replace(settled, xor_folds=folds + 1)
+            with pytest.raises(ValueError, match="power of 2"):
+                _hash_rows(rows, SYNTH_SECRET, refused, workers=1)
+        assert problems(HASH_LENGTH_MIN // 2, 0)
+        for length in (1000, HASH_LENGTH_MAX * 2):
+            assert problems(length, 0), length
+            settled = encoding(fields, hash_length=length, fill_ratio=1.0)
+            with pytest.raises(ValueError, match="power of 2"):
+                _hash_rows(rows, SYNTH_SECRET, settled, workers=1)
 
     def test_parallel_hashing(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

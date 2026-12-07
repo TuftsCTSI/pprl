@@ -961,8 +961,8 @@ EXPECTED_OVERLAP_INVALID = Message(
     kind=SETTINGS,
 )
 HASH_LENGTH_INVALID = Message(
-    "`hash_length` should be a whole number of bits, a multiple of 8, from {lo} "
-    "to {hi} and at least 8 for each field, but is {value}.",
+    "`hash_length` should be a power of 2 from {lo} to {hi}, such as 512, 1024 "
+    "or 2048, with at least 8 bits for each field, but is {value}.",
     "Give the number of bits the project chose with pprl sweep, such as "
     "`hash_length: 1024`.",
     kind=SETTINGS,
@@ -976,6 +976,14 @@ XOR_FOLDS_INVALID = Message(
     "`xor_folds` should be a whole number of 0 or more, but is {value}.",
     "Remove the line to leave hashes unfolded, or give a number such as "
     "`xor_folds: 1`.",
+    kind=SETTINGS,
+)
+XOR_FOLDS_TOO_MANY = Message(
+    "`xor_folds` can be at most {most} with `hash_length: {length}`, but is "
+    "{value}. Hashes are made {hi} bits long at most before folding, and each "
+    "fold halves them.",
+    "Give the number of folds the project chose with pprl sweep, or remove the "
+    "line to leave hashes unfolded.",
     kind=SETTINGS,
 )
 PROJECT_SALT_INVALID = Message(

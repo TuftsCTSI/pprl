@@ -288,7 +288,7 @@ def hash_records(
     )
     check_hash_length(ctx, hash_length, fields)
     check_fill_ratio(ctx, fill_ratio)
-    check_xor_folds(ctx, xor_folds)
+    check_xor_folds(ctx, xor_folds, hash_length)
     check_project_salt(ctx, project_salt)
     check_record_salt(ctx, record_salt, fields)
     if ctx.conclude():

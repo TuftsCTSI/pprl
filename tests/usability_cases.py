@@ -323,6 +323,13 @@ BUNDLES = [
     Case(
         "bundles",
         "out-of-range",
+        "gave a hash length that is a multiple of 8, but not a power of 2",
+        (msg.HASH_LENGTH_INVALID, "is 1000"),
+        config={"hash_length": 1000},
+    ),
+    Case(
+        "bundles",
+        "out-of-range",
         "gave a hash length too short for its fields",
         (msg.HASH_LENGTH_INVALID, "is 32"),
         config={"hash_length": 32},
@@ -347,6 +354,13 @@ BUNDLES = [
         "asked for a negative number of XOR folds",
         msg.XOR_FOLDS_INVALID,
         config={"xor_folds": -1},
+    ),
+    Case(
+        "bundles",
+        "out-of-range",
+        "asked for more XOR folds than the hash length allows",
+        (msg.XOR_FOLDS_TOO_MANY, "at most 6"),
+        config={"hash_length": 1024, "xor_folds": 7},
     ),
     Case(
         "bundles",

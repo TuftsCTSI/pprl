@@ -398,7 +398,7 @@ def _check_grid_config(ctx: ValidationContext, config: dict, folder: Path) -> tu
     for fields in grid or [None]:
         check_hash_length(ctx, config.get("hash_length"), fields)
     check_fill_ratio(ctx, config.get("fill_ratio"))
-    check_xor_folds(ctx, config.get("xor_folds", 0))
+    check_xor_folds(ctx, config.get("xor_folds", 0), config.get("hash_length"))
     check_project_salt(ctx, config.get("project_salt"))
     for fields in grid or [None]:
         check_record_salt(ctx, config.get("record_salt"), fields)

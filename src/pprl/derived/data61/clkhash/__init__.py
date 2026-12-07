@@ -31,8 +31,11 @@ if TYPE_CHECKING:
 # HKDF derives this many keys for each field, one after the other, and the
 # field uses the first of them.
 KEYS_PER_FIELD = 2
-# Each BLAKE2b digest gives 32 bit positions, as 16-bit numbers.
+# Each BLAKE2b digest gives 32 bit positions, as 16-bit numbers. So a filter
+# can be at most MAX_LENGTH bits long: longer, and its later bits would never
+# be set.
 _POSITIONS_PER_DIGEST = 32
+MAX_LENGTH = 2**16
 # How many bigrams, and how many fields' values, keep their bits in memory, so
 # that a value seen again is not hashed again.
 _TOKEN_CACHE_SIZE = 2**15
@@ -150,10 +153,11 @@ def encode(
 
     Each field has its own key from ``keys`` and sets ``bits`` bits, shared
     among its bigrams. An empty value sets none. The filter is ``length`` ×
-    2 ** ``xor_folds`` bits long, which must be a power of 2, and is folded
-    to ``length`` bits.
+    2 ** ``xor_folds`` bits long, which must be a power of 2 up to
+    MAX_LENGTH, and is folded to ``length`` bits.
 
-    Raise ValueError if the filter's length is not a power of 2.
+    Raise ValueError if the filter's length is not a power of 2, or is above
+    MAX_LENGTH.
 
     >>> keys = field_keys(b"secret", 2, key_size=64, salt=None, info=b"test")
     >>> clk = encode(["ANN", ""], keys, [20, 10], length=64, xor_folds=1)
@@ -161,8 +165,11 @@ def encode(
     (64, True)
     """
     full = length * 2**xor_folds
-    if full & (full - 1):
-        msg = f"A CLK's filter must be a power of 2 bits long, not {full}."
+    if full < 1 or full & (full - 1) or full > MAX_LENGTH:
+        msg = (
+            f"A CLK's filter must be a power of 2 bits long, up to {MAX_LENGTH}, "
+            f"not {full}."
+        )
         raise ValueError(msg)
     clk = bitarray(full)
     clk.setall(0)

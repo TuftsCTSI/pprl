@@ -9,7 +9,7 @@ check failed. The wording comes from the message catalog.
 import secrets
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypeGuard
 
 import pandas as pd
 
@@ -453,16 +453,12 @@ def check_fields(ctx: ValidationContext, fields: object) -> dict | None:
 def check_hash_length(ctx: ValidationContext, value: object, fields: object) -> None:
     """Check a project's or sweep's `hash_length`, the number of bits in each hash.
 
-    It must be a whole number, a multiple of 8, within the limits in
-    ``_schema``, and leave at least 8 bits for each field. ``fields`` itself
-    may be unusable; check_fields reports that.
+    It must be a power of 2 within the limits in ``_schema``, and leave at
+    least 8 bits for each field. ``fields`` itself may be unusable;
+    check_fields reports that.
     """
     count = len(fields) if isinstance(fields, dict) else 0
-    if not (
-        is_whole_number(value)
-        and value % 8 == 0
-        and max(HASH_LENGTH_MIN, 8 * count) <= value <= HASH_LENGTH_MAX
-    ):
+    if not (_is_hash_length(value) and max(HASH_LENGTH_MIN, 8 * count) <= value):
         ctx.fail(
             Label.HASH_LENGTH_SETTING,
             msg.HASH_LENGTH_INVALID(
@@ -484,16 +480,41 @@ def check_fill_ratio(ctx: ValidationContext, value: object) -> None:
         )
 
 
-def check_xor_folds(ctx: ValidationContext, value: object) -> None:
+def _is_hash_length(value: object) -> TypeGuard[int]:
+    """Tell whether ``value`` is a power of 2 within the limits in ``_schema``.
+
+    >>> [_is_hash_length(v) for v in (1024, 1000, 32, 2**17, True)]
+    [True, False, False, False, False]
+    """
+    return (
+        is_whole_number(value)
+        and HASH_LENGTH_MIN <= value <= HASH_LENGTH_MAX
+        and value & (value - 1) == 0
+    )
+
+
+def check_xor_folds(ctx: ValidationContext, value: object, hash_length: object) -> None:
     """Check a project's or sweep's `xor_folds`, which must be a whole number >= 0.
 
-    Each fold doubles the number of bits hashed into, so a very high value
-    would run out of memory.
+    Each fold doubles the number of bits hashed into, which can be at most
+    HASH_LENGTH_MAX, so a usable ``hash_length`` limits the folds.
+    ``hash_length`` itself may be unusable; check_hash_length reports that.
     """
     if type(value) is not int or value < 0:
         ctx.fail(
             Label.XOR_FOLDS,
             msg.XOR_FOLDS_INVALID(value=_wording.supplied(_wording.shown(value))),
+        )
+        return
+    if not _is_hash_length(hash_length):
+        return
+    most = (HASH_LENGTH_MAX // hash_length).bit_length() - 1
+    if value > most:
+        ctx.fail(
+            Label.XOR_FOLDS,
+            msg.XOR_FOLDS_TOO_MANY(
+                value=value, length=hash_length, most=most, hi=HASH_LENGTH_MAX
+            ),
         )
 
 

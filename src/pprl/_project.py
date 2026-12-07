@@ -236,7 +236,7 @@ def check_project(ctx: ValidationContext, project: dict) -> bool:
     check_fields(ctx, project.get("fields"))
     check_hash_length(ctx, project.get("hash_length"), project.get("fields"))
     check_fill_ratio(ctx, project.get("fill_ratio"))
-    check_xor_folds(ctx, project.get("xor_folds", 0))
+    check_xor_folds(ctx, project.get("xor_folds", 0), project.get("hash_length"))
     check_project_salt(ctx, project.get("project_salt"))
     check_record_salt(ctx, project.get("record_salt"), project.get("fields"))
     check_number_in_range(
