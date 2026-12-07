@@ -143,7 +143,6 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | pprl stopped because it could not write to its log file, {log} ({reason}). Nothing it was writing was kept. | Free some space, or reconnect the drive, then run the command again. |
 | Starting pprl... |  |
 | pprl was stopped (Ctrl+C). Nothing it was writing was kept. | Run it again when you are ready. |
-| pprl cannot run on this computer ({system} on {machine}). It runs on Linux and Windows with x86-64 processors, and on macOS. | Run pprl on a supported computer. If you cannot, write to the coordinator. |
 | A library pprl uses gave a warning ({kind}, in {place}). The run went on, and the warning is in your log. |  |
 
 ## Run log: [INFO] lines (logged, never shown)

@@ -130,3 +130,18 @@ If you have [pipx](https://pipx.pypa.io/), it does all of this in one command: `
 ## Getting help
 
 Contact the coordinator for questions regarding a deployment, or [open a public GitHub issue](https://github.com/TuftsCTSI/pprl/issues) for general questions/suggestions.
+
+## Acknowledgements
+
+This software includes portions of [clkhash](https://github.com/data61/clkhash) and [anonlink](https://github.com/data61/anonlink), by CSIRO's Data61, available under the Apache License 2.0. See [`src/pprl/derived`](src/pprl/derived) for more information. If you use this software in your research, please cite Anonlink:
+
+```bibtex
+@misc{Anonlink,
+  author = {CSIRO's Data61},
+  title = {Anonlink Private Record Linkage System},
+  year = {2017},
+  publisher = {GitHub},
+  journal = {GitHub Repository},
+  howpublished = {\url{https://github.com/data61/anonlink}},
+}
+```

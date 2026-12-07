@@ -9,9 +9,9 @@ versions, or, with --upgrade, takes the newest versions they allow. It then
 writes every package they bring in, directly or indirectly, with its exact
 version, into [project] dependencies, which the wheel declares. This way
 `uv tool install` of the wheel installs the same versions at every site, on
-any day, as the tests ran with. Each package installed straight from a URL
-(the forks of anonlink and clkhash) also carries its wheel's SHA-256 from
-uv.lock, as ``#sha256=...``, so uv installs only those exact bytes. Finally
+any day, as the tests ran with. Each package installed straight from a URL,
+if any, also carries its wheel's SHA-256 from uv.lock, as ``#sha256=...``,
+so uv installs only those exact bytes. Finally
 it runs `uv lock`. A maintainability test checks that the pins and uv.lock
 agree.
 """

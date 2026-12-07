@@ -1,0 +1,100 @@
+"""Test hashing and linkage against the answers of clkhash and anonlink.
+
+pprl's hashing and grouping are adapted from clkhash and anonlink (see
+src/pprl/derived), and its Dice coefficient is its own. The answers in
+tests/expected/known_answers were made with clkhash 0.18.3+tufts.3 and
+anonlink 0.16.0+tufts.4, so that pprl gives the same hashes and the same
+links as those libraries, bit for bit:
+
+- clkhash.json: records, and their hashes under several settings. Besides
+  names, the records hold artificial values: one repeated bigram,
+  repeated words, more bigrams than bits, characters outside ASCII and
+  outside the Basic Multilingual Plane, spaces, and single characters.
+- anonlink.json: three files of hashes; for each of several thresholds, the
+  candidate pairs between them, in order, and the groups the probabilistic
+  greedy solver makes of them; and each record's best score at each other
+  file.
+"""
+
+import json
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from pprl import _link
+from pprl._hash import _hash_rows
+from pprl._link import _candidate_pairs, _comparing, _solved, best_scores
+from pprl._schema import encoding, hash_from_text, hash_text
+from pprl._shared import STUDY_ID
+from tests.helpers import EXPECTED_DIR
+
+pytestmark = pytest.mark.reliability
+
+ANSWERS = EXPECTED_DIR / "known_answers"
+CLKHASH = json.loads((ANSWERS / "clkhash.json").read_text("utf-8"))
+ANONLINK = json.loads((ANSWERS / "anonlink.json").read_text("utf-8"))
+HASHES = [[hash_from_text(h) for h in file] for file in ANONLINK["hashes"]]
+SIZES = [len(file) for file in HASHES]
+# Tiles of the default size, and tiles so small that every file takes many of
+# them, which skips more of them.
+TILES = {"default tiles": {}, "small tiles": {"_TILE_ROWS": 3, "_TILE_WORDS": 20}}
+
+
+@pytest.mark.parametrize("case", CLKHASH["cases"])
+@pytest.mark.parametrize("workers", [1, 2])
+def test_hashes(case: str, workers: int) -> None:
+    """Records hash to clkhash's hashes, with and without folds and salts."""
+    settings = dict(CLKHASH["cases"][case]["settings"])
+    record_salt = settings.pop("record_salt", None)
+    fields = CLKHASH["fields"]
+    rows = pd.DataFrame(CLKHASH["records"], columns=list(fields))
+    rows.insert(0, STUDY_ID, [str(i) for i in range(len(rows))])
+    hashed = _hash_rows(
+        rows,
+        CLKHASH["secret"],
+        encoding(fields, **settings),
+        workers,
+        chunk_rows=3,
+        record_salt=record_salt,
+    )
+    assert [hash_text(h) for h in hashed] == CLKHASH["cases"][case]["hashes"]
+
+
+@pytest.mark.parametrize("tiles", TILES)
+@pytest.mark.parametrize("run", ANONLINK["runs"], ids=lambda run: str(run["threshold"]))
+def test_candidate_pairs_and_groups(
+    run: dict, tiles: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Link finds anonlink's candidate pairs, in its order, and groups them alike.
+
+    The pairs include ties, empty hashes, and chains of records across three
+    files.
+    """
+    for name, value in TILES[tiles].items():
+        monkeypatch.setattr(_link, name, value)
+    with _comparing(HASHES, 1) as compare:
+        pairs = _candidate_pairs(
+            compare, SIZES, run["threshold"], chunk_comparisons=200
+        )
+    sims, datasets, records = pairs
+    assert list(sims) == run["sims"]
+    assert [list(d) for d in datasets] == run["datasets"]
+    assert [list(r) for r in records] == run["records"]
+    groups = [[list(record) for record in group] for group in _solved(pairs)]
+    assert groups == run["groups"]
+
+
+@pytest.mark.parametrize("tiles", TILES)
+def test_best_scores(tiles: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Each record's best score at each other file is anonlink's best score."""
+    for name, value in TILES[tiles].items():
+        monkeypatch.setattr(_link, name, value)
+    with _comparing(HASHES, 1) as compare:
+        for pair, expected in ANONLINK["best"].items():
+            first, second = map(int, pair.split(","))
+            records = np.arange(SIZES[first])
+            scores = best_scores(
+                compare, first, records, second, SIZES[second], workers=1
+            )
+            assert list(scores) == expected, pair

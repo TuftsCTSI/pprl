@@ -28,13 +28,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, cast, overload
 
-from clkhash.serialization import deserialize_bitarray, serialize_bitarray
-
 from pprl import _hash, _link, _merge, _pprl_file
 from pprl._config import read_config
 from pprl._guides import DEPLOYMENT_FILE
 from pprl._io import read_csv_frame, write_csv_frame, write_text
 from pprl._pprl_file import file_name
+from pprl._schema import hash_from_text, hash_text
 from pprl._wording import Message
 from pprl._workspace import read as read_workspace
 from pprl.cli import main
@@ -719,10 +718,7 @@ def build_inputs(folder: Path) -> None:
         "hashes",
         {
             "hashes": hashes.assign(
-                hash=[
-                    serialize_bitarray(deserialize_bitarray(clk)[:512])
-                    for clk in hashes["hash"]
-                ]
+                hash=[hash_text(hash_from_text(clk)[:512]) for clk in hashes["hash"]]
             )
         },
         provenance=provenance("site_b"),

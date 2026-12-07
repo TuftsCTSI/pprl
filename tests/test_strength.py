@@ -12,13 +12,13 @@ from unittest import mock
 import numpy as np
 import pytest
 from bitarray import bitarray
-from clkhash.serialization import deserialize_bitarray
 
 from pprl import _hash, _histogram, _link, _pprl_file, _quality
 from pprl import _messages as msg
 from pprl._link import _comparing, best_scores
 from pprl._masking import SMALL
 from pprl._pprl_file import file_name
+from pprl._schema import hash_from_text
 from pprl._ui import TEXT_COLUMN, held
 from tests.helpers import (
     HASH_SIZES,
@@ -77,7 +77,7 @@ def _quality_found(threshold: float = THRESHOLD) -> dict:
 
 
 def _pairs(*rows: tuple) -> tuple:
-    """Make candidate pairs in the form anonlink returns them.
+    """Make candidate pairs in the form link finds them.
 
     Each row is (score, dataset, record, dataset, record). The result is
     (scores, (datasets, datasets), (records, records)).
@@ -554,7 +554,7 @@ class TestSameSecret:
             assert rc == 0
         clks = [
             [
-                deserialize_bitarray(clk)
+                hash_from_text(clk)
                 for clk in _pprl_file.read(folder / file_name("hashes", site)).members[
                     "hashes"
                 ]["hash"]

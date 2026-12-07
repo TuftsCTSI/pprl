@@ -24,14 +24,13 @@ import uuid
 from pathlib import PureWindowsPath
 from typing import TYPE_CHECKING, Any, Never, cast
 
-import anonlink
 import pytest
 from bitarray import bitarray
-from clkhash.serialization import deserialize_bitarray
 
 from pprl import _clean, _hash, _link, _pprl_file
 from pprl import _messages as msg
 from pprl._io import read_strings_csv, read_text, validated_name, write_text
+from pprl._schema import hash_from_text
 from pprl._ui import held
 from pprl.synth import synthesize
 from tests.helpers import (
@@ -123,7 +122,7 @@ class TestSecurity:
         # --- All hashes are fixed-length Bloom filters ---
         bit_lengths = set()
         for clk in hashes_df["hash"]:
-            ba = deserialize_bitarray(clk)
+            ba = hash_from_text(clk)
             bit_lengths.add(len(ba))
 
         assert len(bit_lengths) == 1, (
@@ -140,7 +139,7 @@ class TestSecurity:
         # --- Bit density is consistent (proper saturation) ---
         bit_densities = []
         for clk in hashes_df["hash"]:
-            ba = deserialize_bitarray(clk)
+            ba = hash_from_text(clk)
             density = ba.count() / len(ba)
             bit_densities.append(density)
 
@@ -195,8 +194,8 @@ class TestSecurity:
         agreements = []
 
         for clk_a, clk_b in zip(df_a["hash"], df_b["hash"], strict=True):
-            ba_a = deserialize_bitarray(clk_a)
-            ba_b = deserialize_bitarray(clk_b)
+            ba_a = hash_from_text(clk_a)
+            ba_b = hash_from_text(clk_b)
             p_a = ba_a.count() / len(ba_a)
             p_b = ba_b.count() / len(ba_b)
             densities_a.append(p_a)
@@ -251,12 +250,11 @@ class TestSecurity:
         )
 
         x, y = (
-            [deserialize_bitarray(c) for c in members(h, "hashes")["hash"]]
+            [hash_from_text(c) for c in members(h, "hashes")["hash"]]
             for h in (hashes_x, hashes_y)
         )
-        sims, _, _ = anonlink.candidate_generation.find_candidate_pairs(
-            [x, y], anonlink.similarities.dice_coefficient, 0.95
-        )
+        with _link._comparing([x, y], 1) as compare:
+            sims, _, _ = _link._candidate_pairs(compare, [len(x), len(y)], 0.95)
         assert len(sims) == 0, (
             f"Found {len(sims)} pairs with different secrets at threshold=0.95. "
             f"Expected 0 -- secrets must match exactly for linkage."
@@ -616,8 +614,8 @@ class TestSecurity:
         all_a = bitarray()
         all_b = bitarray()
         for clk_a, clk_b in zip(df_a["hash"], df_b["hash"], strict=True):
-            all_a += deserialize_bitarray(clk_a)
-            all_b += deserialize_bitarray(clk_b)
+            all_a += hash_from_text(clk_a)
+            all_b += hash_from_text(clk_b)
 
         a = (~all_a & ~all_b).count()
         b = (all_a & ~all_b).count()

@@ -22,7 +22,7 @@ from typing import Protocol
 from urllib.parse import urlsplit
 
 # The packages whose versions affect what pprl computes or how it reads files.
-PACKAGES = ("anonlink", "bitarray", "clkhash", "numpy", "pandas", "PyYAML")
+PACKAGES = ("bitarray", "numpy", "pandas", "PyYAML")
 # The address where pprl's release wheels are published.
 RELEASES = "https://github.com/TuftsCTSI/pprl/releases/download/"
 

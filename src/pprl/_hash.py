@@ -8,12 +8,6 @@ The CLI passes the workspace for both.
 from itertools import repeat
 from typing import TYPE_CHECKING
 
-from clkhash.clk import hash_chunk
-from clkhash.key_derivation import generate_key_lists
-from clkhash.schema import from_json_dict
-from clkhash.serialization import serialize_bitarray
-from clkhash.validate_data import validate_header
-
 from . import _locking, _pprl_file, _system
 from . import _messages as msg
 from ._inputs import (
@@ -30,7 +24,14 @@ from ._inputs import (
 )
 from ._io import display_name, scratch
 from ._messages import Label
-from ._schema import expand_schema, record_salt_values
+from ._schema import (
+    KDF_INFO,
+    KEY_SIZE,
+    Encoding,
+    encoding,
+    hash_text,
+    record_salt_values,
+)
 from ._shared import HASH_COLUMNS, RECORD_COLUMNS, Member, Role, present
 from ._ui import (
     ValidationContext,
@@ -42,99 +43,107 @@ from ._ui import (
     stoppable,
 )
 from ._workers import worker_pool
+from .derived import clkhash
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Sequence
     from pathlib import Path
 
     import pandas as pd
-    from clkhash.schema import Schema
+    from bitarray import bitarray
 
     from ._pprl_file import PprlFile
 
-# Records are hashed in chunks of HASH_CHUNK_ROWS, the way clkhash itself does.
-# When there is more than one chunk, the chunks run in worker processes. The
-# result is the same either way.
+# Records are hashed in chunks of HASH_CHUNK_ROWS. When there is more than one
+# chunk, the chunks run in worker processes. The result is the same either
+# way.
 HASH_CHUNK_ROWS = 10_000
+# HKDF derives a key for each place in a record, in order: the record's row
+# number, then its RECORD_COLUMNS, then its fields. Only the fields are
+# hashed, so each field uses the key at its own place after the first
+# KEY_PLACES_SKIPPED. Changing this would change every hash.
+KEY_PLACES_SKIPPED = 1 + len(RECORD_COLUMNS)
 
 
 def _salted_records(
-    rows: pd.DataFrame, schema: Schema, record_salt: dict | None
+    rows: pd.DataFrame, settled: Encoding, record_salt: dict | None
 ) -> dict:
     """Group the records in ``rows`` by the HKDF salt each one uses.
 
-    Each group gives the salt, the records' positions, and the records.
-    Without a ``record_salt``, all records share the schema's own salt. With
-    one, each record's salt is the schema's salt followed by the record's own
-    salt value.
+    Each group gives the salt, the records' positions, and the records. A
+    record is its fields' values, in order. Without a ``record_salt``, all
+    records share the project's salt, if any. With one, each record's salt is
+    the project's salt followed by the record's own salt value.
     """
-    records = list(rows.itertuples(name=None))
+    records = list(rows[list(settled.fields)].itertuples(index=False, name=None))
     if record_salt is None:
-        return {schema.kdf_salt: (range(len(records)), records)}
+        return {settled.salt: (range(len(records)), records)}
     groups = {}
     for place, (record, value) in enumerate(
         zip(records, record_salt_values(rows, record_salt), strict=True)
     ):
-        salt = (schema.kdf_salt or b"") + b"\0" + value.encode("utf-8")
+        salt = (settled.salt or b"") + b"\0" + value.encode("utf-8")
         places, salted = groups.setdefault(salt, ([], []))
         places.append(place)
         salted.append(record)
     return groups
 
 
+def _hash_chunk(
+    records: Sequence[tuple[str, ...]], keys: tuple[bytes, ...], settled: Encoding
+) -> list[bitarray]:
+    """Hash each of ``records``, using its fields' ``keys``."""
+    return [
+        clkhash.encode(
+            record,
+            keys,
+            settled.bits,
+            length=settled.hash_length,
+            xor_folds=settled.xor_folds,
+        )
+        for record in records
+    ]
+
+
 def _hash_rows(
     rows: pd.DataFrame,
     secret: str,
-    schema: Schema,
+    settled: Encoding,
     workers: int | None = None,
     chunk_rows: int = HASH_CHUNK_ROWS,
     *,
     record_salt: dict | None = None,
 ) -> list:
-    """Hash each row of ``rows``, in order.
+    """Hash each row of ``rows``, in order, as ``settled`` says.
 
-    The hashes are the same as clkhash's generate_clk_from_csv would make
-    from the rows written as CSV. The difference is that the work runs in
-    worker processes that leave Ctrl+C to pprl.
+    The work runs in worker processes that leave Ctrl+C to pprl.
 
     ``rows`` is a DataFrame of the record columns and the fields, as
-    ``check_patients`` returns it. Every field's value is a string. Each
-    record passed to clkhash is the row's index followed by its values, to
-    match the schema's features. The schema's first feature is unnamed, and
-    clkhash ignores it and the record columns (see ``expand_schema``).
+    ``check_patients`` returns it. Every field's value is a string.
 
     With a ``record_salt``, records with different salt values get different
     keys, so the same bigram sets different bits in them (see
     ``record_salt_values``).
     """
-    validate_header(schema.fields, ["", *rows.columns])
-    # clkhash uses each chunk's offset only to number rows in its messages. A
-    # chunk's offset is the place in ``rows`` of its first record.
-    order, chunks, keys, offsets = [], [], [], []
-    for salt, (places, salted) in _salted_records(rows, schema, record_salt).items():
-        salted_keys = generate_key_lists(
-            secret,
-            len(schema.fields),
-            key_size=schema.kdf_key_size,
-            salt=salt,
-            info=schema.kdf_info,
-            kdf=schema.kdf_type,
-            hash_algo=schema.kdf_hash,
-        )
-        order.extend(places)
+    order, chunks, keys = [], [], []
+    places = KEY_PLACES_SKIPPED + len(settled.fields)
+    for salt, (positions, salted) in _salted_records(
+        rows, settled, record_salt
+    ).items():
+        salted_keys = clkhash.field_keys(
+            secret.encode("utf-8"), places, key_size=KEY_SIZE, salt=salt, info=KDF_INFO
+        )[KEY_PLACES_SKIPPED:]
+        order.extend(positions)
         for start in range(0, len(salted), chunk_rows):
             chunks.append(salted[start : start + chunk_rows])
             keys.append(salted_keys)
-            offsets.append(places[start])
-    arguments = (chunks, keys, repeat(schema), repeat(True), offsets)  # noqa: FBT003 (a pool maps them)
     workers = min(workers or _system.cpus(), len(chunks))
-    # zip is not strict here: the repeat() iterators never end, so the chunks
-    # decide the length.
+    # The repeat() iterator never ends, so the chunks decide the length.
     if workers <= 1:
-        hashed = _collected(map(hash_chunk, *arguments, strict=False))
+        hashed = _collected(map(_hash_chunk, chunks, keys, repeat(settled)))
     else:
         with worker_pool(workers) as pool:
-            hashed = _collected(pool.map(hash_chunk, *arguments))
+            hashed = _collected(pool.map(_hash_chunk, chunks, keys, repeat(settled)))
     in_order = [None] * len(hashed)
     for place, clk in zip(order, hashed, strict=True):
         in_order[place] = clk
@@ -142,14 +151,14 @@ def _hash_rows(
 
 
 def _collected(results: Iterable) -> list:
-    """Collect every hash from ``results``, each chunk as hash_chunk returns it.
+    """Collect every hash from ``results``, each chunk as _hash_chunk returns it.
 
     The progress bar counts records, never chunks. With a record salt, the
     number of chunks depends on the salt values, so showing it could reveal
     something about them.
     """
     hashed = []
-    for clks, _ in results:
+    for clks in results:
         hashed.extend(clks)
         advance(len(clks))
     return hashed
@@ -243,9 +252,9 @@ def hash_records(
     fill_ratio : float
         The bits that all fields together set, divided by ``hash_length``.
     xor_folds : int
-        How many times to fold the hashes (see ``expand_schema``).
+        How many times to fold the hashes (see ``encoding``).
     project_salt : str
-        The salt for every record's keys, if any (see ``expand_schema``).
+        The salt for every record's keys, if any (see ``encoding``).
     record_salt : dict
         The setting that salts each record's keys separately, if any (see
         ``record_salt_values``).
@@ -288,21 +297,19 @@ def hash_records(
     fields, rows, secret = present(fields), present(rows), present(secret)
     hash_length, fill_ratio = present(hash_length), present(fill_ratio)
     output_file_path = present(output_file_path)
-    schema = from_json_dict(
-        expand_schema(
-            fields,
-            hash_length=hash_length,
-            fill_ratio=fill_ratio,
-            xor_folds=xor_folds,
-            project_salt=project_salt,
-        )
+    settled = encoding(
+        fields,
+        hash_length=hash_length,
+        fill_ratio=fill_ratio,
+        xor_folds=xor_folds,
+        project_salt=project_salt,
     )
 
     stoppable("hash", len(rows))
     step(msg.STEP_HASHING, len(rows))
-    hashed_data = _hash_rows(rows, secret, schema, record_salt=record_salt)
+    hashed_data = _hash_rows(rows, secret, settled, record_salt=record_salt)
     output_df = rows[list(RECORD_COLUMNS)].copy()
-    output_df["hash"] = [serialize_bitarray(x) for x in hashed_data]
+    output_df["hash"] = [hash_text(x) for x in hashed_data]
     output_df = output_df[list(HASH_COLUMNS)]
     step(msg.STEP_WRITING_HASHES)
     inputs = [cleaned] if cleaned else []

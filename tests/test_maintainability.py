@@ -336,6 +336,7 @@ def fixture_problems() -> list[str]:
     used = {
         "same_hashes.csv",
         "guides",
+        "known_answers",
         *(f"link_{case}.csv" for case in reliability.CASES),
         *(f"synth/{case}" for case in reliability.CASES),
         *(f"examples/{name}" for name in reliability.EXAMPLE_OUTPUTS.values()),
@@ -729,7 +730,7 @@ class TestMaintainability:
 
 # The libraries that take most of pprl's import time. Only the commands on
 # data and on the project need them.
-HEAVY_LIBRARIES = ("pandas", "numpy", "clkhash", "anonlink", "mimesis")
+HEAVY_LIBRARIES = ("pandas", "numpy", "mimesis")
 # The marker before the list of heavy libraries that _STARTUP_SCRIPT prints.
 _LOADED = "LOADED:"
 # Runs pprl's command line, then prints the heavy libraries it loaded, after

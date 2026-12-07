@@ -935,7 +935,7 @@ def write_csv_frame(df: pd.DataFrame, path: Path | str, *, index: bool = False) 
     """Write a DataFrame to a new CSV file. Fail if the file already exists.
 
     The default index=False suits all file exports. Internal uses that need
-    the index (such as feeding clkhash) call df.to_csv directly.
+    the index call df.to_csv directly.
     """
     with for_writing(path) as fh:
         df.to_csv(fh, index=index, lineterminator="\n")

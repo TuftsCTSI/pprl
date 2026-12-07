@@ -20,12 +20,6 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 import pandas as pd
-from anonlink.concurrency import split_to_chunks
-
-# anonlink's compiled Dice coefficient. link calls it directly on hashes that
-# it packs once (see _dice). It is private, but pinned along with anonlink.
-from anonlink.similarities import _dice as _dice_c
-from anonlink.solving import probabilistic_greedy_solve
 
 from . import _histogram, _locking, _pprl_file, _quality, _wording
 from . import _messages as msg
@@ -56,6 +50,7 @@ from ._ui import (
     warn_user,
 )
 from ._workers import worker_pool
+from .derived.anonlink import probabilistic_greedy_solve, split_to_chunks
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
@@ -79,9 +74,9 @@ CHUNK_COMPARISONS = 25_000_000
 GROUPING_PAIRS_PER_RECORD = 2_800
 WRITING_PAIRS_PER_RECORD = 350
 
-# Each file's hashes in the form anonlink's compiled Dice coefficient takes:
-# one row of bytes per record, plus each row's count of set bits. In a worker
-# process, _attach_hashes sets this to (the shared memory, the datasets).
+# Each file's hashes in the form _dice takes: one row of bytes per record,
+# plus each row's count of set bits. In a worker process, _attach_hashes sets
+# this to (the shared memory, the datasets).
 _datasets: tuple[shared_memory.SharedMemory, list] | None = None
 
 
@@ -106,8 +101,7 @@ def _rows(
 def _fill_rows(hashes: list[list[bitarray]], rows: np.ndarray) -> None:
     """Write each file's hashes into ``rows``, one file after the other.
 
-    Each row holds the bytes of one bitarray, as anonlink's dice_coefficient
-    takes them.
+    Each row holds the bytes of one bitarray.
     """
     start = 0
     for h in hashes:
@@ -238,36 +232,108 @@ def _comparing(
         yield lambda task, *arguments: pool.map(partial(_in_worker, task), *arguments)
 
 
-def _dice(
-    rows0: np.ndarray, rows1: np.ndarray, counts1: np.ndarray, threshold: float, k: int
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Compute anonlink's compiled Dice coefficient between rows0 and rows1.
+# _dice compares tiles of rows: up to _TILE_ROWS rows of one file with as
+# many rows of the other as keep the tile within _TILE_WORDS 64-bit words, so
+# that its working arrays stay in the processor's cache.
+_TILE_ROWS = 64
+_TILE_WORDS = 1 << 15
 
-    This calls it the same way anonlink's dice_coefficient does, comparing
-    each row of rows0 with each row of rows1. Return (similarities, row in
-    rows0, row in rows1) for each pair with similarity >= threshold, keeping
-    at most k pairs for each row of rows0.
+
+def _words(rows: np.ndarray) -> np.ndarray:
+    """View ``rows`` as 64-bit words, or as bytes if a row is not whole words."""
+    rows = np.ascontiguousarray(rows)
+    return rows.view(np.uint64 if rows.shape[1] % 8 == 0 else np.uint8)
+
+
+def _possible_counts(counts: np.ndarray, threshold: float) -> tuple[float, float]:
+    """Return the fewest and most set bits a row may have to reach ``threshold``.
+
+    Two rows with p and q set bits have a Dice coefficient of at most
+    2 × min(p, q) / (p + q). So a row with p bits can only reach a threshold
+    t > 0 with a row of p × t / (2 - t) to p × (2 - t) / t bits. The range
+    is widened by one bit at each end, so that rounding never drops a pair.
     """
-    sims, i0, i1 = array("d"), array("I"), array("I")
+    if threshold <= 0:
+        return -np.inf, np.inf
+    low, high = int(counts.min()), int(counts.max())
+    return low * threshold / (2 - threshold) - 1, high * (2 - threshold) / threshold + 1
+
+
+def _dice_tiles(
+    rows0: np.ndarray, rows1: np.ndarray, counts1: np.ndarray, threshold: float
+) -> Generator[tuple[np.ndarray, np.ndarray, np.ndarray]]:
+    """Compute the Dice coefficient between rows0 and rows1, a tile at a time.
+
+    Yield (row numbers in rows0, row numbers in rows1, similarities), where
+    the similarities are a matrix with a row for each of the first and a
+    column for each of the second. Tiles whose pairs can't reach
+    ``threshold`` are skipped (see _possible_counts), so a pair missing from
+    every tile scores below it.
+
+    The Dice coefficient of two rows is 2 × (bits set in both) / (bits set in
+    one + bits set in the other), and 0 when neither has any bit set.
+    """
+    words0, words1 = _words(rows0), _words(rows1)
+    counts0 = np.bitwise_count(words0).sum(axis=1, dtype=np.int64)
+    counts1 = counts1.astype(np.int64)
+    # Sorting both by their count of set bits gives each tile a narrow range
+    # of counts, so more tiles can be skipped.
+    order0 = np.argsort(counts0, kind="stable")
+    order1 = np.argsort(counts1, kind="stable")
+    sorted1 = counts1[order1]
+    width = words0.shape[1]
+    tile0 = max(1, min(_TILE_ROWS, _TILE_WORDS // max(1, width)))
+    tile1 = max(1, _TILE_WORDS // max(1, width * tile0))
+    for start0 in range(0, len(order0), tile0):
+        at0 = order0[start0 : start0 + tile0]
+        block0 = words0[at0]
+        low, high = _possible_counts(counts0[at0], threshold)
+        first = int(np.searchsorted(sorted1, low, side="left"))
+        last = int(np.searchsorted(sorted1, high, side="right"))
+        for start1 in range(first, last, tile1):
+            at1 = order1[start1 : min(start1 + tile1, last)]
+            both = np.bitwise_and(block0[:, None, :], words1[at1][None, :, :])
+            shared = np.bitwise_count(both).sum(axis=2, dtype=np.int64)
+            total = counts0[at0][:, None] + counts1[at1][None, :]
+            sims = np.divide(
+                (2 * shared).astype(np.float64),
+                total.astype(np.float64),
+                out=np.zeros(shared.shape),
+                where=total > 0,
+            )
+            yield at0, at1, sims
+
+
+def _dice(
+    rows0: np.ndarray, rows1: np.ndarray, counts1: np.ndarray, threshold: float
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Find the pairs of rows0 and rows1 whose Dice coefficient reaches ``threshold``.
+
+    Return (similarities, row in rows0, row in rows1) for each such pair, in
+    no particular order. ``counts1`` is each row of rows1's count of set
+    bits.
+    """
+    sims, i0, i1 = [np.empty(0)], [np.empty(0, np.uintc)], [np.empty(0, np.uintc)]
     if len(rows0) and len(rows1):
-        _dice_c.dice_many_to_many(
-            rows0.reshape(-1),  # ty: ignore[invalid-argument-type] (any buffer)
-            rows1.reshape(-1),  # ty: ignore[invalid-argument-type] (any buffer)
-            len(rows0),
-            len(rows1),
-            counts1,  # ty: ignore[invalid-argument-type] (any buffer)
-            rows0.shape[1],
-            k,
-            threshold,
-            sims,
-            i0,
-            i1,
-        )
-    return (
-        np.frombuffer(sims, np.float64),
-        np.frombuffer(i0, np.uintc),
-        np.frombuffer(i1, np.uintc),
-    )
+        for at0, at1, tile in _dice_tiles(rows0, rows1, counts1, threshold):
+            found0, found1 = np.nonzero(tile >= threshold)
+            sims.append(tile[found0, found1])
+            i0.append(at0[found0].astype(np.uintc))
+            i1.append(at1[found1].astype(np.uintc))
+    return np.concatenate(sims), np.concatenate(i0), np.concatenate(i1)
+
+
+def _best_dice(rows0: np.ndarray, rows1: np.ndarray, counts1: np.ndarray) -> np.ndarray:
+    """Return each row of rows0's highest Dice coefficient with any row of rows1.
+
+    A row's best is 0 when rows1 has no rows. ``counts1`` is each row of
+    rows1's count of set bits.
+    """
+    best = np.zeros(len(rows0))
+    if len(rows0) and len(rows1):
+        for at0, _, tile in _dice_tiles(rows0, rows1, counts1, 0.0):
+            np.maximum.at(best, at0, tile.max(axis=1))
+    return best
 
 
 def _compare_chunk(  # noqa: PLR0917 (a pool maps it, passing arguments by position)
@@ -287,7 +353,7 @@ def _compare_chunk(  # noqa: PLR0917 (a pool maps it, passing arguments by posit
     """
     rows0, _ = datasets[first]
     rows1, counts1 = datasets[second]
-    sims, r0, r1 = _dice(rows0[a0:a1], rows1[b0:b1], counts1[b0:b1], threshold, b1 - b0)
+    sims, r0, r1 = _dice(rows0[a0:a1], rows1[b0:b1], counts1[b0:b1], threshold)
     return sims, r0 + np.uintc(a0), r1 + np.uintc(b0)
 
 
@@ -299,16 +365,11 @@ def _candidate_pairs(
 ) -> tuple:
     """Find every pair of records from different files with similarity >= threshold.
 
-    The pairs are the same, in the same order, as anonlink's
-    find_candidate_pairs returns: by similarity, highest first, then by file
-    and record. The comparison runs in chunks, using ``compare`` (see
+    The pairs are sorted by similarity, highest first, then by file and
+    record. The comparison runs in chunks, using ``compare`` (see
     _comparing).
     """
-    chunks = list(split_to_chunks(chunk_comparisons, dataset_sizes=sizes))
-    arguments = [
-        (c0["datasetIndex"], *c0["range"], c1["datasetIndex"], *c1["range"])
-        for c0, c1 in chunks
-    ]
+    arguments = list(split_to_chunks(chunk_comparisons, sizes))
     sims, d0, d1, r0, r1 = [np.empty(0)], *([np.empty(0, np.uintc)] for _ in range(4))
     for (first, a0, a1, second, b0, b1), (s, rows0, rows1) in zip(
         arguments,
@@ -334,8 +395,7 @@ def _candidate_pairs(
 # of the pairs between them score above the threshold. For example, with
 # three or more sites, records at A and C that each match B but not each
 # other are grouped (1 of 2 pairs). A fourth record that matches only C is not
-# (1 of 3 pairs). This is anonlink's default. It is set here so that a change
-# in anonlink can't alter it unnoticed.
+# (1 of 3 pairs).
 CHAIN_AGREEMENT = 0.5
 
 
@@ -613,10 +673,9 @@ def _at_least(candidate_pairs: tuple, threshold: float) -> tuple:
 def _solved(candidate_pairs: tuple) -> list:
     """Link the ``candidate_pairs`` into groups, and keep those of two or more records.
 
-    anonlink's compiled solver returns groups in an order that depends on
-    memory addresses, so it varies between runs. Sort records within each
-    group, then the groups themselves, so that the summary's figures are the
-    same on every run.
+    The solver returns groups in an order that depends on how its groups
+    merged. Sort records within each group, then the groups themselves, so
+    that each group's number depends only on its records.
     """
     groups = probabilistic_greedy_solve(
         candidate_pairs, merge_threshold=CHAIN_AGREEMENT, deduplicated=True
@@ -789,12 +848,7 @@ def _best_chunk(  # noqa: PLR0917 (a pool maps it, passing arguments by position
     """
     rows0, _ = datasets[first]
     rows1, counts1 = datasets[second]
-    scores, found, _ = _dice(
-        np.ascontiguousarray(rows0[records]), rows1[b0:b1], counts1[b0:b1], 0.0, 1
-    )
-    best = np.zeros(len(records))
-    best[found] = scores
-    return best
+    return _best_dice(rows0[records], rows1[b0:b1], counts1[b0:b1])
 
 
 def best_scores(

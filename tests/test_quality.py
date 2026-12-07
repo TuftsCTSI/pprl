@@ -15,17 +15,17 @@ records at different sites with the same study_id are the same person. (The
 study_ids are synth's person_ids.)
 """
 
+import dataclasses
 import shutil
 from typing import TYPE_CHECKING
 
 import pandas as pd
 import pytest
-from clkhash.schema import from_json_dict
 
 from pprl import _link
 from pprl._hash import _hash_rows
 from pprl._metrics import count_true_pairs, precision_recall
-from pprl._schema import PREPARERS, expand_schema
+from pprl._schema import PREPARERS, Encoding, encoding
 from tests.helpers import (
     HASH_SIZES,
     SITES,
@@ -113,17 +113,16 @@ class TestQuality:
                 "name": [prepare("Mary Ann Example"), prepare(other)],
             }
         )
-        schema = from_json_dict(expand_schema({"name": 1}, **HASH_SIZES))
-        first, second = _hash_rows(rows, SYNTH_SECRET, schema)
+        settled = encoding({"name": 1}, **HASH_SIZES)
+        first, second = _hash_rows(rows, SYNTH_SECRET, settled)
         assert first == second
 
     @pytest.mark.parametrize("xor_folds", [1, 2, 3])
     def test_folding_folds(self, xor_folds: int) -> None:
-        """xor_folds hashes into more bits and folds them, and clkhash really does.
+        """xor_folds hashes into more bits and folds them.
 
-        clkhash hashes into 2 ** xor_folds times the bits, then folds them in
-        half that many times. This matters because clkhash silently ignores a
-        key with the wrong name.
+        Hashing goes into 2 ** xor_folds times the bits, then folds them in
+        half that many times.
         """
         rows = pd.DataFrame(
             {
@@ -132,18 +131,19 @@ class TestQuality:
             }
         )
 
-        def hashed(schema: dict) -> bitarray:
-            return _hash_rows(rows, SYNTH_SECRET, from_json_dict(schema))[0]
+        def hashed(settled: Encoding) -> bitarray:
+            return _hash_rows(rows, SYNTH_SECRET, settled)[0]
 
-        unfolded = expand_schema({"name": 1}, **HASH_SIZES)
-        assert unfolded["clkConfig"]["xor_folds"] == 0
-        longer = expand_schema({"name": 1}, **HASH_SIZES)
-        longer["clkConfig"]["l"] *= 2**xor_folds
+        unfolded = encoding({"name": 1}, **HASH_SIZES)
+        assert unfolded.xor_folds == 0
+        longer = dataclasses.replace(
+            unfolded, hash_length=unfolded.hash_length * 2**xor_folds
+        )
         whole = hashed(longer)
         for _ in range(xor_folds):
             middle = len(whole) // 2
             whole = whole[:middle] ^ whole[middle:]
-        folded = hashed(expand_schema({"name": 1}, **HASH_SIZES, xor_folds=xor_folds))
+        folded = hashed(encoding({"name": 1}, **HASH_SIZES, xor_folds=xor_folds))
         assert len(folded) == 1024
         assert folded == whole
         assert folded != hashed(unfolded)
@@ -156,10 +156,8 @@ class TestQuality:
         )
 
         def hashed(salt: str | None) -> list:
-            schema = from_json_dict(
-                expand_schema({"name": 1}, **HASH_SIZES, project_salt=salt)
-            )
-            return _hash_rows(rows, SYNTH_SECRET, schema)
+            settled = encoding({"name": 1}, **HASH_SIZES, project_salt=salt)
+            return _hash_rows(rows, SYNTH_SECRET, settled)
 
         plain, salted, other = hashed(None), hashed("one"), hashed("two")
         assert salted[0] == salted[1]
@@ -181,13 +179,13 @@ class TestQuality:
                 "zip": ["02101", "10001", "02101", ""],
             }
         )
-        schema = from_json_dict(expand_schema(fields, **HASH_SIZES))
+        settled = encoding(fields, **HASH_SIZES)
         salt = {"field": "zip", "length": 3}
-        salted = _hash_rows(rows, SYNTH_SECRET, schema, workers, 2, record_salt=salt)
-        plain = _hash_rows(rows, SYNTH_SECRET, schema)
+        salted = _hash_rows(rows, SYNTH_SECRET, settled, workers, 2, record_salt=salt)
+        plain = _hash_rows(rows, SYNTH_SECRET, settled)
 
         one_by_one = [
-            _hash_rows(rows.iloc[[i]], SYNTH_SECRET, schema, 1, record_salt=salt)[0]
+            _hash_rows(rows.iloc[[i]], SYNTH_SECRET, settled, 1, record_salt=salt)[0]
             for i in range(len(rows))
         ]
         assert salted == one_by_one, "Each hash is in its own row's place"
@@ -202,9 +200,9 @@ class TestQuality:
                 "zip": ["02101", "02199"],
             }
         )
-        cut = _hash_rows(names_alike, SYNTH_SECRET, schema, 1, record_salt=salt)
+        cut = _hash_rows(names_alike, SYNTH_SECRET, settled, 1, record_salt=salt)
         whole = _hash_rows(
-            names_alike, SYNTH_SECRET, schema, 1, record_salt={"field": "zip"}
+            names_alike, SYNTH_SECRET, settled, 1, record_salt={"field": "zip"}
         )
         shared_cut = (cut[0] & cut[1]).count()
         shared_whole = (whole[0] & whole[1]).count()
@@ -218,12 +216,10 @@ class TestQuality:
         )
 
         def hashed(salt: str | None) -> list:
-            schema = from_json_dict(
-                expand_schema(fields, **HASH_SIZES, project_salt=salt)
-            )
-            return _hash_rows(rows, SYNTH_SECRET, schema, record_salt={"field": "zip"})[
-                0
-            ]
+            settled = encoding(fields, **HASH_SIZES, project_salt=salt)
+            return _hash_rows(
+                rows, SYNTH_SECRET, settled, record_salt={"field": "zip"}
+            )[0]
 
         assert hashed("one") != hashed("two")
 
@@ -236,8 +232,8 @@ class TestQuality:
                 "name": [prepare("Mary Surname"), prepare("Ann Surname")],
             }
         )
-        schema = from_json_dict(expand_schema({"name": 1}, **HASH_SIZES))
-        first, second = _hash_rows(rows, SYNTH_SECRET, schema)
+        settled = encoding({"name": 1}, **HASH_SIZES)
+        first, second = _hash_rows(rows, SYNTH_SECRET, settled)
         assert first != second
 
     # =========================================================================

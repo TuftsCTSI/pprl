@@ -545,11 +545,6 @@ INTERRUPTED = Message(
     "pprl was stopped (Ctrl+C). Nothing it was writing was kept.",
     "Run it again when you are ready.",
 )
-UNSUPPORTED_PLATFORM = Message(
-    "pprl cannot run on this computer ({system} on {machine}). It runs on "
-    "Linux and Windows with x86-64 processors, and on macOS.",
-    "Run pprl on a supported computer. If you cannot, write to the coordinator.",
-)
 LIBRARY_WARNING = Message(
     "A library pprl uses gave a warning ({kind}, in {place}). The run went on, "
     "and the warning is in your log.",

@@ -13,18 +13,14 @@ generated histories are checked to be split between sites as their
 scenario says.
 """
 
-import io
 import shutil
 import signal
 from typing import TYPE_CHECKING, Never
 
-import anonlink
 import pandas as pd
 import pytest
 import yaml
 from bitarray import bitarray
-from clkhash import clk
-from clkhash.serialization import deserialize_bitarray, serialize_bitarray
 
 from pprl import _clean, _hash, _link, _pprl_file, _ui
 from pprl import _messages as msg
@@ -41,6 +37,7 @@ from pprl._io import (
 from pprl._link import _candidate_pairs, _comparing
 from pprl._metrics import count_true_pairs, precision_recall
 from pprl._rules import in_order
+from pprl._schema import hash_from_text, hash_text
 from pprl._shared import PERSON_KEY, STUDY_ID
 from pprl._workers import worker_pool
 from pprl.synth import synthesize
@@ -91,7 +88,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Sequence
     from pathlib import Path
 
-    from clkhash.schema import Schema
+    from pprl._schema import Encoding
 
 pytestmark = pytest.mark.reliability
 
@@ -298,7 +295,7 @@ class TestReliability:
         """The same records, hashed with the same secret, give the stored hashes.
 
         They match bit for bit. Hashing must not change with any library's
-        release (clkhash, bitarray, cryptography), so every site's hashes
+        release (bitarray, cryptography), so every site's hashes
         match whichever release each site installed. The records include
         names with accents and punctuation, and empty fields.
         """
@@ -441,18 +438,19 @@ class TestReliability:
     def test_parallel_linkage(
         self, pipeline: Callable[[str], tuple[Path, list[Path], pd.DataFrame]]
     ) -> None:
-        """Linkage split across processes finds the same pairs, in the same order."""
+        """Linkage in chunks and processes finds the same pairs, in the same order.
+
+        The pairs match those of one chunk in this process.
+        """
         _, hashes, _ = pipeline("typo_heavy")
         clks = [
-            [deserialize_bitarray(c) for c in members(h, "hashes")["hash"]]
-            for h in hashes
+            [hash_from_text(c) for c in members(h, "hashes")["hash"]] for h in hashes
         ]
-        expected = anonlink.candidate_generation.find_candidate_pairs(
-            clks, anonlink.similarities.dice_coefficient, 0.7
-        )
-        assert len(expected[0]) > 100, "The test needs many candidate pairs"
         sizes = [len(c) for c in clks]
-        for workers, chunk in ((1, 10**9), (1, 1_000), (2, 1_000)):
+        with _comparing(clks, 1) as compare:
+            expected = _candidate_pairs(compare, sizes, 0.7, chunk_comparisons=10**9)
+        assert len(expected[0]) > 100, "The test needs many candidate pairs"
+        for workers, chunk in ((1, 1_000), (2, 1_000)):
             with _comparing(clks, workers, min_comparisons=0) as compare:
                 found = _candidate_pairs(compare, sizes, 0.7, chunk_comparisons=chunk)
             case = f"{workers} worker(s), chunks of {chunk}"
@@ -463,10 +461,10 @@ class TestReliability:
     def test_parallel_hashing(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Hashing in chunks, in one process or several, gives clkhash's own hashes.
+        """Hashing in chunks, in one process or several, gives the same hashes.
 
-        The hashes match, in the same order, what clkhash gives from the same
-        rows written as CSV.
+        The hashes match, in the same order, those of one chunk in this
+        process, and those that pprl hash stores.
         """
         assert synthesize_patients(tmp_path, n=50) == 0
         hashed = {}
@@ -474,15 +472,15 @@ class TestReliability:
         def recorded(
             rows: pd.DataFrame,
             secret: str,
-            schema: Schema,
+            settled: Encoding,
             workers: int | None = None,
             chunk_rows: int = _hash.HASH_CHUNK_ROWS,
             *,
             record_salt: dict | None = None,
         ) -> list:
-            hashed.update(rows=rows, secret=secret, schema=schema)
+            hashed.update(rows=rows, secret=secret, settled=settled)
             return _hash_rows(
-                rows, secret, schema, workers, chunk_rows, record_salt=record_salt
+                rows, secret, settled, workers, chunk_rows, record_salt=record_salt
             )
 
         monkeypatch.setattr("pprl._hash._hash_rows", recorded)
@@ -496,18 +494,14 @@ class TestReliability:
             **call_kwargs(tmp_path),
         )
         assert rc == 0
-        rows, secret, schema = hashed["rows"], hashed["secret"], hashed["schema"]
-        # The index is the schema's first feature, which is unnamed and ignored.
-        csv_text = rows.to_csv(index=True, lineterminator="\n")
-        expected = clk.generate_clk_from_csv(
-            io.StringIO(csv_text), secret, schema, progress_bar=False, max_workers=1
-        )
+        rows, secret, settled = hashed["rows"], hashed["secret"], hashed["settled"]
+        expected = _hash_rows(rows, secret, settled, workers=1)
         assert len(expected) == 50
         for workers in (1, 2):
-            actual = _hash_rows(rows, secret, schema, workers=workers, chunk_rows=7)
+            actual = _hash_rows(rows, secret, settled, workers=workers, chunk_rows=7)
             assert actual == expected, f"{workers} worker(s)"
         stored = members(tmp_path / "site_a.hashes.pprl", "hashes")["hash"]
-        assert [deserialize_bitarray(c) for c in stored] == expected
+        assert [hash_from_text(c) for c in stored] == expected
 
     def test_workers_leave_ctrl_c(self) -> None:
         """Worker processes ignore Ctrl+C, so that only pprl reports it.
@@ -590,7 +584,7 @@ class TestReliability:
             rows = pd.DataFrame(
                 {
                     STUDY_ID: ["1", "2"],
-                    "hash": [serialize_bitarray(bitarray("1" * n)) for n in bits],
+                    "hash": [hash_text(bitarray("1" * n)) for n in bits],
                 }
             )
             _pprl_file.write(
@@ -1280,7 +1274,7 @@ def _hash_file(
         bits = bitarray(length)
         bits.setall(0)
         bits[first : last + 1] = 1
-        clks.append(serialize_bitarray(bits))
+        clks.append(hash_text(bits))
     hashes = pd.DataFrame(
         {"study_id": [str(i) for i in range(1, len(clks) + 1)], "hash": clks}
     )

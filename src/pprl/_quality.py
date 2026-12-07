@@ -233,7 +233,7 @@ def group_strengths(pairs: tuple, groups: list, sizes: list[int]) -> tuple:
     """Find each group's strength, which is the score of its weakest pair.
 
     A group's strength is the lowest score among the candidate ``pairs``
-    between its records. ``pairs`` is anonlink's (scores, datasets, records).
+    between its records. ``pairs`` are (scores, datasets, records).
     Return the strengths by group, and the pairs within groups as (scores,
     first dataset, second dataset).
     """
@@ -333,7 +333,7 @@ def summary(
 
     - ``linked``: for each group, the datasets it has records from (see
       ``datasets_in``).
-    - ``pairs``: anonlink's candidate pairs.
+    - ``pairs``: the candidate pairs, as (scores, datasets, records).
     - ``best``: for each (dataset, other dataset), the sampled records'
       indices, their best scores at the other dataset, and whether each is
       linked to a record there.

@@ -635,7 +635,7 @@ def _run_project_command(args: argparse.Namespace, marker: Marker, folder: Path)
             )
     if args.command == "sweep":
         with progress("sweep", SWEEP_STEPS):
-            from . import _sweep  # noqa: PLC0415 (loads pandas, clkhash, anonlink)
+            from . import _sweep  # noqa: PLC0415 (loads pandas)
 
             return run_command(_sweep.sweep, {"config_path": SWEEP_CONFIG})
     if args.command == "bundles":

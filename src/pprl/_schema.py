@@ -1,15 +1,17 @@
-"""Build the clkhash schema and prepare field values for Bloom filter hashing."""
+"""Prepare field values for Bloom filter hashing, and settle how each is hashed."""
 
 import base64
 import re
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from anyascii import anyascii
+from bitarray import bitarray
 
 from . import _messages as msg
 from . import _wording
 from ._dates import is_date
-from ._shared import RECORD_COLUMNS, is_number
+from ._shared import is_number
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -38,7 +40,7 @@ def prepare_text(value: object) -> str:
         4. Sort the words, and join them with single spaces
 
     After these steps, values that differ only in word order, punctuation,
-    or case become the same, and so do their hashes. clkhash itself adds a
+    or case become the same, and so do their hashes. Hashing itself adds a
     space at each end of the value.
 
     Examples
@@ -124,7 +126,7 @@ FORMATS = {
 #
 # Everything else is fixed here and is not a setting: the key derivation
 # (HKDF-SHA256, with a fixed label naming the protocol) and the encoding
-# (clkhash's BLAKE2 encoding, blakeHash). No log holds any of the settings.
+# (keyed BLAKE2b, see ``derived.clkhash``). No log holds any of the settings.
 # ---------------------------------------------------------------------------
 
 # The limits of `hash_length` and `fill_ratio`. A hash is stored as whole
@@ -134,15 +136,12 @@ HASH_LENGTH_MAX = 65_536
 FILL_RATIO_MAX = 4.0
 
 _FIELD_KEYS = frozenset({"weight", "type"})
-KDF = {
-    "type": "HKDF",
-    "hash": "SHA256",
-    # HKDF's info: a fixed label that ties the keys to this use. It is not a
-    # secret, and every project uses the same one; each project's own secret
-    # (and its project_salt, if any) makes its keys its own.
-    "info": base64.b64encode(b"pprl CLK v1").decode("ascii"),
-    "keySize": 64,
-}
+# HKDF's info: a fixed label that ties the keys to this use. It is not a
+# secret, and every project uses the same one; each project's own secret (and
+# its project_salt, if any) makes its keys its own.
+KDF_INFO = b"pprl CLK v1"
+# The length of each field's key, in bytes.
+KEY_SIZE = 64
 
 
 def field_types(fields: object) -> dict:
@@ -248,66 +247,73 @@ def record_salt_values(rows: pd.DataFrame, record_salt: dict) -> pd.Series:
     return rows[record_salt["field"]].str[: record_salt.get("length")]
 
 
-def expand_schema(
+@dataclass(frozen=True)
+class Encoding:
+    """How every record is hashed: the settings that pprl hash derives from a project.
+
+    ``fields`` are the fields hashed, in order, and ``bits`` the number of
+    bits each one sets (see ``field_bits``). Each hash is ``hash_length``
+    bits long, after ``xor_folds`` folds. ``salt`` is HKDF's salt, if any.
+    """
+
+    fields: tuple[str, ...]
+    bits: tuple[int, ...]
+    hash_length: int
+    xor_folds: int = 0
+    salt: bytes | None = None
+
+
+def encoding(
     fields: dict,
     *,
     hash_length: int,
     fill_ratio: float,
     xor_folds: int = 0,
     project_salt: str | None = None,
-) -> dict:
-    """Make the clkhash schema for ``fields`` and the project's hashing settings.
+) -> Encoding:
+    """Settle how records are hashed, from ``fields`` and the project's settings.
 
     ``fields`` and the settings must already be checked. Each field's bits
     come from ``hash_length`` and ``fill_ratio`` (see ``field_bits``).
 
-    clkhash hashes into ``hash_length`` × 2 ** xor_folds bits, then folds
-    them down to ``hash_length``. This way each field gets the same number of bits
-    however many folds there are. clkhash reads the key ``xor_folds``. The
-    ``xorFolds`` key from clkhash's own JSON schema passes validation but is
-    ignored.
+    Records are hashed into ``hash_length`` × 2 ** xor_folds bits, which are
+    then folded down to ``hash_length``. This way each field gets the same
+    number of bits however many folds there are.
 
-    ``project_salt``, if given, becomes HKDF's salt, stored in the schema as
-    base64.
+    ``project_salt``, if given, becomes HKDF's salt, as UTF-8.
 
     >>> sizes = {"hash_length": 512, "fill_ratio": 1.5}
-    >>> schema = expand_schema({"name": 1}, **sizes)
-    >>> schema["clkConfig"]["l"], len(schema["features"])  # 2 ignored + name
-    (512, 3)
-    >>> schema["features"][2]["hashing"]["strategy"]["bitsPerFeature"]
-    768
-    >>> folded = expand_schema({"name": 1}, **sizes, xor_folds=1)
-    >>> folded["clkConfig"]["xor_folds"]
-    1
-    >>> "salt" in schema["clkConfig"]["kdf"]
-    False
-    >>> salted = expand_schema({"name": 1}, **sizes, project_salt="a")
-    >>> salted["clkConfig"]["kdf"]["salt"]
-    'YQ=='
+    >>> settled = encoding({"name": 1, "dob": 2}, **sizes)
+    >>> settled.fields, settled.bits, settled.salt
+    (('name', 'dob'), (256, 512), None)
+    >>> encoding({"name": 1}, **sizes, project_salt="a").salt
+    b'a'
     """
-    kdf = KDF
-    if project_salt is not None:
-        salt = base64.b64encode(project_salt.encode("utf-8")).decode("ascii")
-        kdf = KDF | {"salt": salt}
-    features = [
-        {"identifier": "", "ignored": True},
-        *({"identifier": column, "ignored": True} for column in RECORD_COLUMNS),
-    ]
-    for name, bits in field_bits(fields, hash_length, fill_ratio).items():
-        features.append(
-            {
-                "identifier": name,
-                "format": {"type": "string", "encoding": "utf-8", "case": "upper"},
-                "hashing": {
-                    "comparison": {"type": "ngram", "n": 2},
-                    "strategy": {"bitsPerFeature": bits},
-                    "hash": {"type": "blakeHash"},
-                },
-                "missingValue": {"sentinel": ""},
-            }
-        )
-    return {
-        "version": 3,
-        "clkConfig": {"l": hash_length, "xor_folds": xor_folds, "kdf": kdf},
-        "features": features,
-    }
+    bits = field_bits(fields, hash_length, fill_ratio)
+    return Encoding(
+        fields=tuple(bits),
+        bits=tuple(bits.values()),
+        hash_length=hash_length,
+        xor_folds=xor_folds,
+        salt=None if project_salt is None else project_salt.encode("utf-8"),
+    )
+
+
+def hash_text(clk: bitarray) -> str:
+    """Write a hash as text: its bytes, in base64.
+
+    >>> hash_text(bitarray("1010101011111111"))
+    'qv8='
+    """
+    return base64.b64encode(clk.tobytes()).decode("ascii")
+
+
+def hash_from_text(text: str) -> bitarray:
+    """Read a hash that ``hash_text`` wrote.
+
+    >>> hash_from_text("qv8=")
+    bitarray('1010101011111111')
+    """
+    clk = bitarray()
+    clk.frombytes(base64.b64decode(text.encode("utf-8")))
+    return clk

@@ -754,7 +754,7 @@ class TestProgress:
         """
         moved = []
         monkeypatch.setattr(_hash, "advance", moved.append)
-        results = [(["a", "b"], None), (["c"], None)]
+        results = [["a", "b"], ["c"]]
         assert _hash._collected(results) == ["a", "b", "c"]
         assert moved == [2, 1]
 

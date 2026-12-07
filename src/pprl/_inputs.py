@@ -12,7 +12,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pandas as pd
-from clkhash.serialization import deserialize_bitarray
 
 from . import _locking, _pprl_file, _system, _wording
 from . import _messages as msg
@@ -32,6 +31,7 @@ from ._schema import (
     HASH_LENGTH_MIN,
     PREPARERS,
     field_types,
+    hash_from_text,
 )
 from ._shared import (
     STUDY_ID,
@@ -974,7 +974,7 @@ def _check_hashes(
         if record is None:
             continue
         try:
-            record.hashes = list(map(deserialize_bitarray, record.rows["hash"]))
+            record.hashes = list(map(hash_from_text, record.rows["hash"]))
         except ValueError:
             ctx.fail(Label.HASH_VALUES(n=i + 1), msg.HASHES_UNREADABLE(name=hashes[i]))
             found[i] = None
