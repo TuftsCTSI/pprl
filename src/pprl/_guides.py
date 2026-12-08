@@ -49,7 +49,7 @@ from ._destroy import RECEIPTS, REPORT, receipt_name
 from ._diagram import before, draw
 from ._diagram import steps as process_steps
 from ._io import display_name, for_writing, for_writing_together, read_text
-from ._merge import column_rules, merged_columns, table_columns
+from ._merge_rules import column_rules, merged_columns, table_columns
 from ._messages import Label
 from ._project import (
     BUNDLE_ROLES,

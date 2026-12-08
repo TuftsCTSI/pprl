@@ -65,7 +65,8 @@ from ._inputs import (
     new_secret,
 )
 from ._io import display_name, for_writing_together
-from ._merge import check_table, check_tables, table_columns
+from ._merge_checks import check_table, check_tables
+from ._merge_rules import table_columns
 from ._messages import Label
 from ._pprl_file import PprlFileError, file_name
 from ._rules import check_site_tables

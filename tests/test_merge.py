@@ -18,13 +18,12 @@ from pprl import _messages as msg
 from pprl._io import read_csv_frame, read_text
 from pprl._merge import (
     BY_SITES,
-    GROUP_COLUMN,
-    SITE_COLUMN,
     ColumnCounts,
     PartCounts,
     inconsistency,
     merge_table,
 )
+from pprl._merge_rules import GROUP_COLUMN, SITE_COLUMN
 from pprl._pprl_file import PprlFileError, file_name
 from pprl._shared import PERSON_KEY, STUDY_ID, Member
 from tests import merge_reference

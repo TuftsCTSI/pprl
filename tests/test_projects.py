@@ -23,7 +23,7 @@ from pprl._commands import COMMANDS as ROLE_COMMANDS
 from pprl._config import read_config
 from pprl._destroy import REPORT
 from pprl._io import read_csv_frame, read_text, write_text
-from pprl._merge import column_rules, merged_columns
+from pprl._merge_rules import column_rules, merged_columns
 from pprl._shared import PROJECT_FILE, RELEASE, Member
 from pprl._ui import logged_runs
 from pprl._wording import TIME_FORMAT
