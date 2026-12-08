@@ -13,6 +13,8 @@ from contextlib import redirect_stdout
 from typing import TYPE_CHECKING
 
 import pytest
+from packaging.requirements import Requirement
+from packaging.utils import canonicalize_name
 
 from pprl import cli
 from pprl._io import for_reading, read_text, write_text
@@ -799,15 +801,14 @@ def test_pins_match_the_lock() -> None:
         )
 
 
-# The computers that pprl installs on, each with the wheel platform tags that
-# serve it, as regular expressions.
+# The computers that pprl installs on: for each, the environment markers that
+# pick its pins, and its wheels' platform tag, as a regular expression.
 PLATFORMS = {
-    "Windows on x64": (r"win_amd64",),
-    "macOS on Apple silicon": (r"macosx_\d+_\d+_(arm64|universal2)",),
-    "Linux on x64 or ARM64": (
-        r"manylinux(2014|_\d+_\d+)_x86_64",
-        r"manylinux(2014|_\d+_\d+)_aarch64",
-    ),
+    "Windows on x64": ("win32", "AMD64", r"win_amd64"),
+    "macOS on Apple silicon": ("darwin", "arm64", r"macosx_\d+_\d+_(arm64|universal2)"),
+    "macOS on Intel": ("darwin", "x86_64", r"macosx_\d+_\d+_(x86_64|universal2)"),
+    "Linux on x64": ("linux", "x86_64", r"manylinux(2014|_\d+_\d+)_x86_64"),
+    "Linux on ARM64": ("linux", "aarch64", r"manylinux(2014|_\d+_\d+)_aarch64"),
 }
 
 
@@ -840,33 +841,35 @@ def _runs_here(wheel: str) -> bool:
 def test_platforms_have_wheels() -> None:
     """Every package pprl runs with has a wheel for each platform pprl supports.
 
-    A package with no wheel for a platform would be built from its source
-    there, which fails during install.
+    On each platform, each pin that its environment markers select must have
+    a wheel in uv.lock. A package with no wheel for a platform would be built
+    from its source there, which fails during installation.
     """
-    names = {
-        re.sub(r"[-_.]+", "-", re.split(r"[=<>!~ ;\[]", pin, maxsplit=1)[0]).lower()
-        for pin in pins.pinned()
-    }
     lock = tomllib.loads(read_text(pins.LOCK))
-    missing = []
-    for package in lock["package"]:
-        if package["name"] not in names:
-            continue
-        wheels = [w["url"].rsplit("/", 1)[1] for w in package.get("wheels", [])]
-        tags = {
+    tags = {
+        (package["name"], package["version"]): {
             tag
-            for wheel in wheels
+            for wheel in (w["url"].rsplit("/", 1)[1] for w in package.get("wheels", []))
             if _runs_here(wheel)
             for tag in wheel.removesuffix(".whl").split("-")[-1].split(".")
         }
-        if "any" in tags:
-            continue
-        missing += [
-            f"{package['name']} {package['version']}: {platform} ({pattern})"
-            for platform, patterns in PLATFORMS.items()
-            for pattern in patterns
-            if not any(re.fullmatch(pattern, tag) for tag in tags)
-        ]
+        for package in lock["package"]
+    }
+    missing = []
+    for platform, (system, machine, pattern) in PLATFORMS.items():
+        environment = {
+            "sys_platform": system,
+            "platform_machine": machine,
+            "platform_python_implementation": "CPython",
+            "implementation_name": "cpython",
+        }
+        for pin in map(Requirement, pins.pinned()):
+            if pin.marker is not None and not pin.marker.evaluate(environment):
+                continue
+            version = next(iter(pin.specifier)).version
+            found = tags[canonicalize_name(pin.name), version]
+            if "any" not in found and not any(re.fullmatch(pattern, t) for t in found):
+                missing.append(f"{pin.name} {version} on {platform}")
     assert not missing, "No wheel for:\n" + "\n".join(missing)
 
 
