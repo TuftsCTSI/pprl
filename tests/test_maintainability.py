@@ -8,6 +8,7 @@ import re
 import shlex
 import shutil
 import sys
+import tomllib
 from contextlib import redirect_stdout
 from typing import TYPE_CHECKING
 
@@ -796,6 +797,77 @@ def test_pins_match_the_lock() -> None:
         assert name in names, (
             f"{requirement} is in [tool.pprl] requires, but not pinned"
         )
+
+
+# The computers that pprl installs on, each with the wheel platform tags that
+# serve it, as regular expressions.
+PLATFORMS = {
+    "Windows on x64": (r"win_amd64",),
+    "macOS on Apple silicon": (r"macosx_\d+_\d+_(arm64|universal2)",),
+    "Linux on x64 or ARM64": (
+        r"manylinux(2014|_\d+_\d+)_x86_64",
+        r"manylinux(2014|_\d+_\d+)_aarch64",
+    ),
+}
+
+
+def _runs_here(wheel: str) -> bool:
+    """Say whether a wheel, by its file name, runs on this Python, not free-threaded.
+
+    >>> _runs_here("numpy-2.5.4-cp314-cp314-win_amd64.whl")
+    True
+    >>> _runs_here("numpy-2.5.4-cp314-cp314t-win_amd64.whl")
+    False
+    >>> _runs_here("cryptography-50.0.2-cp311-abi3-win_amd64.whl")
+    True
+    """
+    python, abi, _ = wheel.removesuffix(".whl").split("-")[-3:]
+    minor = sys.version_info.minor
+    abis = abi.split(".")
+    for tag in python.split("."):
+        if tag in ("py3", f"py3{minor}") and abis == ["none"]:
+            return True
+        if not tag.startswith("cp3"):
+            continue
+        built_for = int(tag.removeprefix("cp3"))
+        if built_for == minor and f"cp3{minor}" in abis:
+            return True
+        if built_for <= minor and "abi3" in abis:
+            return True
+    return False
+
+
+def test_platforms_have_wheels() -> None:
+    """Every package pprl runs with has a wheel for each platform pprl supports.
+
+    A package with no wheel for a platform would be built from its source
+    there, which fails during install.
+    """
+    names = {
+        re.sub(r"[-_.]+", "-", re.split(r"[=<>!~ ;\[]", pin, maxsplit=1)[0]).lower()
+        for pin in pins.pinned()
+    }
+    lock = tomllib.loads(read_text(pins.LOCK))
+    missing = []
+    for package in lock["package"]:
+        if package["name"] not in names:
+            continue
+        wheels = [w["url"].rsplit("/", 1)[1] for w in package.get("wheels", [])]
+        tags = {
+            tag
+            for wheel in wheels
+            if _runs_here(wheel)
+            for tag in wheel.removesuffix(".whl").split("-")[-1].split(".")
+        }
+        if "any" in tags:
+            continue
+        missing += [
+            f"{package['name']} {package['version']}: {platform} ({pattern})"
+            for platform, patterns in PLATFORMS.items()
+            for pattern in patterns
+            if not any(re.fullmatch(pattern, tag) for tag in tags)
+        ]
+    assert not missing, "No wheel for:\n" + "\n".join(missing)
 
 
 @pytest.mark.skipif(shutil.which("uv") is None, reason="needs uv")
