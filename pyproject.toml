@@ -128,6 +128,7 @@ norecursedirs = [".*", "build", "dist", "*.egg", "venv", "benchmarks"]
 [dependency-groups]
 dev = [
     "codespell>=2.4.3",
+    "hypothesis>=6.170.33",
     "jellyfish>=1.2.1",
     "psutil>=7.2.2",
     "pytest>=8.4.2",

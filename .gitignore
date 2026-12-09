@@ -13,3 +13,6 @@ tests/tmp/
 
 # Ignore MacOS specific files
 .DS_Store
+
+# Hypothesis examples
+.hypothesis/
