@@ -902,8 +902,9 @@ def read_strings_csv(
     """Read a CSV file that pprl wrote, as a DataFrame of strings.
 
     Each value is kept exactly as written; an empty value is "", never NaN.
-    ``header`` and ``names`` are passed to pandas.read_csv. With
-    ``chunksize``, the rows are read that many at a time, as DataFrames.
+    No line is skipped as blank, since in a file of one column a line of
+    spaces is a value. ``header`` and ``names`` are passed to pandas.read_csv.
+    With ``chunksize``, the rows are read that many at a time, as DataFrames.
     """
     import pandas as pd  # noqa: PLC0415 (slow to load)
 
@@ -911,6 +912,7 @@ def read_strings_csv(
         source,
         dtype=str,
         keep_default_na=False,
+        skip_blank_lines=False,
         header=header,
         names=names,
         chunksize=chunksize,
