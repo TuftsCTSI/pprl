@@ -1,0 +1,275 @@
+individuals:
+- source_value: hiv_dx_2024_active_2023
+  id: 141
+  description: "91-year-old male; routine exam in May 2023; HIV diagnosed Feb 2024"
+  expected:
+    ID_01:
+      '2023': absent
+      '2024': 1
+      '2025': 1
+    ID_02:
+      '2023': absent
+      '2024': 1
+      '2025': absent
+    ID_03:
+      '2023': absent
+      '2024': 1
+      '2025': 1
+    ID_04:
+      '2023': absent
+      '2024': 1
+      '2025': absent
+  location_id: boston
+  gender_concept_id: MALE
+  year_of_birth: 1932
+  month_of_birth: 1
+  day_of_birth: 3
+  race_concept_id: white
+  ethnicity_concept_id: hispanic
+  condition:
+  - concept_id: hiv_infection
+    source_concept_id: hiv_b20_icd10cm
+    start_date: "2024-02-20"
+  observation:
+  - concept_id: routine_exam
+    date: "2023-05-09"
+
+- source_value: hiv_esp_only
+  id: 142
+  description: "4-year-old female with HIV diagnosed Jun 2023, coded only as ICD-10 B20 with no standard concept"
+  expected:
+    ID_01:
+      '2023': 1
+    ID_02:
+      '2023': 1
+    ID_03:
+      '2023': absent
+    ID_04:
+      '2023': absent
+  location_id: boston
+  gender_concept_id: FEMALE
+  year_of_birth: 2019
+  month_of_birth: 1
+  day_of_birth: 28
+  race_concept_id: black
+  ethnicity_concept_id: not_hispanic
+  condition:
+  - concept_id: no_matching_concept
+    source_concept_id: hiv_b20_icd10
+    start_date: "2023-06-05"
+
+- source_value: hiv_vsac_only
+  id: 143
+  description: "24-year-old male with HIV diagnosed Aug 2023, coded with a standard concept and no source concept"
+  expected:
+    ID_01:
+      '2023': absent
+    ID_02:
+      '2023': absent
+    ID_03:
+      '2023': 1
+    ID_04:
+      '2023': 1
+  location_id: boston
+  gender_concept_id: MALE
+  year_of_birth: 1999
+  month_of_birth: 6
+  day_of_birth: 17
+  race_concept_id: pacific_islander
+  ethnicity_concept_id: hispanic
+  condition:
+  - concept_id: hiv_infection
+    source_concept_id: no_matching_concept
+    start_date: "2023-08-22"
+
+- source_value: hiv_two_diagnoses
+  id: 144
+  description: "63-year-old female with HIV diagnosed Jan 2023 and again Oct 2024"
+  expected:
+    ID_01:
+      '2023': 1
+      '2024': 1
+    ID_02:
+      '2023': 1
+      '2024': absent
+    ID_03:
+      '2023': 1
+      '2024': 1
+    ID_04:
+      '2023': 1
+      '2024': absent
+  location_id: boston
+  gender_concept_id: FEMALE
+  year_of_birth: 1960
+  month_of_birth: 1
+  day_of_birth: 9
+  race_concept_id: asian
+  ethnicity_concept_id: not_hispanic
+  condition:
+  - concept_id: hiv_infection
+    source_concept_id: hiv_b20_icd10cm
+    start_date: "2023-01-17"
+  - concept_id: hiv_infection
+    source_concept_id: hiv_b20_icd10cm
+    start_date: "2024-10-03"
+
+- source_value: hiv_never_active
+  id: 145
+  description: "48-year-old male with HIV diagnosed Apr 2023; every visit recorded without valid visit type"
+  expected:
+    ID_01:
+      '2023': absent
+      '2024': absent
+      '2025': absent
+    ID_02:
+      '2023': absent
+      '2024': absent
+      '2025': absent
+    ID_03:
+      '2023': absent
+      '2024': absent
+      '2025': absent
+    ID_04:
+      '2023': absent
+      '2024': absent
+      '2025': absent
+  location_id: boston
+  gender_concept_id: MALE
+  year_of_birth: 1975
+  month_of_birth: 3
+  day_of_birth: 30
+  race_concept_id: no_matching_concept
+  ethnicity_concept_id: hispanic
+  condition:
+  - concept_id: hiv_infection
+    source_concept_id: hiv_b20_icd10cm
+    start_date: "2023-04-11"
+    visit: {concept_id: no_matching_concept}
+  observation:
+  - concept_id: routine_exam
+    date: "2024-04-16"
+    visit: {concept_id: no_matching_concept}
+
+- source_value: hiv_dx_before_active
+  id: 146
+  description: "15-year-old male with HIV diagnosed Sep 2023 at a visit without valid visit type; routine exam in Mar 2024"
+  expected:
+    ID_01:
+      '2023': absent
+      '2024': 1
+    ID_02:
+      '2023': absent
+      '2024': absent
+    ID_03:
+      '2023': absent
+      '2024': 1
+    ID_04:
+      '2023': absent
+      '2024': absent
+  location_id: boston
+  gender_concept_id: MALE
+  year_of_birth: 2008
+  month_of_birth: 1
+  day_of_birth: 21
+  race_concept_id: black
+  ethnicity_concept_id: hispanic
+  condition:
+  - concept_id: hiv_infection
+    source_concept_id: hiv_b20_icd10cm
+    start_date: "2023-09-12"
+    visit: {concept_id: no_matching_concept}
+  observation:
+  - concept_id: routine_exam
+    date: "2024-03-05"
+
+- source_value: vl_199
+  id: 147
+  description: "33-year-old female with HIV diagnosed Jan 2023; 199 copies/mL in Jun 2023"
+  expected:
+    ID_05:
+      '2023': 1
+  location_id: boston
+  gender_concept_id: FEMALE
+  year_of_birth: 1990
+  month_of_birth: 5
+  day_of_birth: 2
+  race_concept_id: white
+  ethnicity_concept_id: hispanic
+  condition:
+  - concept_id: hiv_infection
+    source_concept_id: hiv_b20_icd10cm
+    start_date: "2023-01-10"
+  measurement:
+  - concept_id: hiv_viral_load
+    date: "2023-06-15"
+    value_as_number: 199
+    unit_source_value: "copies/mL"
+
+- source_value: vl_200
+  id: 148
+  description: "91-year-old male with HIV diagnosed Jan 2023; 200 copies/mL in Jun 2023"
+  expected:
+    ID_05:
+      '2023': 0
+  location_id: boston
+  gender_concept_id: MALE
+  year_of_birth: 1931
+  month_of_birth: 8
+  day_of_birth: 19
+  race_concept_id: black
+  ethnicity_concept_id: no_matching_concept
+  condition:
+  - concept_id: hiv_infection
+    source_concept_id: hiv_b20_icd10cm
+    start_date: "2023-01-10"
+  measurement:
+  - concept_id: hiv_viral_load
+    date: "2023-06-15"
+    value_as_number: 200
+    unit_source_value: "copies/mL"
+
+- source_value: vl_log_2_0
+  id: 149
+  description: "6-year-old female with HIV diagnosed Jan 2023; 2.0 log copies/mL (100 copies/mL) in Jun 2023"
+  expected:
+    ID_05:
+      '2023': 1
+  location_id: boston
+  gender_concept_id: FEMALE
+  year_of_birth: 2017
+  month_of_birth: 3
+  day_of_birth: 11
+  race_concept_id: asian
+  ethnicity_concept_id: hispanic
+  condition:
+  - concept_id: hiv_infection
+    source_concept_id: hiv_b20_icd10cm
+    start_date: "2023-01-10"
+  measurement:
+  - concept_id: hiv_viral_load
+    date: "2023-06-15"
+    value_as_number: 2.0
+    unit_source_value: "log copies/mL"
+
+- source_value: vl_log_2_5
+  id: 150
+  description: "50-year-old male with HIV diagnosed Jan 2023; 2.5 log copies/mL (about 316 copies/mL) in Jun 2023"
+  expected:
+    ID_05:
+      '2023': 0
+  location_id: boston
+  gender_concept_id: MALE
+  year_of_birth: 1972
+  month_of_birth: 11
+  day_of_birth: 30
+  race_concept_id: native_american
+  ethnicity_concept_id: not_hispanic
+  condition:
+  - concept_id: hiv_infection
+    source_concept_id: hiv_b20_icd10cm
+    start_date: "2023-01-10"
+  measurement:
+  - concept_id: hiv_viral_load
+    date: "2023-06-15"
+    value_as_number: 2.5
+    unit_source_value: "log copies/mL"

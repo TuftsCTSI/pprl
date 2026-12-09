@@ -181,3 +181,35 @@ individuals:
   - concept_id: routine_exam
     date: "2020-06-01"
     visit: {concept_id: no_matching_concept}
+
+- source_value: hiv_dx_2023
+  id: 140
+  description: "38-year-old female with HIV diagnosed Mar 2023"
+  expected:
+    ID_01:
+      '2023': 1
+      '2024': 1
+      '2025': 1
+    ID_02:
+      '2023': 1
+      '2024': absent
+      '2025': absent
+    ID_03:
+      '2023': 1
+      '2024': 1
+      '2025': 1
+    ID_04:
+      '2023': 1
+      '2024': absent
+      '2025': absent
+  location_id: boston
+  gender_concept_id: FEMALE
+  year_of_birth: 1985
+  month_of_birth: 2
+  day_of_birth: 12
+  race_concept_id: native_american
+  ethnicity_concept_id: no_matching_concept
+  condition:
+  - concept_id: hiv_infection
+    source_concept_id: hiv_b20_icd10cm
+    start_date: "2023-03-14"

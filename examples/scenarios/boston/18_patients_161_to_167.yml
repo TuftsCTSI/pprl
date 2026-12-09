@@ -1,0 +1,201 @@
+individuals:
+- source_value: ret_enc_89_days
+  id: 161
+  description: "2-year-old female with HIV diagnosed Nov 2022; outpatient visits Feb 1 and May 1, 2023"
+  expected:
+    ID_06:
+      '2023': 0
+  location_id: boston
+  gender_concept_id: FEMALE
+  year_of_birth: 2020
+  month_of_birth: 4
+  day_of_birth: 2
+  race_concept_id: pacific_islander
+  ethnicity_concept_id: not_hispanic
+  condition:
+  - concept_id: hiv_infection
+    source_concept_id: hiv_b20_icd10cm
+    start_date: "2022-11-08"
+  measurement:
+  - concept_id: bmi
+    date: "2023-02-01"
+    value_as_number: 27.5
+  observation:
+  - concept_id: routine_exam
+    date: "2023-02-01"
+  - concept_id: routine_exam
+    date: "2023-05-01"
+
+- source_value: ret_enc_then_vl_90_days
+  id: 162
+  description: "93-year-old male with HIV diagnosed Nov 2022; outpatient visit Feb 1, 2023; viral load at emergency room visit May 2, 2023"
+  expected:
+    ID_06:
+      '2023': 1
+  location_id: boston
+  gender_concept_id: MALE
+  year_of_birth: 1929
+  month_of_birth: 12
+  day_of_birth: 25
+  race_concept_id: no_matching_concept
+  ethnicity_concept_id: not_hispanic
+  condition:
+  - concept_id: hiv_infection
+    source_concept_id: hiv_b20_icd10cm
+    start_date: "2022-11-08"
+  measurement:
+  - concept_id: bmi
+    date: "2023-02-01"
+    value_as_number: 27.5
+  - concept_id: hiv_viral_load
+    date: "2023-05-02"
+    value_as_number: 50
+    unit_source_value: "copies/mL"
+    visit: {concept_id: emergency_room}
+  observation:
+  - concept_id: routine_exam
+    date: "2023-02-01"
+
+- source_value: ret_vl_then_enc_90_days
+  id: 163
+  description: "39-year-old female with HIV diagnosed Nov 2022; viral load at emergency room visit Feb 1, 2023; outpatient visit May 2, 2023"
+  expected:
+    ID_06:
+      '2023': 1
+  location_id: boston
+  gender_concept_id: FEMALE
+  year_of_birth: 1983
+  month_of_birth: 8
+  day_of_birth: 7
+  race_concept_id: white
+  ethnicity_concept_id: no_matching_concept
+  condition:
+  - concept_id: hiv_infection
+    source_concept_id: hiv_b20_icd10cm
+    start_date: "2022-11-08"
+  measurement:
+  - concept_id: bmi
+    date: "2023-05-02"
+    value_as_number: 27.5
+  - concept_id: hiv_viral_load
+    date: "2023-02-01"
+    value_as_number: 50
+    unit_source_value: "copies/mL"
+    visit: {concept_id: emergency_room}
+  observation:
+  - concept_id: routine_exam
+    date: "2023-05-02"
+
+- source_value: ret_enc_then_vl_89_days
+  id: 164
+  description: "17-year-old male with HIV diagnosed Nov 2022; outpatient visit Feb 1, 2023; viral load at emergency room visit May 1, 2023"
+  expected:
+    ID_06:
+      '2023': 0
+  location_id: boston
+  gender_concept_id: MALE
+  year_of_birth: 2005
+  month_of_birth: 10
+  day_of_birth: 19
+  race_concept_id: black
+  ethnicity_concept_id: hispanic
+  condition:
+  - concept_id: hiv_infection
+    source_concept_id: hiv_b20_icd10cm
+    start_date: "2022-11-08"
+  measurement:
+  - concept_id: bmi
+    date: "2023-02-01"
+    value_as_number: 27.5
+  - concept_id: hiv_viral_load
+    date: "2023-05-01"
+    value_as_number: 50
+    unit_source_value: "copies/mL"
+    visit: {concept_id: emergency_room}
+  observation:
+  - concept_id: routine_exam
+    date: "2023-02-01"
+
+- source_value: ret_inpatient_and_concept_0
+  id: 165
+  description: "73-year-old female with HIV diagnosed Nov 2022; inpatient visit Feb 1, 2023; visit without valid visit type May 2, 2023"
+  expected:
+    ID_06:
+      '2023': 1
+  location_id: boston
+  gender_concept_id: FEMALE
+  year_of_birth: 1949
+  month_of_birth: 5
+  day_of_birth: 30
+  race_concept_id: native_american
+  ethnicity_concept_id: hispanic
+  condition:
+  - concept_id: hiv_infection
+    source_concept_id: hiv_b20_icd10cm
+    start_date: "2022-11-08"
+  measurement:
+  - concept_id: bmi
+    date: "2023-02-01"
+    value_as_number: 27.5
+    visit: {concept_id: inpatient}
+  observation:
+  - concept_id: routine_exam
+    date: "2023-02-01"
+    visit: {concept_id: inpatient}
+  - concept_id: routine_exam
+    date: "2023-05-02"
+    visit: {concept_id: no_matching_concept}
+
+- source_value: ret_dx_aug28
+  id: 166
+  description: "52-year-old male with HIV diagnosed Aug 28, 2023; outpatient visits Feb 1 and Sep 15, 2023"
+  expected:
+    ID_06:
+      '2023': 1
+  location_id: boston
+  gender_concept_id: MALE
+  year_of_birth: 1970
+  month_of_birth: 2
+  day_of_birth: 11
+  race_concept_id: pacific_islander
+  ethnicity_concept_id: no_matching_concept
+  condition:
+  - concept_id: hiv_infection
+    source_concept_id: hiv_b20_icd10cm
+    start_date: "2023-08-28"
+  measurement:
+  - concept_id: bmi
+    date: "2023-02-01"
+    value_as_number: 27.5
+  observation:
+  - concept_id: routine_exam
+    date: "2023-02-01"
+  - concept_id: routine_exam
+    date: "2023-09-15"
+
+- source_value: ret_dx_aug29
+  id: 167
+  description: "8-year-old female with HIV diagnosed Aug 29, 2023; outpatient visits Feb 1 and Sep 15, 2023"
+  expected:
+    ID_06:
+      '2023': absent
+  location_id: boston
+  gender_concept_id: FEMALE
+  year_of_birth: 2014
+  month_of_birth: 7
+  day_of_birth: 22
+  race_concept_id: asian
+  ethnicity_concept_id: not_hispanic
+  condition:
+  - concept_id: hiv_infection
+    source_concept_id: hiv_b20_icd10cm
+    start_date: "2023-08-29"
+  measurement:
+  - concept_id: bmi
+    date: "2023-02-01"
+    value_as_number: 27.5
+  observation:
+  - concept_id: routine_exam
+    date: "2023-02-01"
+  - concept_id: routine_exam
+    date: "2023-09-15"
