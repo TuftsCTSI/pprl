@@ -54,6 +54,7 @@ MODULE_CONCEPTS = {
     # Visits
     "outpatient": 9202,
     "inpatient": 9201,
+    "emergency_room": 9203,
     # Conditions
     "hypertension": 320128,
     "type_2_diabetes": 201826,
@@ -72,6 +73,10 @@ MODULE_CONCEPTS = {
     "frailty_dx": 438567,
     "esrd": 193782,
     "pregnancy": 4299535,
+    "hiv_infection": 439727,
+    # Condition sources
+    "hiv_b20_icd10cm": 35205776,
+    "hiv_b20_icd10": 45571458,
     # Measurements
     "systolic_bp": 3004249,
     "diastolic_bp": 3012888,
@@ -80,6 +85,7 @@ MODULE_CONCEPTS = {
     "bmi_percentile": 40490382,
     "fobt": 3027299,
     "sdna_fit": 46236059,
+    "hiv_viral_load": 3031527,
     "percent": 8554,
     # Procedures
     "mammography": 3016169,
@@ -308,6 +314,42 @@ def pregnancy(rng: random.Random, day: date) -> list:
     ]
 
 
+HIV_CODINGS = [("hiv_infection", "hiv_b20_icd10cm")] * 8 + [
+    ("hiv_infection", None),
+    (0, "hiv_b20_icd10"),
+]
+
+
+def hiv_diagnosis(rng: random.Random, day: date) -> list:
+    """Draw an HIV diagnosis from ``HIV_CODINGS``."""
+    concept, source = draw_choice(rng, HIV_CODINGS)
+    row = {"concept_id": concept, "start_date": day}
+    if source is not None:
+        row["source_concept_id"] = source
+    return [("condition", row)]
+
+
+VIRAL_LOAD_UNITS = ["copies/mL"] * 7 + ["log copies/mL", "cp/mL", "IU/mL"]
+
+
+def hiv_viral_load(rng: random.Random, day: date) -> list:
+    """Draw an HIV viral load from 10 to 1,000,000 copies/mL, even in log scale.
+
+    The log is drawn in tenths from 1.0 to 6.0. In "log copies/mL", the value
+    is the log itself.
+    """
+    log_copies = draw_tenths(rng, 1.0, 6.0)
+    unit = draw_choice(rng, VIRAL_LOAD_UNITS)
+    value = log_copies if unit == "log copies/mL" else round(10**log_copies)
+    row = {
+        "concept_id": "hiv_viral_load",
+        "date": day,
+        "value_as_number": value,
+        "unit_source_value": unit,
+    }
+    return [("measurement", row)]
+
+
 MMR = vaccine("mmr_vaccine")
 COVID_VACCINE = vaccine("covid_pfizer")
 BMI = measurement("bmi", 12.0, 60.0, tenths=True, no_value=0.05)
@@ -400,6 +442,8 @@ EVENT_KINDS = {
     "esrd": diagnosis("esrd"),
     "kidney_transplant": procedure("kidney_transplant_proc"),
     "pregnancy": pregnancy,
+    "hiv_diagnosis": hiv_diagnosis,
+    "hiv_viral_load": hiv_viral_load,
     "routine_exam": ROUTINE_EXAM,
 }
 
@@ -645,16 +689,16 @@ def covid_vaccine(h: History) -> None:
         h.add(COVID_VACCINE, day)
 
 
-# Outpatient 8 times in 10; inpatient once, and without a valid type once.
-VISIT_TYPES = ["outpatient"] * 8 + ["inpatient", NO_VISIT_TYPE]
+VISIT_TYPES = ["outpatient"] * 7 + ["emergency_room", "inpatient", NO_VISIT_TYPE]
 
 
 def routine_exam(h: History) -> None:
     """Draw 0-3 routine exams a year, from 4 years before the window.
 
-    This is the only module that adds visit columns. Each exam is its own
-    visit: outpatient, inpatient, or without a valid visit type. It takes
-    place at one of the scenario's care sites, or at none.
+    This is the only module that adds visit columns, so two modules never
+    give one date different visit types. Each exam is its own visit:
+    outpatient, emergency room, inpatient, or without a valid visit type. It
+    takes place at one of the scenario's care sites, or at none.
     """
     for day in h.days_each_year(0, 3, lookback_years=4):
         visit = {"concept_id": draw_choice(h.rng, VISIT_TYPES)}
@@ -662,6 +706,17 @@ def routine_exam(h: History) -> None:
         if care_site is not None:
             visit["care_site_id"] = care_site
         h.add(ROUTINE_EXAM, day, visit)
+
+
+def hiv(h: History) -> None:
+    """Draw an HIV diagnosis, and 0-3 viral loads a year after it.
+
+    The diagnosis falls up to 10 years before the window, at any age.
+    """
+    diagnosed = h.once(hiv_diagnosis, lookback_years=10)
+    for day in h.days_each_year(0, 3, lookback_years=10):
+        if diagnosed is not None and day > diagnosed:
+            h.add(hiv_viral_load, day)
 
 
 def scatter(h: History) -> None:
@@ -751,6 +806,8 @@ MODULES = {
         min_age=15,
         max_age=45,
     ),
+    # Concepts drawn together, in one event group or one after another
+    "hiv": hiv,
     # No rules
     "scatter": scatter,
 }
