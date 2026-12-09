@@ -313,9 +313,19 @@ def hash_text(clk: bitarray) -> str:
 def hash_from_text(text: str) -> bitarray:
     """Read a hash that ``hash_text`` wrote.
 
+    Raise ValueError for any other text, even text that base64 would decode,
+    such as a hash with a space or a line break in it.
+
     >>> hash_from_text("qv8=")
     bitarray('1010101011111111')
+    >>> hash_from_text("qv8= ")
+    Traceback (most recent call last):
+    ...
+    ValueError: not a hash as pprl hash writes one
     """
     clk = bitarray()
     clk.frombytes(base64.b64decode(text.encode("utf-8")))
+    if hash_text(clk) != text:
+        reason = "not a hash as pprl hash writes one"
+        raise ValueError(reason)
     return clk
