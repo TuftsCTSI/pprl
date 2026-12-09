@@ -10,8 +10,8 @@ individuals:
   year_of_birth: 1980
   month_of_birth: 1
   day_of_birth: 15
-  race_concept_id: asian
-  ethnicity_concept_id: 0
+  race_concept_id: no_matching_concept
+  ethnicity_concept_id: not_hispanic
   measurement:
   - concept_id: bmi
     date: "2023-08-01"
@@ -89,7 +89,7 @@ individuals:
   month_of_birth: 1
   day_of_birth: 15
   race_concept_id: white
-  ethnicity_concept_id: 0
+  ethnicity_concept_id: no_matching_concept
   measurement:
   - concept_id: bmi
     date: "2023-08-01"
@@ -125,7 +125,7 @@ individuals:
   month_of_birth: 1
   day_of_birth: 15
   race_concept_id: white
-  ethnicity_concept_id: 0
+  ethnicity_concept_id: no_matching_concept
   measurement:
   - concept_id: bmi_percentile
     date: "2023-08-01"
@@ -143,7 +143,7 @@ individuals:
   month_of_birth: 1
   day_of_birth: 15
   race_concept_id: black
-  ethnicity_concept_id: 0
+  ethnicity_concept_id: no_matching_concept
   measurement:
   - concept_id: bmi_percentile
     date: "2023-05-01"
@@ -163,8 +163,8 @@ individuals:
   year_of_birth: 2010
   month_of_birth: 1
   day_of_birth: 15
-  race_concept_id: asian
-  ethnicity_concept_id: not_hispanic
+  race_concept_id: no_matching_concept
+  ethnicity_concept_id: no_matching_concept
   measurement:
   - concept_id: bmi_percentile
     date: "2023-05-01"

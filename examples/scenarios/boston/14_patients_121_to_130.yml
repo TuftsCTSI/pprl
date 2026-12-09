@@ -33,8 +33,8 @@ individuals:
   year_of_birth: 1968
   month_of_birth: 7
   day_of_birth: 22
-  race_concept_id: black
-  ethnicity_concept_id: 0
+  race_concept_id: no_matching_concept
+  ethnicity_concept_id: not_hispanic
   measurement:
   - concept_id: fobt
     date: "2023-05-15"
@@ -57,8 +57,8 @@ individuals:
   year_of_birth: 2022
   month_of_birth: 1
   day_of_birth: 15
-  race_concept_id: asian
-  ethnicity_concept_id: not_hispanic
+  race_concept_id: no_matching_concept
+  ethnicity_concept_id: no_matching_concept
   observation:
   - concept_id: routine_exam
     date: "2023-07-15"
@@ -79,7 +79,7 @@ individuals:
   month_of_birth: 1
   day_of_birth: 15
   race_concept_id: black
-  ethnicity_concept_id: 0
+  ethnicity_concept_id: no_matching_concept
   observation:
   - concept_id: routine_exam
     date: "2023-06-01"
@@ -103,7 +103,7 @@ individuals:
   month_of_birth: 3
   day_of_birth: 1
   race_concept_id: white
-  ethnicity_concept_id: 0
+  ethnicity_concept_id: no_matching_concept
   observation:
   - concept_id: routine_exam
     date: "2023-06-01"
@@ -141,7 +141,7 @@ individuals:
   month_of_birth: 4
   day_of_birth: 12
   race_concept_id: black
-  ethnicity_concept_id: 0
+  ethnicity_concept_id: no_matching_concept
   observation:
   - concept_id: housing_stability
     date: "2023-07-01"
@@ -158,7 +158,7 @@ individuals:
   year_of_birth: 1980
   month_of_birth: 1
   day_of_birth: 1
-  race_concept_id: white
+  race_concept_id: native_american
   ethnicity_concept_id: hispanic
   observation:
   - concept_id: routine_exam
@@ -176,11 +176,11 @@ individuals:
   month_of_birth: 2
   day_of_birth: 15
   race_concept_id: black
-  ethnicity_concept_id: 0
+  ethnicity_concept_id: no_matching_concept
   observation:
   - concept_id: routine_exam
     date: "2022-06-01"
-    visit: {concept_id: zero_visit}
+    visit: {concept_id: no_matching_concept}
 
 - source_value: ptype03_1yr_lookback
   id: 130

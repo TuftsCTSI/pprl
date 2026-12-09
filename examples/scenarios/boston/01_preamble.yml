@@ -16,12 +16,14 @@ concept:
   - {id: 8527, name: white}
   - {id: 8516, name: black}
   - {id: 8515, name: asian}
+  - {id: 8657, name: native_american}
+  - {id: 8557, name: pacific_islander}
   - {id: 38003563, name: hispanic}
   - {id: 38003564, name: not_hispanic}
-  # Unknown ethnicity is written as 0 (no matching concept)
   # Visits
   - {id: 9202, name: outpatient}
   - {id: 9201, name: inpatient}
+  - {id: 9203, name: emergency_room}
   # Conditions
   - {id: 320128, name: hypertension}
   - {id: 201826, name: type_2_diabetes}
@@ -90,14 +92,19 @@ concept:
   - {id: 193782, name: esrd}
   - {id: 4322471, name: kidney_transplant_proc}
   - {id: 4299535, name: pregnancy}
+  # HIV
+  - {id: 439727, name: hiv_infection}
+  - {id: 35205776, name: hiv_b20_icd10cm}
+  - {id: 45571458, name: hiv_b20_icd10}
+  - {id: 3031527, name: hiv_viral_load}
 
   # Additional test concepts
+  - {id: 0, name: no_matching_concept}
+  - {id: 8761, name: community_health_center}
+  - {id: 8940, name: office_visit}
   - {id: 4032799, name: opioid_sud}
   - {id: 4096461, name: colectomy_proc}
   - {id: 45884037, name: tobacco_unknown_val}
-  - {id: 0, name: zero_visit}
-  - {id: 8761, name: community_health_center}
-  - {id: 8940, name: office_visit}
 
 concept_ancestor:
   - {ancestor_concept_id: substance_abuse, descendant_concept_id: sud_alcohol}

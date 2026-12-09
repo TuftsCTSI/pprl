@@ -41,7 +41,7 @@ individuals:
   year_of_birth: 1960
   month_of_birth: 3
   day_of_birth: 5
-  race_concept_id: white
+  race_concept_id: native_american
   ethnicity_concept_id: hispanic
   condition:
   - concept_id: type_2_diabetes
@@ -130,7 +130,7 @@ individuals:
   condition:
   - concept_id: depression
     start_date: "2023-03-01"
-    visit: {concept_id: zero_visit}
+    visit: {concept_id: no_matching_concept}
   observation:
   - concept_id: routine_exam
     date: "2020-06-01"
@@ -146,8 +146,8 @@ individuals:
   year_of_birth: 1988
   month_of_birth: 2
   day_of_birth: 14
-  race_concept_id: white
-  ethnicity_concept_id: 0
+  race_concept_id: native_american
+  ethnicity_concept_id: not_hispanic
   condition:
   - concept_id: depression
     start_date: "2023-01-15"
@@ -168,8 +168,8 @@ individuals:
   year_of_birth: 1980
   month_of_birth: 8
   day_of_birth: 5
-  race_concept_id: asian
-  ethnicity_concept_id: not_hispanic
+  race_concept_id: native_american
+  ethnicity_concept_id: no_matching_concept
   condition:
   - concept_id: depression
     start_date: "2021-06-01"
@@ -191,11 +191,11 @@ individuals:
   month_of_birth: 4
   day_of_birth: 22
   race_concept_id: white
-  ethnicity_concept_id: 0
+  ethnicity_concept_id: no_matching_concept
   condition:
   - concept_id: schizophrenia
     start_date: "2022-01-10"
-    visit: {concept_id: zero_visit}
+    visit: {concept_id: no_matching_concept}
   observation:
   - concept_id: routine_exam
     date: "2019-06-01"
@@ -233,8 +233,8 @@ individuals:
   year_of_birth: 1980
   month_of_birth: 1
   day_of_birth: 10
-  race_concept_id: white
-  ethnicity_concept_id: not_hispanic
+  race_concept_id: pacific_islander
+  ethnicity_concept_id: hispanic
   condition:
   - concept_id: sud_alcohol
     start_date: "2018-03-01"

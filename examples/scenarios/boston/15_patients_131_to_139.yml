@@ -10,8 +10,8 @@ individuals:
   year_of_birth: 1980
   month_of_birth: 7
   day_of_birth: 20
-  race_concept_id: white
-  ethnicity_concept_id: 0
+  race_concept_id: native_american
+  ethnicity_concept_id: not_hispanic
   observation:
   - concept_id: routine_exam
     date: "2021-11-01"
@@ -32,7 +32,7 @@ individuals:
   observation:
   - concept_id: routine_exam
     date: "2020-04-01"
-    visit: {concept_id: zero_visit}
+    visit: {concept_id: no_matching_concept}
 
 - source_value: ptype04_zero_concept
   id: 133
@@ -50,7 +50,7 @@ individuals:
   observation:
   - concept_id: routine_exam
     date: "2023-06-01"
-    visit: {concept_id: zero_visit}
+    visit: {concept_id: no_matching_concept}
 
 - source_value: ptype08_pcp_current
   id: 134
@@ -63,8 +63,8 @@ individuals:
   year_of_birth: 1978
   month_of_birth: 3
   day_of_birth: 15
-  race_concept_id: black
-  ethnicity_concept_id: hispanic
+  race_concept_id: native_american
+  ethnicity_concept_id: no_matching_concept
   observation:
   - concept_id: routine_exam
     date: "2023-04-01"
@@ -81,8 +81,8 @@ individuals:
   year_of_birth: 1978
   month_of_birth: 6
   day_of_birth: 20
-  race_concept_id: white
-  ethnicity_concept_id: not_hispanic
+  race_concept_id: pacific_islander
+  ethnicity_concept_id: hispanic
   observation:
   - concept_id: routine_exam
     date: "2022-04-01"
@@ -118,7 +118,7 @@ individuals:
   month_of_birth: 11
   day_of_birth: 10
   race_concept_id: asian
-  ethnicity_concept_id: 0
+  ethnicity_concept_id: no_matching_concept
   observation:
   - concept_id: routine_exam
     date: "2023-06-01"
@@ -133,12 +133,12 @@ individuals:
   year_of_birth: 1985
   month_of_birth: 5
   day_of_birth: 15
-  race_concept_id: black
-  ethnicity_concept_id: 0
+  race_concept_id: pacific_islander
+  ethnicity_concept_id: not_hispanic
   observation:
   - concept_id: routine_exam
     date: "2023-06-01"
-    visit: {concept_id: zero_visit}
+    visit: {concept_id: no_matching_concept}
 
 - source_value: inactive_shared
   id: 139
@@ -159,25 +159,25 @@ individuals:
   year_of_birth: 1975
   month_of_birth: 3
   day_of_birth: 1
-  race_concept_id: black
-  ethnicity_concept_id: not_hispanic
+  race_concept_id: pacific_islander
+  ethnicity_concept_id: no_matching_concept
   condition:
   - concept_id: depression
     start_date: "2023-03-01"
-    visit: {concept_id: zero_visit}
+    visit: {concept_id: no_matching_concept}
   - concept_id: sud_alcohol
     start_date: "2023-02-01"
-    visit: {concept_id: zero_visit}
+    visit: {concept_id: no_matching_concept}
   - concept_id: vision_disability
     start_date: "2023-01-15"
-    visit: {concept_id: zero_visit}
+    visit: {concept_id: no_matching_concept}
   - concept_id: autism_spectrum
     start_date: "2023-04-01"
-    visit: {concept_id: zero_visit}
+    visit: {concept_id: no_matching_concept}
   - concept_id: intellectual_disability
     start_date: "2023-05-01"
-    visit: {concept_id: zero_visit}
+    visit: {concept_id: no_matching_concept}
   observation:
   - concept_id: routine_exam
     date: "2020-06-01"
-    visit: {concept_id: zero_visit}
+    visit: {concept_id: no_matching_concept}

@@ -59,7 +59,7 @@ individuals:
   month_of_birth: 1
   day_of_birth: 15
   race_concept_id: white
-  ethnicity_concept_id: 0
+  ethnicity_concept_id: no_matching_concept
   condition:
   - concept_id: hypertension
     start_date: "2023-01-05"
@@ -107,7 +107,7 @@ individuals:
   month_of_birth: 2
   day_of_birth: 1
   race_concept_id: asian
-  ethnicity_concept_id: 0
+  ethnicity_concept_id: no_matching_concept
   condition:
   - concept_id: hypertension
     start_date: "2023-01-10"
@@ -131,7 +131,7 @@ individuals:
   month_of_birth: 2
   day_of_birth: 1
   race_concept_id: black
-  ethnicity_concept_id: 0
+  ethnicity_concept_id: no_matching_concept
   condition:
   - concept_id: hypertension
     start_date: "2023-01-10"
@@ -209,7 +209,7 @@ individuals:
   month_of_birth: 3
   day_of_birth: 1
   race_concept_id: asian
-  ethnicity_concept_id: 0
+  ethnicity_concept_id: no_matching_concept
   condition:
   - concept_id: hypertension
     start_date: "2022-12-15"

@@ -65,7 +65,7 @@ individuals:
   month_of_birth: 1
   day_of_birth: 15
   race_concept_id: white
-  ethnicity_concept_id: 0
+  ethnicity_concept_id: no_matching_concept
   observation:
   - concept_id: routine_exam
     date: "2023-06-15"
@@ -145,7 +145,7 @@ individuals:
   month_of_birth: 1
   day_of_birth: 15
   race_concept_id: asian
-  ethnicity_concept_id: 0
+  ethnicity_concept_id: no_matching_concept
   measurement:
   - concept_id: fobt
     date: "2023-05-15"
@@ -166,7 +166,7 @@ individuals:
   month_of_birth: 1
   day_of_birth: 15
   race_concept_id: black
-  ethnicity_concept_id: 0
+  ethnicity_concept_id: no_matching_concept
   observation:
   - concept_id: routine_exam
     date: "2023-06-15"

@@ -10,8 +10,8 @@ individuals:
   year_of_birth: 1985
   month_of_birth: 1
   day_of_birth: 15
-  race_concept_id: white
-  ethnicity_concept_id: not_hispanic
+  race_concept_id: native_american
+  ethnicity_concept_id: hispanic
   observation:
   - concept_id: food_security_q1
     date: "2023-07-01"
@@ -49,7 +49,7 @@ individuals:
   month_of_birth: 1
   day_of_birth: 15
   race_concept_id: asian
-  ethnicity_concept_id: 0
+  ethnicity_concept_id: no_matching_concept
   observation:
   - concept_id: food_security_q1
     date: "2023-03-01"
@@ -71,8 +71,8 @@ individuals:
   year_of_birth: 1986
   month_of_birth: 1
   day_of_birth: 15
-  race_concept_id: asian
-  ethnicity_concept_id: hispanic
+  race_concept_id: native_american
+  ethnicity_concept_id: not_hispanic
   observation:
   - concept_id: housing_stability
     date: "2023-07-01"
@@ -90,8 +90,8 @@ individuals:
   year_of_birth: 1986
   month_of_birth: 1
   day_of_birth: 15
-  race_concept_id: white
-  ethnicity_concept_id: 0
+  race_concept_id: native_american
+  ethnicity_concept_id: no_matching_concept
   observation:
   - concept_id: housing_stability
     date: "2023-07-01"
@@ -171,7 +171,7 @@ individuals:
   month_of_birth: 1
   day_of_birth: 15
   race_concept_id: white
-  ethnicity_concept_id: 0
+  ethnicity_concept_id: no_matching_concept
   observation:
   - concept_id: routine_exam
     date: "2023-07-01"
@@ -191,7 +191,7 @@ individuals:
   year_of_birth: 1980
   month_of_birth: 1
   day_of_birth: 15
-  race_concept_id: black
+  race_concept_id: pacific_islander
   ethnicity_concept_id: hispanic
   observation:
   - concept_id: routine_exam
