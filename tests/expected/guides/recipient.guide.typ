@@ -392,7 +392,7 @@ Open a new terminal, and run #ic("pprl"): it lists its commands. If the terminal
 
 == #step[C.] Create your workspace #pprl-step[(PPRL steps 4 and 5)]
 
-Jo Example sends you your bundle, #file("recipient.pprl"), and this guide by encrypted email.
+Jo Example sends you your bundle, #file("recipient.bundle.pprl"), and this guide by encrypted email.
 
 Your workspace is a new, empty folder you create, such as #file("example-project-recipient"). It must be somewhere your organization has approved for the project's data, on an encrypted drive, where files can be deleted permanently. Keep it out of search indexing, cloud sync and backups.
 

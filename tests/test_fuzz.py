@@ -81,17 +81,15 @@ def _write(folder: Path, kind: str) -> Path:
             Member.LINKAGE: pd.DataFrame({"study_id": [PLANTED], "group_id": ["1"]})
         },
         "hashes": {Member.HASHES: rows},
-        "bundle": {Member.SETTINGS: {"name": PLANTED}},
+        "bundle": {Member.SETTINGS: {"name": PLANTED, "role": "site"}},
         "tables": {Member.KEY: {"locked": "00"}, "t": Streamed(3, [b"abc"])},
     }[kind]
-    extra = {"role": "site"} if kind == "bundle" else {}
     _pprl_file.write(
         path,
         kind.rsplit(maxsplit=1)[-1],
         members,
         provenance=provenance(SITE),
         inputs=[source],
-        **extra,
     )
     return path
 

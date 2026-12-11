@@ -288,14 +288,6 @@ DESTROY_INCOMPLETE = Message(
     "{count:file(s)} in this folder could not be deleted, and are left:",
     "Close any program that has one of them open, then run pprl destroy again.",
 )
-# What the receipt records about the workspace, besides what this run showed.
-DESTROY_RECORD = {
-    "workspace": "Workspace:",
-    "project": "Project:",
-    "set": "Bundle set:",
-    "created": "Created:",
-    "destroyed": "Destroyed:",
-}
 DESTROY_RECEIPT_NAME = Message("{owner}.receipt{suffix}.txt")
 # The owner in a receipt's name when the marker cannot be read.
 DESTROY_NO_OWNER = "workspace"
@@ -453,7 +445,10 @@ REPORT_MASKED = Message(
 # Why a receipt the coordinator saved was not used.
 REPORT_UNUSED = {
     "other project": Message("{owner}, from another project or bundle set"),
-    "other format": Message("{owner}, written by a pprl whose data lines differ"),
+    "other workspace": Message(
+        "{owner}, from a workspace whose key is not the public key saved here"
+    ),
+    "other release": Message("{owner}, written by another release of pprl"),
 }
 REPORT_WHOLE_TABLE = "all"
 REPORT_TOTAL = "Total"
@@ -585,7 +580,7 @@ INFO_INPUT_CSV = Message(
 )
 INFO_INPUT_PPRL = Message(
     "read {name}: {size} · {kind} · pprl {release} · file {id} · bundle set "
-    "{set} · {members}{inputs}"
+    "{bundle_set} · {members}{inputs}"
 )
 INFO_MEMBER = Message("{name} {rows:row(s)} × {columns:column(s)}")
 INFO_FROM = Message(" · made from {files}")
@@ -1815,9 +1810,8 @@ INSPECT_LABELS = {
     "file": "File:",
     "type": "Type:",
     "site": "Site:",
-    "role": "Role:",
     "project": "Project:",
-    "set": "Bundle set:",
+    "bundle_set": "Bundle set:",
     "release": "Release:",
     "created": "Written:",
     "member": "Holds:",

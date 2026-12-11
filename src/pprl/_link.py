@@ -517,7 +517,7 @@ def link(
     valid_hashes = [hash_file.hashes for hash_file in hash_files]
     provenance = provenance or {
         "project": files[0].header["project"],
-        "set": files[0].header["set"],
+        "bundle_set": files[0].header["bundle_set"],
     }
 
     sizes = [len(h) for h in valid_hashes]

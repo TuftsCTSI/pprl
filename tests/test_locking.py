@@ -147,8 +147,8 @@ class TestLocking:
 
     @pytest.mark.parametrize(
         "changes",
-        [{"site": "site_b"}, {"project": OTHER_ID}, {"set": OTHER_ID}],
-        ids=["site", "project", "set"],
+        [{"site": "site_b"}, {"project": OTHER_ID}, {"bundle_set": OTHER_ID}],
+        ids=["site", "project", "bundle_set"],
     )
     def test_header_authenticated(self, tmp_path: Path, changes: dict) -> None:
         """A locked secret passed off as someone else's does not unlock.
@@ -331,7 +331,9 @@ def _site_workspace(root: Path, owner: str, name: str | None = None) -> Path:
     """
     folder = root / (name or owner)
     folder.mkdir()
-    shutil.copy(root / "coordinator" / "outbox" / owner / f"{owner}.pprl", folder)
+    shutil.copy(
+        root / "coordinator" / "outbox" / owner / f"{owner}.bundle.pprl", folder
+    )
     rc, output = run_in(folder, ["init"])
     assert rc == 0, output
     return folder
@@ -367,7 +369,7 @@ def _ready_to_hash(folder: Path, site: str = "site_a") -> None:
         == 0
     )
     staged = folder / "clean.staged.pprl"
-    rewrite_header(staged, project=marker.project, set=marker.bundle_set)
+    rewrite_header(staged, project=marker.project, bundle_set=marker.bundle_set)
     staged.rename(folder / f"{site}.clean.pprl")
 
 
@@ -391,7 +393,7 @@ class TestInit:
         for pprl_file in (private, public):
             assert pprl_file.header["site"] == "site_a"
             assert pprl_file.header["project"] == marker.project
-            assert pprl_file.header["set"] == marker.bundle_set
+            assert pprl_file.header["bundle_set"] == marker.bundle_set
         assert [p.name for p in (folder / "outbox").iterdir()] == ["coordinator"]
         assert [p.name for p in (folder / "outbox" / "coordinator").iterdir()] == [
             "site_a.public_key.pprl"
@@ -421,7 +423,9 @@ class TestInit:
         coordinator_workspace(tmp_path / "coordinator")
         folder = tmp_path / "recipient"
         folder.mkdir()
-        shutil.copy(tmp_path / "coordinator/outbox/recipient/recipient.pprl", folder)
+        shutil.copy(
+            tmp_path / "coordinator/outbox/recipient/recipient.bundle.pprl", folder
+        )
         rc, output = run_in(folder, ["init"])
         assert rc == 0, output
         private = _pprl_file.read(folder / "recipient.private_key.pprl", "private_key")
@@ -433,7 +437,7 @@ class TestInit:
         for pprl_file in (private, public):
             assert pprl_file.header["site"] is None
             assert pprl_file.header["project"] == marker.project
-            assert pprl_file.header["set"] == marker.bundle_set
+            assert pprl_file.header["bundle_set"] == marker.bundle_set
         assert [p.name for p in (folder / "outbox" / "coordinator").iterdir()] == [
             "recipient.public_key.pprl"
         ]
@@ -457,7 +461,7 @@ class TestInit:
         marker = _workspace.read(folder)
         for pprl_file in (private, public):
             assert pprl_file.header["site"] is None
-            assert pprl_file.header["set"] == marker.bundle_set
+            assert pprl_file.header["bundle_set"] == marker.bundle_set
         signing = {"signing"} if agent == "merge" else set()
         assert set(private.members[Member.KEY]) == {"private", *signing}
         assert set(public.members[Member.KEY]) == {"public", *signing}
@@ -486,7 +490,7 @@ class TestInit:
         write_text(
             folder / "outbox" / "coordinator" / "site_a.public_key.pprl", "left here"
         )
-        shutil.copy(tmp_path / "coordinator/outbox/site_a/site_a.pprl", folder)
+        shutil.copy(tmp_path / "coordinator/outbox/site_a/site_a.bundle.pprl", folder)
         rc, output = run_in(folder, ["init"])
         assert rc == 1, output
         assert shows(msg.OUTPUT_EXISTS, output), output
@@ -590,7 +594,7 @@ class TestSecrets:
         }
         for key_file, made_from in ((merge_keys, recipient), (recipient_keys, merge)):
             assert key_file.header["site"] is None
-            assert key_file.header["set"] == made_from.header["set"]
+            assert key_file.header["bundle_set"] == made_from.header["bundle_set"]
             assert [found["id"] for found in key_file.header["inputs"]] == [
                 made_from.header["id"]
             ]
@@ -707,7 +711,7 @@ class TestSecrets:
     @pytest.mark.parametrize("owner", ["site_b", *KEYED_ROLES])
     def test_several_bundle_sets(self, project: Path, owner: str) -> None:
         """Keys from different bundle sets are refused."""
-        rewrite_header(project / f"{owner}.public_key.pprl", set=OTHER_ID)
+        rewrite_header(project / f"{owner}.public_key.pprl", bundle_set=OTHER_ID)
         _secrets_refused(project, msg.KEYS_OF_SEVERAL_SETS)
 
     def test_unusable_key(self, project: Path) -> None:
@@ -848,7 +852,7 @@ class TestPack:
 
 
 # The project and bundle set that a person key's key is bound to.
-_OF = {"project": TEST_PROJECT, "set": TEST_SET}
+_OF = {"project": TEST_PROJECT, "bundle_set": TEST_SET}
 
 
 class TestPersonKeys:
@@ -862,8 +866,8 @@ class TestPersonKeys:
 
     @pytest.mark.parametrize(
         "changes",
-        [{"secret": "f" * 64}, {"project": OTHER_ID}, {"set": OTHER_ID}],
-        ids=["secret", "project", "set"],
+        [{"secret": "f" * 64}, {"project": OTHER_ID}, {"bundle_set": OTHER_ID}],
+        ids=["secret", "project", "bundle_set"],
     )
     def test_other_key(self, changes: dict) -> None:
         """Another secret, project or bundle set gives another key."""
@@ -1322,7 +1326,7 @@ def _input_added(header: dict) -> None:
 BOUND_CHANGES = {
     "site": lambda h: h.update(site="site_a"),
     "project": lambda h: h.update(project=OTHER_ID),
-    "set": lambda h: h.update(set=OTHER_ID),
+    "bundle_set": lambda h: h.update(bundle_set=OTHER_ID),
     "an input dropped": _input_dropped,
     "an input added": _input_added,
     "a table renamed": _renamed,
@@ -1689,9 +1693,9 @@ class TestUnpack:
         ("header", "says"),
         [
             ({"project": OTHER_ID}, msg.FILE_OTHER_PROJECT),
-            ({"set": OTHER_ID}, msg.FILE_OTHER_SET),
+            ({"bundle_set": OTHER_ID}, msg.FILE_OTHER_SET),
         ],
-        ids=["project", "set"],
+        ids=["project", "bundle_set"],
     )
     def test_other_file(self, tmp_path: Path, header: dict, says: Message) -> None:
         """A merged dataset file for another project or bundle set is refused."""

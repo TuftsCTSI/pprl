@@ -102,6 +102,7 @@ from ._shared import RELEASE, UserFacingError, is_disk_full, now
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Iterable, Sequence
+    from datetime import datetime
     from types import TracebackType
 
 # ---------------------------------------------------------------------------
@@ -449,11 +450,11 @@ def logged_runs(text: str) -> list[LoggedRun]:
     return runs
 
 
-def _header(role: str, command: str) -> tuple[str, str]:
+def _header(role: str, command: str, moment: datetime) -> tuple[str, str]:
     """Write a record's first two lines: who ran what, when, and on which system."""
     return (
         msg.LOG_HEADER(
-            time=_wording.when(now()),
+            time=_wording.when(moment),
             version=RELEASE,
             role=role,
             command=command,
@@ -554,16 +555,41 @@ def _data_line(facts: dict, started: float, exit_code: int) -> str:
     )
 
 
-def record(role: str, command: str, lines: Iterable[str], exit_code: int) -> str:
+@dataclass
+class Recorded:
+    """A run that is recorded without a log (see ``record``).
+
+    ``facts`` start its data line, and ``moment`` is when it started.
+    """
+
+    facts: dict
+    moment: datetime = field(default_factory=now)
+    began: float = field(default_factory=time.perf_counter)
+
+
+def record(
+    role: str, command: str, run: Recorded, lines: Iterable[str], exit_code: int
+) -> str:
     """Lay out a run's whole record as a log section, as text.
 
     pprl destroy uses this for its receipt, which outlives the log it
-    deletes. As in the log, user-supplied text is withheld.
+    deletes. As in the log, user-supplied text is withheld, and the record
+    ends with the data line (see _facts).
     """
-    footer = msg.LOG_FOOTER(code=exit_code)
+    facts = run.facts | {"started": _started(run.moment)}
+    data = _safely(lambda: _data_line(facts, run.began, exit_code))
+    ending = ([] if data is None else [f"{msg.INFO_TAG} {data}"]) + [
+        msg.LOG_FOOTER(code=exit_code)
+    ]
     return "".join(
-        _as_logged(line) + "\n" for line in (*_header(role, command), *lines, footer)
+        _as_logged(line) + "\n"
+        for line in (*_header(role, command, run.moment), *lines, *ending)
     )
+
+
+def _started(moment: datetime) -> str:
+    """Write when a run started, as its data line does (see _facts)."""
+    return moment.isoformat(timespec="seconds")
 
 
 @contextlib.contextmanager
@@ -587,11 +613,11 @@ def run_log(
             msg.LOG_OPEN_FAILED(log=path.name, reason=_reason(error))
         ) from None
     run = Run()
-    started = time.perf_counter()
+    started, moment = time.perf_counter(), now()
     try:
         _state.log, _state.log_name = handle, path.name
-        _state.facts = dict(about or {})
-        for line in _header(role, command):
+        _state.facts = dict(about or {}) | {"started": _started(moment)}
+        for line in _header(role, command, moment):
             _log_line(line)
         for line in _run_info():
             info_log(line)

@@ -153,7 +153,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | packages: {packages} |  |
 | computer: {cpus:CPU(s)} · {memory} memory |  |
 | read {name}: {size} · {rows:row(s)} · {columns:column(s)} · {encoding} · {endings} line endings |  |
-| read {name}: {size} · {kind} · pprl {release} · file {id} · bundle set {set} · {members}{inputs} |  |
+| read {name}: {size} · {kind} · pprl {release} · file {id} · bundle set {bundle_set} · {members}{inputs} |  |
 | {name} {rows:row(s)} × {columns:column(s)} |  |
 |  · made from {files} |  |
 | {kind} {id} |  |
@@ -489,7 +489,6 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | inspect, a line it shows | File: |
 | inspect, a line it shows | Type: |
 | inspect, a line it shows | Site: |
-| inspect, a line it shows | Role: |
 | inspect, a line it shows | Project: |
 | inspect, a line it shows | Bundle set: |
 | inspect, a line it shows | Release: |

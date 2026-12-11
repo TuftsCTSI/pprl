@@ -1,16 +1,18 @@
 r"""Read and write pprl files, the format of every file pprl writes for any role.
 
-The file format has its own specification document. In short:
+Every pprl file is laid out the same way:
 
     PPRL/1 hashes file, written by pprl 3.0.0. Do not open or edit it: ...\n
     <zlib stream of: header length, header JSON, then each member's length
      and bytes, in the header's order; each length 8 bytes, big-endian>
 
-The header says what the file is and where it came from:
+The first line is for people to read. ``PPRL/1`` names the layout, and only
+a file that starts with it is read. The header says what the file is and
+where it came from, with the same keys for every kind of file:
 
-    {"format": 1, "kind": "hashes", "id": "<random id of this file>",
-     "set": "<bundle set id>", "project": "<project id>", "site": "site_a",
-     "release": "3.0.0", "created": "2026-11-16T10:15:02-05:00",
+    {"kind": "hashes", "id": "<random id of this file>",
+     "project": "<project id>", "bundle_set": "<bundle set id>",
+     "site": "site_a", "release": "3.0.0", "created": "2026-11-16T10:15:02-05:00",
      "members": [{"name": "hashes", "type": "csv", "rows": 812,
                   "columns": ["study_id", "hash"]}],
      "inputs": [{"kind": "clean", "id": "<its id>", "site": "site_a",
@@ -19,7 +21,9 @@ The header says what the file is and where it came from:
 A file holds no checksum, and nothing computed from the secret except the
 hashes themselves. zlib's own check, together with the row and column
 counts the header gives for each member, catches a damaged file. The
-random ids in ``inputs`` trace which files it was made from.
+random ids in ``inputs`` trace which files it was made from. A file is
+read only by the release that wrote it, so the header needs no version of
+its own.
 
 A merged dataset file, a tables file, and a hash file that ``pprl hash``
 writes, also have members of the type ``locked``: bytes that pprl encrypted
@@ -50,7 +54,6 @@ from ._shared import (
     HASH_COLUMNS,
     LINKAGE_COLUMNS,
     RELEASE,
-    ROLE_KEYS,
     Member,
     UserFacingError,
     is_other_release,
@@ -66,7 +69,6 @@ if TYPE_CHECKING:
     import pandas as pd
     from _typeshed import WriteableBuffer
 
-FORMAT = 1
 MAGIC = b"PPRL/1 "
 FIRST_LINE = (
     "PPRL/1 {kind} file, written by pprl {release}. Do not open or edit it: "
@@ -119,9 +121,9 @@ _LOCKED_KINDS = {"tables", "merged"}
 _LOCKABLE_KINDS = {"hashes": {Member.KEY: (), Member.HASHES: ()}}
 # How many rows of a DataFrame member are written as CSV at a time.
 RENDER_ROWS = 50_000
-# The header keys every file has. Only a bundle also has "role".
+# The header keys every file has.
 _HEADER_KEYS = frozenset(
-    {"format", "kind", "id", "set", "project", "site", "release", "created"}
+    {"kind", "id", "project", "bundle_set", "site", "release", "created"}
     | {"members", "inputs"}
 )
 # The longest header pprl will read. It is far longer than any header pprl
@@ -303,7 +305,6 @@ def write(
     *,
     provenance: dict,
     inputs: Iterable[PprlFile | dict] = (),
-    **extra: object,
 ) -> dict:
     """Write a pprl file of ``kind`` at ``path`` all at once, and return its header.
 
@@ -311,27 +312,24 @@ def write(
 
     ``members`` maps each member's name to a DataFrame or a Spooled (written
     as CSV), a Streamed (written as a locked member) or a dict (written as
-    JSON), in order. ``provenance`` is the project, bundle
-    set and site the file is for, under the keys project, set and site.
-    The site is missing or None for a file that belongs to no single site.
-    ``inputs`` are the PprlFiles this file was made from, or their lineage
-    as a header's ``inputs`` gives it. ``extra`` adds header keys, such as a
-    bundle's ``role``. A file with locked members is stored without
-    compression, since encrypted bytes don't compress.
+    JSON), in order. ``provenance`` is the project, bundle set and site the
+    file is for, under the keys project, bundle_set and site. The site is
+    missing or None for a file that belongs to no single site. ``inputs``
+    are the PprlFiles this file was made from, or their lineage as a
+    header's ``inputs`` gives it. A file with locked members is stored
+    without compression, since encrypted bytes don't compress.
     """
     described = [_description(name, member) for name, member in members.items()]
     header = {
-        "format": FORMAT,
         "kind": kind,
         "id": str(uuid.uuid4()),
-        "set": provenance["set"],
         "project": provenance["project"],
+        "bundle_set": provenance["bundle_set"],
         "site": provenance.get("site"),
         "release": RELEASE,
         "created": now().isoformat(timespec="seconds"),
         "members": described,
         "inputs": [f.lineage if isinstance(f, PprlFile) else f for f in inputs],
-        **extra,
     }
     add_work(sum(_work(member) for member in members.values()))
     first = FIRST_LINE.format(kind=kind, release=header["release"]).encode("ascii")
@@ -469,7 +467,7 @@ def read(
     kind: str | None = None,
     *,
     project: str | None = None,
-    set_id: str | None = None,
+    bundle_set: str | None = None,
     site: str | None = None,
     check_release: bool = True,
     lazy: bool = False,
@@ -480,7 +478,7 @@ def read(
     Check that it is a pprl file, complete and as pprl wrote it, with every
     member's rows and columns as the header says. Check that it is from this
     release, unless ``check_release`` is false. For each of ``kind``,
-    ``project``, ``set_id`` (the bundle set) and ``site`` that is given,
+    ``project``, ``bundle_set`` (the bundle set) and ``site`` that is given,
     check that the file matches it.
 
     ``lazy`` reads only the JSON members, for a file too large to hold in
@@ -512,7 +510,7 @@ def read(
         )
     if project is not None and header["project"] != project:
         raise PprlFileError(msg.FILE_OTHER_PROJECT(name=name))
-    if set_id is not None and header["set"] != set_id:
+    if bundle_set is not None and header["bundle_set"] != bundle_set:
         raise PprlFileError(msg.FILE_OTHER_SET(name=name))
     if site is not None and header["site"] != site:
         raise PprlFileError(
@@ -647,20 +645,15 @@ class _Part(io.RawIOBase):
 
 def _well_formed(header: dict) -> bool:
     """Tell whether a header is one that pprl could have written."""
-    if not isinstance(header, dict):
-        return False
-    bundle = header.get("kind") == "bundle"
     return (
-        set(header) == (_HEADER_KEYS | {"role"} if bundle else _HEADER_KEYS)
-        and type(header["format"]) is int
-        and header["format"] == FORMAT
+        isinstance(header, dict)
+        and set(header) == _HEADER_KEYS
         and header["kind"] in KINDS
-        and all(_is_id(header[key]) for key in ("id", "set", "project"))
+        and all(_is_id(header[key]) for key in ("id", "bundle_set", "project"))
         and _is_site(header["site"])
         and isinstance(header["release"], str)
         and _RELEASE.fullmatch(header["release"]) is not None
         and _is_moment(header["created"])
-        and (not bundle or _is_role(header["role"]))
         and _are_members(header["members"])
         and _has_its_members(header["kind"], header["members"])
         and _is_lineage(header["inputs"])
@@ -709,11 +702,6 @@ def _is_moment(value: object) -> bool:
         return datetime.fromisoformat(value).utcoffset() is not None
     except ValueError:
         return False
-
-
-def _is_role(value: object) -> bool:
-    """Tell whether a value is a bundle's role."""
-    return isinstance(value, str) and value in ROLE_KEYS
 
 
 def _is_shown_text(value: object) -> bool:

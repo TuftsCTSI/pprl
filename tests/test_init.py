@@ -51,7 +51,7 @@ def downloads(tmp_path: Path) -> Path:
     coordinator = _bundles(tmp_path / "coordinator")
     folder = tmp_path / "study"
     folder.mkdir()
-    shutil.copy(coordinator / "outbox" / "site_a" / "site_a.pprl", folder)
+    shutil.copy(coordinator / "outbox" / "site_a" / "site_a.bundle.pprl", folder)
     return folder
 
 
@@ -74,18 +74,18 @@ class TestCreating:
         assert sorted(p.name for p in downloads.iterdir()) == [
             "outbox",
             "pprl-workspace.yml",
+            "site_a.bundle.pprl",
             "site_a.log",
-            "site_a.pprl",
             "site_a.private_key.pprl",
         ]
-        bundle = _bundle.read(downloads / "site_a.pprl")
+        bundle = _bundle.read(downloads / "site_a.bundle.pprl")
         marker = _workspace.read(downloads)
         assert (marker.role, marker.site) == ("site", "site_a")
         assert marker.project == bundle["project"]["id"]
-        assert marker.bundle_set == bundle["set"]
+        assert marker.bundle_set == bundle["bundle_set"]
         assert shows(msg.INIT_CREATED, output), output
         for name, status in (
-            ("site_a.pprl", "kept"),
+            ("site_a.bundle.pprl", "kept"),
             ("pprl-workspace.yml", "created"),
             ("site_a.log", "created"),
         ):
@@ -102,19 +102,22 @@ class TestCreating:
         The link agent, for example, may receive hash files before it
         makes its workspace.
         """
-        bundle = _pprl_file.read_header(downloads / "site_a.pprl")
+        bundle = _pprl_file.read_header(downloads / "site_a.bundle.pprl")
         other = downloads / "site_b.hashes.pprl"
         _pprl_file.write(
             other,
             "hashes",
             {Member.HASHES: pd.DataFrame(columns=list(HASH_COLUMNS))},
-            provenance={"project": bundle["project"], "set": bundle["set"]}
+            provenance={
+                "project": bundle["project"],
+                "bundle_set": bundle["bundle_set"],
+            }
             | {"site": "site_b"},
         )
         before = other.read_bytes()
         rc, output = _init(downloads)
         assert rc == 0, output
-        assert _file_line("site_a.pprl", "kept").search(output), output
+        assert _file_line("site_a.bundle.pprl", "kept").search(output), output
         assert other.read_bytes() == before, "The other pprl file stays as it was"
 
     def test_renamed(self, downloads: Path) -> None:
@@ -122,11 +125,13 @@ class TestCreating:
 
         A browser does this, for example, with a second download.
         """
-        (downloads / "site_a.pprl").rename(downloads / "site_a (1).pprl")
+        (downloads / "site_a.bundle.pprl").rename(downloads / "site_a.bundle (1).pprl")
         rc, output = _init(downloads)
         assert rc == 0, output
-        assert (downloads / "site_a.pprl").is_file(), output
-        assert _file_line("site_a.pprl", "renamed from site_a (1).pprl").search(output)
+        assert (downloads / "site_a.bundle.pprl").is_file(), output
+        assert _file_line(
+            "site_a.bundle.pprl", "renamed from site_a.bundle (1).pprl"
+        ).search(output)
 
     def test_all_or_nothing(
         self, downloads: Path, monkeypatch: pytest.MonkeyPatch
@@ -136,9 +141,9 @@ class TestCreating:
         The keys it wrote are removed, and the bundle gets back the name it
         was saved under. Then pprl init runs again and makes the workspace.
         """
-        (downloads / "site_a.pprl").rename(downloads / "site_a (1).pprl")
+        (downloads / "site_a.bundle.pprl").rename(downloads / "site_a.bundle (1).pprl")
         before = files_in(downloads)
-        contents = (downloads / "site_a (1).pprl").read_bytes()
+        contents = (downloads / "site_a.bundle (1).pprl").read_bytes()
 
         def unwritable(*_: object) -> None:
             raise OSError
@@ -148,7 +153,7 @@ class TestCreating:
             rc, output = _init(downloads)
         assert rc == 1, output
         assert files_in(downloads) == before, output
-        assert (downloads / "site_a (1).pprl").read_bytes() == contents
+        assert (downloads / "site_a.bundle (1).pprl").read_bytes() == contents
         rc, output = _init(downloads)
         assert rc == 0, output
         assert _workspace.is_workspace(downloads), output
@@ -163,7 +168,8 @@ class TestCreating:
         folder = tmp_path / "study"
         folder.mkdir()
         shutil.copy(
-            coordinator / "outbox" / "site_a" / "site_a.pprl", folder / f"{canary}.pprl"
+            coordinator / "outbox" / "site_a" / "site_a.bundle.pprl",
+            folder / f"{canary}.pprl",
         )
         rc, output = _init(folder)
         assert rc == 0, output
@@ -174,10 +180,10 @@ class TestCreating:
     @pytest.mark.parametrize(
         ("role", "file"),
         [
-            ("site", "site_b.pprl"),
-            ("link", "link.pprl"),
-            ("merge", "merge.pprl"),
-            ("recipient", "recipient.pprl"),
+            ("site", "site_b.bundle.pprl"),
+            ("link", "link.bundle.pprl"),
+            ("merge", "merge.bundle.pprl"),
+            ("recipient", "recipient.bundle.pprl"),
         ],
     )
     def test_each_role(self, tmp_path: Path, role: str, file: str) -> None:
@@ -188,7 +194,7 @@ class TestCreating:
         coordinator = _bundles(tmp_path / "coordinator")
         folder = tmp_path / "w"
         folder.mkdir()
-        shutil.copy(coordinator / "outbox" / file.removesuffix(".pprl") / file, folder)
+        shutil.copy(coordinator / "outbox" / file.partition(".")[0] / file, folder)
         rc, output = _init(folder)
         assert rc == 0, output
         owner = msg.owner(role, "site_b")
@@ -218,7 +224,7 @@ class TestRefusing:
     """When pprl init refuses to make a workspace."""
 
     def _nothing_created(
-        self, folder: Path, bundle: str | None = "site_a.pprl"
+        self, folder: Path, bundle: str | None = "site_a.bundle.pprl"
     ) -> None:
         assert not (folder / "pprl-workspace.yml").exists(), "Nothing is created"
         assert not has_log(folder), "Nothing is logged"
@@ -227,7 +233,7 @@ class TestRefusing:
 
     def test_no_bundle(self, downloads: Path) -> None:
         """Init stops if there is no bundle in the folder."""
-        (downloads / "site_a.pprl").unlink()
+        (downloads / "site_a.bundle.pprl").unlink()
         rc, output = _init(downloads)
         assert rc == 1, output
         assert shows(msg.INIT_NO_BUNDLE, output), output
@@ -236,13 +242,14 @@ class TestRefusing:
     def test_several(self, tmp_path: Path, downloads: Path) -> None:
         """Init stops if there is more than one bundle in the folder."""
         shutil.copy(
-            tmp_path / "coordinator" / "outbox" / "site_b" / "site_b.pprl", downloads
+            tmp_path / "coordinator" / "outbox" / "site_b" / "site_b.bundle.pprl",
+            downloads,
         )
         rc, output = _init(downloads)
         assert rc == 1, output
         assert shows(msg.INIT_SEVERAL_BUNDLES, output), output
-        assert "site_a.pprl" in output, output
-        assert "site_b.pprl" in output, output
+        assert "site_a.bundle.pprl" in output, output
+        assert "site_b.bundle.pprl" in output, output
         self._nothing_created(downloads)
 
     def test_bundle_problems(self, downloads: Path) -> None:
@@ -251,7 +258,7 @@ class TestRefusing:
         A bad bundle is one that is not a bundle, is damaged, or is for
         another release.
         """
-        path = downloads / "site_a.pprl"
+        path = downloads / "site_a.bundle.pprl"
         valid = path.read_bytes()
         rewrite_header(path, release="0.0.1")
         other_release = path.read_bytes()
@@ -285,7 +292,7 @@ class TestAfterwards:
         rc, output = _init(downloads)
         assert rc == 0, output
         assert shows(msg.INIT_HERE, output), output
-        for name in ("site_a.pprl", "pprl-workspace.yml", "site_a.log"):
+        for name in ("site_a.bundle.pprl", "pprl-workspace.yml", "site_a.log"):
             assert _file_line(name, "already here").search(output), output
 
     def test_moved(self, downloads: Path) -> None:
@@ -294,7 +301,7 @@ class TestAfterwards:
         assert rc == 0, output
         moved = downloads.parent / "moved"
         shutil.copytree(downloads, moved)
-        rc, output = run_in(moved, ["inspect", "site_a.pprl"])
+        rc, output = run_in(moved, ["inspect", "site_a.bundle.pprl"])
         assert rc == 0, output
 
     def test_replaced_bundle(self, tmp_path: Path, downloads: Path) -> None:
@@ -311,7 +318,8 @@ class TestAfterwards:
         rc, output = run_in(coordinator, ["bundles"])
         assert rc == 0, output
         shutil.copy(
-            coordinator / "outbox" / "site_a" / "site_a.pprl", downloads / "site_a.pprl"
+            coordinator / "outbox" / "site_a" / "site_a.bundle.pprl",
+            downloads / "site_a.bundle.pprl",
         )
         rc, output = run_in(downloads, ["hash"])
         assert rc == 1, output

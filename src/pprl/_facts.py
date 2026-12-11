@@ -1,12 +1,14 @@
 """The data line that ends each run's record in the log.
 
 Each run's record in the log ends with one [INFO] line of data: a JSON
-object on a single line, after "facts: ". It holds the format's version,
-who ran which command, how long it took, and the counts the command knows.
-A report reads these lines rather than the prose of the other lines, whose
-wording may change.
+object on a single line, after "facts: ". It holds who ran which command,
+with which release, when it started, how long it took, how it ended, and
+the counts the command knows. pprl destroy ends its record in the receipt
+with one too, which also names the workspace it destroyed. A report reads
+only these lines, never the prose of the other lines, whose wording may
+change.
 
-    [INFO] facts: {"format": 1, "role": "site_a", "command": "hash", ...}
+    [INFO] facts: {"role": "site_a", "command": "hash", "release": ...}
 
 Every key the line can hold is defined once, in ``DEFINED``. How the counts
 in every role's lines are related is declared once, in ``relations``, for
@@ -15,8 +17,8 @@ no identifier, no hash, and no text the user supplied. Names in it come from
 pprl or the bundle: roles, sites, tables, columns, partitions, rules'
 positions, and the keys of reasons and repairs.
 
-A reader checks ``format`` first, and treats a line of another format as
-one it cannot read.
+A reader checks ``release`` first, and treats a line from another release
+as one it cannot read, as every command does with a file.
 """
 
 import json
@@ -30,10 +32,6 @@ from ._masking import Relation, adds_up, at_most
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-# The version of the data line's format. It changes whenever a key is added,
-# removed or changes its meaning.
-FORMAT = 1
-
 # The start of the data line, after its [INFO] tag.
 LEAD = msg.INFO_FACTS.text[: msg.INFO_FACTS.text.index("{")]
 
@@ -41,10 +39,10 @@ LEAD = msg.INFO_FACTS.text[: msg.INFO_FACTS.text.index("{")]
 # unless their definition says otherwise.
 DEFINED = {
     # Every run
-    "format": "the version of this line's format (see FORMAT)",
     "role": "whose workspace ran the command: the site, or else the role",
     "command": "the command that ran, or null if it was not one of pprl's",
     "release": "the release of pprl that ran",
+    "started": "when the run started, in ISO 8601, with its offset from UTC",
     "install": (
         "how pprl was installed (see _system.install_method), or null if it is unknown"
     ),
@@ -114,6 +112,16 @@ DEFINED = {
     ),
     # pprl unpack
     "tables": "the rows of each table that pprl unpack wrote",
+    # pprl destroy, whose record is in the receipt, never in a log
+    "project": "the project of the workspace destroyed, or null if unknown",
+    "bundle_set": (
+        "the bundle set the workspace was created with, or null for the "
+        "coordinator's or if unknown"
+    ),
+    "key_fingerprint": (
+        "the SHA-256 of the workspace's public key (see "
+        "_locking.fingerprint), or null if it has none or it is unknown"
+    ),
 }
 
 
@@ -150,12 +158,12 @@ def _finite(value: object) -> object:
 def line(facts: dict) -> str:
     """Write the data line for ``facts``, after its lead but without its tag.
 
-    The line starts with the format's version. Text that is not ASCII is
-    written as it is, so that text marked as supplied is still withheld.
+    Text that is not ASCII is written as it is, so that text marked as
+    supplied is still withheld.
     """
     for key in facts:
         check(key)
-    data = json.loads(json.dumps({"format": FORMAT, **facts}, default=_plain))
+    data = json.loads(json.dumps(facts, default=_plain))
     return msg.INFO_FACTS(
         data=json.dumps(_finite(data), ensure_ascii=False, allow_nan=False)
     )
@@ -165,7 +173,7 @@ def read(lines: Iterable[str]) -> dict | None:
     """Read the data line among a run's logged ``lines`` (see _ui.logged_runs).
 
     Return None if the run has no data line, or if it is not a JSON object.
-    The dict may be of another format.
+    The dict may be from another release.
     """
     lead = f"{msg.INFO_TAG} {LEAD}"
     found = None

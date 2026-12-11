@@ -18,9 +18,9 @@ there to make the folder their workspace:
 
 ``pprl bundles`` then writes one bundle for each site, each agent and the
 recipient into the workspace's outbox, in the folder of the role it is for:
-outbox/site_a/site_a.pprl, outbox/link/link.pprl, outbox/merge/merge.pprl,
-outbox/recipient/recipient.pprl and so on. Each bundle is named only for
-that role, and holds only its role's settings:
+outbox/site_a/site_a.bundle.pprl, outbox/link/link.bundle.pprl,
+outbox/merge/merge.bundle.pprl, outbox/recipient/recipient.bundle.pprl and
+so on. Each bundle holds only its role's settings:
 
 - A site's bundle gives each table's columns, its primary key, and the rules that
   ``pprl select`` applies.
@@ -202,7 +202,7 @@ def _bundles(project: dict, sites: list[str], project_id: str) -> dict[str, dict
     """
     common = {
         "project": {"id": project_id, "name": project["name"]},
-        "set": str(uuid.uuid4()),
+        "bundle_set": str(uuid.uuid4()),
         "release": RELEASE,
     }
     tables = {
@@ -315,7 +315,7 @@ def _public_keys(
         )
         if key:
             found[owner] = key
-    if len({key.header["set"] for key in found.values()}) > 1:
+    if len({key.header["bundle_set"] for key in found.values()}) > 1:
         ctx.fail(Label.KEYS, msg.KEYS_OF_SEVERAL_SETS())
     return found
 

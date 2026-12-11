@@ -96,7 +96,7 @@ def _provenance(i: int) -> dict:
 
     The sweep uses them for the files it writes for itself.
     """
-    return {"project": SWEEP_PROJECT, "set": SWEEP_PROJECT, "site": _site(i)}
+    return {"project": SWEEP_PROJECT, "bundle_set": SWEEP_PROJECT, "site": _site(i)}
 
 
 # Every key a sweep config may have, in either mode.

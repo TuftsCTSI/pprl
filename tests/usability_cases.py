@@ -225,7 +225,9 @@ PPRL = [
 ]
 
 
-BUNDLES_WROTE = "Wrote outbox/site_a/site_a.pprl, outbox/site_b/site_b.pprl"
+BUNDLES_WROTE = (
+    "Wrote outbox/site_a/site_a.bundle.pprl, outbox/site_b/site_b.bundle.pprl"
+)
 
 
 def _scores_rules(**selection: object) -> dict:
@@ -578,9 +580,9 @@ BUNDLES = [
     Case(
         "bundles",
         "output-exists",
-        "already has outbox/site_a/site_a.pprl",
-        (msg.BUNDLE_EXISTS, "outbox/site_a/site_a.pprl"),
-        files={"outbox/site_a/site_a.pprl": "an earlier bundle\n"},
+        "already has outbox/site_a/site_a.bundle.pprl",
+        (msg.BUNDLE_EXISTS, "outbox/site_a/site_a.bundle.pprl"),
+        files={"outbox/site_a/site_a.bundle.pprl": "an earlier bundle\n"},
     ),
     Case(
         "bundles",
@@ -588,10 +590,10 @@ BUNDLES = [
         "made a project with two sites",
         (
             BUNDLES_WROTE,
-            "outbox/merge/merge.pprl, outbox/recipient/recipient.pprl.",
+            "outbox/merge/merge.bundle.pprl, outbox/recipient/recipient.bundle.pprl.",
         ),
         accepted=True,
-        creates="outbox/recipient/recipient.pprl",
+        creates="outbox/recipient/recipient.bundle.pprl",
     ),
 ]
 
@@ -815,7 +817,7 @@ def _replaced(path: Path) -> bytes:
     The settings are the same, but in a different bundle set.
     """
     staged = path.with_name("replaced.tmp")
-    _bundle.write(staged, _bundle.read(path) | {"set": OTHER_SET})
+    _bundle.write(staged, _bundle.read(path) | {"bundle_set": OTHER_SET})
     data = staged.read_bytes()
     staged.unlink()
     return data
@@ -826,7 +828,7 @@ def bundle_cases() -> list[Case]:
 
     Every command reads the bundle the same way, so these run only on hash.
     """
-    command, name = "hash", "site_a.pprl"
+    command, name = "hash", "site_a.bundle.pprl"
     return [
         Case(
             command,
@@ -894,7 +896,7 @@ def _bundle_bytes(folder: Path) -> bytes:
         staged,
         {
             "project": {"id": TEST_PROJECT, "name": PROJECT_SETTINGS["name"]},
-            "set": TEST_SET,
+            "bundle_set": TEST_SET,
             "role": "merge",
             "id": SYNTH_ID,
             "sites": list(SITES),
@@ -964,7 +966,7 @@ def pprl_cases(
         "pprl-other-set": (
             "gave a file made with an earlier set of bundles",
             msg.FILE_OTHER_SET,
-            repacked(name, set=OTHER_SET),
+            repacked(name, bundle_set=OTHER_SET),
         ),
         "pprl-other-site": (
             "gave another site's file under its name",
@@ -1559,7 +1561,7 @@ def _recleaned(folder: Path) -> bytes:
     original = _pprl_file.read(Path(folder) / CLEANED_FILE)
     selected_file = _pprl_file.read(Path(folder) / SELECTED_FILE, lazy=True)
     staged = Path(folder) / ".cleaned.pprl"
-    kept = ("kind", "project", "set", "site", "id")
+    kept = ("kind", "project", "bundle_set", "site", "id")
     write_again(
         staged,
         original.members,
@@ -1721,7 +1723,7 @@ PACK = [
         "other-linkage",
         "gave a linkage file made with an earlier set of bundles",
         msg.FILE_OTHER_SET,
-        files={LINKAGE_FILE: repacked(LINKAGE_FILE, set=OTHER_SET)},
+        files={LINKAGE_FILE: repacked(LINKAGE_FILE, bundle_set=OTHER_SET)},
     ),
     Case(
         "pack",

@@ -17,7 +17,7 @@ each role's guide can name them exactly. These rules hold for every file:
 Every other file, including inputs and received files, is in the workspace
 folder itself. For site_a, and the other roles:
 
-    site     init   site_a.pprl
+    site     init   site_a.bundle.pprl
                         -> site_a.private_key.pprl,
                            outbox/coordinator/site_a.public_key.pprl
              select tables/<table>.csv -> site_a.selected.pprl
@@ -31,19 +31,19 @@ folder itself. For site_a, and the other roles:
                     site_a.linkage.pprl,
                     outbox/link/site_a.hashes.pprl
                         -> outbox/merge/site_a.tables.pprl
-    link     init   link.pprl
+    link     init   link.bundle.pprl
                         -> link.private_key.pprl,
                            outbox/coordinator/link.public_key.pprl
              link   site_X.hashes.pprl for every site, link.private_key.pprl
                         -> outbox/site_X/site_X.linkage.pprl for each site
-    merge    init   merge.pprl
+    merge    init   merge.bundle.pprl
                         -> merge.private_key.pprl,
                            outbox/coordinator/merge.public_key.pprl
              merge  site_X.tables.pprl for every site, merge.keys.pprl,
                     merge.private_key.pprl
                         -> outbox/recipient/merged.pprl
     recipient
-             init   recipient.pprl
+             init   recipient.bundle.pprl
                         -> recipient.private_key.pprl,
                            outbox/coordinator/recipient.public_key.pprl
              unpack merged.pprl, recipient.keys.pprl,
@@ -200,7 +200,7 @@ def provenance(bundle: dict) -> dict:
     """
     return {
         "project": bundle["project"]["id"],
-        "set": bundle["set"],
+        "bundle_set": bundle["bundle_set"],
         "site": bundle.get("site"),
     }
 
@@ -228,7 +228,7 @@ def workspace_bundle(marker: Marker, folder: Path) -> dict | None:
         or bundle.get("site") != marker.site
     ):
         reason = msg.BUNDLE_REASONS["other workspace"]()
-    elif bundle["set"] != marker.bundle_set:
+    elif bundle["bundle_set"] != marker.bundle_set:
         reason = msg.BUNDLE_REASONS["replaced"]()
     else:
         return bundle

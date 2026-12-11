@@ -75,6 +75,7 @@ a group id.
 """
 
 import contextlib
+import hashlib
 import hmac
 import json
 import secrets
@@ -162,7 +163,7 @@ def write_key_pair(
 
     The private key goes to ``private_path`` and the public key to
     ``public_path``. ``provenance`` gives the project, bundle set and site,
-    under the keys project, set and site. With ``signing``, the pair also
+    under the keys project, bundle_set and site. With ``signing``, the pair also
     holds an Ed25519 signing key, as the merge agent's does.
     """
     private_key = X25519PrivateKey.generate()
@@ -208,7 +209,7 @@ def _info(header: dict, agents: dict[str, str]) -> bytes:
     They hold pprl's own label, the project, bundle set and site from the
     file's header, and the agents' public keys, ``agents``, by role.
     """
-    fields = {key: header[key] for key in ("project", "set", "site")}
+    fields = {key: header[key] for key in ("project", "bundle_set", "site")}
     fields |= {role: agents[role] for role in AGENTS}
     return _INFO + json.dumps(fields, sort_keys=True).encode("utf-8")
 
@@ -220,6 +221,25 @@ def public_key(public_file: PprlFile) -> str:
     """
     check_public_key(public_file)
     return _value(public_file, "public").hex()
+
+
+def fingerprint(key_file: PprlFile) -> str:
+    """Return the SHA-256 of a role's public key, in hexadecimal.
+
+    ``key_file`` is the role's private key file or its public key file. The
+    fingerprint names the workspace whose ``pprl init`` made the key pair,
+    and reveals nothing about the private key. Raise PprlFileError if the
+    file holds no key.
+    """
+    if key_file.header["kind"] == "private_key":
+        try:
+            private = X25519PrivateKey.from_private_bytes(_value(key_file, "private"))
+        except ValueError:
+            raise _damaged(key_file) from None
+        public = _raw(private.public_key())
+    else:
+        public = _value(key_file, "public")
+    return hashlib.sha256(public).hexdigest()
 
 
 def signing_key(public_file: PprlFile) -> str:
@@ -315,7 +335,7 @@ def rekeying_key(secret: str, provenance: dict) -> bytes:
     ``provenance`` gives the project and bundle set, under the keys project
     and set, which the key is bound to.
     """
-    fields = {key: provenance[key] for key in ("project", "set")}
+    fields = {key: provenance[key] for key in ("project", "bundle_set")}
     info = _REKEY_INFO + json.dumps(fields, sort_keys=True).encode("utf-8")
     return HKDF(algorithm=SHA256(), length=_KEY_LENGTH, salt=None, info=info).derive(
         secret.encode("ascii")
@@ -462,7 +482,7 @@ def _write_locked(
     lineage = [f.lineage if isinstance(f, _pprl_file.PprlFile) else f for f in inputs]
     bound = {
         "project": provenance["project"],
-        "set": provenance["set"],
+        "bundle_set": provenance["bundle_set"],
         "site": provenance.get("site"),
         "inputs": lineage,
     }
@@ -701,7 +721,7 @@ def _locked_info(kind: str, header: dict, tables: list[str]) -> bytes:
     bundle set, site (none, for the recipient's file) and inputs from the
     file's header with the names of its ``tables``, in order.
     """
-    fields = {key: header[key] for key in ("project", "set", "site", "inputs")}
+    fields = {key: header[key] for key in ("project", "bundle_set", "site", "inputs")}
     fields["tables"] = tables
     text = json.dumps(fields, sort_keys=True, separators=(",", ":"))
     return _LOCKED_INFO[kind] + text.encode("utf-8")

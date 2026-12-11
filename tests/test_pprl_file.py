@@ -63,11 +63,10 @@ VALUES = {
     "long": LONG,
 }
 HEADER_KEYS = (
-    "format",
     "kind",
     "id",
-    "set",
     "project",
+    "bundle_set",
     "site",
     "release",
     "created",
@@ -113,16 +112,14 @@ def _valid(folder: Path, kind: str = "linkage") -> tuple[dict, list[bytes]]:
         "site": "site_a",
         "inputs": [],
     }
-    extra = {}
     if kind == "bundle":
-        members = {Member.SETTINGS: {"name": "Test project"}}
-        extra = {"role": "site"}
+        members = {Member.SETTINGS: {"name": "Test project", "role": "site"}}
     else:
         members = {
             Member.LINKAGE: pd.DataFrame({"study_id": ["1"], "group_id": ["1"]}),
         }
     _pprl_file.write(
-        path, kind, members, provenance=provenance("site_a"), inputs=[source], **extra
+        path, kind, members, provenance=provenance("site_a"), inputs=[source]
     )
     _first, _newline, compressed = path.read_bytes().partition(b"\n")
     data = zlib.decompress(compressed)
@@ -234,16 +231,12 @@ BROKEN = {
     **dict(_broken_keys("csv member", CSV_MEMBER_KEYS, _csv_member)),
     **dict(_broken_keys("input", INPUT_KEYS, _input)),
     "an unknown key": _set("more", 1, _header),
-    "a role, not a bundle": _set("role", "site", _header),
-    "a bundle without a role": _set("kind", "bundle", _header),
+    "a role": _set("role", "site", _header),
     "an unknown kind": _set("kind", "other", _header),
-    "format true": _set("format", value=True, where=_header),
-    "format float": _set("format", 1.0, _header),
-    "format 2": _set("format", 2, _header),
     "id without dashes": _set("id", ID.replace("-", ""), _header),
     "id in capitals": _set("id", "ABCDEF12-1111-4111-8111-111111111111", _header),
     "id in braces": _set("id", "{" + ID + "}", _header),
-    "set not an id": _set("set", "other", _header),
+    "bundle set not an id": _set("bundle_set", "other", _header),
     "project not an id": _set("project", "other", _header),
     "site with a space": _set("site", "site a", _header),
     "release with a space": _set("release", "3.0 0", _header),
@@ -349,16 +342,6 @@ class TestBrokenHeaders:
         _pprl_file.write(path, "hashes", {"hashes": frame}, provenance=provenance())
         _assert_reads(path)
 
-    @pytest.mark.parametrize("key", ["no_role", *VALUES, "coordinator"])
-    def test_bundle_role(self, tmp_path: Path, key: str) -> None:
-        """A bundle's header has a role that a bundle can have."""
-        header, parts = _valid(tmp_path, "bundle")
-        if key == "no_role":
-            del header["role"]
-        else:
-            header["role"] = VALUES.get(key, key)
-        _assert_damaged(_framed(tmp_path / "broken.pprl", header, parts))
-
     @pytest.mark.parametrize(
         "data",
         [b"[]", b"1", b"null", b'"text"', b"{", b"\xff", b"[" * 200_000],
@@ -439,8 +422,6 @@ class TestMembersOfEachKind:
         """
         header, _parts = _valid(folder)
         header |= {"kind": kind, "members": members}
-        if kind == "bundle":
-            header["role"] = "site"
         parts = [b"a\n" if m["type"] == "csv" else b"{}" for m in members]
         return _framed(folder / "file.pprl", header, parts)
 

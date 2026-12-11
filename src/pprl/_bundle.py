@@ -4,25 +4,21 @@ The coordinator writes all of a project's bundles with ``pprl bundles``.
 Each bundle gives one person exactly the settings their role needs, and
 nothing that belongs to another role.
 
-A bundle is a pprl file of kind ``bundle``. It is named for the role it is
-for, and nothing else: site_a.pprl, link.pprl, merge.pprl, recipient.pprl.
-Its header
-gives:
+A bundle is a pprl file of kind ``bundle``, named for its owner like
+every other pprl file: site_a.bundle.pprl, link.bundle.pprl,
+merge.bundle.pprl, recipient.bundle.pprl. Its header gives the project,
+the bundle set (a new id each time ``pprl bundles`` writes the bundles),
+the pprl release it is for, and for a site's bundle, the site.
 
-- the project
-- the bundle set, a new id each time ``pprl bundles`` writes the bundles
-- the pprl release it is for
-- its role, and for a site's bundle, the site
+Its one member, ``settings``, holds the project's name, the role, and the
+role's settings:
 
-Its one member, ``settings``, holds the project's name and the role's
-settings:
-
-    {"name": "Study 2026", "site": "site_a", "id": "person_id",
+    {"name": "Study 2026", "role": "site", "id": "person_id",
      "fields": {"name": 0.5, "dob": {"weight": 0.3, "type": "date"}},
      "tables": {"scores": ["person_id", "score"]}}
 
 No bundle holds the secret, which reaches each site separately. zlib's own
-checksum catches a damaged bundle. The set id catches a bundle that was
+checksum catches a damaged bundle. The bundle set catches a bundle that was
 replaced by one from a later set.
 """
 
@@ -30,7 +26,6 @@ from typing import TYPE_CHECKING
 
 from . import _messages as msg
 from . import _pprl_file
-from ._io import validated_site
 from ._shared import (
     RELEASE,
     ROLE_KEYS,
@@ -39,6 +34,7 @@ from ._shared import (
     UserFacingError,
     is_other_release,
     is_text,
+    owner_name,
 )
 
 if TYPE_CHECKING:
@@ -66,81 +62,77 @@ RESERVED_SITES = (Role.COORDINATOR, Role.LINK, Role.MERGE, Role.RECIPIENT)
 
 
 def bundle_name(role: str, site: str | None = None) -> str:
-    """Return the file name of a role's bundle, which is the role's name.
+    """Return the file name of a role's bundle.
 
     >>> bundle_name(Role.SITE, "site_a"), bundle_name(Role.LINK)
-    ('site_a.pprl', 'link.pprl')
+    ('site_a.bundle.pprl', 'link.bundle.pprl')
     """
-    return f"{site if role == Role.SITE else Role(role)}.pprl"
+    return _pprl_file.file_name("bundle", owner_name(role, site))
 
 
 def is_bundle_name(name: str) -> bool:
     """Tell whether ``name`` is the name of a bundle for some site or agent.
 
-    A bundle's name has only one dot.
-
-    >>> [is_bundle_name(n) for n in ("site_b.pprl", "site_b.hashes.pprl")]
+    >>> [is_bundle_name(n) for n in ("site_b.bundle.pprl", "site_b.hashes.pprl")]
     [True, False]
     """
-    stem, _dot, extension = name.rpartition(".")
-    return extension == "pprl" and bool(stem) and "." not in stem
+    owner, _dot, rest = name.partition(".")
+    return bool(owner) and rest == _pprl_file.file_name("bundle")
+
+
+# The settings each role's bundle stores. A site's name is in the header.
+_STORED = {
+    role: tuple(key for key in keys if key != "site")
+    for role, keys in ROLE_KEYS.items()
+}
 
 
 def write(path: Path, contents: dict) -> None:
     """Write a bundle to ``path``. ``contents`` has the form ``read`` returns."""
     role = contents["role"]
-    settings = {key: contents[key] for key in ROLE_KEYS[role]}
+    settings = {key: contents[key] for key in _STORED[role]}
     _pprl_file.write(
         path,
         "bundle",
-        {Member.SETTINGS: {"name": contents["project"]["name"], **settings}},
+        {
+            Member.SETTINGS: {
+                "name": contents["project"]["name"],
+                "role": str(role),
+                **settings,
+            }
+        },
         provenance={
             "project": contents["project"]["id"],
-            "set": contents["set"],
+            "bundle_set": contents["bundle_set"],
             "site": contents.get("site"),
         },
-        role=role,
     )
 
 
 def _contents(header: dict, settings: object) -> dict | None:
     """Build a bundle's contents from its header and settings.
 
-    Return None if they do not form a valid bundle for the role.
+    Return None if they do not form a valid bundle for the role. A site's
+    bundle must name a site in its header, and any other bundle no site.
     """
-    role = header.get("role")
-    if not (role in ROLE_KEYS and isinstance(settings, dict)):
+    if not isinstance(settings, dict) or settings.get("role") not in ROLE_KEYS:
         return None
-    role = Role(role)
-    if not (_settings_fit(role, settings) and _site_fits(role, settings, header)):
+    role = Role(settings["role"])
+    stored = {"name", "role", *_STORED[role]}
+    if (
+        set(settings) != stored
+        or not is_text(settings["name"])
+        or (header["site"] is None) != (role != Role.SITE)
+    ):
         return None
     return {
         "project": {"id": header["project"], "name": settings["name"]},
-        "set": header["set"],
+        "bundle_set": header["bundle_set"],
         "release": header["release"],
-        "role": Role(role),
-        **{key: settings[key] for key in ROLE_KEYS[role]},
+        "role": role,
+        **({"site": header["site"]} if role == Role.SITE else {}),
+        **{key: settings[key] for key in _STORED[role]},
     }
-
-
-def _settings_fit(role: Role, settings: dict) -> bool:
-    """Tell whether ``settings`` has a name and exactly the keys ``role`` needs."""
-    return set(settings) == {"name", *ROLE_KEYS[role]} and is_text(settings["name"])
-
-
-def _site_fits(role: Role, settings: dict, header: dict) -> bool:
-    """Tell whether a bundle's site fits its role.
-
-    A site's bundle must name a valid site, the same one as its header. Any
-    other bundle must name no site.
-    """
-    if role != Role.SITE:
-        return header["site"] is None
-    try:
-        validated_site(settings["site"])
-    except ValueError:
-        return False
-    return settings["site"] == header["site"]
 
 
 def read(path: Path) -> dict:

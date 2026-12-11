@@ -183,7 +183,7 @@ def log_pprl_file(path: Path, pprl_file: PprlFile) -> None:
             kind=header["kind"],
             release=header["release"],
             id=header["id"],
-            set=header["set"],
+            bundle_set=header["bundle_set"],
             members=members,
             inputs=msg.INFO_FROM(files=inputs) if inputs else "",
         )
@@ -776,7 +776,7 @@ def check_pprl_input(
             path,
             kind,
             project=provenance.get("project"),
-            set_id=provenance.get("set"),
+            bundle_set=provenance.get("bundle_set"),
             site=site,
             lazy=lazy,
         )

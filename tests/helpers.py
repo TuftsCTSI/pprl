@@ -9,9 +9,12 @@ import contextlib
 import csv
 import dataclasses
 import io
+import json
 import os
 import re
+import struct
 import sys
+import zlib
 from importlib.metadata import version
 from pathlib import Path
 from typing import TYPE_CHECKING, TypedDict
@@ -44,6 +47,9 @@ from pprl._workspace import read as _read_marker
 from pprl._workspace import read as read_workspace
 from pprl.cli import main
 from pprl.synth import synthesize
+
+# How a pprl file writes the length of each part.
+_LENGTH = struct.Struct(">Q")
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Sequence
@@ -155,7 +161,7 @@ def provenance(site: str | None = None) -> dict:
 
     They have the form the commands take.
     """
-    return {"project": TEST_PROJECT, "set": TEST_SET, "site": site}
+    return {"project": TEST_PROJECT, "bundle_set": TEST_SET, "site": site}
 
 
 def write_bundle(folder: Path, **settings: object) -> dict:
@@ -191,7 +197,7 @@ def write_bundle(folder: Path, **settings: object) -> dict:
     }[marker.role]
     contents = {
         "project": {"id": marker.project, "name": PROJECT_SETTINGS["name"]},
-        "set": TEST_SET,
+        "bundle_set": TEST_SET,
         "release": version("pprl"),
         "role": marker.role,
         **defaults,
@@ -201,7 +207,7 @@ def write_bundle(folder: Path, **settings: object) -> dict:
     path = Path(folder) / marker.bundle_name
     path.unlink(missing_ok=True)
     _bundle.write(path, contents)
-    marker = dataclasses.replace(marker, bundle_set=contents["set"])
+    marker = dataclasses.replace(marker, bundle_set=contents["bundle_set"])
     with for_writing(Path(folder) / MARKER_NAME, replace=True) as handle:
         write_marker(handle, marker)  # as pprl init records it
     return contents
@@ -216,7 +222,7 @@ def write_site_keys(folder: Path, secret: str = SYNTH_SECRET) -> None:
     """
     marker = read_workspace(folder)
     site = marker.site
-    of_site = {"project": marker.project, "set": marker.bundle_set, "site": site}
+    of_site = {"project": marker.project, "bundle_set": marker.bundle_set, "site": site}
     public = Path(folder) / "outbox" / "coordinator" / file_name("public_key", site)
     _locking.write_key_pair(
         Path(folder) / file_name("private_key", site), public, of_site
@@ -540,7 +546,7 @@ def write_linkage(
     """
     marker = read_workspace(folder)
     site = marker.site
-    of_site = {"project": marker.project, "set": marker.bundle_set, "site": site}
+    of_site = {"project": marker.project, "bundle_set": marker.bundle_set, "site": site}
     hashes = sent_hashes(folder)
     study_ids = sorted(hash_rows(hashes)[STUDY_ID], key=int)
     drawn = _locking.group_ids(len(study_ids))
@@ -948,11 +954,32 @@ def write_again(path: Path, members: dict, header: dict) -> None:
     pprl would give a new file.
     """
     header = dict(header)
-    kind = header.pop("kind")
-    inputs = header.pop("inputs", [])
     header.pop("members", None)  # Recomputed as the members are written
     Path(path).unlink(missing_ok=True)
-    _pprl_file.write(path, kind, members, provenance=header, inputs=inputs, **header)
+    written = _pprl_file.write(
+        path,
+        header["kind"],
+        members,
+        provenance=header,
+        inputs=header.get("inputs", []),
+    )
+    if written | header != written:
+        reheader(path, written | header)
+
+
+def reheader(path: Path, header: dict) -> None:
+    """Replace the header of the pprl file at ``path`` with ``header``.
+
+    The members' bytes stay as they are, even locked ones. Only a deliberate
+    edit could do this.
+    """
+    _first, _newline, compressed = Path(path).read_bytes().partition(b"\n")
+    data = zlib.decompress(compressed)
+    (length,) = _LENGTH.unpack(data[: _LENGTH.size])
+    encoded = json.dumps(header).encode("utf-8")
+    body = _LENGTH.pack(len(encoded)) + encoded + data[_LENGTH.size + length :]
+    first = _pprl_file.FIRST_LINE.format(kind=header["kind"], release=header["release"])
+    Path(path).write_bytes(first.encode("ascii") + zlib.compress(body))
 
 
 def rewrite_marker(folder: Path, **changes: object) -> None:

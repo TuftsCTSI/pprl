@@ -733,7 +733,7 @@ class TestProgress:
             path,
             "hashes",
             {"rows": frame, "empty": frame.iloc[:0]},
-            provenance={"project": "p", "set": "s"},
+            provenance={"project": "p", "bundle_set": "s"},
         )
         assert sum(moved) == pytest.approx(2 * len(frame))
         assert len(moved) > 4
@@ -847,7 +847,7 @@ class TestWithheld:
         rc, output = run_in(folder, ["inspect", "outbox/link/site_a.hashes.pprl"])
         assert rc == 0, output
         assert shows(msg.INSPECT_LOCKED(name="hashes"), output), output
-        rc, output = run_in(folder, ["inspect", "site_a.pprl"])
+        rc, output = run_in(folder, ["inspect", "site_a.bundle.pprl"])
         assert rc == 0, output
         assert CANARY in output, "inspect shows the bundle's settings"
         assert "record_salt" in output, output

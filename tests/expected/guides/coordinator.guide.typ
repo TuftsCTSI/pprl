@@ -439,11 +439,11 @@ Send the #file("outbox/") files to each role by encrypted email:
 #table(
   columns: 3,
   table.header([To], [Contact], [Files]),
-  [the site\_a participant], [Ana Example (#link("mailto:ana@example.org")[ana\@example.org])], [#file("outbox/site_a/site_a.pprl") and #file("outbox/site_a/site_a.guide.pdf")],
-  [the site\_b participant], [Ben Example (#link("mailto:ben@example.org")[ben\@example.org])], [#file("outbox/site_b/site_b.pprl") and #file("outbox/site_b/site_b.guide.pdf")],
-  [the link agent], [Lee Example (#link("mailto:lee@example.org")[lee\@example.org])], [#file("outbox/link/link.pprl") and #file("outbox/link/link.guide.pdf")],
-  [the merge agent], [Max Example (#link("mailto:max@example.org")[max\@example.org])], [#file("outbox/merge/merge.pprl") and #file("outbox/merge/merge.guide.pdf")],
-  [the recipient], [Rae Example (#link("mailto:rae@example.org")[rae\@example.org])], [#file("outbox/recipient/recipient.pprl") and #file("outbox/recipient/recipient.guide.pdf")],
+  [the site\_a participant], [Ana Example (#link("mailto:ana@example.org")[ana\@example.org])], [#file("outbox/site_a/site_a.bundle.pprl") and #file("outbox/site_a/site_a.guide.pdf")],
+  [the site\_b participant], [Ben Example (#link("mailto:ben@example.org")[ben\@example.org])], [#file("outbox/site_b/site_b.bundle.pprl") and #file("outbox/site_b/site_b.guide.pdf")],
+  [the link agent], [Lee Example (#link("mailto:lee@example.org")[lee\@example.org])], [#file("outbox/link/link.bundle.pprl") and #file("outbox/link/link.guide.pdf")],
+  [the merge agent], [Max Example (#link("mailto:max@example.org")[max\@example.org])], [#file("outbox/merge/merge.bundle.pprl") and #file("outbox/merge/merge.guide.pdf")],
+  [the recipient], [Rae Example (#link("mailto:rae@example.org")[rae\@example.org])], [#file("outbox/recipient/recipient.bundle.pprl") and #file("outbox/recipient/recipient.guide.pdf")],
 )
 
 A site's bundle holds the fields' weights, so it goes to that site's participant only.

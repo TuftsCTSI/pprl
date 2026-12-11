@@ -270,7 +270,7 @@ def guide_name(role: str, site: str | None = None) -> str:
     >>> guide_name(Role.SITE, "site_a"), guide_name(Role.LINK)
     ('site_a.guide.pdf', 'link.guide.pdf')
     """
-    return f"{site or role}.guide.pdf"
+    return f"{owner_name(role, site)}.guide.pdf"
 
 
 def log_name(role: str, site: str | None = None) -> str:

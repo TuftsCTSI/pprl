@@ -1182,9 +1182,9 @@ class TestMergedFile:
         ("header", "says"),
         [
             ({"project": OTHER_ID}, msg.FILE_OTHER_PROJECT),
-            ({"set": OTHER_ID}, msg.FILE_OTHER_SET),
+            ({"bundle_set": OTHER_ID}, msg.FILE_OTHER_SET),
         ],
-        ids=["project", "set"],
+        ids=["project", "bundle_set"],
     )
     def test_other_key_file(
         self,

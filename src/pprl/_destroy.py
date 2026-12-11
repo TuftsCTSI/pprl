@@ -9,9 +9,10 @@ the following:
 2. List every file in the folder with its size, and ask the user to type
    "yes". The list includes hidden and system files, whoever made them.
 3. Delete every file it can. The marker is deleted last, once nothing else
-   is left. The receipt is the record of this run, followed by the
-   workspace's log. Like everything a role sends, it is written to the
-   outbox: outbox/coordinator/<owner>.receipt.txt, such as
+   is left. The receipt is the record of this run, ending with its data
+   line (see _facts), followed by the workspace's log. Like everything a
+   role sends, it is written to the outbox:
+   outbox/coordinator/<owner>.receipt.txt, such as
    outbox/coordinator/site_a.receipt.txt. If a receipt is already there, the
    new one ends in _2, then _3 and so on. If the marker cannot be read, the
    owner is unknown, and the receipt is named workspace.receipt.txt.
@@ -23,7 +24,10 @@ coordinator's final report, outbox/report.pdf, is kept too, and the receipt
 says so (see _report).
 
 The command writes no log, since it deletes the log. The receipt serves
-as its log.
+as its log. Its data line names the workspace's project and bundle set, and
+the fingerprint of its public key (see _locking.fingerprint), which lets
+the coordinator's report match the receipt to the public key the
+coordinator saved.
 """
 
 import contextlib
@@ -33,7 +37,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from . import _messages as msg
-from . import _wording, _workspace
+from . import _pprl_file, _wording, _workspace
 from ._commands import FILES, ROLE_FILES, SITE, workspace_bundle
 from ._config import ConfigError, read_config
 from ._io import read_text, remove, workspace, write_text
@@ -47,18 +51,17 @@ from ._shared import (
     guide_name,
     is_other_release,
     is_text,
-    now,
     outbox,
     owner_name,
 )
 from ._ui import (
+    Recorded,
     add_work,
     advance,
     ask,
     fail,
     finish_progress,
     held,
-    info_log,
     note_user,
     ok_user,
     progress,
@@ -240,6 +243,7 @@ def destroy() -> int:
     folder = workspace()
     if not _workspace.is_workspace(folder):
         return fail(msg.DESTROY_NOT_A_WORKSPACE())
+    run = Recorded({})
     try:
         marker = _workspace.read(folder)
     except WorkspaceError:
@@ -262,13 +266,53 @@ def destroy() -> int:
         answer = ask(msg.DESTROY_PROMPT, answers=(msg.DESTROY_YES,))
     if answer is None or answer.lower() != msg.DESTROY_YES:
         return fail(msg.DESTROY_DECLINED())
+    run.facts = _facts(folder, marker)
     with progress("destroy", ((msg.STEP_DELETING, 1),)):
-        return _delete(folder, marker, shown, files, known=known)
+        return _delete(folder, marker, run, shown, files, known=known)
+
+
+def _facts(folder: Path, marker: Marker | None) -> dict:
+    """Start the data line of pprl destroy's record (see _facts).
+
+    It names the workspace's owner, project and bundle set, and its key's
+    fingerprint. Each is null if it is unknown.
+    """
+    if marker is None:
+        return {"role": None, "command": "destroy"} | dict.fromkeys(
+            ("project", "bundle_set", "key_fingerprint")
+        )
+    return {
+        "role": owner_name(marker.role, marker.site),
+        "command": "destroy",
+        "project": marker.project,
+        "bundle_set": marker.bundle_set,
+        "key_fingerprint": _fingerprint(folder, marker),
+    }
+
+
+def _fingerprint(folder: Path, marker: Marker) -> str | None:
+    """Return the fingerprint of the workspace's public key, or None.
+
+    It is None for the coordinator's workspace, which has no key pair, or
+    if the private key file cannot be read.
+    """
+    if marker.role not in KEY_ROLES:
+        return None
+    from ._locking import fingerprint  # noqa: PLC0415 (loads cryptography)
+
+    path = folder / _pprl_file.file_name(
+        "private_key", owner_name(marker.role, marker.site)
+    )
+    try:
+        return fingerprint(_pprl_file.read(path, "private_key", check_release=False))
+    except OSError, _pprl_file.PprlFileError:
+        return None
 
 
 def _delete(
     folder: Path,
     marker: Marker | None,
+    run: Recorded,
     shown: list[str],
     files: list[tuple[str, int]],
     *,
@@ -303,7 +347,7 @@ def _delete(
     made = [p for p in (receipt.parent.parent, receipt.parent) if not p.exists()]
     try:
         receipt.parent.mkdir(parents=True, exist_ok=True)
-        write_text(receipt, record(role, "pprl destroy", draft, 1) + appendix)
+        write_text(receipt, record(role, "pprl destroy", run, draft, 1) + appendix)
     except OSError:
         for path in reversed(made):  # Leave the workspace as it was.
             with contextlib.suppress(OSError):
@@ -327,13 +371,13 @@ def _delete(
             fail(msg.DESTROY_INCOMPLETE(count=len(left)))
             show(_listing(left, known))
         else:
-            _report(marker, receipt.relative_to(folder).as_posix())
+            _report(receipt.relative_to(folder).as_posix())
             if (folder / REPORT).is_file():
                 ok_user(msg.DESTROY_KEPT_REPORT(name=REPORT))
     code = 1 if left else 0
     write_text(
         receipt,
-        record(role, "pprl destroy", [*shown, *rest], code) + appendix,
+        record(role, "pprl destroy", run, [*shown, *rest], code) + appendix,
         replace=True,
     )
     return code
@@ -360,24 +404,9 @@ def _delete_files(folder: Path, files: list[tuple[str, int]]) -> list[tuple[str,
     return left
 
 
-def _report(marker: Marker | None, receipt: str) -> None:
-    """Show what was deleted and the receipt's path.
-
-    Log the workspace's record, which the receipt keeps.
-    """
+def _report(receipt: str) -> None:
+    """Show that the workspace was deleted, and the receipt's path."""
     ok_user(msg.DESTROYED())
-    labels = msg.DESTROY_RECORD
-    rows = []
-    if marker:
-        rows += [
-            (labels["workspace"], marker.workspace),
-            (labels["project"], marker.project),
-            *([(labels["set"], marker.bundle_set)] if marker.bundle_set else []),
-            (labels["created"], _wording.when(marker.created)),
-        ]
-    rows.append((labels["destroyed"], _wording.when(now())))
-    for label, value in rows:
-        info_log(f"{label} {value}")
     ok_user(msg.DESTROY_RECEIPT(name=receipt))
 
 

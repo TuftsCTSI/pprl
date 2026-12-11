@@ -805,7 +805,7 @@ def repacked(
         path = Path(folder) / name
         original = _pprl_file.read(path, check_release=False)
         staged = Path(folder) / ".repacked.pprl"
-        kept = ("kind", "project", "set", "site", "inputs")
+        kept = ("kind", "project", "bundle_set", "site", "inputs")
         written = {k: original.header[k] for k in kept} | header
         if change is not None and original.header["kind"] == "tables":
             tables = packed_tables(path)

@@ -36,6 +36,7 @@ from tests.helpers import (
 from tests.test_usability import style_problems
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
     from pprl._wording import Message
@@ -59,7 +60,7 @@ def _outbox(folder: Path) -> Path:
 
 def _bundle_path(folder: Path, name: str) -> Path:
     """Return where pprl bundles writes the bundle ``name``: outbox/<role>/."""
-    return _outbox(folder) / name.removesuffix(".pprl") / name
+    return _outbox(folder) / name.partition(".")[0] / name
 
 
 @pytest.mark.security
@@ -77,16 +78,16 @@ class TestBundleContents:
             for path in sorted(_outbox(tmp_path).glob("*/*.pprl"))
         }
         assert set(bundles) == {
-            "site_a.pprl",
-            "site_b.pprl",
-            "site_c.pprl",
-            "link.pprl",
-            "merge.pprl",
-            "recipient.pprl",
+            "site_a.bundle.pprl",
+            "site_b.bundle.pprl",
+            "site_c.bundle.pprl",
+            "link.bundle.pprl",
+            "merge.bundle.pprl",
+            "recipient.bundle.pprl",
         }
         assert not list(tmp_path.glob("*.pprl")), "Every bundle is in the outbox"
-        common = {"project", "set", "release", "role"}
-        assert len({b["set"] for b in bundles.values()}) == 1, "One bundle set"
+        common = {"project", "bundle_set", "release", "role"}
+        assert len({b["bundle_set"] for b in bundles.values()}) == 1, "One bundle set"
         for name, bundle in bundles.items():
             assert bundle["project"] == {
                 "id": marker.project,
@@ -99,20 +100,20 @@ class TestBundleContents:
         for name in bundles:
             data = _pprl_file.read(_bundle_path(tmp_path, name)).members["settings"]
             assert "secret" not in data, f"{name} has no secret"
-        link = bundles["link.pprl"]
+        link = bundles["link.bundle.pprl"]
         assert link["threshold"] == 0.95
         assert link["secret_check"] is True
         assert link["expected_overlap"] == 0.20
         assert link["sites"] == ["site_a", "site_b", "site_c"]
         assert "tables" not in link, "The link agent sees no table"
         assert "id" not in link, "The link agent never learns the sites' id column"
-        merge = bundles["merge.pprl"]
+        merge = bundles["merge.bundle.pprl"]
         assert merge["sites"] == ["site_a", "site_b", "site_c"]
         assert merge["tables"] == MERGE_TABLES
         assert all(b["id"] == "person_id" for b in site_bundles)
         assert merge["id"] == "person_id"
         assert "threshold" not in merge, "The merge agent does not link"
-        assert set(bundles["recipient.pprl"]) == common, (
+        assert set(bundles["recipient.bundle.pprl"]) == common, (
             "The recipient's bundle holds no settings of its own"
         )
         assert all(b["tables"] == SITE_TABLES for b in site_bundles), (
@@ -198,10 +199,13 @@ class TestBundleContents:
             "censor": [],
         }
         _coordinator(tmp_path, tables={"scores": MERGE_TABLES["scores"] | rules})
-        sites = [_bundle.read(_bundle_path(tmp_path, f"{site}.pprl")) for site in SITES]
+        sites = [
+            _bundle.read(_bundle_path(tmp_path, f"{site}.bundle.pprl"))
+            for site in SITES
+        ]
         expected = SITE_TABLES["scores"] | rules
         assert all(b["tables"] == {"scores": expected} for b in sites)
-        agent = _bundle.read(_bundle_path(tmp_path, "merge.pprl"))
+        agent = _bundle.read(_bundle_path(tmp_path, "merge.bundle.pprl"))
         assert agent["tables"] == MERGE_TABLES, "No selection rule"
 
     def test_nothing_derived_from_the_secret(self, tmp_path: Path) -> None:
@@ -212,14 +216,17 @@ class TestBundleContents:
         bundle's set id.
         """
         _coordinator(tmp_path)
-        path = _bundle_path(tmp_path, "site_a.pprl")
+        path = _bundle_path(tmp_path, "site_a.bundle.pprl")
         header = _pprl_file.read_header(path)
         assert not [key for key in header if "sum" in key or "hash" in key], header
         assert set(_pprl_file.read(path).members) == {"settings"}
         study = tmp_path / "study"
         make_workspace(study)
         marker = _workspace.read(study)
-        assert marker.bundle_set == _bundle.read(study / "site_a.pprl")["set"]
+        assert (
+            marker.bundle_set
+            == _bundle.read(study / "site_a.bundle.pprl")["bundle_set"]
+        )
 
     def test_new_set_each_run(self, tmp_path: Path) -> None:
         """Each run of pprl bundles writes a new bundle set, even for the same project.
@@ -227,14 +234,14 @@ class TestBundleContents:
         This lets pprl tell a stale bundle from a current one.
         """
         _coordinator(tmp_path)
-        first = _bundle.read(_bundle_path(tmp_path, "site_a.pprl"))
+        first = _bundle.read(_bundle_path(tmp_path, "site_a.bundle.pprl"))
         for path in _outbox(tmp_path).glob("*/*.pprl"):
             path.unlink()
         rc, output = run_in(tmp_path, ["bundles"])
         assert rc == 0, output
-        second = _bundle.read(_bundle_path(tmp_path, "site_a.pprl"))
+        second = _bundle.read(_bundle_path(tmp_path, "site_a.bundle.pprl"))
         assert first["project"] == second["project"], "The same project"
-        assert first["set"] != second["set"], "A new set"
+        assert first["bundle_set"] != second["bundle_set"], "A new set"
 
 
 @pytest.mark.reliability
@@ -250,7 +257,7 @@ class TestReadingBundles:
         """
         _coordinator(tmp_path)
         for name in ("site_a", "site_b", "site_c", "link", "merge", "recipient"):
-            path = _bundle_path(tmp_path, f"{name}.pprl")
+            path = _bundle_path(tmp_path, f"{name}.bundle.pprl")
             expected = _bundle.read(path)
             path.write_bytes(path.read_bytes().replace(b"\n", b"\r\n"))
             try:
@@ -258,7 +265,7 @@ class TestReadingBundles:
             except _bundle.BundleError as problem:
                 read = str(problem)
             assert read in (expected, msg.BUNDLE_REASONS["not a bundle"]()), name
-        path = _bundle_path(tmp_path, "site_a.pprl")
+        path = _bundle_path(tmp_path, "site_a.bundle.pprl")
         path.write_bytes(path.read_bytes()[:-1] + bytes([path.read_bytes()[-1] ^ 1]))
         with pytest.raises(_bundle.BundleError) as problem:
             _bundle.read(path)
@@ -272,7 +279,7 @@ class TestReadingBundles:
         A different release may hash differently.
         """
         _coordinator(tmp_path)
-        path = _bundle_path(tmp_path, "site_a.pprl")
+        path = _bundle_path(tmp_path, "site_a.bundle.pprl")
         rewrite_header(path, release="0.0.1")
         with pytest.raises(_bundle.BundleError) as problem:
             _bundle.read(path)
@@ -283,7 +290,7 @@ class TestReadingBundles:
     def test_not_a_bundle(self, tmp_path: Path) -> None:
         """A file that is not a bundle is refused, however it differs from one."""
         _coordinator(tmp_path)
-        valid = _bundle.read(_bundle_path(tmp_path, "site_a.pprl"))
+        valid = _bundle.read(_bundle_path(tmp_path, "site_a.bundle.pprl"))
         path = tmp_path / "other.pprl"
 
         def written(contents: dict) -> bytes:
@@ -291,29 +298,39 @@ class TestReadingBundles:
             _bundle.write(path, contents)
             return path.read_bytes()
 
-        without_fields = {k: v for k, v in valid.items() if k != "fields"}
         of_site_a = {
             "project": valid["project"]["id"],
-            "set": valid["set"],
+            "bundle_set": valid["bundle_set"],
             "site": "site_a",
         }
-        cases = {
-            "a missing setting": lambda: _pprl_file.write(
+        stored = {
+            "name": "x",
+            "role": "site",
+            **{
+                k: v
+                for k, v in valid.items()
+                if k in _bundle.ROLE_KEYS[Role.SITE] and k != "site"
+            },
+        }
+
+        def raw(settings: dict, site: str | None = "site_a") -> Callable[[], object]:
+            """Write a bundle with ``settings``, for ``site``, as pprl never would."""
+            return lambda: _pprl_file.write(
                 path,
                 "bundle",
-                {
-                    "settings": {
-                        "name": "x",
-                        **{
-                            k: v
-                            for k, v in without_fields.items()
-                            if k in _bundle.ROLE_KEYS[Role.SITE]
-                        },
-                    }
-                },
-                provenance=of_site_a,
-                role="site",
+                {"settings": settings},
+                provenance=of_site_a | {"site": site},
+            )
+
+        cases = {
+            "a missing setting": raw(
+                {k: v for k, v in stored.items() if k != "fields"}
             ),
+            "no role": raw({k: v for k, v in stored.items() if k != "role"}),
+            "the coordinator's role": raw(stored | {"role": "coordinator"}),
+            "the site among the settings": raw(stored | {"site": "site_a"}),
+            "a site's bundle for no site": raw(stored, site=None),
+            "an agent's bundle for a site": raw({"name": "x", "role": "recipient"}),
             "a hash file": lambda: _pprl_file.write(
                 path,
                 "hashes",
@@ -410,10 +427,10 @@ class TestProjectCommands:
         write_text(tmp_path / "project.yml", read_text(example))
         rc, output = run_in(tmp_path, ["bundles"])
         assert rc == 0, output
-        assert (_bundle_path(tmp_path, "link.pprl")).exists()
-        assert (_bundle_path(tmp_path, "merge.pprl")).exists()
-        assert (_bundle_path(tmp_path, "recipient.pprl")).exists()
-        assert (_bundle_path(tmp_path, "site_b.pprl")).exists()
+        assert (_bundle_path(tmp_path, "link.bundle.pprl")).exists()
+        assert (_bundle_path(tmp_path, "merge.bundle.pprl")).exists()
+        assert (_bundle_path(tmp_path, "recipient.bundle.pprl")).exists()
+        assert (_bundle_path(tmp_path, "site_b.bundle.pprl")).exists()
 
     def test_rules_as_written(self, tmp_path: Path) -> None:
         """Rules written unquoted, as the reference doc shows them, are read correctly.
@@ -441,7 +458,7 @@ tables:
         write_text(tmp_path / "project.yml", project + tables)
         rc, output = run_in(tmp_path, ["bundles"])
         assert rc == 0, output
-        site = _bundle.read(_bundle_path(tmp_path, "site_a.pprl"))
+        site = _bundle.read(_bundle_path(tmp_path, "site_a.bundle.pprl"))
         assert site["tables"]["visits"]["keep"] == [
             {"one_of": {"smoker": ["yes", "no"]}}
         ]

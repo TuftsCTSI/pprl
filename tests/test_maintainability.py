@@ -783,7 +783,7 @@ class TestStartup:
         coordinator_workspace(coordinator)
         folder = tmp_path / "study"
         folder.mkdir()
-        shutil.copy(coordinator / "outbox" / "site_a" / "site_a.pprl", folder)
+        shutil.copy(coordinator / "outbox" / "site_a" / "site_a.bundle.pprl", folder)
         assert _heavy_loaded(folder, ["init"]) == []
         assert (folder / "pprl-workspace.yml").is_file(), "Init made no workspace"
 

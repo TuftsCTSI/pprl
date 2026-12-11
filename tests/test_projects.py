@@ -26,7 +26,6 @@ from pprl._io import read_csv_frame, read_text, write_text
 from pprl._merge_rules import column_rules, merged_columns
 from pprl._shared import PROJECT_FILE, RELEASE, Member
 from pprl._ui import logged_runs
-from pprl._wording import TIME_FORMAT
 from pprl._workspace import read as read_workspace
 from tests import project_flow as steps
 from tests.commands import DESTROY_YES
@@ -234,18 +233,19 @@ def _receipt_facts(folder: Path, role: str) -> dict:
     """Read the data lines in ``role``'s receipt, keyed by command.
 
     Each command's is from its last successful run. Every run has a data line
-    but destroy, whose record the receipt itself is. No data line holds text
-    the user supplied or a site's id.
+    that says when it started, including destroy, whose names the workspace's
+    project, bundle set and key. No data line holds text the user supplied
+    or a site's id.
     """
     text = read_text(next((folder / role).glob(RECEIPT_GLOB)))
     found = {}
     for run in logged_runs(text):
         facts = _facts.read(run.lines)
-        if facts is None:
-            assert "pprl destroy" in run.header, run.header
-            continue
-        assert facts["format"] == _facts.FORMAT, facts
+        assert facts is not None, run.header
         assert facts["role"] == role, facts
+        assert datetime.fromisoformat(facts["started"]).utcoffset() is not None
+        if facts["command"] == "destroy":
+            assert all(facts[key] for key in _report._RECORD), facts
         if facts["exit_code"] == 0:
             found[facts["command"]] = facts
     lead = f"{msg.INFO_TAG} {_facts.LEAD}"
@@ -348,8 +348,12 @@ def _report_source(coordinator: Path) -> str:
 
 # When a run started, at the start of its header in a log or receipt
 _RUN_STARTED = re.compile(
-    r"^(===== )(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} [+-]\d{4})", re.MULTILINE
+    r"^(===== )\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} [+-]\d{4}", re.MULTILINE
 )
+# How a run ended, in its footer
+_RUN_ENDED = re.compile(r"^(----- exit code )-?\d+", re.MULTILINE)
+# When a run started, in its data line
+_STARTED = re.compile(r'("started": ")([^"]+)(")')
 
 
 def _timeline(source: str) -> str:
@@ -358,10 +362,11 @@ def _timeline(source: str) -> str:
 
 
 def _in_other_zones(coordinator: Path) -> None:
-    """Check that the report shows every time in the coordinator's local zone.
+    """Check that the report reads times from the data lines, in any zone.
 
     Two receipts are rewritten as if logged in zones far apart, at the same
-    moments. The timeline is unchanged, and names the coordinator's offset
+    moments, with the times and exit codes in the runs' headers and footers
+    blanked. The timeline is unchanged, and names the coordinator's offset
     from UTC.
     """
     before = _timeline(_report_source(coordinator))
@@ -369,22 +374,43 @@ def _in_other_zones(coordinator: Path) -> None:
     for who, hours in zones.items():
         [path] = coordinator.glob(f"{who}.receipt*.txt")
         zone = timezone(timedelta(hours=hours))
-        text = _RUN_STARTED.sub(
+        text = _STARTED.sub(
             lambda m, z=zone: (
                 m.group(1)
-                + datetime.strptime(m.group(2), TIME_FORMAT)
-                .astimezone(z)
-                .strftime(TIME_FORMAT)
+                + datetime.fromisoformat(m.group(2)).astimezone(z).isoformat()
+                + m.group(3)
             ),
             read_text(path),
         )
+        text = _RUN_STARTED.sub(r"\1sometime", text)
+        text = _RUN_ENDED.sub(r"\1?", text)
         write_text(path, text, replace=True)
-    offsets = {m.group(2)[-5:] for m in _RUN_STARTED.finditer(text)}
-    assert offsets == {"-1100"}, "The link agent's times are in another zone"
+    offsets = {m.group(2)[-6:] for m in _STARTED.finditer(text)}
+    assert offsets == {"-11:00"}, "The link agent's times are in another zone"
     after = _timeline(_report_source(coordinator))
     assert after == before, "The same moments show the same times"
     local = datetime.now().astimezone().strftime("%z")
     assert f"UTC{local[:3]}:{local[3:]}" in after, after
+
+
+def _from_other_workspace(coordinator: Path) -> None:
+    """Check that a receipt whose key is not the one saved for its owner is not used.
+
+    This is a receipt from another workspace of the same role, such as one
+    that was made again with pprl init.
+    """
+    [path] = coordinator.glob("link.receipt*.txt")
+    text = read_text(path)
+    write_text(
+        path,
+        re.sub(
+            r'"key_fingerprint": "[0-9a-f]+"', f'"key_fingerprint": "{"0" * 64}"', text
+        ),
+        replace=True,
+    )
+    source = _report_source(coordinator)
+    assert msg.REPORT_UNUSED["other workspace"](owner="link") in source, source
+    write_text(path, text, replace=True)
 
 
 def _reported(project: Project, coordinator: Path) -> None:
@@ -430,6 +456,7 @@ def _reported(project: Project, coordinator: Path) -> None:
     assert 'via("' not in source, "No count is taken from another role's receipt"
     for text in (SITE_ID, _wording.WITHHELD):
         assert text not in source, text
+    _from_other_workspace(coordinator)
     _in_other_zones(coordinator)
 
 

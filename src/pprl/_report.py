@@ -5,6 +5,7 @@ workspace and sends its receipt to the coordinator, who saves each in the
 coordinator's workspace, under the name it came with (such as
 site_a.receipt.txt). ``pprl report`` then reads the data line of
 each run in those receipts and in the coordinator's own log (see _facts),
+and only those lines,
 and writes the final report, outbox/report.pdf: a PDF/A file of counts and
 times, for readers inside and outside the organization. The coordinator's
 ``pprl destroy`` keeps it.
@@ -18,8 +19,9 @@ A receipt that was not received never stops the report. Each section that
 needs it says so. Where a declared relation makes a count equal to one
 that another role logged (link logs each site's records; merge logs the
 patients that each site packed rows for), the report shows that count,
-marked ‡. A receipt from another project or bundle set, or whose data lines
-are of another format, is not used, and the report lists it.
+marked ‡. A receipt is not used, and the report lists it, if it is from
+another project or bundle set, from another release, or from a workspace
+whose key is not the public key that the coordinator saved for its owner.
 
 The report holds no identifier, hash or supplied text: its names come from
 pprl, project.yml and the data lines, which hold none.
@@ -41,7 +43,7 @@ from ._histogram import histogram_svg
 from ._io import display_name, for_writing, read_text
 from ._masking import SMALL, Masked, Relation, adds_up, mask
 from ._messages import Label
-from ._pprl_file import PprlFileError, read_header
+from ._pprl_file import PprlFileError, read
 from ._project import BUNDLE_ROLES, PROJECT_KEYS
 from ._rules import rendered
 from ._shared import PROJECT_FILE, RELEASE, Role, log_name, now
@@ -53,26 +55,24 @@ from ._ui import (
     logged_runs,
     ok_user,
 )
-from ._wording import TIME_FORMAT, listed, listed_and, utc_offset
+from ._wording import listed, listed_and, utc_offset
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
     from pathlib import Path
 
     from ._masking import Name
-    from ._ui import LoggedRun
     from ._workspace import Marker
 
 # A receipt as the coordinator saves it: its owner, then any _2.
 _RECEIPT = re.compile(r"([A-Za-z0-9_]+)\.receipt(?:_\d+)?\.txt")
-# A run's header and footer in a log (see _ui.logged_runs).
-_HEADER = re.compile(r"^===== (.+?) · pprl \S+ · .+ · (.+) =====$")
-_FOOTER = re.compile(r"^----- exit code (-?\d+) -----$")
 # The roles other than the sites whose receipts the report uses.
 _OTHERS = tuple(str(role) for role in BUNDLE_ROLES)
 _COORDINATOR = str(Role.COORDINATOR)
 # The name of a total that the report adds up itself.
 _OWN = "report"
+# The keys of pprl destroy's data line that name the workspace it destroyed.
+_RECORD = ("project", "bundle_set", "key_fingerprint")
 
 
 @dataclass
@@ -81,9 +81,9 @@ class _Role:
 
     ``ran`` holds the data line of the last successful run of each command,
     by command, and ``finished`` when that run ended, on the role's computer.
-    ``owners`` holds the role named in each data line, and ``records`` the
-    project and bundle set named in each record of a workspace that pprl
-    destroy wrote.
+    ``owners`` holds the role named in each data line, and ``records`` what
+    each data line of pprl destroy says about the workspace it destroyed
+    (see _RECORD), leaving out what it could not tell.
     """
 
     ran: dict[str, dict] = field(default_factory=dict)
@@ -91,19 +91,16 @@ class _Role:
     destroyed: datetime | None = None
     owners: set = field(default_factory=set)
     records: dict[str, set] = field(default_factory=dict)
-    other_format: bool = False
+    other_release: bool = False
 
 
-def _started(run: LoggedRun) -> tuple[datetime | None, str]:
-    """Return when ``run`` started, and its command as typed."""
-    found = _HEADER.match(run.header)
-    if found is None:
-        return None, ""
+def _moment(value: object) -> datetime | None:
+    """Read when a run started, as its data line gives it, or return None."""
     try:
-        started = datetime.strptime(found.group(1), TIME_FORMAT)  # noqa: DTZ007 (%z)
-        return started, found.group(2)
+        moment = datetime.fromisoformat(value) if isinstance(value, str) else None
     except ValueError:
-        return None, found.group(2)
+        return None
+    return moment if moment and moment.utcoffset() is not None else None
 
 
 def _read_role(texts: Iterable[str]) -> _Role:
@@ -111,48 +108,36 @@ def _read_role(texts: Iterable[str]) -> _Role:
     role = _Role()
     for text in texts:
         for run in logged_runs(text):
-            started, typed = _started(run)
-            ended = _FOOTER.match(run.footer or "")
-            succeeded = ended is not None and ended.group(1) == "0"
-            if typed == "pprl destroy":
-                _read_record(run, role.records)
-                if (
-                    succeeded
-                    and started
-                    and (role.destroyed is None or started > role.destroyed)
-                ):
-                    role.destroyed = started
-                continue
             facts = _facts.read(run.lines)
             if facts is None:
                 continue
-            if facts.get("format") != _facts.FORMAT:
-                role.other_format = True
+            if facts.get("release") != RELEASE:
+                role.other_release = True
                 continue
-            role.owners.add(facts.get("role"))
-            if not succeeded or facts.get("exit_code") != 0 or not facts.get("command"):
-                continue
-            command = facts["command"]
-            role.ran[command] = facts
-            if started is not None:
-                role.finished[command] = started + timedelta(
-                    seconds=float(facts.get("seconds") or 0)
-                )
+            _read_run(role, facts)
     return role
 
 
-# The record of a workspace that pprl destroy logs, by the key of each line.
-_RECORD = {
-    key: f"{msg.INFO_TAG} {msg.DESTROY_RECORD[key]} " for key in ("project", "set")
-}
-
-
-def _read_record(run: LoggedRun, records: dict[str, set]) -> None:
-    """Add the project and bundle set that a run of pprl destroy logged."""
-    for line in run.lines:
-        for key, lead in _RECORD.items():
-            if line.startswith(lead):
-                records.setdefault(key, set()).add(line[len(lead) :].strip())
+def _read_run(role: _Role, facts: dict) -> None:
+    """Add what one run's data line ``facts`` says to ``role``."""
+    role.owners.add(facts.get("role"))
+    started = _moment(facts.get("started"))
+    command = facts.get("command")
+    if command == "destroy":
+        for key in _RECORD:
+            if facts.get(key) is not None:
+                role.records.setdefault(key, set()).add(facts[key])
+    if facts.get("exit_code") != 0 or not command:
+        return
+    if command == "destroy":
+        if started and (role.destroyed is None or started > role.destroyed):
+            role.destroyed = started
+        return
+    role.ran[command] = facts
+    if started is not None:
+        role.finished[command] = started + timedelta(
+            seconds=float(facts.get("seconds") or 0)
+        )
 
 
 @dataclass
@@ -165,13 +150,14 @@ class _Received:
 
 
 def _receipts(
-    folder: Path, owners: list[str], project: str, bundle_set: str | None
+    folder: Path, owners: list[str], saved: _Saved, project: str
 ) -> _Received:
     """Read the receipts saved in ``folder``, for the roles in ``owners``.
 
-    A receipt is used if every data line in it is of the current format
-    and names its owner, and the workspace it records belongs to the project
-    ``project`` and to ``bundle_set``, if they are known.
+    A receipt is used if every data line in it is from this release and
+    names its owner, and the workspace it records belongs to the project
+    ``project`` and to the bundle set of the ``saved`` keys, and has the
+    owner's saved key, as far as each is known.
     """
     texts: dict[str, list[str]] = {}
     for path in sorted(folder.iterdir()):
@@ -183,15 +169,26 @@ def _receipts(
     used, unused = {}, []
     for owner, received in texts.items():
         role = _read_role(received)
-        if role.other_format:
-            unused.append(msg.REPORT_UNUSED["other format"](owner=owner))
+        expected = {
+            "project": project,
+            "bundle_set": saved.bundle_set,
+            "key_fingerprint": saved.fingerprints.get(owner),
+        }
+        differs = {
+            key
+            for key, value in expected.items()
+            if value is not None and role.records.get(key, {value}) != {value}
+        }
+        if role.other_release:
+            unused.append(msg.REPORT_UNUSED["other release"](owner=owner))
         elif (
             owner not in owners
             or role.owners - {owner}
-            or role.records.get("project", {project}) != {project}
-            or (bundle_set and role.records.get("set", {bundle_set}) != {bundle_set})
+            or differs - {"key_fingerprint"}
         ):
             unused.append(msg.REPORT_UNUSED["other project"](owner=owner))
+        elif differs:
+            unused.append(msg.REPORT_UNUSED["other workspace"](owner=owner))
         else:
             used[owner] = role
     not_received = [owner for owner in owners if owner not in texts]
@@ -978,21 +975,37 @@ def _summary(data: _Data, masked: Masked) -> dict[str, str]:
     }
 
 
-def _bundle_set(folder: Path, sites: list[str]) -> str | None:
-    """Return the bundle set of the public keys saved in ``folder``, if one.
+@dataclass
+class _Saved:
+    """What the public keys saved in the coordinator's workspace tell.
+
+    ``bundle_set`` is their bundle set, or None if no key can be read or
+    the keys are of several sets. ``fingerprints`` gives each readable
+    key's fingerprint (see _locking.fingerprint), by its owner.
+    """
+
+    bundle_set: str | None
+    fingerprints: dict[str, str]
+
+
+def _saved_keys(folder: Path, owners: Iterable[str]) -> _Saved:
+    """Read the public keys of ``owners`` saved in ``folder`` (see _Saved).
 
     pprl secrets locks the secret to keys of one set, which is the set of
-    every workspace in the project. Return None if no key can be read, or if
-    the keys are of several sets.
+    every workspace in the project.
     """
-    found = set()
-    for owner in (*sites, *_OTHERS):
+    from ._locking import fingerprint  # noqa: PLC0415 (loads cryptography)
+
+    sets, fingerprints = set(), {}
+    for owner in owners:
         path = folder / FILES["public_key"].named(owner)
         try:
-            found.add(read_header(path)["set"])
-        except OSError, PprlFileError, KeyError:
+            key_file = read(path, "public_key")
+            fingerprints[owner] = fingerprint(key_file)
+        except OSError, PprlFileError:
             continue
-    return found.pop() if len(found) == 1 else None
+        sets.add(key_file.header["bundle_set"])
+    return _Saved(sets.pop() if len(sets) == 1 else None, fingerprints)
 
 
 def build(
@@ -1014,8 +1027,8 @@ def build(
         if (path := folder / log_name(Role.COORDINATOR)).is_file()
         else []
     )
-    bundle_set = _bundle_set(folder, sites)
-    received = _receipts(folder, [*sites, *_OTHERS], marker.project, bundle_set)
+    owners = [*sites, *_OTHERS]
+    received = _receipts(folder, owners, _saved_keys(folder, owners), marker.project)
     data = _Data(project, sites, _known(received.used), received, coordinator)
 
     counts = _facts.counts(data.known)

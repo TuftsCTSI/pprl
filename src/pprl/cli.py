@@ -167,11 +167,9 @@ def _described(name: str, pprl_file: PprlFile) -> list[tuple[str, str]]:
     ]
     if header["site"]:
         lines.append((labels["site"], header["site"]))
-    if header["kind"] == "bundle":
-        lines.append((labels["role"], header["role"]))
     lines += [
         (labels["project"], header["project"]),
-        (labels["set"], header["set"]),
+        (labels["bundle_set"], header["bundle_set"]),
         (labels["release"], header["release"]),
         (labels["created"], _wording.when(header["created"])),
     ]

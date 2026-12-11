@@ -226,7 +226,7 @@ def _create(
                 project=project,
                 role=role,
                 site=site,
-                bundle_set=bundle["set"] if bundle else None,
+                bundle_set=bundle["bundle_set"] if bundle else None,
             )
             undo.pop_all()
     except FileExistsError as e:  # A file appeared after the check.
