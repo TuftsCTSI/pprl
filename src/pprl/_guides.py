@@ -171,13 +171,11 @@ PARTS = (
 # How each transfer in process.yml goes, as the guides' tables of transfers
 # name it.
 METHODS = {"channel": "Secure channel", "email": "Encrypted email"}
+# Where every guide sends the reader to install uv.
+UV_INSTALL_URL = "https://docs.astral.sh/uv/getting-started/installation/"
 # The commands outside pprl that every guide shows, as uv's documentation
-# gives them: installing uv, checking it, putting its tools on the PATH,
-# uninstalling pprl, then removing uv's data and uv itself.
-UV_INSTALL_UNIX = "curl -LsSf https://astral.sh/uv/install.sh | sh"
-UV_INSTALL_WINDOWS = (
-    'powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"'
-)
+# gives them: checking uv, putting its tools on the PATH, uninstalling pprl,
+# then removing uv's data and uv itself.
 UV_VERSION = "uv --version"
 UV_UPDATE_SHELL = "uv tool update-shell"
 UNINSTALL_PPRL = "uv tool uninstall pprl"
@@ -193,8 +191,6 @@ UV_REMOVE_WINDOWS = (
     r"rm $HOME\.local\bin\uvw.exe",
 )
 UV_COMMANDS = (
-    UV_INSTALL_UNIX,
-    UV_INSTALL_WINDOWS,
     UV_VERSION,
     UV_UPDATE_SHELL,
     UNINSTALL_PPRL,
@@ -519,8 +515,7 @@ def _values(
         # Whom each role sends files to
         **{f"contact_{r}": _person(contacts[r]) for r in CONTACT_ROLES},
         "install": _literal(f"uv tool install --compile-bytecode {wheel}"),
-        "uv_install_unix": _literal(UV_INSTALL_UNIX),
-        "uv_install_windows": _literal(UV_INSTALL_WINDOWS),
+        "uv_install": f"#link({_literal(UV_INSTALL_URL)})",
         "uv_version": _literal(UV_VERSION),
         "uv_update_shell": _literal(UV_UPDATE_SHELL),
         "uninstall_pprl": _literal(UNINSTALL_PPRL),

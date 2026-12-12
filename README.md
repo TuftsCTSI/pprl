@@ -48,23 +48,24 @@ It's also possible to download this code and install it ("Source install"). A so
 
 #### Installation
 
-1. Install [uv](https://docs.astral.sh/uv/), a Python package manager:
-    * macOS or Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`
-    * Windows (PowerShell): `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`
-2. Copy the code to your machine (you can also use the green "Code" button above to download it):
+1. Install uv using one of the methods on its [installation page](https://docs.astral.sh/uv/getting-started/installation/). This tool will be used install the proper Python version and any required packages. Open a new terminal after installation.
+2. Copy this code to your machine (you can also use the green "Code" button above to download it):
    ```bash
    git clone https://github.com/TuftsCTSI/pprl.git
    ```
-3. Inside the code folder, install pprl and its development tools:
+3. Inside the code folder, install the software and its development tools:
    ```bash
    uv sync
    ```
-4. At this point, the code is installed in the new subfolder `.venv`, and you can run commands like `uv run pprl`. Activate the environment to use the shorter `pprl` commands.
+4. At this point, the software is installed in the new subfolder `.venv`, and you can already run commands like `uv run pprl`. Activate the environment to use the shorter `pprl` commands (you'll have to repeat this step anytime you start a new terminal session):
    ```bash
-   source .venv/bin/activate # macOS or Linux
+   source .venv/bin/activate # Linux or macOS
    ```
    ```bash
    .venv\Scripts\Activate.ps1 # Windows PowerShell
+   ```
+   ```bat
+   .venv\Scripts\activate.bat :: Windows Command Prompt
    ```
 
 #### Testing out the software
@@ -97,7 +98,7 @@ To run the tests:
 
 ### Installing the wheel without uv
 
-If you can't install uv, you can install the wheel with pip instead. You need Python 3.14 already installed: unlike uv, pip doesn't install Python for you, and many Linux distributions ship an older version. You also need access to github.com, because some of pprl's dependencies are downloaded from there.
+If you can't install uv, you can install the wheel with pip instead (you will need to install Python 3.14 first).
 
 In the commands below, replace `WHEEL` with the wheel's address from your guide's `uv tool install` command, such as `https://github.com/TuftsCTSI/pprl/releases/download/v3.0.0/pprl-3.0.0-py3-none-any.whl`, or with the path of a wheel you downloaded.
 

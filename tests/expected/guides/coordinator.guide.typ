@@ -369,27 +369,15 @@ Ask the link agent, Lee Example (#link("mailto:lee@example.org")[lee\@example.or
 
 == #step[A.] Install uv
 
-uv is a tool that installs pprl and what it needs, without changing your computer's own Python. You install it, and run pprl, in a terminal: a window where you type commands and press Enter to run each one.
+uv is a tool that installs Python and any packages the software needs.
 
-- On Windows, open PowerShell from the Start menu. Its prompt starts with #code("PS").
-- On macOS, open Terminal, in Applications > Utilities.
-- On Linux, open your system's terminal.
-
-Later steps open a terminal in a folder. On Windows, open the folder in File Explorer, type #code("powershell") in its address bar, and press Enter. On macOS, right-click the folder in Finder and choose New Terminal at Folder. On Linux, right-click in the folder in your file manager and choose Open in Terminal.
-
-Check whether uv is installed already:
+To check if uv is already installed:
 
 #cmd("uv --version")
 
-If it shows a version, uv is installed: go on to step B. Otherwise, install it. On Windows, run:
+If it shows a version, uv is installed: go on to step B. Otherwise, install it as uv's installation page describes: #link("https://docs.astral.sh/uv/getting-started/installation/")
 
-#cmd("powershell -ExecutionPolicy ByPass -c \"irm https://astral.sh/uv/install.ps1 | iex\"")
-
-On macOS or Linux, run:
-
-#cmd("curl -LsSf https://astral.sh/uv/install.sh | sh")
-
-Then open a new terminal, and run #ic("uv --version") again: it shows a version.
+Then open a new terminal, and run #ic("uv --version") again: it should show a version.
 
 == #step[B.] Install pprl
 

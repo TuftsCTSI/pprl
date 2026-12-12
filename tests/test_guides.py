@@ -33,8 +33,7 @@ from pprl._guides import (
     TEMPLATES,
     UNINSTALL_PPRL,
     UV_COMMANDS,
-    UV_INSTALL_UNIX,
-    UV_INSTALL_WINDOWS,
+    UV_INSTALL_URL,
     UV_REMOVE_DATA,
     UV_REMOVE_UNIX,
     UV_REMOVE_WINDOWS,
@@ -381,13 +380,13 @@ class TestGuides:
     def test_install_and_remove(self, guides: dict, name: str) -> None:
         """A guide installs uv and then pprl first, and removes them last.
 
-        Its first step shows uv's installers, its second installs pprl, the
-        step before last uninstalls pprl, and the last removes uv.
+        Its first step links to uv's installation page, its second installs
+        pprl, the step before last uninstalls pprl, and the last removes uv.
         """
         steps = list(_guide_steps(guides[name]).values())
         shown = [[t for k, t in _code(s) if k == "command"] for s in steps]
-        first, second, before_last, last = shown[0], shown[1], shown[-2], shown[-1]
-        assert {UV_INSTALL_UNIX, UV_INSTALL_WINDOWS} <= set(first), name
+        second, before_last, last = shown[1], shown[-2], shown[-1]
+        assert UV_INSTALL_URL in steps[0], name
         assert any(c.startswith("uv tool install ") for c in second), name
         assert UNINSTALL_PPRL in before_last, name
         removal = {*UV_REMOVE_DATA, *UV_REMOVE_UNIX, *UV_REMOVE_WINDOWS}

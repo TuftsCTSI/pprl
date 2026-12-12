@@ -11,7 +11,7 @@ When the instructions say to copy files, the suggested command should be run fro
 ## Before you start
 
 1. Clone the repository, and run `uv sync` in it.
-2. Activate the environment, so that `pprl` runs as a command: `source .venv/bin/activate` on macOS or Linux, or `.venv\Scripts\Activate.ps1` in PowerShell. Activation lasts for the terminal session, across `cd`. Activate again in each new terminal you open.
+2. Activate the environment, so that `pprl` runs as a command: `source .venv/bin/activate` on macOS or Linux, `.venv\Scripts\Activate.ps1` in PowerShell, or `.venv\Scripts\activate.bat` in Command Prompt. Activation lasts for a single terminal session. Alternatively, skip activation and substitute `uv run pprl` wherever this walkthrough uses `pprl`.
 3. Create the folder `build/walkthrough/` inside your clone (git ignores `build/`). Every path below is relative to `build/walkthrough/`.
 
 ## Step 1. Coordinator: creates the workspace
