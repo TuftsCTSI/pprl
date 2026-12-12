@@ -659,6 +659,55 @@ class TestReliability:
         assert shows("site_a.hashes.pprl has hashes of different", output), output
         assert files_in(tmp_path) == before, "Nothing is written"
 
+    @pytest.mark.parametrize(
+        "outputs", ["site_a.linkage.pprl", ["site_a.linkage.pprl"]], ids=str
+    )
+    def test_outputs_not_one_per_site(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], outputs: object
+    ) -> None:
+        """Link refuses outputs that are not a list of one file per hash file.
+
+        pprl link always gives one. Link stops with a message, and writes
+        nothing.
+        """
+        before = files_in(tmp_path)
+        capsys.readouterr()
+        rc = _link.link(
+            hashes=[f"{site}.hashes.pprl" for site in SITES],
+            threshold=0.9,
+            outputs=outputs,  # ty: ignore[invalid-argument-type]
+            **call_kwargs(tmp_path),
+        )
+        assert rc == 1
+        shown = capsys.readouterr()
+        output = shown.out + shown.err
+        assert shows(msg.LINK_OUTPUTS_NOT_LIST, output), output
+        assert files_in(tmp_path) == before, "Nothing is written"
+
+    @pytest.mark.parametrize("threshold", [1.5, -0.1, "high"], ids=str)
+    def test_threshold_out_of_range(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], threshold: object
+    ) -> None:
+        """Link refuses a threshold that is not a number from 0 to 1.
+
+        It names the setting, stops with a message, and writes nothing.
+        """
+        before = files_in(tmp_path)
+        capsys.readouterr()
+        rc = _link.link(
+            hashes=[f"{site}.hashes.pprl" for site in SITES],
+            threshold=threshold,  # ty: ignore[invalid-argument-type]
+            outputs=[f"{site}.linkage.pprl" for site in SITES],
+            **call_kwargs(tmp_path),
+        )
+        assert rc == 1
+        shown = capsys.readouterr()
+        output = shown.out + shown.err
+        assert shows(msg.THRESHOLD_INVALID, output), output
+        named = [line.partition("] ")[2] for line in output.splitlines()]
+        assert any(n.startswith(f"{msg.Label.THRESHOLD}: ") for n in named), output
+        assert files_in(tmp_path) == before, "Nothing is written"
+
     def test_outputs_together(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:

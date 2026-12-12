@@ -125,15 +125,69 @@ testpaths = ["src/pprl", "tests"]
 # run them.
 norecursedirs = [".*", "build", "dist", "*.egg", "venv", "benchmarks"]
 
+[tool.coverage.run]
+source_pkgs = ["pprl"]
+branch = true
+# Also measure the pprl commands that tests run in a subprocess, and the
+# worker processes that pprl link starts.
+patch = ["subprocess"]
+# Paths relative to the project, so that the data from every platform combine.
+relative_files = true
+data_file = "build/coverage/.coverage"
+
+# The paths of the package on every platform, in the order of the first one.
+[tool.coverage.paths]
+source = ["src/pprl", "src\\pprl", "*/src/pprl", "*\\src\\pprl"]
+
+[tool.coverage.report]
+# The floor for the whole package. `make coverage` also requires the modules
+# that lock, read, link and destroy files to be covered in full.
+fail_under = 92
+exclude_also = [
+  "if TYPE_CHECKING:",
+  "raise AssertionError",  # Marks a state that the code never reaches.
+]
+show_missing = true
+skip_covered = true
+
+[tool.coverage.html]
+directory = "build/coverage/html"
+
+# `make mutate MODULE=...` changes one module in small ways, one at a time,
+# and checks that the tests notice each change. tests/mutation.py sets which
+# module changes, which tests run, and where the results go.
+[tool.mutmut]
+# The whole package is copied, so that it imports.
+source_paths = ["src/pprl"]
+also_copy = [
+  "README.md",
+  "docs",
+  "examples",
+  "src/pprl/derived",
+  "src/pprl/process.yml",
+  "src/pprl/templates",
+  "tests",
+]
+# One process per change; mutmut runs the changes in parallel itself.
+pytest_add_cli_args = ["-n", "0", "-p", "no:cacheprovider"]
+# Check every change again when a file that mutmut cannot trace changes, such
+# as pyproject.toml, rather than keep results that may be out of date.
+on_dependency_change = "rerun"
+
 [dependency-groups]
 dev = [
     "codespell>=2.4.3",
+    "coverage>=7.18.0",
     "hypothesis>=6.170.33",
     "jellyfish>=1.2.1",
     "psutil>=7.2.2",
     "pytest>=8.4.2",
     "pytest-benchmark>=5.3.0",
+    "pytest-cov>=7.0.0",
     "pytest-xdist>=3.8.0",
     "ruff==0.17.4",
     "ty==0.0.101",
+]
+mutation = [
+    "mutmut==3.10.0",
 ]

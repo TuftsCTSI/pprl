@@ -838,15 +838,16 @@ def _check_counts(locked_file: PprlFile, path: Path, rows: int, columns: list) -
     differs.
     """
     damaged = _damaged(locked_file)
-    found, frames = 0, 0
+    found = 0
     try:
-        # A file with only a header row still reads as one empty chunk.
+        # A file with only a header row still reads as one empty chunk, and an
+        # empty file fails to read.
         for frame in read_strings_csv(path, chunksize=CHUNK_ROWS):
             if list(frame.columns) != columns:
                 raise damaged
-            found, frames = found + len(frame), frames + 1
+            found += len(frame)
             advance(len(frame))
     except ValueError, UnicodeDecodeError:  # pandas' ParserError is a ValueError
         raise damaged from None
-    if found != rows or not frames:
+    if found != rows:
         raise damaged

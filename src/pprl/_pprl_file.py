@@ -187,21 +187,18 @@ class PprlFile:
                     io.BufferedReader(_Part(payload, length), BLOCK),
                     chunksize=chunk_rows,
                 )
-                rows = yielded = 0
+                # A member with only a header row still reads as one empty chunk.
+                rows = 0
                 for frame in frames:
                     if list(frame.columns) != described["columns"]:
                         raise damaged
-                    rows, yielded = rows + len(frame), yielded + 1
+                    rows += len(frame)
                     yield frame
             # pandas' ParserError is a ValueError.
             except ValueError, zlib.error, EOFError:
                 raise damaged from None
         if rows != described["rows"]:
             raise damaged
-        if not yielded:
-            import pandas as pd  # noqa: PLC0415 (slow to load)
-
-            yield pd.DataFrame(columns=described["columns"], dtype=str)
 
     def blocks(self, name: str, size: int = BLOCK) -> Generator[bytes]:
         """Read the member ``name``'s bytes, ``size`` bytes at a time.
@@ -237,7 +234,8 @@ class PprlFile:
             if entry is described:
                 return payload, length
             payload.skip(length)
-        raise ValueError
+        # Never: ``described`` is one of the header's own members.
+        raise AssertionError
 
     @property
     def locked(self) -> bool:

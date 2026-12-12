@@ -352,6 +352,78 @@ class TestBrokenHeaders:
         _assert_damaged(_framed(tmp_path / "broken.pprl", data, []))
 
 
+class TestFraming:
+    """Files whose parts are not framed as pprl frames them."""
+
+    def _refused(self, path: Path) -> None:
+        """Check that reading the file at ``path``, whole or lazily, finds damage."""
+        for lazy in (False, True):
+            with pytest.raises(PprlFileError) as problem:
+                _pprl_file.read(path, lazy=lazy)
+            assert shows(msg.FILE_DAMAGED, str(problem.value)), lazy
+
+    def test_part_after_the_members(self, tmp_path: Path) -> None:
+        """A file with a part after the members its header describes is damaged."""
+        header, parts = _valid(tmp_path)
+        self._refused(_framed(tmp_path / "longer.pprl", header, [*parts, b"more"]))
+
+    def test_part_past_the_end(self, tmp_path: Path) -> None:
+        """A file whose last part is said to be longer than what is left is damaged.
+
+        Its compressed stream is whole, so the file is not merely cut short.
+        """
+        header, [part] = _valid(tmp_path)
+        data = json.dumps(header).encode("utf-8")
+        body = LENGTH.pack(len(data)) + data + LENGTH.pack(len(part) + 1) + part
+        first = FIRST_LINE.format(kind="linkage", release="3.0.0").encode("ascii")
+        path = tmp_path / "short.pprl"
+        path.write_bytes(first + zlib.compress(body))
+        self._refused(path)
+
+
+class TestMemberReading:
+    """Reading one member of a file that was read lazily."""
+
+    def _written(self, folder: Path) -> Path:
+        """Write a valid linkage file in ``folder``, and return its path."""
+        header, parts = _valid(folder)
+        return _framed(folder / "linkage.pprl", header, parts)
+
+    def _damaged(self, reading: Callable[[], Iterator[object]]) -> None:
+        """Check that ``reading`` says the file is damaged once read to the end."""
+        with pytest.raises(PprlFileError) as problem:
+            list(reading())
+        assert shows(msg.FILE_DAMAGED, str(problem.value))
+
+    def test_member_not_there(self, tmp_path: Path) -> None:
+        """Members the header does not describe can't be read, nor JSON ones as CSV."""
+        pprl_file = _pprl_file.read(self._written(tmp_path), lazy=True)
+        self._damaged(lambda: pprl_file.chunks("absent", 1))
+        self._damaged(lambda: pprl_file.blocks("absent"))
+        bundle, parts = _valid(tmp_path, "bundle")
+        path = _framed(tmp_path / "bundle.pprl", bundle, parts)
+        self._damaged(lambda: _pprl_file.read(path).chunks(Member.SETTINGS, 1))
+
+    def test_other_rows(self, tmp_path: Path) -> None:
+        """A CSV member with other rows than its header says is damaged.
+
+        A lazy read finds this only once the member is read.
+        """
+        header, parts = _valid(tmp_path)
+        header["members"][0]["rows"] += 1
+        path = _framed(tmp_path / "rows.pprl", header, parts)
+        pprl_file = _pprl_file.read(path, lazy=True)
+        self._damaged(lambda: pprl_file.chunks(Member.LINKAGE, 1))
+
+    def test_cut_short_since_read(self, tmp_path: Path) -> None:
+        """A file cut short after it was read is damaged when a member is read."""
+        path = self._written(tmp_path)
+        pprl_file = _pprl_file.read(path, lazy=True)
+        path.write_bytes(path.read_bytes()[:-20])
+        self._damaged(lambda: pprl_file.blocks(Member.LINKAGE))
+        self._damaged(lambda: pprl_file.chunks(Member.LINKAGE, 1))
+
+
 class TestHeaderSize:
     """A header's declared size."""
 

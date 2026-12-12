@@ -438,8 +438,7 @@ def _receipt_path(folder: Path, marker: Marker | None) -> Path:
     file with that name is already there.
     """
     owner = owner_name(marker.role, marker.site) if marker else msg.DESTROY_NO_OWNER
-    for n in range(1, 1000):
-        path = folder / RECEIPTS / receipt_name(owner, n)
-        if not path.exists():
-            return path
-    raise FileExistsError(path)
+    n = 1
+    while (path := folder / RECEIPTS / receipt_name(owner, n)).exists():
+        n += 1
+    return path

@@ -4,6 +4,7 @@ The shared test helpers live in the ``tests.helpers`` module.
 """
 
 import signal
+import sys
 import time
 from typing import TYPE_CHECKING
 
@@ -31,6 +32,17 @@ EXTENDED_TEST_LIMIT = 30
 # test. A run that takes longer fails, even if every test passes.
 RUN_LIMIT = 30
 FULL_RUN_LIMIT = 60
+
+# How many times longer each limit is while coverage measures the tests,
+# which slows them down.
+COVERAGE_FACTOR = 2
+
+
+def _limit_factor() -> int:
+    """Return how many times its usual length each limit is in this process."""
+    coverage = sys.modules.get("coverage")
+    measuring = coverage is not None and coverage.Coverage.current() is not None
+    return COVERAGE_FACTOR if measuring else 1
 
 
 def pytest_configure(config: pytest.Config) -> None:
@@ -83,13 +95,14 @@ def pytest_runtest_makereport(
     """Fail a test that passes but takes longer than its limit.
 
     The limit is EXTENDED_TEST_LIMIT for a test marked ``extended``, and
-    TEST_LIMIT for any other. It applies only on xdist workers, so a run on
-    one worker, such as one that profiles the tests, has no limit.
+    TEST_LIMIT for any other, longer while coverage measures (see
+    COVERAGE_FACTOR). It applies only on xdist workers, so a run on one
+    worker, such as one that profiles the tests, has no limit.
     """
     report = yield
     if report.when == "call" and report.passed and hasattr(item.config, "workerinput"):
         extended = item.get_closest_marker("extended") is not None
-        limit = EXTENDED_TEST_LIMIT if extended else TEST_LIMIT
+        limit = (EXTENDED_TEST_LIMIT if extended else TEST_LIMIT) * _limit_factor()
         if call.duration > limit:
             report.outcome = "failed"
             report.longrepr = (
@@ -103,7 +116,8 @@ class _RunLimit:
     """Fail a whole set of tests that takes longer than its limit.
 
     The limit is FULL_RUN_LIMIT when a test marked ``extended`` ran, and
-    RUN_LIMIT otherwise. A whole set runs every test in the test paths that
+    RUN_LIMIT otherwise, longer while coverage measures (see
+    COVERAGE_FACTOR). A whole set runs every test in the test paths that
     its markers select, with no paths or ``-k`` given, on more than one
     worker.
     """
@@ -137,7 +151,7 @@ class _RunLimit:
         if not self.whole_set():
             return
         elapsed = time.monotonic() - self.started
-        limit = FULL_RUN_LIMIT if self.extended_ran else RUN_LIMIT
+        limit = (FULL_RUN_LIMIT if self.extended_ran else RUN_LIMIT) * _limit_factor()
         if elapsed > limit:
             run = "full" if self.extended_ran else "default"
             self.message = (

@@ -159,7 +159,10 @@ class TestListing:
     """What pprl destroy lists before it deletes."""
 
     def test_files(self, tmp_path: Path, deleted: list[str]) -> None:
-        """Every file is listed with its size, including files in subfolders."""
+        """Every file is listed with its size, including files in subfolders.
+
+        The names are lined up on the left, and the numbers on the right.
+        """
         study = _study(tmp_path)
         (study / "big.csv").write_bytes(b"x" * 3_000)
         rc, output = _destroy_in(tmp_path / "study", DESTROY_YES)
@@ -168,12 +171,15 @@ class TestListing:
         names = files_in(study)
         files = [n for n in names if (study / n).is_file()]
         assert f"holds {_wording.counted(len(files), 'file(s)')}" in output, output
-        listed = output.splitlines()
-        for name in files:
-            assert any(
-                re.fullmatch(rf" {{7}}{re.escape(name)} +\d[\d.]* \w+", line)
-                for line in listed
-            ), name
+        listed = [
+            line
+            for line in output.splitlines()
+            if re.fullmatch(r" {7}\S+ +\d[\d.]* \w+", line)
+        ]
+        assert sorted(line.split()[0] for line in listed) == sorted(files), output
+        assert len({line.rindex(" ") for line in listed}) == 1, output
+        widest = max(len(name) for name in files)
+        assert all(line[7 + widest : 9 + widest] == "  " for line in listed), output
         assert any(re.fullmatch(r" {7}big\.csv +2\.9 KB", line) for line in listed), (
             output
         )
@@ -229,6 +235,15 @@ class TestListing:
         assert deleted == ["study"], output
         assert msg.DESTROY_NOTE_MARKER in output, output
         assert msg.DESTROY_UNKNOWN_OWNER in output, output
+
+    def test_damaged_project(self, tmp_path: Path, deleted: list[str]) -> None:
+        """A coordinator's workspace with an unreadable project.yml can be destroyed."""
+        study = _study(tmp_path, role="coordinator")
+        write_text(study / "project.yml", "sites: [\n")
+        rc, output = _destroy_in(study, DESTROY_YES)
+        assert rc == 0, output
+        assert deleted == ["study"], output
+        assert "project.yml" in output, output
 
 
 class TestDeleting:
@@ -299,6 +314,40 @@ class TestDeleting:
         for name in guides:
             assert name in text, name
 
+    @pytest.mark.parametrize(
+        ("role", "sent"),
+        [
+            (
+                "link",
+                [
+                    "outbox/site_a/site_a.linkage.pprl",
+                    "outbox/site_b/site_b.linkage.pprl",
+                ],
+            ),
+            ("merge", ["outbox/recipient/merged.pprl"]),
+            (
+                "site",
+                ["outbox/link/site_a.hashes.pprl", "outbox/merge/site_a.tables.pprl"],
+            ),
+        ],
+    )
+    def test_sent_files_named(self, tmp_path: Path, role: str, sent: list[str]) -> None:
+        """The receipt names the files a role wrote to send, which pprl named.
+
+        The link agent keeps a linkage file for each site, in that site's
+        outbox folder, the merge agent one merged dataset file, and a site
+        its own hash and tables files, named for it.
+        """
+        study = tmp_path / "study"
+        make_workspace(study, role=role)
+        for name in sent:
+            write_text(study / name, "sent\n")
+        rc, output = _destroy_in(study, DESTROY_YES)
+        assert rc == 0, output
+        text = read_text(_receipt(study))
+        for name in sent:
+            assert name in text, name
+
     def test_recipient_files_named(self, tmp_path: Path) -> None:
         """The receipt names the recipient's own files, which pprl named."""
         study = tmp_path / "study"
@@ -356,6 +405,22 @@ class TestDeleting:
         assert facts["bundle_set"] == marker["bundle_set"], facts
         assert facts["key_fingerprint"] == key, facts
         assert self.SECRET_VALUE not in text, "No patient data"
+
+    def test_unknown_owner(self, tmp_path: Path) -> None:
+        """If the marker cannot be read, the receipt's record knows no owner.
+
+        Its data line still names the command, and the facts that the marker
+        would have given are null.
+        """
+        study = _study(tmp_path)
+        write_text(study / "pprl-workspace.yml", "workspace: [\n", replace=True)
+        rc, output = _destroy_in(study, DESTROY_YES)
+        assert rc == 0, output
+        facts = _facts.read(read_text(_receipt(study)).splitlines())
+        assert facts is not None, output
+        assert facts["command"] == "destroy", facts
+        for fact in ("role", "project", "bundle_set", "key_fingerprint"):
+            assert facts[fact] is None, (fact, facts)
 
     def test_log_not_utf8(self, tmp_path: Path) -> None:
         """A log saved in another encoding still lets the workspace be destroyed.
@@ -462,6 +527,26 @@ class TestDeleting:
         assert rc == 0, output
         assert not (study / "pprl-workspace.yml").exists(), files_in(study)
 
+    def test_marker_in_use(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A marker that can't be deleted is left and listed, once all else is gone."""
+        study = _study(tmp_path)
+        real = Path.unlink
+
+        def unlink(path: Path, *, missing_ok: bool = False) -> None:
+            if path.name == "pprl-workspace.yml":
+                raise PermissionError(13, "in use")
+            real(path, missing_ok=missing_ok)
+
+        monkeypatch.setattr(Path, "unlink", unlink)
+        rc, output = _destroy_in(study, DESTROY_YES)
+        assert rc == 1, output
+        assert shows(msg.DESTROY_INCOMPLETE, output), output
+        assert "pprl-workspace.yml" in output, output
+        left = [name for name in files_in(study) if (study / name).is_file()]
+        assert left == [_relative(_receipt(study), study), "pprl-workspace.yml"], left
+
     def test_receipt_names(self, tmp_path: Path) -> None:
         """A receipt already in the folder is never overwritten or deleted.
 
@@ -509,11 +594,16 @@ class TestWhatItCan:
         receipt = _relative(_receipt(study), study)
         assert left == [receipt, "pprl-workspace.yml", "tables/scores.csv"], left
 
+    @pytest.mark.parametrize("role", ["site", "coordinator"])
     def test_receipt_unwritable(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, role: str
     ) -> None:
-        """If the receipt cannot be written, nothing is deleted."""
-        study = _study(tmp_path)
+        """If the receipt cannot be written, nothing is deleted.
+
+        Nor is anything left behind: a coordinator's workspace has no outbox
+        until pprl destroy makes one for the receipt, and removes it again.
+        """
+        study = _study(tmp_path, role)
         before = files_in(study)
 
         def full(*_: object, **__: object) -> Never:

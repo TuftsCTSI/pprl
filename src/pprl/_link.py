@@ -105,10 +105,9 @@ def _fill_rows(hashes: list[list[bitarray]], rows: np.ndarray) -> None:
     """
     start = 0
     for h in hashes:
-        if h:
-            rows[start : start + len(h)] = np.frombuffer(b"".join(h), np.int8).reshape(
-                len(h), -1
-            )
+        rows[start : start + len(h)] = np.frombuffer(b"".join(h), np.int8).reshape(
+            len(h), rows.shape[1]
+        )
         start += len(h)
 
 
@@ -314,12 +313,11 @@ def _dice(
     bits.
     """
     sims, i0, i1 = [np.empty(0)], [np.empty(0, np.uintc)], [np.empty(0, np.uintc)]
-    if len(rows0) and len(rows1):
-        for at0, at1, tile in _dice_tiles(rows0, rows1, counts1, threshold):
-            found0, found1 = np.nonzero(tile >= threshold)
-            sims.append(tile[found0, found1])
-            i0.append(at0[found0].astype(np.uintc))
-            i1.append(at1[found1].astype(np.uintc))
+    for at0, at1, tile in _dice_tiles(rows0, rows1, counts1, threshold):
+        found0, found1 = np.nonzero(tile >= threshold)
+        sims.append(tile[found0, found1])
+        i0.append(at0[found0].astype(np.uintc))
+        i1.append(at1[found1].astype(np.uintc))
     return np.concatenate(sims), np.concatenate(i0), np.concatenate(i1)
 
 
@@ -330,9 +328,8 @@ def _best_dice(rows0: np.ndarray, rows1: np.ndarray, counts1: np.ndarray) -> np.
     rows1's count of set bits.
     """
     best = np.zeros(len(rows0))
-    if len(rows0) and len(rows1):
-        for at0, _, tile in _dice_tiles(rows0, rows1, counts1, 0.0):
-            np.maximum.at(best, at0, tile.max(axis=1))
+    for at0, _, tile in _dice_tiles(rows0, rows1, counts1, 0.0):
+        np.maximum.at(best, at0, tile.max(axis=1))
     return best
 
 

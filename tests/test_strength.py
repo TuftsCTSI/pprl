@@ -6,6 +6,7 @@ Only `threshold` decides which records link. The review band only reports.
 """
 
 import contextlib
+from multiprocessing import resource_tracker
 from typing import TYPE_CHECKING
 from unittest import mock
 
@@ -237,6 +238,65 @@ class TestBestScores:
                     compare, 0, records, 1, 50, workers=workers, chunk_comparisons=chunk
                 )
             assert np.allclose(found, expected), f"{workers} worker(s), {chunk}"
+
+    @pytest.mark.parametrize("workers", [1, 2])
+    def test_site_without_hashes(self, workers: int) -> None:
+        """Beside a site with no hashes, every best score is 0, and no pair is found.
+
+        Link refuses a hash file without rows, but the comparisons need no
+        rows to run, in this process or in worker processes. Hashes laid out
+        for sites that all have none take no bytes.
+        """
+        assert _link._layout([[], []]) == ([0, 0], 0)
+        site = [bitarray("10" * 64) for _ in range(3)]
+        with _comparing([site, []], workers, min_comparisons=0) as compare:
+            found = best_scores(compare, 0, np.arange(3), 1, 0, workers=workers)
+            none = best_scores(compare, 1, np.arange(0), 0, 3, workers=workers)
+        assert found.tolist() == [0.0, 0.0, 0.0]
+        assert len(none) == 0
+        rows = np.zeros((3, 16), np.int8)
+        counts = np.zeros(0, np.uintc)
+        assert _link._best_dice(rows, rows[:0], counts).tolist() == [0.0, 0.0, 0.0]
+        assert all(
+            len(found) == 0 for found in _link._dice(rows, rows[:0], counts, 0.5)
+        )
+
+    def test_worker_attaches(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A worker attached to the shared hashes compares what this process would.
+
+        Each worker runs this as it starts. It leaves the memory to the main
+        process to free, so it does not register the memory to be freed.
+        """
+        files = [
+            [bitarray(format(n * 37 % 256, "08b") * 16) for n in range(size)]
+            for size in (3, 5)
+        ]
+        expected = _link._hashes_in_process(files)
+        registered = []
+        monkeypatch.setattr(_link, "_datasets", None)
+        with _link._shared_hashes(files) as shared:
+            monkeypatch.setattr(
+                resource_tracker, "register", lambda *args: registered.append(args)
+            )
+            _link._attach_hashes(*shared)
+            seen = []
+            _link._in_worker(lambda d, a: seen.append((d, a)), "argument")
+            [(datasets, argument)] = seen
+            assert argument == "argument"
+            assert len(datasets) == len(expected)
+            for (rows, counts), (rows_here, counts_here) in zip(
+                datasets, expected, strict=True
+            ):
+                assert np.array_equal(rows, rows_here)
+                assert np.array_equal(counts, counts_here)
+            attached = _link._datasets
+            assert attached is not None
+            memory = attached[0]
+            seen.clear()
+            del attached, datasets, rows, counts
+            _link._datasets = None
+            memory.close()
+        assert registered == [], "The main process frees the memory"
 
 
 def _linked(

@@ -10,9 +10,12 @@ as it was written. The merged dataset file also unpacks only with the merge
 agent's signature.
 """
 
+import hashlib
 import json
+import os
 import shutil
 import struct
+import tracemalloc
 import zlib
 from typing import TYPE_CHECKING
 
@@ -20,12 +23,13 @@ import pandas as pd
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.hashes import SHA256
 from cryptography.hazmat.primitives.hpke import AEAD, KDF, KEM, Suite
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
-from pprl import _locking, _pprl_file, _workspace
+from pprl import _io, _locking, _pprl_file, _workspace
 from pprl import _messages as msg
 from pprl._inputs import SECRET_LENGTH
 from pprl._io import read_strings_csv, read_text, write_csv_frame, write_text
@@ -143,7 +147,10 @@ class TestLocking:
         other, _ = _key_pair(tmp_path, "site_b")
         with pytest.raises(PprlFileError) as problem:
             _locking.unlock(locked, other)
-        assert shows(msg.SECRET_OTHER_KEY, str(problem.value))
+        text = str(problem.value)
+        assert shows(msg.SECRET_OTHER_KEY, text), text
+        assert "site_a.secret.pprl" in text, "It names the file"
+        assert "outbox/coordinator/site_a.public_key.pprl" in text, "And the key"
 
     @pytest.mark.parametrize(
         "changes",
@@ -297,6 +304,131 @@ class TestLocking:
         with pytest.raises(PprlFileError) as problem:
             _locking.unlock(locked, private)
         assert shows(msg.FILE_DAMAGED, str(problem.value))
+
+    def test_fingerprint(self, tmp_path: Path) -> None:
+        """A key pair's files share a fingerprint: the SHA-256 of the public key."""
+        private, public = _key_pair(tmp_path)
+        key = bytes.fromhex(public.members[Member.KEY]["public"])
+        expected = hashlib.sha256(key).hexdigest()
+        assert _locking.fingerprint(private) == _locking.fingerprint(public) == expected
+
+    @pytest.mark.parametrize("value", ["not hexadecimal", "00", None], ids=str)
+    def test_fingerprint_of_unusable_key(self, tmp_path: Path, value: object) -> None:
+        """A private key file that holds no usable key has no fingerprint."""
+        private, _ = _key_pair(tmp_path)
+        private.members[Member.KEY] = {"private": value}
+        with pytest.raises(PprlFileError) as problem:
+            _locking.fingerprint(private)
+        assert shows(msg.FILE_DAMAGED, str(problem.value))
+
+    @pytest.mark.parametrize("value", ["not hexadecimal", "00", None], ids=str)
+    def test_unusable_signing_pair(self, value: object) -> None:
+        """Neither half of a signing key that is not a key can be used.
+
+        The merge agent's private key file signs, and the recipient's key
+        file checks the signature.
+        """
+        private = agent_private_key("merge")
+        private.members[Member.KEY]["signing"] = value
+        key_file = recipient_key_file()
+        key_file.members[Member.KEY]["signing"] = value
+        for check, damaged in (
+            (_locking.check_signer, private),
+            (_locking.check_verifier, key_file),
+        ):
+            with pytest.raises(PprlFileError) as problem:
+                check(damaged)
+            assert shows(msg.FILE_DAMAGED, str(problem.value)), check
+
+
+# A header, for the bytes that keys are bound to.
+FIXED_HEADER = {
+    "project": "00000000-0000-4000-8000-000000000000",
+    "bundle_set": "00000000-0000-4000-8000-000000000001",
+    "site": "site_a",
+}
+
+
+@pytest.mark.parametrize("failing", ["private_key", "public_key"])
+def test_key_pair_together(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failing: str
+) -> None:
+    """A key pair is written whole or not at all, whichever of its files fails."""
+    real = _pprl_file.write
+
+    def write(path: Path, kind: str, members: dict, *, provenance: dict) -> dict:
+        if kind == failing:
+            raise OSError(28, "No space left on device")
+        return real(path, kind, members, provenance=provenance)
+
+    monkeypatch.setattr(_pprl_file, "write", write)
+    private, public = tmp_path / "a.private_key.pprl", tmp_path / "a.public_key.pprl"
+    with pytest.raises(OSError, match="No space"):
+        _locking.write_key_pair(private, public, provenance("site_a"))
+    assert not list(tmp_path.iterdir()), list(tmp_path.iterdir())
+
+
+def test_key_pair_placed_together(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A key pair is left out whole if its private key cannot be put in place.
+
+    Both files are written first, and only then moved into place.
+    """
+    real = _io.rename_new
+
+    def rename_new(path: Path, new: Path) -> None:
+        if new.name.endswith(".private_key.pprl"):
+            raise OSError(28, "No space left on device")
+        real(path, new)
+
+    monkeypatch.setattr(_io, "rename_new", rename_new)
+    private, public = tmp_path / "a.private_key.pprl", tmp_path / "a.public_key.pprl"
+    with pytest.raises(OSError, match="No space"):
+        _locking.write_key_pair(private, public, provenance("site_a"))
+    assert not list(tmp_path.iterdir()), list(tmp_path.iterdir())
+
+
+class TestFormat:
+    """The bytes that keys are bound to and derived from, which every release keeps.
+
+    A file locked by one release unlocks with the next only if these stay
+    as they are.
+    """
+
+    def test_secret_bound(self) -> None:
+        """A locked secret is bound to the project, set, site and agents' keys."""
+        assert _locking._info(FIXED_HEADER, {"link": "11", "merge": "22"}) == (
+            b'pprl secret 1 {"bundle_set": "00000000-0000-4000-8000-000000000001", '
+            b'"link": "11", "merge": "22", '
+            b'"project": "00000000-0000-4000-8000-000000000000", "site": "site_a"}'
+        )
+
+    def test_locked_file_bound(self) -> None:
+        """A locked file's key is bound to its header and its tables' names."""
+        header = FIXED_HEADER | {"inputs": [{"kind": "clean", "id": "1"}]}
+        assert _locking._locked_info("hashes", header, ["hashes"]) == (
+            b'pprl hashes 1 {"bundle_set":"00000000-0000-4000-8000-000000000001",'
+            b'"inputs":[{"id":"1","kind":"clean"}],'
+            b'"project":"00000000-0000-4000-8000-000000000000",'
+            b'"site":"site_a","tables":["hashes"]}'
+        )
+
+    def test_signed(self) -> None:
+        """The merge agent signs a label, the info's length, the info, and the seal."""
+        assert _locking._signed(b"info", b"seal") == (
+            b"pprl merged signature 1 \x00\x00\x00\x00\x00\x00\x00\x04infoseal"
+        )
+
+    def test_person_keys(self) -> None:
+        """Person keys come from the secret, the project and the set, as before."""
+        key = _locking.rekeying_key(SYNTH_SECRET, FIXED_HEADER)
+        assert key.hex() == (
+            "c33316f5706df47b59dfe408f213abc084ad2b1f9f1c5f975d9d20985dc90079"
+        )
+        assert _locking.person_key(key, "00" * 16) == (
+            "4e7c1009f911cf14dae0852b5802cb63b3a997a415e9e0484850d000902384f8"
+        )
 
 
 @pytest.fixture
@@ -1158,6 +1290,287 @@ class TestLockedHashes:
         assert shows(msg.HASHES_LOCKED, output), output
 
 
+# A hash file's table, as a CSV file.
+HASHES_CSV = b"hash\nabc\n"
+
+
+def _locked_hashes(
+    folder: Path,
+    payload: bytes | None = None,
+    rows: object = 1,
+    columns: object = None,
+) -> PprlFile:
+    """Write a hash file in ``folder``, locked as pprl hash locks it, and read it.
+
+    ``payload`` stands for the hashes' compressed CSV, HASHES_CSV by
+    default, and ``rows`` and ``columns`` for what the file seals that the
+    table holds. Only a deliberate edit could make them differ.
+    """
+    table = folder / "hashes.csv.z"
+    table.write_bytes(zlib.compress(HASHES_CSV) if payload is None else payload)
+    path = folder / file_name("hashes", "site_a")
+    secret_file = PprlFile({}, path, {Member.KEY: agent_keys()})
+    columns = ["hash"] if columns is None else columns
+    # The rows and columns may be of any type, as an edited file's may be.
+    compressed = _locking.Compressed(table, rows, columns)  # ty: ignore[invalid-argument-type]
+    _locking.write_for_agent(
+        path,
+        "hashes",
+        {Member.HASHES: compressed},
+        secret_file,
+        provenance=provenance("site_a"),
+        inputs=[],
+    )
+    return _pprl_file.read(path)
+
+
+def _unlock_refused(locked: PprlFile, private: PprlFile | None = None) -> None:
+    """Check that the hash file ``locked`` counts as damaged, and unlocks nothing.
+
+    It is unlocked with ``private``, by default the link agent's private key.
+    """
+    output = locked.path.parent / "unlocked"
+    with pytest.raises(PprlFileError) as problem:
+        _locking.unlock_for_agent(locked, private or agent_private_key("link"), output)
+    assert shows(msg.FILE_DAMAGED, str(problem.value)), str(problem.value)
+    assert not output.exists()
+
+
+def _resealed(monkeypatch: pytest.MonkeyPatch, change: Callable[[dict], bytes]) -> None:
+    """Have pprl seal what ``change`` makes of a locked file's seal, instead of it.
+
+    The seal holds the file key, and each table's name, rows and columns.
+    """
+    real = _locking._sealed
+
+    def sealed(key_file: PprlFile, data: bytes, info: bytes, name: str) -> bytes:
+        return real(key_file, change(json.loads(data)), info, name)
+
+    monkeypatch.setattr(_locking, "_sealed", sealed)
+
+
+class _ShortKeys:
+    """AESGCM, drawing 128-bit file keys rather than pprl's 256-bit ones."""
+
+    def __new__(cls, key: bytes) -> AESGCM:
+        return AESGCM(key)
+
+    @staticmethod
+    def generate_key(bit_length: int) -> bytes:  # noqa: ARG004
+        return os.urandom(16)
+
+
+# Changes to what a hash file seals, each of which makes it damaged.
+SEAL_CHANGES = {
+    "not JSON": lambda _: b"not JSON",
+    "without its key": lambda seal: json.dumps({"tables": seal["tables"]}).encode(),
+    "without its tables": lambda seal: json.dumps(seal | {"tables": []}).encode(),
+    "a table that is not described": (
+        lambda seal: json.dumps(seal | {"tables": ["hashes"]}).encode()
+    ),
+}
+# Tables that a hash file seals, as rows and columns, each of which makes it
+# damaged.
+SEALED_TABLES = {
+    "negative rows": {"rows": -1},
+    "rows not a whole number": {"rows": 1.5},
+    "rows true": {"rows": True},
+    "columns not a list": {"columns": "hash"},
+    "a column not text": {"columns": ["hash", 7]},
+    "more rows than it has": {"rows": 2},
+    "fewer rows than it has": {"rows": 0},
+    "other columns": {"columns": ["other"]},
+}
+# Compressed tables that a hash file holds, each of which makes it damaged.
+PAYLOADS = {
+    "without the stream's end": zlib.compress(HASHES_CSV)[:-4],
+    "with data after the stream": zlib.compress(HASHES_CSV) + b"\0",
+    "not compressed": HASHES_CSV,
+    "an empty file": zlib.compress(b""),
+    "nothing": b"",
+    "not UTF-8": zlib.compress(b"hash\n\xff\xfe\n"),
+    "not CSV": zlib.compress(b'hash\n"abc\n'),
+}
+
+
+class TestLockedContents:
+    """A hash file whose locked contents are not as pprl seals and writes them.
+
+    Only a deliberate edit, by someone who could lock to the link agent's
+    key, could make one. Each counts as damaged, and unlocks nothing.
+    """
+
+    def test_unlocks(self, tmp_path: Path) -> None:
+        """A hash file written as these tests write one unlocks."""
+        output = tmp_path / "unlocked"
+        tables = _locking.unlock_for_agent(
+            _locked_hashes(tmp_path), agent_private_key("link"), output
+        )
+        assert tables == {Member.HASHES: (1, ["hash"])}
+        assert (output / f"{Member.HASHES}.csv").read_bytes() == HASHES_CSV
+
+    @pytest.mark.parametrize("change", SEAL_CHANGES.values(), ids=SEAL_CHANGES)
+    def test_seal_changed(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        change: Callable[[dict], bytes],
+    ) -> None:
+        """A hash file that seals anything but its key and its tables is damaged."""
+        _resealed(monkeypatch, change)
+        _unlock_refused(_locked_hashes(tmp_path))
+
+    def test_short_key(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A hash file locked with a shorter key than pprl's is damaged.
+
+        It is damaged even though it was locked with that key throughout.
+        """
+        monkeypatch.setattr(_locking, "AESGCM", _ShortKeys)
+        _unlock_refused(_locked_hashes(tmp_path))
+
+    @pytest.mark.parametrize("sealed", SEALED_TABLES.values(), ids=SEALED_TABLES)
+    def test_table_not_as_sealed(self, tmp_path: Path, sealed: dict) -> None:
+        """A hash file whose table is not as its seal describes it is damaged."""
+        _unlock_refused(_locked_hashes(tmp_path, **sealed))
+
+    @pytest.mark.parametrize("payload", PAYLOADS.values(), ids=PAYLOADS)
+    def test_table_not_whole(self, tmp_path: Path, payload: bytes) -> None:
+        """A hash file whose table is not one whole compressed CSV is damaged."""
+        _unlock_refused(_locked_hashes(tmp_path, payload))
+
+    @pytest.mark.parametrize("value", ["00", "not hexadecimal"])
+    def test_unusable_private_key(self, tmp_path: Path, value: str) -> None:
+        """A private key file that holds no usable key unlocks nothing."""
+        private = agent_private_key("link")
+        private.members[Member.KEY]["private"] = value
+        _unlock_refused(_locked_hashes(tmp_path), private)
+
+    def test_other_key(self, tmp_path: Path) -> None:
+        """Another agent's private key does not unlock a hash file.
+
+        The message names the file, its site and its kind, so the coordinator
+        knows which file to ask for again.
+        """
+        with pytest.raises(PprlFileError) as problem:
+            _locking.unlock_for_agent(
+                _locked_hashes(tmp_path),
+                agent_private_key("merge"),
+                tmp_path / "unlocked",
+            )
+        text = str(problem.value)
+        assert shows(msg.AGENT_OTHER_KEY, text), text
+        kind = msg.FILE_KINDS["hashes"]
+        for named in ("site_a.hashes.pprl", "the site_a participant", kind):
+            assert named in text, named
+
+    def test_rows_counted_in_chunks(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A table's rows are counted over every chunk of rows read.
+
+        So a table of more rows than one chunk unlocks only with all of them.
+        """
+        monkeypatch.setattr(_locking, "CHUNK_ROWS", 2)
+        table = b"hash\n" + b"".join(b"%d\n" % i for i in range(5))
+        output = tmp_path / "unlocked"
+        tables = _locking.unlock_for_agent(
+            _locked_hashes(tmp_path, zlib.compress(table), rows=5),
+            agent_private_key("link"),
+            output,
+        )
+        assert tables == {Member.HASHES: (5, ["hash"])}
+        fewer = tmp_path / "fewer"
+        fewer.mkdir()
+        _unlock_refused(_locked_hashes(fewer, zlib.compress(table), rows=4))
+
+    @pytest.mark.parametrize("over", [0, 1], ids=["at the limit", "past it"])
+    def test_expansion_limit(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, over: int
+    ) -> None:
+        """A table may grow to _MAX_RATIO times its encrypted bytes, plus _HEADROOM.
+
+        Both are counted over every chunk, and a table that grows
+        past the limit is refused as soon as it does.
+        """
+        monkeypatch.setattr(_locking, "CHUNK", SMALL_CHUNK)
+        monkeypatch.setattr(_locking, "_MAX_RATIO", 1)
+        rows = 20_000
+        table = b"hash\n" + b"abcdefgh\n" * rows
+        locked = _locked_hashes(tmp_path, zlib.compress(table), rows=rows)
+        encrypted = sum(len(block) for block in locked.blocks(Member.HASHES))
+        assert encrypted > 4 * SEALED_CHUNK, "The table takes several chunks"
+        monkeypatch.setattr(_locking, "_HEADROOM", len(table) - encrypted - over)
+        output = tmp_path / "unlocked"
+        if not over:
+            _locking.unlock_for_agent(locked, agent_private_key("link"), output)
+            assert (output / f"{Member.HASHES}.csv").read_bytes() == table
+            return
+        with pytest.raises(PprlFileError) as problem:
+            _locking.unlock_for_agent(locked, agent_private_key("link"), output)
+        assert shows(msg.FILE_TOO_LARGE, str(problem.value)), str(problem.value)
+        assert locked.path.name in str(problem.value), "The message names the file"
+        assert not output.exists()
+
+    def test_decompressed_a_block_at_a_time(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A chunk that decompresses to several blocks unlocks whole."""
+        monkeypatch.setattr(_locking, "BLOCK", 16)
+        rows = 50
+        table = b"hash\n" + b"abcdefgh\n" * rows
+        output = tmp_path / "unlocked"
+        _locking.unlock_for_agent(
+            _locked_hashes(tmp_path, zlib.compress(table), rows=rows),
+            agent_private_key("link"),
+            output,
+        )
+        assert (output / f"{Member.HASHES}.csv").read_bytes() == table
+
+    def test_expansion_stopped_early(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A table that grows past the limit is refused within a block of it.
+
+        Its chunk is never decompressed whole, so refusing it takes little
+        memory, however far the chunk would grow.
+        """
+        expanded = 32 << 20
+        locked = _locked_hashes(tmp_path, zlib.compress(bytes(expanded)), rows=1)
+        monkeypatch.setattr(_locking, "_HEADROOM", 0)
+        output = tmp_path / "unlocked"
+        tracemalloc.start()
+        try:
+            with pytest.raises(PprlFileError) as problem:
+                _locking.unlock_for_agent(locked, agent_private_key("link"), output)
+            _current, peak = tracemalloc.get_traced_memory()
+        finally:
+            tracemalloc.stop()
+        assert shows(msg.FILE_TOO_LARGE, str(problem.value)), str(problem.value)
+        assert peak < expanded / 8, peak
+
+    def test_hashes_unlocked_in_place(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Hashes are decrypted only inside the hash file's folder, and removed after.
+
+        So they never reach a shared folder, such as the system's temp folder.
+        """
+        locked = _locked_hashes(tmp_path)
+        folders = []
+        real = _locking.unlock_for_agent
+
+        def unlock(locked_file: PprlFile, private: PprlFile, folder: Path) -> dict:
+            folders.append(folder)
+            return real(locked_file, private, folder)
+
+        monkeypatch.setattr(_locking, "unlock_for_agent", unlock)
+        hashes = _locking.unlock_hashes(locked, agent_private_key("link"))
+        assert hashes["hash"].tolist() == ["abc"]
+        [folder] = folders
+        assert folder.is_relative_to(tmp_path), folder
+        assert not list(tmp_path.glob(".tmp.*")), "The working folder is removed"
+
+
 # The tables of a test's merged dataset file, in order. Each is long enough to
 # take several chunks once chunks are small (see TestMerged).
 MERGED_TABLES = {
@@ -1368,6 +1781,7 @@ class TestMerged:
                 _pprl_file.read(merged), private, recipient_key_file(), output
             )
         assert shows(says, str(problem.value)), str(problem.value)
+        assert merged.name in str(problem.value), "The message names the file"
         assert not output.exists()
         assert not list(merged.parent.glob(".tmp.*"))
 

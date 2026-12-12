@@ -1,4 +1,4 @@
-.PHONY: help test test-all update-fixtures report try demo reset bench pins pins-upgrade audit clean
+.PHONY: help test test-all update-fixtures coverage coverage-report mutate report try demo reset bench pins pins-upgrade audit clean
 
 help:
 	@echo
@@ -12,6 +12,8 @@ help:
 	@echo "  make test-all                                     Run all tests"
 	@echo "  make update-fixtures                              Make current output the new standard"
 	@echo "  make bench                                        Measure time and memory usage"
+	@echo "  make coverage                                     Measure what the tests run, in build/coverage"
+	@echo "  make mutate MODULE=_locking [TESTS=...]           Verify that tests detect changes to a module"
 	@echo
 	@echo "Maintenance:"
 	@echo "  make report                                       Write build/input-handling.md"
@@ -29,6 +31,31 @@ test-all:
 
 update-fixtures:
 	UPDATE_FIXTURES=1 uv run pytest -m "extended or not extended"
+
+# The modules that lock, read, link and destroy files, which the tests must
+# cover in full
+CRITICAL = src/pprl/_destroy.py,src/pprl/_link.py,src/pprl/_locking.py,src/pprl/_pprl_file.py
+
+coverage:
+	uv run pytest -m "extended or not extended" --cov --cov-report= --cov-fail-under=0
+	$(MAKE) --no-print-directory coverage-report
+
+# Report on the data in build/coverage, and check both floors
+coverage-report:
+	uv run coverage html -q
+	uv run coverage report
+	uv run coverage report --include="$(CRITICAL)" --fail-under=100
+
+# Changes MODULE in small ways, shows each change that no test noticed, and
+# fails if there is any. TESTS names the test files to use. The results stay
+# in build/mutants/MODULE. See tests/mutation.py.
+MUTATION = uv run --group mutation python tests/mutation.py --module $(MODULE) $(if $(TESTS),--tests "$(TESTS)" )
+
+mutate:
+	$(if $(MODULE),,$(error Give the module to change, such as make mutate MODULE=_locking))
+	$(MUTATION) run
+	@echo
+	@$(MUTATION) report
 
 report:
 	uv run python -m tests.usability_cases

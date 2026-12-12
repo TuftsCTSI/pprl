@@ -1570,6 +1570,7 @@ class TestMergeReport:
     )
     def test_checks(self, check: str, counts: dict) -> None:
         """Merge's checks of its own counts catch each impossible count."""
+        counts = dict(counts)  # The parameter is shared by every run of the test.
         rows = {k: counts.pop(k) for k in ("rows_out",) if k in counts}
         part = PartCounts(rows_in=5, rows_out=rows.get("rows_out", 3), columns={})
         part.columns["score"] = ColumnCounts(counts.pop("lead", None), **counts)
