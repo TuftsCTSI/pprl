@@ -23,6 +23,7 @@ import pandas as pd
 import pytest
 import yaml
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives.asymmetric.mlkem import MLKEM768PrivateKey
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
@@ -235,10 +236,38 @@ def write_site_keys(folder: Path, secret: str = SYNTH_SECRET) -> None:
     )
 
 
-# The bytes of each agent's private key in a test's secret files.
-_AGENT_PRIVATE = {"link": bytes([1]) * 32, "merge": bytes([2]) * 32}
+# The bytes of each agent's private key in a test's secret files: an
+# ML-KEM-768 seed of 64 bytes, then an X25519 private key of 32.
+_AGENT_PRIVATE = {"link": bytes([1]) * 96, "merge": bytes([2]) * 96}
 # The bytes of the merge agent's signing key in a test.
 _MERGE_SIGNING = bytes([3]) * 32
+
+
+def public_key_of(private: bytes) -> str:
+    """Return the public key of the private key bytes ``private``, in hexadecimal.
+
+    ``private`` is an ML-KEM-768 seed then an X25519 private key, and the
+    public key is their public keys in the same order, as X-Wing lays them
+    out.
+    """
+    mlkem = MLKEM768PrivateKey.from_seed_bytes(private[:64]).public_key()
+    x25519 = X25519PrivateKey.from_private_bytes(private[64:]).public_key()
+    raw = mlkem.public_bytes_raw() + x25519.public_bytes(Encoding.Raw, PublicFormat.Raw)
+    return raw.hex()
+
+
+def other_public_key() -> str:
+    """Return a new public key, of no role in a test, in hexadecimal."""
+    return public_key_of(os.urandom(96))
+
+
+def unusable_public_key() -> str:
+    """Return a public key, in hexadecimal, that reads as a key but can't be locked to.
+
+    Its ML-KEM-768 part is a real key's, but its X25519 part is a point that
+    every key exchange would agree on.
+    """
+    return other_public_key()[: -2 * 32] + "00" * 32
 
 
 def agent_keys() -> dict[str, str]:
@@ -246,13 +275,7 @@ def agent_keys() -> dict[str, str]:
 
     These are the keys that a test's secret files hold beside the secret.
     """
-    return {
-        role: X25519PrivateKey.from_private_bytes(private)
-        .public_key()
-        .public_bytes(Encoding.Raw, PublicFormat.Raw)
-        .hex()
-        for role, private in _AGENT_PRIVATE.items()
-    }
+    return {role: public_key_of(private) for role, private in _AGENT_PRIVATE.items()}
 
 
 def merge_signing_key() -> str:

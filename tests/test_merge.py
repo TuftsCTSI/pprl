@@ -10,8 +10,6 @@ from typing import TYPE_CHECKING, ClassVar
 import numpy as np
 import pandas as pd
 import pytest
-from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
-from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 from pprl import _locking, _merge, _pprl_file, _ui
 from pprl import _messages as msg
@@ -30,12 +28,14 @@ from tests import merge_reference
 from tests.helpers import (
     SITES,
     files_in,
+    other_public_key,
     provenance,
     recipient_key_file,
     recipient_key_pair,
     seeds,
     shows,
     strip_ansi,
+    unusable_public_key,
     write_agent_key_pair,
     write_key_file,
     write_locked_tables,
@@ -1163,7 +1163,7 @@ class TestMergedFile:
         _pprl_file.write(
             tmp_path / file_name("keys", "merge"),
             "keys",
-            {Member.KEY: {"public": "00" * 32}},
+            {Member.KEY: {"public": unusable_public_key()}},
             provenance=provenance(),
         )
         assert case.run(self.RULES) == 1
@@ -1258,13 +1258,12 @@ class TestLockedTables:
     ) -> None:
         """A tables file locked to another public key is refused, and named."""
         case = self._case(tmp_path)
-        other = X25519PrivateKey.generate().public_key()
         write_locked_tables(
             tmp_path / file_name("tables", "site_b"),
             {"scores": case.keyed("site_b", pd.DataFrame({STUDY_ID: ["p1"]}))},
             provenance=provenance("site_b"),
             inputs=[case.lineage("site_b")],
-            merge_key=other.public_bytes(Encoding.Raw, PublicFormat.Raw).hex(),
+            merge_key=other_public_key(),
         )
         output = self._refused(case, capsys, msg.AGENT_OTHER_KEY)
         assert file_name("tables", "site_b") in output, output

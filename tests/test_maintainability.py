@@ -806,7 +806,6 @@ def test_pins_match_the_lock() -> None:
 PLATFORMS = {
     "Windows on x64": ("win32", "AMD64", r"win_amd64"),
     "macOS on Apple silicon": ("darwin", "arm64", r"macosx_\d+_\d+_(arm64|universal2)"),
-    "macOS on Intel": ("darwin", "x86_64", r"macosx_\d+_\d+_(x86_64|universal2)"),
     "Linux on x64": ("linux", "x86_64", r"manylinux(2014|_\d+_\d+)_x86_64"),
     "Linux on ARM64": ("linux", "aarch64", r"manylinux(2014|_\d+_\d+)_aarch64"),
 }

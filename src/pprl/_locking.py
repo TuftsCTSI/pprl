@@ -14,11 +14,17 @@ the merge agent's signing key. ``pprl unpack`` checks the signature with
 the merge agent's public signing key, from the recipient's key file, and
 only then unlocks the file with the recipient's private key.
 
-Locking uses HPKE (RFC 9180) in its base mode, with X25519, HKDF-SHA256 and
-AES-256-GCM. The project, bundle set and site from the file's header, and
-the agents' public keys, are included in the HPKE ``info``. This binds the
-locked secret to them, so it cannot be passed off as the secret of another
-project or site, or with other agents' keys.
+Locking uses HPKE (RFC 9180) in its base mode, with the hybrid KEM
+ML-KEM-768 + X25519 (X-Wing), HKDF-SHA256 and AES-256-GCM. A file locked
+today stays locked against a quantum computer later, so long as ML-KEM-768
+holds, and against any computer, so long as X25519 holds. A public key is
+the ML-KEM-768 public key (1184 bytes) followed by the X25519 public key (32
+bytes), as X-Wing lays them out. A private key is the ML-KEM-768 seed (64
+bytes) followed by the X25519 private key (32 bytes). The project, bundle
+set and site from the file's header, and the agents' public keys, are
+included in the HPKE ``info``. This binds the locked secret to them, so it
+cannot be passed off as the secret of another project or site, or with
+other agents' keys.
 
 Each of these files is a pprl file with one JSON member, ``key``, which holds
 bytes written in hexadecimal:
@@ -89,13 +95,24 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
     Ed25519PrivateKey,
     Ed25519PublicKey,
 )
+from cryptography.hazmat.primitives.asymmetric.mlkem import (
+    MLKEM768PrivateKey,
+    MLKEM768PublicKey,
+)
 from cryptography.hazmat.primitives.asymmetric.x25519 import (
     X25519PrivateKey,
     X25519PublicKey,
 )
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.hashes import SHA256
-from cryptography.hazmat.primitives.hpke import AEAD, KDF, KEM, Suite
+from cryptography.hazmat.primitives.hpke import (
+    AEAD,
+    KDF,
+    KEM,
+    MLKEM768X25519PrivateKey,
+    MLKEM768X25519PublicKey,
+    Suite,
+)
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
@@ -123,7 +140,11 @@ if TYPE_CHECKING:
 
     from ._pprl_file import PprlFile
 
-_SUITE = Suite(KEM.X25519, KDF.HKDF_SHA256, AEAD.AES_256_GCM)
+_SUITE = Suite(KEM.MLKEM768_X25519, KDF.HKDF_SHA256, AEAD.AES_256_GCM)
+# The lengths, in bytes, of the ML-KEM-768 public key and seed that come
+# first in a public key and a private key.
+_MLKEM_PUBLIC = 1184
+_MLKEM_SEED = 64
 _INFO = b"pprl secret 1 "
 # The labels of locked files' ``info``, by kind.
 # The agent that each kind of file a site locks is for.
@@ -166,9 +187,10 @@ def write_key_pair(
     under the keys project, bundle_set and site. With ``signing``, the pair also
     holds an Ed25519 signing key, as the merge agent's does.
     """
-    private_key = X25519PrivateKey.generate()
-    private = {"private": private_key.private_bytes_raw().hex()}
-    public = {"public": _raw(private_key.public_key()).hex()}
+    mlkem_key, x25519_key = MLKEM768PrivateKey.generate(), X25519PrivateKey.generate()
+    raw = mlkem_key.private_bytes_raw() + x25519_key.private_bytes_raw()
+    private = {"private": raw.hex()}
+    public = {"public": _public_bytes(mlkem_key, x25519_key).hex()}
     if signing:
         signing_key = Ed25519PrivateKey.generate()
         private["signing"] = signing_key.private_bytes_raw().hex()
@@ -185,6 +207,41 @@ def write_key_pair(
 def _raw(public_key: X25519PublicKey | Ed25519PublicKey) -> bytes:
     """Return the raw bytes of ``public_key``."""
     return public_key.public_bytes(Encoding.Raw, PublicFormat.Raw)
+
+
+def _public_bytes(mlkem_key: MLKEM768PrivateKey, x25519_key: X25519PrivateKey) -> bytes:
+    """Return the public key of the private key's two parts, as a key file holds it."""
+    return mlkem_key.public_key().public_bytes_raw() + _raw(x25519_key.public_key())
+
+
+def _private_parts(data: bytes) -> tuple[MLKEM768PrivateKey, X25519PrivateKey]:
+    """Return the two parts of the private key ``data``, as a key file holds it.
+
+    Raise ValueError if it is not a private key.
+    """
+    return (
+        MLKEM768PrivateKey.from_seed_bytes(data[:_MLKEM_SEED]),
+        X25519PrivateKey.from_private_bytes(data[_MLKEM_SEED:]),
+    )
+
+
+def _private_key(data: bytes) -> MLKEM768X25519PrivateKey:
+    """Return the private key ``data``, as a key file holds it, to unlock with.
+
+    Raise ValueError if it is not a private key.
+    """
+    return MLKEM768X25519PrivateKey(*_private_parts(data))
+
+
+def _public_key(data: bytes) -> MLKEM768X25519PublicKey:
+    """Return the public key ``data``, as a key file holds it, to lock to.
+
+    Raise ValueError if it is not a public key.
+    """
+    return MLKEM768X25519PublicKey(
+        MLKEM768PublicKey.from_public_bytes(data[:_MLKEM_PUBLIC]),
+        X25519PublicKey.from_public_bytes(data[_MLKEM_PUBLIC:]),
+    )
 
 
 def _value(pprl_file: PprlFile, name: str, member: str = Member.KEY) -> bytes:
@@ -233,10 +290,9 @@ def fingerprint(key_file: PprlFile) -> str:
     """
     if key_file.header["kind"] == "private_key":
         try:
-            private = X25519PrivateKey.from_private_bytes(_value(key_file, "private"))
+            public = _public_bytes(*_private_parts(_value(key_file, "private")))
         except ValueError:
             raise _damaged(key_file) from None
-        public = _raw(private.public_key())
     else:
         public = _value(key_file, "public")
     return hashlib.sha256(public).hexdigest()
@@ -272,7 +328,7 @@ def lock(secret: str, key_file: PprlFile, agents: dict[str, str]) -> dict:
     """
     agents = {role: agents[role] for role in AGENTS}
     try:
-        public_key = X25519PublicKey.from_public_bytes(_value(key_file, "public"))
+        public_key = _public_key(_value(key_file, "public"))
         locked = _SUITE.encrypt(
             secret.encode("ascii"), public_key, info=_info(key_file.header, agents)
         )
@@ -288,9 +344,7 @@ def unlock(secret_file: PprlFile, private_file: PprlFile) -> str:
     locked to a different key, or with other agents' keys.
     """
     try:
-        private_key = X25519PrivateKey.from_private_bytes(
-            _value(private_file, "private")
-        )
+        private_key = _private_key(_value(private_file, "private"))
     except ValueError:
         raise _damaged(private_file) from None
     locked = _value(secret_file, "locked")
@@ -531,7 +585,7 @@ def _sealed(
     PprlFileError if it is not a usable public key.
     """
     try:
-        public_key = X25519PublicKey.from_public_bytes(_value(key_file, name))
+        public_key = _public_key(_value(key_file, name))
         return _SUITE.encrypt(data, public_key, info=info)
     except ValueError:
         raise _damaged(key_file) from None
@@ -682,9 +736,7 @@ def _unlock_locked(
     each table's rows and columns, by name.
     """
     try:
-        private_key = X25519PrivateKey.from_private_bytes(
-            _value(private_file, "private")
-        )
+        private_key = _private_key(_value(private_file, "private"))
     except ValueError:
         raise _damaged(private_file) from None
     header = locked_file.header

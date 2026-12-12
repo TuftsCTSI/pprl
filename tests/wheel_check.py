@@ -2,7 +2,7 @@
 
     uv run python -m tests.wheel_check dist/pprl-3.0.0-py3-none-any.whl
 
-CI runs this on Linux, macOS (Apple silicon or Intel) and Windows before a
+CI runs this on Linux, macOS on Apple silicon and Windows before a
 wheel is attached to a release. In a temporary folder, it installs the
 wheel with ``uv tool install``, using uv tool folders of its own. Then, using
 only the installed pprl, it:

@@ -22,10 +22,17 @@ from typing import TYPE_CHECKING
 import pandas as pd
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives.asymmetric.mlkem import MLKEM768PrivateKey
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.hashes import SHA256
-from cryptography.hazmat.primitives.hpke import AEAD, KDF, KEM, Suite
+from cryptography.hazmat.primitives.hpke import (
+    AEAD,
+    KDF,
+    KEM,
+    MLKEM768X25519PrivateKey,
+    Suite,
+)
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
@@ -50,6 +57,7 @@ from tests.helpers import (
     log_of,
     make_workspace,
     members,
+    other_public_key,
     packed_tables,
     provenance,
     recipient_key_file,
@@ -61,6 +69,7 @@ from tests.helpers import (
     synthesize_patients,
     synthesize_sites,
     two_site_scenario,
+    unusable_public_key,
     write_again,
     write_key_file,
     write_linkage,
@@ -196,15 +205,19 @@ class TestLocking:
     def test_standard_hpke(self, tmp_path: Path) -> None:
         """A locked secret is standard HPKE, which any implementation can open.
 
-        It uses HPKE with X25519, HKDF-SHA256 and AES-256-GCM, given the file's
-        ``info``.
+        It uses HPKE with the hybrid KEM ML-KEM-768 + X25519 (X-Wing),
+        HKDF-SHA256 and AES-256-GCM, given the file's ``info``. The private key
+        is an ML-KEM-768 seed, then an X25519 private key.
         """
         private, public = _key_pair(tmp_path)
         secret_file = _secret_file(tmp_path, public)
-        key = X25519PrivateKey.from_private_bytes(
-            bytes.fromhex(private.members[Member.KEY]["private"])
+        raw = bytes.fromhex(private.members[Member.KEY]["private"])
+        key = MLKEM768X25519PrivateKey(
+            MLKEM768PrivateKey.from_seed_bytes(raw[:64]),
+            X25519PrivateKey.from_private_bytes(raw[64:]),
         )
-        opened = Suite(KEM.X25519, KDF.HKDF_SHA256, AEAD.AES_256_GCM).decrypt(
+        suite = Suite(KEM.MLKEM768_X25519, KDF.HKDF_SHA256, AEAD.AES_256_GCM)
+        opened = suite.decrypt(
             bytes.fromhex(secret_file.members[Member.KEY]["locked"]),
             key,
             info=_locking._info(secret_file.header, agent_keys()),
@@ -212,13 +225,15 @@ class TestLocking:
         assert opened.decode("ascii") == SYNTH_SECRET
 
     @pytest.mark.parametrize(
-        "value", ["not hexadecimal", "00", "00" * 32, None, 7], ids=str
+        "value",
+        ["not hexadecimal", "00", "00" * 32, unusable_public_key(), None, 7],
+        ids=["text", "byte", "classical", "unusable", "none", "number"],
     )
     def test_unusable_public_key(self, tmp_path: Path, value: bytes) -> None:
         """A public key file that holds no usable key counts as damaged.
 
-        The key may be too short, not a key at all, or a point that every key
-        exchange would agree on.
+        The key may be too short, a classical X25519 key alone, not a key at
+        all, or hold a point that every key exchange would agree on.
         """
         _, public = _key_pair(tmp_path)
         public.members[Member.KEY] = {"public": value}
@@ -758,7 +773,7 @@ class TestSecrets:
         """An agent's or recipient's key that can't be locked to is refused."""
         path = project / f"{owner}.public_key.pprl"
         key = _pprl_file.read(path)
-        member = {**key.members[Member.KEY], "public": "00" * 32}
+        member = {**key.members[Member.KEY], "public": unusable_public_key()}
         write_again(path, {Member.KEY: member}, key.header)
         _secrets_refused(project, msg.FILE_DAMAGED)
 
@@ -1238,9 +1253,7 @@ class TestLockedHashes:
         staging = _ready_to_link(folder)
         name = file_name("hashes", "site_b")
         (folder / name).unlink()
-        other = X25519PrivateKey.generate().public_key()
-        other_key = other.public_bytes(Encoding.Raw, PublicFormat.Raw).hex()
-        locked_copy(staging / name, folder / name, link_key=other_key)
+        locked_copy(staging / name, folder / name, link_key=other_public_key())
         _link_refused(folder, msg.AGENT_OTHER_KEY)
 
     def test_site_bound(self, tmp_path: Path) -> None:
@@ -1968,7 +1981,7 @@ class TestMerged:
     def test_unusable_public_key(self, tmp_path: Path) -> None:
         """A key file whose public key is not usable counts as damaged."""
         key_file = _key_file(tmp_path, recipient_key_pair(tmp_path))
-        key_file.members[Member.KEY] = {"public": "00" * 32}
+        key_file.members[Member.KEY] = {"public": unusable_public_key()}
         table = tmp_path / "t.csv"
         write_text(table, "a\n")
         compressed = _locking.compress(Spooled(table, 0, ["a"]), tmp_path / "t.z")

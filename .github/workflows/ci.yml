@@ -31,8 +31,6 @@ jobs:
             uv-sha256: 5acfd9177cfecf0bf87578f059728215ccc884388988f55f7a65041b57387d91
           - os: macos-latest # uv-aarch64-apple-darwin.tar.gz
             uv-sha256: 6b71028a6b904f2ae3340ef52e595512de807d06c0a20eaef2f692581b246558
-          - os: macos-15-intel # uv-x86_64-apple-darwin.tar.gz
-            uv-sha256: a04c2ffeac28b2003a2c13caf538ab425fcd7def3e4a41571f4a8fb370a66af3
           - os: windows-latest # uv-x86_64-pc-windows-msvc.zip
             uv-sha256: 529e78a9cec6cd7e3e014f7ecd8bda0c113969d4ed0f2efeedb85c30943325b8
     steps:
