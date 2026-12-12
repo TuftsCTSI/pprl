@@ -1,8 +1,20 @@
-"""Read and write bundles, which hold one role's settings for one project.
+"""Read and write invitations and bundles, which the coordinator sends each role.
 
-The coordinator writes all of a project's bundles with ``pprl bundles``.
-Each bundle gives one person exactly the settings their role needs, and
-nothing that belongs to another role.
+The coordinator sends each person two files, one after the other. First an
+invitation, which ``pprl invitations`` writes: it says whose it is, and
+holds no settings, so it can be sent before the settings are final. Each
+person's ``pprl init`` makes a workspace and a key pair from it, and the
+person sends the public key back. Once every key is in and the settings are
+final, ``pprl bundles`` writes the bundles. Each bundle gives one person
+exactly the settings their role needs, and the keys it needs, and nothing
+that belongs to another role.
+
+An invitation is a pprl file of kind ``invitation``, named for its owner:
+site_a.invitation.pprl, link.invitation.pprl and so on. Its header gives the
+project and, for a site's, the site, and no bundle set. Its one member,
+``settings``, holds the project's name and the role:
+
+    {"name": "Study 2026", "role": "site"}
 
 A bundle is a pprl file of kind ``bundle``, named for its owner like
 every other pprl file: site_a.bundle.pprl, link.bundle.pprl,
@@ -10,16 +22,21 @@ merge.bundle.pprl, recipient.bundle.pprl. Its header gives the project,
 the bundle set (a new id each time ``pprl bundles`` writes the bundles),
 the pprl release it is for, and for a site's bundle, the site.
 
-Its one member, ``settings``, holds the project's name, the role, and the
-role's settings:
+Its member ``settings`` holds the project's name, the role, and the role's
+settings:
 
     {"name": "Study 2026", "role": "site", "id": "person_id",
      "fields": {"name": 0.5, "dob": {"weight": 0.3, "type": "date"}},
      "tables": {"scores": ["person_id", "score"]}}
 
-No bundle holds the secret, which reaches each site separately. zlib's own
-checksum catches a damaged bundle. The bundle set catches a bundle that was
-replaced by one from a later set.
+Every bundle but the link agent's also has a ``key`` member (see _locking):
+a site's holds the secret, locked to the site's public key, with both
+agents' public keys; the merge agent's holds the recipient's public key; the
+recipient's holds the merge agent's public signing key.
+
+zlib's own checksum catches a damaged bundle or invitation. Every file a
+command writes belongs to the bundle set of the bundle it ran with, so a
+file from an earlier set is refused once a later bundle replaces it.
 """
 
 from typing import TYPE_CHECKING
@@ -38,7 +55,10 @@ from ._shared import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
     from pathlib import Path
+
+    from ._pprl_file import PprlFile
 
 # The settings in a site's bundle that control hashing. No log may hold them.
 HASHING_KEYS = (
@@ -52,7 +72,10 @@ HASHING_KEYS = (
 
 
 class BundleError(UserFacingError):
-    """Raised for a bundle that pprl cannot use. str() gives the reason."""
+    """Raised for a bundle or invitation that pprl cannot use.
+
+    str() gives the reason.
+    """
 
 
 # Names that no site may use. A site is named in its bundle, its guide and
@@ -70,6 +93,15 @@ def bundle_name(role: str, site: str | None = None) -> str:
     return _pprl_file.file_name("bundle", owner_name(role, site))
 
 
+def invitation_name(role: str, site: str | None = None) -> str:
+    """Return the file name of a role's invitation.
+
+    >>> invitation_name(Role.SITE, "site_a"), invitation_name(Role.LINK)
+    ('site_a.invitation.pprl', 'link.invitation.pprl')
+    """
+    return _pprl_file.file_name("invitation", owner_name(role, site))
+
+
 def is_bundle_name(name: str) -> bool:
     """Tell whether ``name`` is the name of a bundle for some site or agent.
 
@@ -85,46 +117,114 @@ _STORED = {
     role: tuple(key for key in keys if key != "site")
     for role, keys in ROLE_KEYS.items()
 }
+# What the ``key`` member of each role's bundle holds (see _locking). The link
+# agent's bundle has no ``key`` member.
+KEY_MEMBERS = {
+    Role.SITE: ("locked", Role.LINK, Role.MERGE),
+    Role.MERGE: ("public",),
+    Role.RECIPIENT: ("signing",),
+}
 
 
-def write(path: Path, contents: dict) -> None:
-    """Write a bundle to ``path``. ``contents`` has the form ``read`` returns."""
-    role = contents["role"]
-    settings = {key: contents[key] for key in _STORED[role]}
+def write_invitation(path: Path, contents: dict) -> None:
+    """Write an invitation to ``path``.
+
+    ``contents`` has the form ``read_invitation`` returns.
+    """
     _pprl_file.write(
         path,
-        "bundle",
+        "invitation",
         {
             Member.SETTINGS: {
                 "name": contents["project"]["name"],
-                "role": str(role),
-                **settings,
+                "role": str(contents["role"]),
             }
         },
         provenance={
             "project": contents["project"]["id"],
-            "bundle_set": contents["bundle_set"],
+            "bundle_set": None,
             "site": contents.get("site"),
         },
     )
 
 
-def _contents(header: dict, settings: object) -> dict | None:
-    """Build a bundle's contents from its header and settings.
+def write(
+    path: Path,
+    contents: dict,
+    key: dict | None = None,
+    inputs: Iterable[PprlFile] = (),
+) -> None:
+    """Write a bundle to ``path``. ``contents`` has the form ``read`` returns.
 
-    Return None if they do not form a valid bundle for the role. A site's
-    bundle must name a site in its header, and any other bundle no site.
+    ``key`` is the bundle's ``key`` member, which every role's bundle but the
+    link agent's has, and ``inputs`` are the public key files it was made
+    from.
+    """
+    role = contents["role"]
+    if (key is None) != (role not in KEY_MEMBERS):
+        raise ValueError(role)
+    settings = {name: contents[name] for name in _STORED[role]}
+    members: dict = {
+        Member.SETTINGS: {
+            "name": contents["project"]["name"],
+            "role": str(role),
+            **settings,
+        }
+    }
+    if key is not None:
+        members[Member.KEY] = key
+    _pprl_file.write(
+        path,
+        "bundle",
+        members,
+        provenance={
+            "project": contents["project"]["id"],
+            "bundle_set": contents["bundle_set"],
+            "site": contents.get("site"),
+        },
+        inputs=inputs,
+    )
+
+
+def _role(header: dict, settings: object, stored: dict) -> Role | None:
+    """Return the role that ``settings``, from a file with ``header``, is for.
+
+    ``stored`` gives the settings that each role's file holds besides its
+    name and role. Return None if the settings are not those of a valid file
+    for the role. A site's file must name a site in its header, and any
+    other role's no site.
     """
     if not isinstance(settings, dict) or settings.get("role") not in ROLE_KEYS:
         return None
     role = Role(settings["role"])
-    stored = {"name", "role", *_STORED[role]}
     if (
-        set(settings) != stored
+        set(settings) != {"name", "role", *stored[role]}
         or not is_text(settings["name"])
         or (header["site"] is None) != (role != Role.SITE)
     ):
         return None
+    return role
+
+
+def _has_key_member(role: Role, members: dict) -> bool:
+    """Tell whether a bundle's ``members`` hold the ``key`` member its role needs."""
+    key = members.get(Member.KEY)
+    if role not in KEY_MEMBERS:
+        return key is None
+    return isinstance(key, dict) and set(key) == set(map(str, KEY_MEMBERS[role]))
+
+
+def _contents(header: dict, members: dict) -> dict | None:
+    """Build a bundle's contents from its header and members.
+
+    Return None if they do not form a valid bundle for the role.
+    """
+    settings = members.get(Member.SETTINGS)
+    role = _role(header, settings, _STORED)
+    if role is None or not _has_key_member(role, members):
+        return None
+    if not isinstance(settings, dict):  # Never: _role has checked it.
+        raise TypeError(settings)
     return {
         "project": {"id": header["project"], "name": settings["name"]},
         "bundle_set": header["bundle_set"],
@@ -133,6 +233,36 @@ def _contents(header: dict, settings: object) -> dict | None:
         **({"site": header["site"]} if role == Role.SITE else {}),
         **{key: settings[key] for key in _STORED[role]},
     }
+
+
+# Why a file read as a bundle or an invitation is not one, by its kind.
+_NOT_OF_KIND = {"bundle": "not a bundle", "invitation": "not an invitation"}
+
+
+def _read_kind(path: Path, kind: str) -> tuple[dict, dict]:
+    """Read the pprl file of ``kind`` at ``path``, from any release.
+
+    Return its header and its members. Raise BundleError if it is not a
+    complete pprl file of ``kind``, and FileNotFoundError if there is none.
+    """
+    reason = msg.BUNDLE_REASONS[_NOT_OF_KIND[kind]]
+    try:
+        pprl_file = _pprl_file.read(path, check_release=False)
+    except FileNotFoundError:
+        raise
+    except OSError, _pprl_file.PprlFileError:
+        raise BundleError(reason()) from None
+    if pprl_file.header["kind"] != kind:
+        raise BundleError(reason())
+    return pprl_file.header, pprl_file.members
+
+
+def _check_release(header: dict) -> None:
+    """Raise BundleError if the file with ``header`` is for another release."""
+    if is_other_release(header["release"]):
+        raise BundleError(
+            msg.BUNDLE_REASONS["release"](release=header["release"], version=RELEASE)
+        )
 
 
 def read(path: Path) -> dict:
@@ -144,22 +274,39 @@ def read(path: Path) -> dict:
 
     Raise BundleError if the bundle is not valid, and FileNotFoundError if
     there is no file. The commands that use the settings check the settings
-    themselves.
+    themselves, and those that use its ``key`` member check that member.
     """
-    try:
-        pprl_file = _pprl_file.read(path, check_release=False)
-    except FileNotFoundError:
-        raise
-    except OSError, _pprl_file.PprlFileError:
-        raise BundleError(msg.BUNDLE_REASONS["not a bundle"]()) from None
-    header = pprl_file.header
-    contents = None
-    if header["kind"] == "bundle":
-        contents = _contents(header, pprl_file.members.get(Member.SETTINGS))
+    header, members = _read_kind(path, "bundle")
+    contents = _contents(header, members)
     if contents is None:
         raise BundleError(msg.BUNDLE_REASONS["not a bundle"]())
-    if is_other_release(header["release"]):
-        raise BundleError(
-            msg.BUNDLE_REASONS["release"](release=header["release"], version=RELEASE)
-        )
+    _check_release(header)
     return contents
+
+
+# The settings an invitation holds besides its name and role: none.
+_INVITED = dict.fromkeys(ROLE_KEYS, ())
+
+
+def read_invitation(path: Path) -> dict:
+    """Read and check the invitation at ``path``.
+
+    The file must be a complete invitation for this release of pprl. Return
+    the project (its id and name), the release, the role and, for a site's,
+    the site.
+
+    Raise BundleError if the invitation is not valid, and FileNotFoundError
+    if there is no file.
+    """
+    header, members = _read_kind(path, "invitation")
+    role = _role(header, members.get(Member.SETTINGS), _INVITED)
+    if role is None:
+        raise BundleError(msg.BUNDLE_REASONS["not an invitation"]())
+    _check_release(header)
+    settings = members[Member.SETTINGS]
+    return {
+        "project": {"id": header["project"], "name": settings["name"]},
+        "release": header["release"],
+        "role": role,
+        **({"site": header["site"]} if role == Role.SITE else {}),
+    }

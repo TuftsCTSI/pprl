@@ -12,11 +12,10 @@ marker records whose workspace it is:
     site: site_a
     release: 3.0.0
     created: '2026-11-16T09:15:02-05:00'
-    bundle_set: 5d0e8f61-2c3b-4a7d-9e15-b8a4c6f2d907
 
-``bundle_set`` is the set id of the bundle the workspace was created with.
-The coordinator's workspace has none. It lets pprl detect a bundle written
-by a later run of ``pprl bundles``.
+The marker names no bundle set. The workspace is made from an invitation,
+before any bundle is written, and a later set of bundles may replace the
+first. Each command takes the set from the bundle in the workspace.
 
 The marker is kept separate from the log. Users may edit the log before
 they send it, but the marker is never sent.
@@ -66,7 +65,6 @@ class Marker:
     site: str | None
     release: str
     created: str
-    bundle_set: str | None
 
     @property
     def owner(self) -> str:
@@ -95,14 +93,12 @@ def create(
     project: str,
     role: str,
     site: str | None = None,
-    bundle_set: str | None = None,
 ) -> Marker:
     """Make the existing folder ``folder`` a workspace by writing its marker.
 
     ``project`` is the project's id. ``site`` is the site's name, for a
-    site's workspace only. ``bundle_set`` is the set id of the workspace's
-    bundle; every role except the coordinator has one. Raise FileExistsError
-    if the folder already has a marker.
+    site's workspace only. Raise FileExistsError if the folder already has a
+    marker.
     """
     if role not in Role:
         reason = f"unknown role {role!r}"
@@ -112,9 +108,6 @@ def create(
         raise ValueError(reason)
     if site is not None:
         validated_site(site)
-    if (role == Role.COORDINATOR) != (bundle_set is None):
-        reason = "every workspace but the coordinator's has a bundle"
-        raise ValueError(reason)
     marker = Marker(
         workspace=str(uuid.uuid4()),
         project=str(project),
@@ -122,7 +115,6 @@ def create(
         site=site,
         release=RELEASE,
         created=now().isoformat(timespec="seconds"),
-        bundle_set=bundle_set,
     )
     with for_writing(Path(folder) / MARKER_NAME) as handle:
         _write(handle, marker)
@@ -150,16 +142,7 @@ def _valid(contents: object) -> bool:
             validated_site(site)
         except ValueError:
             return False
-    bundle_set = contents["bundle_set"]
-    if (role == Role.COORDINATOR) != (bundle_set is None):
-        return False
-    if bundle_set is not None and not is_text(bundle_set):
-        return False
-    return all(
-        is_text(value)
-        for name, value in contents.items()
-        if name not in ("site", "bundle_set")
-    )
+    return all(is_text(value) for name, value in contents.items() if name != "site")
 
 
 def is_workspace(folder: Path) -> bool:

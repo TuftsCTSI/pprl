@@ -72,22 +72,21 @@ class Flow:
         self.transfer(sender, path, self.workspace(receiver))
 
 
-def _bundle_of(name: str) -> str:
-    """Return the bundle name for ``name``, which is a site or another role."""
-    if name in OTHER_ROLES:
-        return _bundle.bundle_name(name)
-    return _bundle.bundle_name("site", name)
+def _role_of(name: str) -> tuple[str, str | None]:
+    """Return the role and site of ``name``, which is a site or another role."""
+    return (name, None) if name in OTHER_ROLES else ("site", name)
 
 
 def coordinator(
     flow: Flow, scenario: dict, *, guides: bool, name: str | None = None
 ) -> Path:
-    """Set up the coordinator's workspace, test data, and every bundle.
+    """Set up the coordinator's workspace, test data, and every invitation.
 
     The coordinator writes project.yml (named ``name``, if given), creates
-    the workspace, and makes test data from ``scenario`` and every bundle.
-    With ``guides``, the coordinator also writes the deployment file, with a
-    contact for each site, and every role's guide. Return the workspace.
+    the workspace, and makes every invitation and test data from
+    ``scenario``. With ``guides``, the coordinator also writes the
+    deployment file, with a contact for each site, and every role's guide.
+    Return the workspace.
     """
     workspace = flow.workspace("coordinator")
     flow.say("The coordinator writes project.yml, and creates its workspace")
@@ -97,10 +96,10 @@ def coordinator(
         settings |= {"name": name}
     write_yaml(workspace / "project.yml", settings)
     flow.pprl("coordinator", "init")
+    flow.say("The coordinator writes every invitation, and makes test data")
+    flow.pprl("coordinator", "invitations")
     write_yaml(workspace / "synth.yml", scenario)
-    flow.say("The coordinator makes test data and every bundle")
     flow.pprl("coordinator", "synth")
-    flow.pprl("coordinator", "bundles")
     if guides:
         flow.say("The coordinator writes every role's guide")
         deployment = read_config(EXAMPLES / DEPLOYMENT_FILE)
@@ -114,46 +113,46 @@ def coordinator(
 
 
 def workspaces(flow: Flow) -> dict[str, Path]:
-    """Create each other role's workspace from its bundle, with pprl init.
+    """Create each other role's workspace from its invitation, with pprl init.
 
     Return each workspace, by name.
     """
     made = {}
     for name in (*flow.sites, *OTHER_ROLES):
-        role, site = (name, None) if name in OTHER_ROLES else ("site", name)
-        flow.say(f"{msg.owner(role, site)} creates a workspace from its bundle")
+        role, site = _role_of(name)
+        flow.say(f"{msg.owner(role, site)} creates a workspace from its invitation")
         made[name] = flow.workspace(name)
         made[name].mkdir()
-        flow.send("coordinator", name, _bundle_of(name))
+        flow.send("coordinator", name, _bundle.invitation_name(role, site))
         flow.pprl(name, "init")
     return made
 
 
 def key_exchange(flow: Flow) -> str:
-    """Exchange the public keys for the secret files and the key files.
+    """Exchange the public keys for the bundles.
 
     Each site participant, both agents and the recipient send a public key
-    to the coordinator, who replies to each site with its secret file, and
-    to the merge agent and the recipient with a key file. Return the
-    secret, as the sites unlock it.
+    to the coordinator, who writes every bundle, with the secret locked to
+    each site's key, and sends each role its own. Return the secret, as the
+    sites unlock it.
     """
-    flow.say("Each role sends its public key, and the coordinator locks the secret")
+    flow.say("Each role sends its public key, and the coordinator writes the bundles")
     for name in (*flow.sites, *OTHER_ROLES):
         flow.send(name, "coordinator", f"{name}.public_key.pprl")
-    flow.pprl("coordinator", "secrets")
+    flow.pprl("coordinator", "bundles")
     secrets = set()
-    for site in flow.sites:
-        flow.send("coordinator", site, f"{site}.secret.pprl")
-        workspace = flow.workspace(site)
-        secrets.add(
-            _locking.unlock(
-                _pprl_file.read(workspace / f"{site}.secret.pprl"),
-                _pprl_file.read(workspace / f"{site}.private_key.pprl"),
+    for name in (*flow.sites, *OTHER_ROLES):
+        bundle = _bundle.bundle_name(*_role_of(name))
+        flow.send("coordinator", name, bundle)
+        if name in flow.sites:
+            workspace = flow.workspace(name)
+            secrets.add(
+                _locking.unlock(
+                    _pprl_file.read(workspace / bundle),
+                    _pprl_file.read(workspace / f"{name}.private_key.pprl"),
+                )
             )
-        )
     assert len(secrets) == 1, "One secret"
-    for role in ("merge", "recipient"):
-        flow.send("coordinator", role, f"{role}.keys.pprl")
     [secret] = secrets
     return secret
 

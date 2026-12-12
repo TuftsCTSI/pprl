@@ -427,7 +427,7 @@ SECRET_LENGTH = 64
 
 
 def new_secret() -> str:
-    """Make a new random secret for pprl secrets and pprl sweep.
+    """Make a new random secret for pprl bundles and pprl sweep.
 
     >>> len(new_secret()) == SECRET_LENGTH
     True
@@ -796,7 +796,7 @@ def checked_key_file(
     check: Callable[[PprlFile], None],
     provenance: dict,
 ) -> PprlFile | None:
-    """Check the key file ``name`` in ``folder``, and the key it holds.
+    """Check the pprl file ``name`` in ``folder``, and the key it holds.
 
     Check the file as check_pprl_input does, then its key with ``check``, one
     of _locking's checks, which raises PprlFileError if the key is not
@@ -812,28 +812,27 @@ def checked_key_file(
 
 def unlocked_secret(
     ctx: ValidationContext,
-    secret_file: object,
+    bundle: object,
     private_key: object,
     folder: Path | str,
     provenance: dict,
     *,
     agent: str,
 ) -> tuple[str | None, PprlFile | None]:
-    """Unlock the secret in the site's secret file with the site's private key.
+    """Unlock the secret in the site's ``bundle`` with the site's private key.
 
-    Return the secret and the secret file, which also holds the agents'
-    public keys. The public key of ``agent``, the role that the command's
-    output is locked to, must be usable. The secret is None if either file
-    fails, and the secret file None if it cannot be read; ``ctx`` records
-    the problem.
+    Return the secret and the bundle, which also holds the agents' public
+    keys. The public key of ``agent``, the role that the command's output is
+    locked to, must be usable. The secret is None if either file fails, and
+    the bundle None if it cannot be read; ``ctx`` records the problem.
     """
     site = provenance["site"]
     locked = check_pprl_input(
         ctx,
         Label.SECRET,
-        secret_file,
+        bundle,
         folder,
-        "secret",
+        "bundle",
         provenance=provenance,
         site=site,
     )

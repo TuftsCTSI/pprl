@@ -31,6 +31,7 @@ from tests.helpers import (
     make_workspace,
     rewrite_header,
     run_in,
+    save_public_keys,
     shows,
 )
 from tests.test_usability import style_problems
@@ -85,7 +86,7 @@ class TestBundleContents:
             "merge.bundle.pprl",
             "recipient.bundle.pprl",
         }
-        assert not list(tmp_path.glob("*.pprl")), "Every bundle is in the outbox"
+        assert not list(tmp_path.glob("*.bundle.pprl")), "Every bundle is in the outbox"
         common = {"project", "bundle_set", "release", "role"}
         assert len({b["bundle_set"] for b in bundles.values()}) == 1, "One bundle set"
         for name, bundle in bundles.items():
@@ -211,22 +212,22 @@ class TestBundleContents:
     def test_nothing_derived_from_the_secret(self, tmp_path: Path) -> None:
         """No bundle, and no workspace made from one, holds anything from the secret.
 
-        Neither holds a checksum or any other value computed from the secret.
-        The bundle's header has no checksum, and the marker records the
-        bundle's set id.
+        Neither holds a checksum or any other value computed from the secret:
+        a site's bundle holds the secret only locked to its key. The
+        bundle's header has no checksum, and the marker names no bundle set,
+        since a workspace is made before its bundle.
         """
         _coordinator(tmp_path)
         path = _bundle_path(tmp_path, "site_a.bundle.pprl")
         header = _pprl_file.read_header(path)
         assert not [key for key in header if "sum" in key or "hash" in key], header
-        assert set(_pprl_file.read(path).members) == {"settings"}
+        members = _pprl_file.read(path).members
+        assert set(members) == {"settings", "key"}
+        assert set(members["key"]) == {"locked", "link", "merge"}
         study = tmp_path / "study"
         make_workspace(study)
-        marker = _workspace.read(study)
-        assert (
-            marker.bundle_set
-            == _bundle.read(study / "site_a.bundle.pprl")["bundle_set"]
-        )
+        marker_text = read_text(study / "pprl-workspace.yml")
+        assert "bundle_set" not in marker_text, marker_text
 
     def test_new_set_each_run(self, tmp_path: Path) -> None:
         """Each run of pprl bundles writes a new bundle set, even for the same project.
@@ -290,12 +291,16 @@ class TestReadingBundles:
     def test_not_a_bundle(self, tmp_path: Path) -> None:
         """A file that is not a bundle is refused, however it differs from one."""
         _coordinator(tmp_path)
-        valid = _bundle.read(_bundle_path(tmp_path, "site_a.bundle.pprl"))
+        valid_path = _bundle_path(tmp_path, "site_a.bundle.pprl")
+        valid = _bundle.read(valid_path)
+        key = _pprl_file.read(valid_path).members["key"]
+        link_path = _bundle_path(tmp_path, "link.bundle.pprl")
+        link_settings = _pprl_file.read(link_path).members["settings"]
         path = tmp_path / "other.pprl"
 
         def written(contents: dict) -> bytes:
             path.unlink(missing_ok=True)
-            _bundle.write(path, contents)
+            _bundle.write(path, contents, key)
             return path.read_bytes()
 
         of_site_a = {
@@ -313,12 +318,18 @@ class TestReadingBundles:
             },
         }
 
-        def raw(settings: dict, site: str | None = "site_a") -> Callable[[], object]:
-            """Write a bundle with ``settings``, for ``site``, as pprl never would."""
+        def raw(
+            settings: dict, site: str | None = "site_a", own_key: dict | None = key
+        ) -> Callable[[], object]:
+            """Write a bundle with ``settings``, for ``site``, as pprl never would.
+
+            Its ``key`` member is ``own_key``, if any.
+            """
+            keyed = {} if own_key is None else {"key": own_key}
             return lambda: _pprl_file.write(
                 path,
                 "bundle",
-                {"settings": settings},
+                {"settings": settings, **keyed},
                 provenance=of_site_a | {"site": site},
             )
 
@@ -331,6 +342,8 @@ class TestReadingBundles:
             "the site among the settings": raw(stored | {"site": "site_a"}),
             "a site's bundle for no site": raw(stored, site=None),
             "an agent's bundle for a site": raw({"name": "x", "role": "recipient"}),
+            "a site's bundle without its key": raw(stored, own_key=None),
+            "the link agent's bundle with a key": raw(link_settings, site=None),
             "a hash file": lambda: _pprl_file.write(
                 path,
                 "hashes",
@@ -387,7 +400,7 @@ class TestProjectCommands:
         """Pprl init in a folder with no bundle and no project.yml creates nothing."""
         rc, output = run_in(tmp_path, ["init"])
         assert rc == 1, output
-        assert shows(msg.INIT_NO_BUNDLE, output), output
+        assert shows(msg.INIT_NO_INVITATION, output), output
         assert not style_problems(output, rejected=True), output
         assert files_in(tmp_path) == []
 
@@ -413,7 +426,7 @@ class TestProjectCommands:
         role, commands = msg.HELP_GROUPS[1]
         line = next(line for line in output.splitlines() if line.startswith(role))
         assert line.split()[1:] == list(commands), output
-        for command in ("synth", "sweep", "bundles", "secrets", "guides"):
+        for command in ("invitations", "synth", "sweep", "bundles", "guides"):
             assert command in commands, commands
         assert "review" not in output, output
 
@@ -425,6 +438,7 @@ class TestProjectCommands:
         make_workspace(tmp_path, role="coordinator")
         example = EXAMPLES / "project.yml"
         write_text(tmp_path / "project.yml", read_text(example))
+        save_public_keys(tmp_path, yaml.safe_load(read_text(example))["sites"])
         rc, output = run_in(tmp_path, ["bundles"])
         assert rc == 0, output
         assert (_bundle_path(tmp_path, "link.bundle.pprl")).exists()
@@ -456,6 +470,7 @@ tables:
 """
         project = yaml.safe_dump({k: v for k, v in PROJECT.items() if k != "tables"})
         write_text(tmp_path / "project.yml", project + tables)
+        save_public_keys(tmp_path, SITES)
         rc, output = run_in(tmp_path, ["bundles"])
         assert rc == 0, output
         site = _bundle.read(_bundle_path(tmp_path, "site_a.bundle.pprl"))

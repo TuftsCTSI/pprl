@@ -1,8 +1,8 @@
 """Test locking the secret to public keys, and how commands use the keys.
 
-These tests cover what pprl init, secrets and hash do with the keys. The
+These tests cover what pprl init, bundles and hash do with the keys. The
 secret never sits unencrypted in a file, the coordinator keeps no copy, and
-a site's secret file unlocks only with that site's private key. They also
+the secret in a site's bundle unlocks only with that site's private key. They also
 cover the hash files, which open only with the link agent's private key,
 the tables files, which open only with the merge agent's, and the merged
 dataset file, which opens only with the recipient's private key, each only
@@ -36,7 +36,7 @@ from cryptography.hazmat.primitives.hpke import (
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
-from pprl import _io, _locking, _pprl_file, _workspace
+from pprl import _bundle, _io, _locking, _pprl_file, _workspace
 from pprl import _messages as msg
 from pprl._inputs import SECRET_LENGTH
 from pprl._io import read_strings_csv, read_text, write_csv_frame, write_text
@@ -53,25 +53,30 @@ from tests.helpers import (
     agent_private_key,
     coordinator_workspace,
     hash_both_sites,
+    invitations_workspace,
+    key_provenance,
     locked_copy,
     log_of,
     make_workspace,
     members,
+    merge_key,
     other_public_key,
     packed_tables,
     provenance,
-    recipient_key_file,
+    recipient_bundle,
     recipient_key_pair,
     rewrite_header,
     run_in,
     sent_hashes,
     shows,
+    site_key,
     synthesize_patients,
     synthesize_sites,
     two_site_scenario,
     unusable_public_key,
+    workspace_provenance,
     write_again,
-    write_key_file,
+    write_bundle_file,
     write_linkage,
     write_yaml,
 )
@@ -87,6 +92,8 @@ pytestmark = pytest.mark.security
 
 # The id of a different project, or of a different bundle set.
 OTHER_ID = "11111111-1111-4111-8111-111111111111"
+# The name of the merge agent's bundle, which holds the recipient's public key.
+MERGE_BUNDLE = _bundle.bundle_name("merge")
 
 
 def _key_pair(folder: Path, site: str = "site_a") -> tuple[PprlFile, PprlFile]:
@@ -98,24 +105,20 @@ def _key_pair(folder: Path, site: str = "site_a") -> tuple[PprlFile, PprlFile]:
         folder / f"{site}.private_key.pprl",
         folder / f"{site}.public_key.pprl",
     )
-    _locking.write_key_pair(private, public, provenance(site))
+    _locking.write_key_pair(private, public, key_provenance(site))
     return _pprl_file.read(private), _pprl_file.read(public)
 
 
 def _secret_file(
     folder: Path, public: PprlFile, secret: str = SYNTH_SECRET, site: str = "site_a"
 ) -> PprlFile:
-    """Make a secret file for ``site`` in ``folder``, locked to ``public``.
+    """Make the bundle of ``site`` in ``folder``, with ``secret`` locked to ``public``.
 
     Return it as a PprlFile.
     """
-    path = folder / f"{site}.secret.pprl"
-    _pprl_file.write(
-        path,
-        "secret",
-        {Member.KEY: _locking.lock(secret, public, agent_keys())},
-        provenance=provenance(site),
-    )
+    path = folder / f"{site}.bundle.pprl"
+    key = site_key(public.path, secret, provenance(site))
+    write_bundle_file(path, "site", key, site=site)
     return _pprl_file.read(path)
 
 
@@ -129,13 +132,14 @@ class TestLocking:
         assert _locking.unlock(locked, private) == SYNTH_SECRET
 
     def test_never_in_the_clear(self, tmp_path: Path) -> None:
-        """No key file holds the secret, and the locked secret differs each time.
+        """No bundle holds the secret in the clear, and each locking differs.
 
         This way two sites' files reveal nothing about each other.
         """
         _, public = _key_pair(tmp_path)
         first, second = (
-            _locking.lock(SYNTH_SECRET, public, agent_keys()) for _ in range(2)
+            _locking.lock(SYNTH_SECRET, public, agent_keys(), provenance("site_a"))
+            for _ in range(2)
         )
         assert SYNTH_SECRET not in str(first)
         assert SYNTH_SECRET.encode().hex() not in str(first)
@@ -158,7 +162,7 @@ class TestLocking:
             _locking.unlock(locked, other)
         text = str(problem.value)
         assert shows(msg.SECRET_OTHER_KEY, text), text
-        assert "site_a.secret.pprl" in text, "It names the file"
+        assert "site_a.bundle.pprl" in text, "It names the file"
         assert "outbox/coordinator/site_a.public_key.pprl" in text, "And the key"
 
     @pytest.mark.parametrize(
@@ -188,7 +192,8 @@ class TestLocking:
         locked = bytearray.fromhex(secret_file.members[Member.KEY]["locked"])
         locked[position] ^= 1
         member = {**secret_file.members[Member.KEY], "locked": locked.hex()}
-        write_again(secret_file.path, {Member.KEY: member}, secret_file.header)
+        members = {**secret_file.members, Member.KEY: member}
+        write_again(secret_file.path, members, secret_file.header)
         with pytest.raises(PprlFileError) as problem:
             _locking.unlock(_pprl_file.read(secret_file.path), private)
         assert shows(msg.SECRET_OTHER_KEY, str(problem.value))
@@ -238,11 +243,11 @@ class TestLocking:
         _, public = _key_pair(tmp_path)
         public.members[Member.KEY] = {"public": value}
         with pytest.raises(PprlFileError) as problem:
-            _locking.lock(SYNTH_SECRET, public, agent_keys())
+            _locking.lock(SYNTH_SECRET, public, agent_keys(), provenance("site_a"))
         assert shows(msg.FILE_DAMAGED, str(problem.value))
 
     def test_holds_the_agents_keys(self, tmp_path: Path) -> None:
-        """A secret file holds both agents' public keys beside the locked secret."""
+        """A site's bundle holds both agents' public keys beside the locked secret."""
         _, public = _key_pair(tmp_path)
         member = _secret_file(tmp_path, public).members[Member.KEY]
         assert set(member) == {"locked", "link", "merge"}
@@ -250,7 +255,7 @@ class TestLocking:
 
     @pytest.mark.parametrize("agent", ["link", "merge"])
     def test_agents_keys_authenticated(self, tmp_path: Path, agent: str) -> None:
-        """A secret file with another key in place of an agent's does not unlock.
+        """A site's bundle with another key in place of an agent's does not unlock.
 
         So a site never hashes or packs for a key that the coordinator did
         not send it.
@@ -265,7 +270,7 @@ class TestLocking:
 
     @pytest.mark.parametrize("agent", ["link", "merge"])
     def test_agents_key_missing(self, tmp_path: Path, agent: str) -> None:
-        """A secret file without an agent's key counts as damaged."""
+        """A site's bundle without an agent's key counts as damaged."""
         private, public = _key_pair(tmp_path)
         secret_file = _secret_file(tmp_path, public)
         del secret_file.members[Member.KEY][agent]
@@ -282,7 +287,9 @@ class TestLocking:
             tmp_path / "merge.private_key.pprl",
             tmp_path / "merge.public_key.pprl",
         )
-        _locking.write_key_pair(private_path, public_path, provenance(), signing=True)
+        _locking.write_key_pair(
+            private_path, public_path, key_provenance(), signing=True
+        )
         private = _pprl_file.read(private_path).members[Member.KEY]
         public = _pprl_file.read(public_path)
         assert set(private) == {"private", "signing"}
@@ -340,12 +347,12 @@ class TestLocking:
     def test_unusable_signing_pair(self, value: object) -> None:
         """Neither half of a signing key that is not a key can be used.
 
-        The merge agent's private key file signs, and the recipient's key
-        file checks the signature.
+        The merge agent's private key file signs, and the recipient's bundle
+        checks the signature.
         """
         private = agent_private_key("merge")
         private.members[Member.KEY]["signing"] = value
-        key_file = recipient_key_file()
+        key_file = recipient_bundle()
         key_file.members[Member.KEY]["signing"] = value
         for check, damaged in (
             (_locking.check_signer, private),
@@ -379,7 +386,7 @@ def test_key_pair_together(
     monkeypatch.setattr(_pprl_file, "write", write)
     private, public = tmp_path / "a.private_key.pprl", tmp_path / "a.public_key.pprl"
     with pytest.raises(OSError, match="No space"):
-        _locking.write_key_pair(private, public, provenance("site_a"))
+        _locking.write_key_pair(private, public, key_provenance("site_a"))
     assert not list(tmp_path.iterdir()), list(tmp_path.iterdir())
 
 
@@ -400,7 +407,7 @@ def test_key_pair_placed_together(
     monkeypatch.setattr(_io, "rename_new", rename_new)
     private, public = tmp_path / "a.private_key.pprl", tmp_path / "a.public_key.pprl"
     with pytest.raises(OSError, match="No space"):
-        _locking.write_key_pair(private, public, provenance("site_a"))
+        _locking.write_key_pair(private, public, key_provenance("site_a"))
     assert not list(tmp_path.iterdir()), list(tmp_path.iterdir())
 
 
@@ -446,16 +453,21 @@ class TestFormat:
         )
 
 
+def _coordinator(root: Path) -> Path:
+    """Make the coordinator's workspace under ``root``, with every invitation."""
+    return invitations_workspace(root / "coordinator")
+
+
 @pytest.fixture
 def project(tmp_path: Path) -> Path:
     """Start a project, and return the coordinator's folder.
 
-    The project has the coordinator's workspace with its bundles, and the
-    workspace of each site, both agents and the recipient, made with pprl
-    init. Each public key is saved in the coordinator's workspace.
+    The project has the coordinator's workspace with its invitations, and
+    the workspace of each site, both agents and the recipient, made with
+    pprl init. Each public key is saved in the coordinator's workspace. No
+    bundle is written yet.
     """
-    coordinator = tmp_path / "coordinator"
-    coordinator_workspace(coordinator)
+    coordinator = _coordinator(tmp_path)
     for owner in (*SITES, *KEYED_ROLES):
         _site_workspace(tmp_path, owner)
         shutil.copy(
@@ -467,39 +479,38 @@ def project(tmp_path: Path) -> Path:
 
 # The roles other than the sites that send the coordinator a public key.
 KEYED_ROLES = ("link", "merge", "recipient")
-# The key files that pprl secrets writes, in the coordinator's outbox.
-KEY_FILES = ("merge/merge.keys.pprl", "recipient/recipient.keys.pprl")
 
 
 def _site_workspace(root: Path, owner: str, name: str | None = None) -> Path:
     """Make the workspace of ``owner``, a site or role, in a new folder under ``root``.
 
-    Make it as pprl init does, from the bundle in the coordinator's outbox.
+    Make it as pprl init does, from the invitation in the coordinator's outbox.
     """
     folder = root / (name or owner)
     folder.mkdir()
     shutil.copy(
-        root / "coordinator" / "outbox" / owner / f"{owner}.bundle.pprl", folder
+        root / "coordinator" / "outbox" / owner / f"{owner}.invitation.pprl", folder
     )
     rc, output = run_in(folder, ["init"])
     assert rc == 0, output
     return folder
 
 
-def _received(coordinator: Path, site: str) -> Path:
-    """Copy ``site``'s secret file from the coordinator's outbox into its workspace.
+def _received(coordinator: Path, owner: str) -> Path:
+    """Copy ``owner``'s bundle from the coordinator's outbox into its workspace.
 
-    Return the site's workspace.
+    Any bundle already there is replaced. Return the workspace.
     """
-    folder = coordinator.parent / site
-    shutil.copy(coordinator / "outbox" / site / f"{site}.secret.pprl", folder)
+    folder = coordinator.parent / owner
+    (folder / f"{owner}.bundle.pprl").unlink(missing_ok=True)
+    shutil.copy(coordinator / "outbox" / owner / f"{owner}.bundle.pprl", folder)
     return folder
 
 
 def _unlocked(folder: Path, site: str) -> str:
-    """Unlock the secret in ``site``'s workspace ``folder``."""
+    """Unlock the secret in the bundle in ``site``'s workspace ``folder``."""
     return _locking.unlock(
-        _pprl_file.read(folder / f"{site}.secret.pprl"),
+        _pprl_file.read(folder / f"{site}.bundle.pprl"),
         _pprl_file.read(folder / f"{site}.private_key.pprl"),
     )
 
@@ -507,30 +518,30 @@ def _unlocked(folder: Path, site: str) -> str:
 def _ready_to_hash(folder: Path, site: str = "site_a") -> None:
     """Make ``site``'s workspace ``folder`` ready to hash, as if clean had run.
 
-    The files belong to the bundle set named in the workspace's own marker.
-    Tests of hash use this.
+    The files belong to the bundle set of the workspace's bundle. Tests of
+    hash use this.
     """
-    marker = _workspace.read(folder)
+    of = workspace_provenance(folder)
     assert (
         synthesize_patients(folder, n=5, site=site, output="clean.staged.pprl", seed=1)
         == 0
     )
     staged = folder / "clean.staged.pprl"
-    rewrite_header(staged, project=marker.project, bundle_set=marker.bundle_set)
+    rewrite_header(staged, project=of["project"], bundle_set=of["bundle_set"])
     staged.rename(folder / f"{site}.clean.pprl")
 
 
 class TestInit:
-    """The key pair pprl init makes for a site."""
+    """The key pair pprl init makes, from an invitation."""
 
     def test_key_pair(self, tmp_path: Path) -> None:
         """A site's pprl init keeps the private key and sends the public key.
 
         It keeps the private key in the workspace and puts the public key in
-        the outbox. It neither shows nor logs either key.
+        the outbox. Both belong to the project and the site, and to no
+        bundle set. It neither shows nor logs either key.
         """
-        coordinator = tmp_path / "coordinator"
-        coordinator_workspace(coordinator)
+        _coordinator(tmp_path)
         folder = _site_workspace(tmp_path, "site_a")
         private = _pprl_file.read(folder / "site_a.private_key.pprl", "private_key")
         public = _pprl_file.read(
@@ -540,7 +551,7 @@ class TestInit:
         for pprl_file in (private, public):
             assert pprl_file.header["site"] == "site_a"
             assert pprl_file.header["project"] == marker.project
-            assert pprl_file.header["bundle_set"] == marker.bundle_set
+            assert pprl_file.header["bundle_set"] is None
         assert [p.name for p in (folder / "outbox").iterdir()] == ["coordinator"]
         assert [p.name for p in (folder / "outbox" / "coordinator").iterdir()] == [
             "site_a.public_key.pprl"
@@ -551,7 +562,7 @@ class TestInit:
 
     def test_new_pair_each_workspace(self, tmp_path: Path) -> None:
         """Each workspace has its own key pair, even for the same site."""
-        coordinator_workspace(tmp_path / "coordinator")
+        _coordinator(tmp_path)
         first = _site_workspace(tmp_path, "site_a")
         second = _site_workspace(tmp_path, "site_a", "again")
         keys = [
@@ -565,16 +576,10 @@ class TestInit:
     def test_recipient_key_pair(self, tmp_path: Path) -> None:
         """The recipient's pprl init keeps its private key and sends its public key.
 
-        Both files belong to the project and bundle set, and to no site.
+        Both files belong to the project, and to no site or bundle set.
         """
-        coordinator_workspace(tmp_path / "coordinator")
-        folder = tmp_path / "recipient"
-        folder.mkdir()
-        shutil.copy(
-            tmp_path / "coordinator/outbox/recipient/recipient.bundle.pprl", folder
-        )
-        rc, output = run_in(folder, ["init"])
-        assert rc == 0, output
+        _coordinator(tmp_path)
+        folder = _site_workspace(tmp_path, "recipient")
         private = _pprl_file.read(folder / "recipient.private_key.pprl", "private_key")
         public = _pprl_file.read(
             folder / "outbox" / "coordinator" / "recipient.public_key.pprl",
@@ -584,7 +589,7 @@ class TestInit:
         for pprl_file in (private, public):
             assert pprl_file.header["site"] is None
             assert pprl_file.header["project"] == marker.project
-            assert pprl_file.header["bundle_set"] == marker.bundle_set
+            assert pprl_file.header["bundle_set"] is None
         assert [p.name for p in (folder / "outbox" / "coordinator").iterdir()] == [
             "recipient.public_key.pprl"
         ]
@@ -598,17 +603,16 @@ class TestInit:
         Only the merge agent's key pair holds a signing key. Neither key is
         logged.
         """
-        coordinator_workspace(tmp_path / "coordinator")
+        _coordinator(tmp_path)
         folder = _site_workspace(tmp_path, agent)
         private = _pprl_file.read(folder / f"{agent}.private_key.pprl", "private_key")
         public = _pprl_file.read(
             folder / "outbox" / "coordinator" / f"{agent}.public_key.pprl",
             "public_key",
         )
-        marker = _workspace.read(folder)
         for pprl_file in (private, public):
             assert pprl_file.header["site"] is None
-            assert pprl_file.header["bundle_set"] == marker.bundle_set
+            assert pprl_file.header["bundle_set"] is None
         signing = {"signing"} if agent == "merge" else set()
         assert set(private.members[Member.KEY]) == {"private", *signing}
         assert set(public.members[Member.KEY]) == {"public", *signing}
@@ -618,26 +622,27 @@ class TestInit:
 
     def test_inspect_shows_no_key(self, tmp_path: Path) -> None:
         """Pprl inspect names what a key file holds, but never shows it."""
-        coordinator_workspace(tmp_path / "coordinator")
+        _coordinator(tmp_path)
         folder = _site_workspace(tmp_path, "site_a")
         private = _pprl_file.read(folder / "site_a.private_key.pprl")
         rc, output = run_in(folder, ["inspect", "site_a.private_key.pprl"])
         assert rc == 0, output
         assert msg.FILE_KINDS["private_key"] in output, output
         assert private.members[Member.KEY]["private"] not in output
+        assert msg.INSPECT_LABELS["bundle_set"] not in output, "It has none"
 
     def test_key_there_already(self, tmp_path: Path) -> None:
         """Init stops in a folder that already holds a public key.
 
         It makes no workspace.
         """
-        coordinator_workspace(tmp_path / "coordinator")
+        coordinator = _coordinator(tmp_path)
         folder = tmp_path / "site_a"
         (folder / "outbox").mkdir(parents=True)
         write_text(
             folder / "outbox" / "coordinator" / "site_a.public_key.pprl", "left here"
         )
-        shutil.copy(tmp_path / "coordinator/outbox/site_a/site_a.bundle.pprl", folder)
+        shutil.copy(coordinator / "outbox/site_a/site_a.invitation.pprl", folder)
         rc, output = run_in(folder, ["init"])
         assert rc == 1, output
         assert shows(msg.OUTPUT_EXISTS, output), output
@@ -645,42 +650,39 @@ class TestInit:
         assert not (folder / "site_a.private_key.pprl").exists()
 
 
-def _secrets_refused(project: Path, says: Message | None = None) -> str:
-    """Run pprl secrets in ``project``, and check that it is refused.
+def _bundles_refused(project: Path, says: Message | None = None) -> str:
+    """Run pprl bundles in ``project``, and check that it is refused.
 
     The output shows ``says``, if given, and follows the rules for messages.
-    No secret file or key file is written. Return the output.
+    No bundle is written. Return the output.
     """
-    before = _written_by_secrets(project)
-    rc, output = run_in(project, ["secrets"])
+    before = _written_by_bundles(project)
+    rc, output = run_in(project, ["bundles"])
     assert rc == 1, output
     if says is not None:
         assert shows(says, output), output
     assert not style_problems(output, rejected=True), output
-    assert _written_by_secrets(project) == before, (
-        "A refused run writes no secret file or key file"
-    )
+    assert _written_by_bundles(project) == before, "A refused run writes no bundle"
     return output
 
 
-def _written_by_secrets(project: Path) -> list[Path]:
-    """List the secret files and key files in the outbox of ``project``."""
-    outbox = project / "outbox"
-    return sorted([*outbox.glob("*/*.secret.pprl"), *outbox.glob("*/*.keys.pprl")])
+def _written_by_bundles(project: Path) -> list[Path]:
+    """List the bundles in the outbox of ``project``."""
+    return sorted((project / "outbox").glob("*/*.bundle.pprl"))
 
 
-class TestSecrets:
-    """The secret files pprl secrets writes."""
+class TestBundleKeys:
+    """The keys in the bundles pprl bundles writes, and the secret it locks."""
 
     def test_one_secret_for_every_site(self, project: Path) -> None:
-        """Pprl secrets locks one new secret to each site's key.
+        """Pprl bundles locks one new secret to each site's key.
 
-        Each site unlocks the same secret, in pprl's own format. No other
-        site's key opens a site's file.
+        Each site unlocks the same secret from its bundle, in pprl's own
+        format. No other site's key opens a site's bundle.
         """
-        rc, output = run_in(project, ["secrets"])
+        rc, output = run_in(project, ["bundles"])
         assert rc == 0, output
-        assert shows(msg.WROTE_SECRETS, output), output
+        assert shows(msg.WROTE_BUNDLES, output), output
         secrets = {_unlocked(_received(project, site), site) for site in SITES}
         assert len(secrets) == 1
         [secret] = secrets
@@ -688,61 +690,65 @@ class TestSecrets:
         assert int(secret, 16) >= 0
         with pytest.raises(PprlFileError):
             _locking.unlock(
-                _pprl_file.read(project.parent / "site_a" / "site_a.secret.pprl"),
+                _pprl_file.read(project.parent / "site_a" / "site_a.bundle.pprl"),
                 _pprl_file.read(project.parent / "site_b" / "site_b.private_key.pprl"),
             )
 
     def test_agents_keys(self, project: Path) -> None:
-        """Each site's secret file holds both agents' public keys, as they sent them.
+        """Each site's bundle holds both agents' public keys, as they sent them.
 
-        Each secret file records the public keys it was made from.
+        Each bundle records the public keys it was made from.
         """
-        rc, output = run_in(project, ["secrets"])
+        rc, output = run_in(project, ["bundles"])
         assert rc == 0, output
         sent = {
             agent: _pprl_file.read(project / f"{agent}.public_key.pprl")
             for agent in ("link", "merge")
         }
         for site in SITES:
-            secret_file = _pprl_file.read(
-                project / "outbox" / site / f"{site}.secret.pprl"
-            )
+            bundle = _pprl_file.read(project / "outbox" / site / f"{site}.bundle.pprl")
             for agent, key in sent.items():
                 assert (
-                    secret_file.members[Member.KEY][agent]
+                    bundle.members[Member.KEY][agent]
                     == key.members[Member.KEY]["public"]
                 )
-            inputs = [found["id"] for found in secret_file.header["inputs"]]
-            site_key = _pprl_file.read(project / f"{site}.public_key.pprl")
+            inputs = [found["id"] for found in bundle.header["inputs"]]
+            own = _pprl_file.read(project / f"{site}.public_key.pprl")
             assert inputs == [
-                site_key.header["id"],
+                own.header["id"],
                 *(k.header["id"] for k in sent.values()),
             ]
 
-    def test_key_files(self, project: Path) -> None:
-        """It writes a key file for the merge agent and one for the recipient.
+    def test_role_keys(self, project: Path) -> None:
+        """The merge agent's and the recipient's bundles hold each other's keys.
 
         The merge agent's holds the recipient's public key, and the
-        recipient's holds the merge agent's public signing key. Neither
-        holds a private key, and each records the public key it was made
-        from.
+        recipient's the merge agent's public signing key. The link agent's
+        holds no key. None holds a private key, and each records the public
+        key it was made from.
         """
-        rc, output = run_in(project, ["secrets"])
+        rc, output = run_in(project, ["bundles"])
         assert rc == 0, output
         recipient = _pprl_file.read(project / "recipient.public_key.pprl")
         merge = _pprl_file.read(project / "merge.public_key.pprl")
-        merge_keys = _pprl_file.read(project / "outbox" / KEY_FILES[0], "keys")
-        recipient_keys = _pprl_file.read(project / "outbox" / KEY_FILES[1], "keys")
-        assert merge_keys.members[Member.KEY] == {
+        outbox = project / "outbox"
+        merge_bundle = _pprl_file.read(outbox / "merge" / "merge.bundle.pprl")
+        recipient_bundle_file = _pprl_file.read(
+            outbox / "recipient" / "recipient.bundle.pprl"
+        )
+        link_bundle = _pprl_file.read(outbox / "link" / "link.bundle.pprl")
+        assert merge_bundle.members[Member.KEY] == {
             "public": recipient.members[Member.KEY]["public"]
         }
-        assert recipient_keys.members[Member.KEY] == {
+        assert recipient_bundle_file.members[Member.KEY] == {
             "signing": merge.members[Member.KEY]["signing"]
         }
-        for key_file, made_from in ((merge_keys, recipient), (recipient_keys, merge)):
-            assert key_file.header["site"] is None
-            assert key_file.header["bundle_set"] == made_from.header["bundle_set"]
-            assert [found["id"] for found in key_file.header["inputs"]] == [
+        assert Member.KEY not in link_bundle.members
+        for bundle, made_from in (
+            (merge_bundle, recipient),
+            (recipient_bundle_file, merge),
+        ):
+            assert [found["id"] for found in bundle.header["inputs"]] == [
                 made_from.header["id"]
             ]
         for name in ("merge", "recipient"):
@@ -750,14 +756,14 @@ class TestSecrets:
                 project.parent / name / f"{name}.private_key.pprl"
             )
             for value in private.members[Member.KEY].values():
-                for key_file in (merge_keys, recipient_keys):
-                    assert value not in str(key_file.members), name
+                for bundle in (merge_bundle, recipient_bundle_file):
+                    assert value not in str(bundle.members), name
 
     @pytest.mark.parametrize("owner", KEYED_ROLES)
     def test_needs_every_roles_key(self, project: Path, owner: str) -> None:
         """A missing agent's or recipient's public key stops it, and writes nothing."""
         (project / f"{owner}.public_key.pprl").unlink()
-        output = _secrets_refused(project, msg.FILE_NOT_FOUND)
+        output = _bundles_refused(project, msg.FILE_NOT_FOUND)
         assert f"{owner}.public_key.pprl" in output
 
     def test_merge_key_without_signing_key(self, project: Path) -> None:
@@ -765,7 +771,7 @@ class TestSecrets:
         path = project / "merge.public_key.pprl"
         path.unlink()
         shutil.copy(project / "link.public_key.pprl", path)
-        output = _secrets_refused(project, msg.KEY_NOT_SIGNING)
+        output = _bundles_refused(project, msg.KEY_NOT_SIGNING)
         assert "merge.public_key.pprl" in output
 
     @pytest.mark.parametrize("owner", KEYED_ROLES)
@@ -775,24 +781,15 @@ class TestSecrets:
         key = _pprl_file.read(path)
         member = {**key.members[Member.KEY], "public": unusable_public_key()}
         write_again(path, {Member.KEY: member}, key.header)
-        _secrets_refused(project, msg.FILE_DAMAGED)
-
-    @pytest.mark.parametrize("name", KEY_FILES)
-    def test_key_file_there_already(self, project: Path, name: str) -> None:
-        """A key file left in the outbox stops it, and it writes nothing."""
-        path = project / "outbox" / name
-        write_text(path, "left here")
-        output = _secrets_refused(project, msg.SECRET_EXISTS)
-        assert name in output, output
-        assert read_text(path) == "left here"
+        _bundles_refused(project, msg.FILE_DAMAGED)
 
     def test_keeps_no_copy(self, project: Path) -> None:
         """The coordinator's workspace keeps no copy of the secret.
 
-        The secret is in none of its files and no bundle. Nothing shown or
-        logged contains it.
+        The secret is in none of its files, the bundles included. Nothing
+        shown or logged contains it.
         """
-        rc, output = run_in(project, ["secrets"])
+        rc, output = run_in(project, ["bundles"])
         assert rc == 0, output
         secret = _unlocked(_received(project, "site_a"), "site_a")
         assert secret not in output
@@ -804,74 +801,70 @@ class TestSecrets:
                 pprl_file = _pprl_file.read(path)
                 assert secret not in str(pprl_file.header), path
                 assert secret not in str(pprl_file.members), path
-        for bundle in (project / "outbox").glob("site_?/site_?.pprl"):
-            settings = _pprl_file.read(bundle).members["settings"]
-            assert "secret" not in settings, bundle
 
-    def test_never_replaces(self, project: Path) -> None:
-        """An existing secret file stops pprl secrets.
+    def test_new_set_same_keys(self, project: Path) -> None:
+        """Bundles written again make a new set and a new secret, with the same keys.
 
-        This prevents a site from being left with a secret that another site
-        doesn't have. Once the file is deleted, a new secret is made.
+        An earlier bundle stops pprl bundles, so no site is left with a
+        secret that another site doesn't have. Once the bundles are deleted,
+        a new set is written, and each site unlocks the new secret with the
+        private key it already has.
         """
-        rc, output = run_in(project, ["secrets"])
+        rc, output = run_in(project, ["bundles"])
         assert rc == 0, output
         first = _unlocked(_received(project, "site_a"), "site_a")
-        before = (project / "outbox" / "site_a" / "site_a.secret.pprl").read_bytes()
-        _secrets_refused(project, msg.SECRET_EXISTS)
+        before = (project / "outbox" / "site_a" / "site_a.bundle.pprl").read_bytes()
+        _bundles_refused(project, msg.BUNDLE_EXISTS)
         assert (
-            project / "outbox" / "site_a" / "site_a.secret.pprl"
+            project / "outbox" / "site_a" / "site_a.bundle.pprl"
         ).read_bytes() == before
-        for path in _written_by_secrets(project):
+        old_set = _pprl_file.read_header(
+            project.parent / "site_a" / "site_a.bundle.pprl"
+        )
+        for path in _written_by_bundles(project):
             path.unlink()
-        rc, output = run_in(project, ["secrets"])
+        rc, output = run_in(project, ["bundles"])
         assert rc == 0, output
-        (project.parent / "site_a" / "site_a.secret.pprl").unlink()
-        assert _unlocked(_received(project, "site_a"), "site_a") != first
+        folder = _received(project, "site_a")
+        assert _unlocked(folder, "site_a") != first
+        new_set = _pprl_file.read_header(folder / "site_a.bundle.pprl")
+        assert new_set["bundle_set"] != old_set["bundle_set"]
+        assert _unlocked(_received(project, "site_b"), "site_b") == _unlocked(
+            folder, "site_a"
+        )
 
     def test_needs_every_key(self, project: Path) -> None:
         """A missing public key stops it, names the file, and writes nothing."""
         (project / "site_b.public_key.pprl").unlink()
-        output = _secrets_refused(project, msg.FILE_NOT_FOUND)
+        output = _bundles_refused(project, msg.FILE_NOT_FOUND)
         assert "site_b.public_key.pprl" in output
 
     def test_other_project(self, project: Path) -> None:
         """A public key from another project is refused."""
         rewrite_header(project / "site_b.public_key.pprl", project=OTHER_ID)
-        _secrets_refused(project, msg.FILE_OTHER_PROJECT)
+        _bundles_refused(project, msg.FILE_OTHER_PROJECT)
 
     def test_other_site(self, project: Path) -> None:
         """One site's public key under another site's name is refused."""
         path = project / "site_b.public_key.pprl"
         path.unlink()
         shutil.copy(project / "site_a.public_key.pprl", path)
-        _secrets_refused(project, msg.FILE_OF_OTHER_SITE)
+        _bundles_refused(project, msg.FILE_OF_OTHER_SITE)
 
     def test_private_key_is_not_a_public_key(self, project: Path) -> None:
         """A private key sent by mistake is refused as a private key, not used."""
         path = project / "site_b.public_key.pprl"
         path.unlink()
         shutil.copy(project.parent / "site_b" / "site_b.private_key.pprl", path)
-        output = _secrets_refused(project, msg.FILE_OTHER_KIND)
+        output = _bundles_refused(project, msg.FILE_OTHER_KIND)
         assert msg.FILE_KINDS["private_key"] in output, output
-
-    @pytest.mark.parametrize("owner", ["site_b", *KEYED_ROLES])
-    def test_several_bundle_sets(self, project: Path, owner: str) -> None:
-        """Keys from different bundle sets are refused."""
-        rewrite_header(project / f"{owner}.public_key.pprl", bundle_set=OTHER_ID)
-        _secrets_refused(project, msg.KEYS_OF_SEVERAL_SETS)
 
     def test_unusable_key(self, project: Path) -> None:
         """A public key file that holds no usable key is refused as damaged."""
         path = project / "site_b.public_key.pprl"
         key = _pprl_file.read(path)
         write_again(path, {Member.KEY: {"public": "00"}}, key.header)
-        _secrets_refused(project, msg.FILE_DAMAGED)
-
-    def test_no_project_settings(self, tmp_path: Path) -> None:
-        """Without project.yml it stops, because it can't know the sites."""
-        make_workspace(tmp_path, role="coordinator")
-        _secrets_refused(tmp_path)
+        _bundles_refused(project, msg.FILE_DAMAGED)
 
 
 def _ready_to_pack(folder: Path, site: str = "site_a") -> None:
@@ -1063,11 +1056,11 @@ class TestHash:
     """Pprl hash, with the secret it unlocks."""
 
     def test_hashes_with_the_secret(self, project: Path) -> None:
-        """Pprl hash unlocks the secret and hashes with it.
+        """Pprl hash unlocks the secret in the site's bundle and hashes with it.
 
         Two sites' hashes of one person agree, because they share one secret.
         """
-        rc, output = run_in(project, ["secrets"])
+        rc, output = run_in(project, ["bundles"])
         assert rc == 0, output
         link_private = _pprl_file.read(
             project.parent / "link" / file_name("private_key", "link")
@@ -1088,47 +1081,71 @@ class TestHash:
             assert secret not in read_text(log_of(folder))
         assert hashes[0].equals(hashes[1]), "The same seed: the same people"
 
-    def test_no_secret_file(self, project: Path) -> None:
-        """Hash stops without the secret file and writes nothing."""
+    def test_no_bundle(self, project: Path) -> None:
+        """Before its bundle arrives, a site's hash stops and writes nothing."""
         folder = project.parent / "site_a"
-        _ready_to_hash(folder)
         rc, output = run_in(folder, ["hash"])
         assert rc == 1, output
-        assert shows(msg.FILE_NOT_FOUND, output), output
-        assert "site_a.secret.pprl" in output, output
+        assert shows(msg.BUNDLE_MISSING, output), output
+        assert "site_a.bundle.pprl" in output, output
         assert not (folder / "outbox" / "link" / "site_a.hashes.pprl").exists()
 
-    def test_wrong_sites_file(self, project: Path) -> None:
-        """Another site's secret file, under this site's name, is refused."""
-        rc, output = run_in(project, ["secrets"])
+    def test_wrong_sites_bundle(self, project: Path) -> None:
+        """Another site's bundle, under this site's name, is refused."""
+        rc, output = run_in(project, ["bundles"])
         assert rc == 0, output
         folder = project.parent / "site_a"
-        _ready_to_hash(folder)
         shutil.copy(
-            project / "outbox" / "site_b" / "site_b.secret.pprl",
-            folder / "site_a.secret.pprl",
+            project / "outbox" / "site_b" / "site_b.bundle.pprl",
+            folder / "site_a.bundle.pprl",
         )
         rc, output = run_in(folder, ["hash"])
         assert rc == 1, output
-        assert shows(msg.FILE_OF_OTHER_SITE, output), output
+        assert shows(msg.BUNDLE_UNUSABLE, output), output
+        assert msg.BUNDLE_REASONS["other workspace"]() in output, output
         assert not (folder / "outbox" / "link" / "site_a.hashes.pprl").exists()
 
-    def test_damaged_file(self, project: Path) -> None:
-        """A secret file cut short is refused as damaged."""
-        rc, output = run_in(project, ["secrets"])
+    def test_damaged_bundle(self, project: Path) -> None:
+        """A bundle cut short is refused."""
+        rc, output = run_in(project, ["bundles"])
         assert rc == 0, output
         folder = _received(project, "site_a")
-        _ready_to_hash(folder)
-        path = folder / "site_a.secret.pprl"
+        path = folder / "site_a.bundle.pprl"
         path.write_bytes(path.read_bytes()[:-8])
         rc, output = run_in(folder, ["hash"])
         assert rc == 1, output
-        assert shows(msg.FILE_DAMAGED, output), output
+        assert shows(msg.BUNDLE_UNUSABLE, output), output
         assert not (folder / "outbox" / "link" / "site_a.hashes.pprl").exists()
+
+    def test_reissued_bundle(self, project: Path) -> None:
+        """A reissued bundle works with the keys the site has, but not old files.
+
+        The coordinator writes the bundles again, as a new set. A file
+        written for the earlier set is refused, and one written anew is
+        hashed with the new secret.
+        """
+        rc, output = run_in(project, ["bundles"])
+        assert rc == 0, output
+        folder = _received(project, "site_a")
+        _ready_to_hash(folder)
+        for path in _written_by_bundles(project):
+            path.unlink()
+        rc, output = run_in(project, ["bundles"])
+        assert rc == 0, output
+        _received(project, "site_a")
+        rc, output = run_in(folder, ["hash"])
+        assert rc == 1, output
+        assert shows(msg.FILE_OTHER_SET, output), output
+        (folder / "site_a.clean.pprl").unlink()
+        (folder / "_synth_clean.yml").unlink()
+        shutil.rmtree(folder / "_synth_clean")
+        _ready_to_hash(folder)
+        rc, output = run_in(folder, ["hash"])
+        assert rc == 0, output
 
     def test_lost_private_key(self, project: Path) -> None:
         """Without the private key, hash stops and names the missing file."""
-        rc, output = run_in(project, ["secrets"])
+        rc, output = run_in(project, ["bundles"])
         assert rc == 0, output
         folder = _received(project, "site_a")
         _ready_to_hash(folder)
@@ -1141,20 +1158,20 @@ class TestHash:
     def test_destroyed_workspace(self, project: Path) -> None:
         """Destroying a workspace deletes its private key.
 
-        The site's secret file, if kept elsewhere, does not unlock in a new
+        The site's bundle, if kept elsewhere, does not unlock in a new
         workspace. pprl says what to do, and hashes nothing.
         """
-        rc, output = run_in(project, ["secrets"])
+        rc, output = run_in(project, ["bundles"])
         assert rc == 0, output
-        folder = project.parent / "site_a"
+        folder = _received(project, "site_a")
         rc, output = run_in(folder, ["destroy"], DESTROY_YES)
         assert rc == 0, output
         assert not (folder / "site_a.private_key.pprl").exists()
         rc, output = run_in(folder, ["hash"])
         assert rc == 1, output
         new = _site_workspace(project.parent, "site_a", "new")
+        shutil.copy(project / "outbox" / "site_a" / "site_a.bundle.pprl", new)
         _ready_to_hash(new)
-        shutil.copy(project / "outbox" / "site_a" / "site_a.secret.pprl", new)
         rc, output = run_in(new, ["hash"])
         assert rc == 1, output
         assert shows(msg.SECRET_OTHER_KEY, output), output
@@ -1617,25 +1634,25 @@ def _recipient_private(folder: Path) -> PprlFile:
 
 
 def _key_file(folder: Path, public: Path) -> PprlFile:
-    """Write the merge agent's key file in ``folder``, holding the key in ``public``.
+    """Write the merge agent's bundle in ``folder``, holding the key in ``public``.
 
     Return it as a PprlFile. Merge reads the recipient's public key from there.
     """
-    path = folder / file_name("keys", "merge")
-    write_key_file(path, public)
+    path = folder / MERGE_BUNDLE
+    write_bundle_file(path, "merge", merge_key(public))
     return _pprl_file.read(path)
 
 
 def _merged(folder: Path, miscount: int = 0, signer: PprlFile | None = None) -> Path:
     """Write a merged dataset file of MERGED_TABLES in ``folder``.
 
-    Lock it to the recipient's public key, as the merge agent's key file
+    Lock it to the recipient's public key, as the merge agent's bundle
     holds it, from the recipient's key pair in ``folder``, and sign it with
     the signing key of the private key file ``signer``: by default the test
     merge agent's. ``miscount`` is added to the rows that the file seals
     for its first table. Return the file's path.
     """
-    key_path = folder / file_name("keys", "merge")
+    key_path = folder / MERGE_BUNDLE
     if key_path.exists():
         key_file = _pprl_file.read(key_path)
     else:
@@ -1791,7 +1808,7 @@ class TestMerged:
         output = merged.parent / "merged"
         with pytest.raises(PprlFileError) as problem:
             _locking.unlock_merged(
-                _pprl_file.read(merged), private, recipient_key_file(), output
+                _pprl_file.read(merged), private, recipient_bundle(), output
             )
         assert shows(says, str(problem.value)), str(problem.value)
         assert merged.name in str(problem.value), "The message names the file"
@@ -1807,7 +1824,7 @@ class TestMerged:
         merged = _merged(tmp_path)
         output = tmp_path / "merged"
         rows = _locking.unlock_merged(
-            _pprl_file.read(merged), private, recipient_key_file(), output
+            _pprl_file.read(merged), private, recipient_bundle(), output
         )
         assert rows == {name: len(frame) for name, frame in MERGED_TABLES.items()}
         assert sorted(p.name for p in output.iterdir()) == sorted(
@@ -1892,7 +1909,7 @@ class TestMerged:
         merged = _merged(tmp_path)
         _reframed(merged)
         _locking.unlock_merged(
-            _pprl_file.read(merged), private, recipient_key_file(), tmp_path / "out"
+            _pprl_file.read(merged), private, recipient_bundle(), tmp_path / "out"
         )
         assert len(_chunks(_parts(merged)[2][1])) > 2, "Several chunks to change"
 
@@ -1936,7 +1953,7 @@ class TestMerged:
         private = _recipient_private(tmp_path)
         merged = _merged(tmp_path)
         (tmp_path / "other").mkdir()
-        shutil.copy(tmp_path / file_name("keys", "merge"), tmp_path / "other")
+        shutil.copy(tmp_path / MERGE_BUNDLE, tmp_path / "other")
         other = _merged(tmp_path / "other")
         first = json.loads(_parts(other)[2][0])["signature"]
 
@@ -1979,7 +1996,7 @@ class TestMerged:
         assert not (tmp_path / "merged.pprl").exists()
 
     def test_unusable_public_key(self, tmp_path: Path) -> None:
-        """A key file whose public key is not usable counts as damaged."""
+        """A merge agent's bundle whose public key is not usable counts as damaged."""
         key_file = _key_file(tmp_path, recipient_key_pair(tmp_path))
         key_file.members[Member.KEY] = {"public": unusable_public_key()}
         table = tmp_path / "t.csv"
@@ -2043,7 +2060,7 @@ def _sent(folder: Path, public: Path, **header: object) -> Path:
     """Write the merged dataset file of MERGED_TABLES that the recipient receives.
 
     It is locked to the key in the public key file ``public``, as the merge
-    agent's key file holds it. ``header`` replaces any of the project, set
+    agent's bundle holds it. ``header`` replaces any of the project, set
     and site it is written for. It is saved in the workspace ``folder``, as
     the recipient saves it. Return its path.
     """

@@ -115,8 +115,9 @@ DEFINED = {
     # pprl destroy, whose record is in the receipt, never in a log
     "project": "the project of the workspace destroyed, or null if unknown",
     "bundle_set": (
-        "the bundle set the workspace was created with, or null for the "
-        "coordinator's or if unknown"
+        "pprl bundles: the bundle set it wrote; pprl destroy: the bundle set "
+        "of the workspace's bundle, or null for the coordinator's, for a "
+        "workspace with no bundle, or if unknown"
     ),
     "key_fingerprint": (
         "the SHA-256 of the workspace's public key (see "

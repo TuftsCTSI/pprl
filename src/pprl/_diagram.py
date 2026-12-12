@@ -391,7 +391,7 @@ def faded_steps(highlight: str | None) -> set[int]:
     ``draw`` fades the arrows that don't.
 
     >>> sorted(faded_steps("coordinator"))[:4]
-    [5, 10, 11, 12]
+    [5, 9, 10, 11]
     >>> faded_steps(None)
     set()
     """

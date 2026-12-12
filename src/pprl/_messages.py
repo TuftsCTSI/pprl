@@ -216,16 +216,22 @@ WORKSPACE_OTHER_RELEASE = Message(
 begin_section("Creating a workspace (pprl init)")
 # ---------------------------------------------------------------------------
 
-INIT_NO_BUNDLE = Message(
-    "This folder holds no bundle and no project.yml.",
-    "Put your bundle here, then run pprl init again.",
+INIT_NO_INVITATION = Message(
+    "This folder holds no invitation and no project.yml.",
+    "Put your invitation here, then run pprl init again.",
 )
-INIT_SEVERAL_BUNDLES = Message(
-    "This folder holds {count:bundle(s)}, and pprl cannot tell which is yours: "
-    "{names}.",
-    "Remove every bundle but yours, then run pprl init again.",
+INIT_BUNDLE_FIRST = Message(
+    "This folder holds a bundle but no invitation, and a workspace is made "
+    "from an invitation.",
+    "Put your invitation here in place of the bundle, then run pprl init "
+    "again. Save the bundle in the workspace once it is made.",
 )
-INIT_BUNDLE_UNUSABLE = Message(
+INIT_SEVERAL_INVITATIONS = Message(
+    "This folder holds {count:invitation(s)}, and pprl cannot tell which is "
+    "yours: {names}.",
+    "Remove every invitation but yours, then run pprl init again.",
+)
+INIT_INVITATION_UNUSABLE = Message(
     "{name} cannot be used: {reason}.",
     "Download it again, or install the release your guide names.",
 )
@@ -234,8 +240,7 @@ INIT_COORDINATOR_CREATED = Message(
     "Created the workspace for {owner}, for a new project:"
 )
 # pprl init in an existing workspace lists the same files, each with its status.
-INIT_HERE = Message("This folder is the workspace for {owner} in {project}:")
-INIT_COORDINATOR_HERE = Message("This folder is the workspace for {owner}:")
+INIT_HERE = Message("This folder is the workspace for {owner}:")
 # Each file that init makes: its status, then what it is.
 INIT_FILE = Message("{status}: {what}")
 INIT_STATUS = {
@@ -245,7 +250,7 @@ INIT_STATUS = {
     "here": Message("already here"),
 }
 INIT_WHAT = {
-    "bundle": "your role's settings for the project",
+    "invitation": "says whose workspace this is, and for which project",
     "marker": "marks this folder as a pprl workspace",
     "log": "a record of each run, in plain text",
     "private_key": "your private key, which never leaves this folder",
@@ -333,41 +338,31 @@ SITES_RESERVED = Message(
 )
 # What pprl says about a file or folder it would otherwise overwrite.
 _EXISTS = "{name} already exists, and pprl never replaces a file or folder."
+INVITATION_EXISTS = Message(
+    _EXISTS,
+    "To write new invitations, first delete every earlier one.",
+)
+WROTE_INVITATIONS = Message("Wrote {names}.")
 BUNDLE_EXISTS = Message(
     _EXISTS,
     "To write new bundles, first delete every earlier one.",
 )
-WROTE_BUNDLES = Message("Wrote {names}.")
-SECRET_EXISTS = Message(
-    _EXISTS,
-    "To make a new secret, first delete every site's earlier secret file, in "
-    "outbox/<site>/, and the earlier key files, in outbox/merge/ and "
-    "outbox/recipient/.",
-)
-KEYS_OF_SEVERAL_SETS = Message(
-    "The public keys are of different sets of bundles.",
-    "Ask each role with an earlier bundle to make a new workspace from the "
-    "latest one, and to send you the new public key.",
+WROTE_BUNDLES = Message(
+    "Locked one new secret to each site's public key, and wrote {names}."
 )
 KEY_NOT_SIGNING = Message(
     "{name} holds no signing key, so it is not the merge agent's public key.",
     "Save the public key that the merge agent sent you as {name}, in place of "
     "this file.",
 )
-WROTE_SECRETS = Message(
-    "Locked one new secret to each site's public key, and wrote the key files "
-    "for the merge agent and the recipient. Wrote {names}."
-)
 
 # Why a bundle can't be used, as a phrase for a message about that bundle.
 BUNDLE_REASONS = {
     "not a bundle": Message("it is not a pprl bundle"),
+    "not an invitation": Message("it is not a pprl invitation"),
     "release": Message("it is for pprl {release}, but this is pprl {version}"),
     "other workspace": Message(
         "it is for another project, role or site than this workspace"
-    ),
-    "replaced": Message(
-        "it is from another set of bundles than the one this workspace was created with"
     ),
     "missing": Message("it is not in the workspace"),
 }
@@ -376,8 +371,8 @@ _PUT_BUNDLE_BACK = (
     "coordinator to send it again."
 )
 BUNDLE_MISSING = Message(
-    "The bundle {name} is missing from this workspace.",
-    _PUT_BUNDLE_BACK,
+    "The bundle {name} is not in this workspace.",
+    "Save the bundle that the coordinator sent you in this folder, unchanged.",
 )
 BUNDLE_UNUSABLE = Message(
     "The bundle {name} cannot be used: {reason}.",
@@ -470,8 +465,8 @@ REPORT_REASONS = {
     "state": "State code not valid",
 }
 REPORT_TIMES = {
-    "guides": "Bundles and guides written",
-    "secrets": "Secrets written",
+    "guides": "Guides written",
+    "bundles": "Bundles written",
     "hash": "Hashes written",
     "link": "Linkage files written",
     "pack": "Tables packed",
@@ -727,11 +722,10 @@ begin_section("pprl files")
 
 # What each kind of pprl file is called in messages.
 FILE_KINDS = {
+    "invitation": "invitation",
     "bundle": "bundle",
     "private_key": "private key file",
     "public_key": "public key file",
-    "secret": "secret file",
-    "keys": "key file",
     "selected": "selected tables file",
     "clean": "cleaned patient file",
     "hashes": "hash file",
@@ -784,7 +778,7 @@ FILE_OF_OTHER_SITE = Message(
 # A hash file or a tables file, which a site locks for an agent.
 AGENT_OTHER_KEY = Message(
     "{name} was not locked to this workspace's public key.",
-    "Ask the coordinator to check that the public key in {site}'s secret file is "
+    "Ask the coordinator to check that the public key in {site}'s bundle is "
     "this workspace's, and then ask the {site} participant for a new {file}, "
     "sent over a secure channel.",
 )
@@ -872,8 +866,8 @@ _COPY_FIELDS = (
 
 SECRET_OTHER_KEY = Message(
     "{name} was not locked to this workspace's public key.",
-    "Send outbox/coordinator/{site}.public_key.pprl to the coordinator over a "
-    "secure channel, and ask for a new secret file.",
+    "Send outbox/coordinator/{site}.public_key.pprl to the coordinator by "
+    "encrypted email, and ask for a new bundle.",
 )
 FIELDS_MISSING = Message(
     "The config file has no `fields`.", _COPY_FIELDS, kind=SETTINGS
@@ -1700,6 +1694,7 @@ class Label:
     RECIPIENT = "recipient"
     PROJECT_NAME = "name"
     BUNDLE = Message("{who} bundle")
+    INVITATION = Message("{who} invitation")
     GUIDE = Message("{who} guide")
     CONTACTS = "contacts"
     WHEEL = "wheel"
@@ -1711,7 +1706,6 @@ class Label:
     SECRET = "secret"  # noqa: S105 (a label, not a secret)
     OWNER_KEY = Message("{owner} key")
     PRIVATE_KEY = "private key"
-    KEYS = "public keys"
     FIELDS = "fields"
     ID_COLUMN = "id"
     THRESHOLD = "threshold"
@@ -1734,7 +1728,7 @@ class Label:
     LINKAGE_FILE = "linkage file"
     SENT_HASHES = "sent hash file"
     MERGED_FILE = "merged dataset file"
-    KEY_FILE = "key file"
+    OWN_BUNDLE = "bundle"
     TABLES = "tables"
     OUTPUT = "output"
     SETTINGS = "settings"
@@ -1799,8 +1793,8 @@ STEP_WRITING_SITES = "Writing site files"
 STEP_CREATING_WORKSPACE = "Creating workspace"
 STEP_READING_WORKSPACE = "Reading workspace"
 STEP_READING_FILE = "Reading file"
+STEP_WRITING_INVITATIONS = "Writing invitations"
 STEP_WRITING_BUNDLES = "Writing bundles"
-STEP_LOCKING_SECRETS = "Locking secrets"
 STEP_WRITING_GUIDES = "Writing guides"
 STEP_WRITING_REPORT = "Writing the report"
 STEP_DELETING = "Deleting files"
@@ -1835,7 +1829,7 @@ HELP_TITLE = Message("pprl {version} · Privacy-Preserving Record Linkage")
 # role runs them. Every role runs the workspace's commands.
 HELP_GROUPS = (
     ("Workspace", ("init", "inspect <file>", "destroy")),
-    ("Coordinator", ("synth", "sweep", "bundles", "secrets", "guides", "report")),
+    ("Coordinator", ("invitations", "guides", "synth", "sweep", "bundles", "report")),
     ("Site", ("select", "clean", "hash", "pack")),
     ("Link", ("link",)),
     ("Merge", ("merge",)),
@@ -1849,8 +1843,8 @@ HELP_DESCRIPTIONS = {
     "destroy": "Delete every file in this workspace permanently",
     "synth": "Generate synthetic data from synth.yml",
     "sweep": "Compare linkage across thresholds or schemas, from sweep.yml",
-    "bundles": "Write every role's bundle from project.yml",
-    "secrets": "Lock a new secret to each site's public key",
+    "invitations": "Write every role's invitation from project.yml",
+    "bundles": "Write every role's bundle, with a new secret, from project.yml",
     "guides": "Write every role's guide from project.yml and deployment.yml",
     "report": "Write the final report from the receipts of every role",
     "select": "Filter and validate data files for merging",
@@ -1875,7 +1869,7 @@ HELP_SOME_SITE = "<site>"
 HELP_WHERE = ", in your workspace folder"
 HELP_USAGES = {
     "init": (
-        "pprl init, in the new folder you put your bundle in",
+        "pprl init, in the new folder you put your invitation in",
         "pprl init, in a new folder holding project.yml, for a new project",
         "pprl init, in a workspace",
     ),
@@ -1898,7 +1892,7 @@ HELP_WRITES = {
 HELP_FILES = {
     "inspect": ("the file you name", "nothing"),
     "init": (
-        "the bundle in this folder",
+        "the invitation in this folder",
         "pprl-workspace.yml, the log and any key pair, in this folder",
     ),
     "synth": ("synth.yml", "synth/, a folder of CSV files per site"),
@@ -1906,10 +1900,10 @@ HELP_FILES = {
         "sweep.yml, and the files it names",
         "a CSV file of the results",
     ),
-    "bundles": ("project.yml", "every role's bundle, in outbox/<role>/"),
-    "secrets": (
-        "project.yml, and each site's public key",
-        "each site's secret file, in outbox/<site>/",
+    "invitations": ("project.yml", "every role's invitation, in outbox/<role>/"),
+    "bundles": (
+        "project.yml, and every role's public key",
+        "every role's bundle, in outbox/<role>/",
     ),
     "guides": (
         "project.yml and deployment.yml",

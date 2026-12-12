@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, cast, overload
 
-from pprl import _hash, _link, _merge, _pprl_file
+from pprl import _bundle, _hash, _link, _merge, _pprl_file
 from pprl._config import read_config
 from pprl._guides import DEPLOYMENT_FILE
 from pprl._io import read_csv_frame, write_csv_frame, write_text
@@ -54,17 +54,19 @@ from tests.helpers import (
     make_workspace,
     markdown_cell,
     markdown_page,
+    merge_key,
     packed_tables,
     provenance,
     recipient_key_pair,
     run_scenario,
+    save_public_keys,
     strip_ansi,
     two_site_scenario,
     write_again,
     write_agent_key_pair,
     write_bundle,
+    write_bundle_file,
     write_cleaned,
-    write_key_file,
     write_locked_tables,
     write_packed,
     write_selected,
@@ -224,7 +226,7 @@ COMMANDS = {
 OUTSIDE_GRID = {
     "init": "test_init.py: makes the workspace the grid's cases run in",
     "destroy": "test_destroy.py: deletes the workspace, after a prompt",
-    "secrets": "test_locking.py: reads the public keys every role's init wrote",
+    "invitations": "test_bundles.py: reads only the project's name and sites",
     "report": "test_projects.py: reads the receipts of every role of a whole project",
 }
 
@@ -671,8 +673,6 @@ def build_inputs(folder: Path) -> None:
                                     linked
     site_a.tables.pprl, site_b...   each site's table as pack writes it,
                                     locked to the merge agent's public key
-    merge.keys.pprl                 the merge agent's key file, with the
-                                    recipient's public key
     merged.pprl                     the merged dataset, as merge writes it
     recipient_key.pprl              the recipient's private key, which
                                     unlocks it
@@ -744,25 +744,27 @@ def build_inputs(folder: Path) -> None:
             {"scores": rows},
             _pprl_file.read(folder / file_name("linkage", site)),
         )
-    write_key_file(
-        folder / file_name("keys", "merge"), recipient_key_pair(staging / "keys")
+    merge_bundle = _bundle.bundle_name("merge")
+    write_bundle_file(
+        folder / merge_bundle, "merge", merge_key(recipient_key_pair(staging / "keys"))
     )
     # The merge agent's private key unlocks the tables files for this merge
     # only. The merge workspace has the same key pair of its own.
-    merge_key = file_name("private_key", "merge")
+    merge_private = file_name("private_key", "merge")
     write_agent_key_pair(staging / "merge", "merge")
-    shutil.copy(staging / "merge" / merge_key, folder / merge_key)
+    shutil.copy(staging / "merge" / merge_private, folder / merge_private)
     rc = _merge.merge(
         sites=["site_a", "site_b"],
         id_column=SYNTH_ID,
         tables=MERGE_TABLES,
-        keys=file_name("keys", "merge"),
+        bundle=merge_bundle,
         output=file_name("merged"),
-        private_key=merge_key,
+        private_key=merge_private,
         provenance=provenance(),
         **call_kwargs(folder),
     )
-    (folder / merge_key).unlink()
+    (folder / merge_private).unlink()
+    (folder / merge_bundle).unlink()
     assert rc == 0, "Could not merge the inputs"
     shutil.copy(
         staging / "keys" / file_name("private_key", "recipient"),
@@ -861,6 +863,8 @@ def prepare_case(case: Case, inputs: Path, folder: Path) -> list[str]:
     _copy_inputs(case, inputs, folder)
     if "bundle" in COMMANDS[case.command].takes:
         _write_case_bundle(case, folder)
+    if case.command == "bundles":
+        save_public_keys(folder)
     # The other config file a command reads, as the cases leave it.
     for name, config in OTHER_CONFIGS.get(case.command, {}).items():
         write_yaml(folder / name, config)

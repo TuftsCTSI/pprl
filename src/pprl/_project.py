@@ -1,4 +1,4 @@
-"""Check project.yml, and write the bundles and secrets made from it.
+"""Check project.yml, and write the invitations and bundles made from it.
 
 The coordinator writes project.yml in a new folder, and runs ``pprl init``
 there to make the folder their workspace:
@@ -16,8 +16,18 @@ there to make the folder their workspace:
     secret_check: true               # whether link runs the same-secret check
     tables: {...}                    # each table's selection and merge rules
 
-``pprl bundles`` then writes one bundle for each site, each agent and the
-recipient into the workspace's outbox, in the folder of the role it is for:
+``pprl invitations`` then writes one invitation for each site, each agent
+and the recipient into the workspace's outbox, in the folder of the role it
+is for: outbox/site_a/site_a.invitation.pprl, outbox/link/link.invitation.pprl
+and so on. It needs only the project's name and sites, so the coordinator
+can send the invitations while still choosing the other settings. Each
+role's ``pprl init`` makes a workspace and a key pair from its invitation,
+and the role sends its public key to the coordinator, who saves the public
+keys in this workspace, as site_a.public_key.pprl, link.public_key.pprl,
+merge.public_key.pprl, recipient.public_key.pprl and so on.
+
+Once every public key is saved and the settings are final, ``pprl bundles``
+writes one bundle for each role into the outbox in the same way:
 outbox/site_a/site_a.bundle.pprl, outbox/link/link.bundle.pprl,
 outbox/merge/merge.bundle.pprl, outbox/recipient/recipient.bundle.pprl and
 so on. Each bundle holds only its role's settings:
@@ -29,27 +39,25 @@ so on. Each bundle holds only its role's settings:
   rules.
 - The recipient's bundle holds no settings of its own.
 
-The project's id is the workspace's. The bundle set is a new id on each
-run. The release is the installed pprl's.
+Each bundle also holds the keys its role needs. ``pprl bundles`` makes one
+new secret, and locks it to each site's public key, with both agents'
+public keys beside it, in the site's bundle; it keeps no copy. The merge
+agent's bundle holds the recipient's public key, and the recipient's the
+merge agent's public signing key. The link agent's needs no key.
 
-No bundle holds the secret. Each role's ``pprl init`` writes its public
-key. The coordinator saves the public keys in this workspace, as
-site_a.public_key.pprl, link.public_key.pprl, merge.public_key.pprl,
-recipient.public_key.pprl and so on. ``pprl secrets`` then makes one new
-secret and locks it to each site's public key, with both agents' public
-keys beside it. It writes outbox/site_a/site_a.secret.pprl and the others,
-and keeps no copy. It also writes the merge agent's key file,
-outbox/merge/merge.keys.pprl, which holds the recipient's public key, and
-the recipient's, outbox/recipient/recipient.keys.pprl, which holds the
-merge agent's public signing key.
+The project's id is the workspace's. The bundle set is a new id on each
+run, and each run makes a new secret. The keys belong to no bundle set, so
+the coordinator can write a new set of bundles without new keys. The
+release is the installed pprl's.
 """
 
 import uuid
 from typing import TYPE_CHECKING, cast
 
-from . import _bundle, _locking, _pprl_file, _wording
+from . import _bundle, _locking, _wording
 from . import _messages as msg
-from ._bundle import RESERVED_SITES, bundle_name
+from ._bundle import RESERVED_SITES, bundle_name, invitation_name
+from ._commands import provenance
 from ._config import load_config
 from ._inputs import (
     check_fields,
@@ -74,18 +82,18 @@ from ._shared import (
     AGENTS,
     PROJECT_FILE,
     RELEASE,
-    Member,
     Role,
     is_number,
     is_text,
     outbox,
 )
-from ._ui import ValidationContext, add_work, advance, finish_progress, ok_user
+from ._ui import ValidationContext, add_work, advance, fact, finish_progress, ok_user
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Callable, Iterable
     from pathlib import Path
 
+    from ._messages import Message
     from ._pprl_file import PprlFile
     from ._workspace import Marker
 
@@ -104,8 +112,6 @@ PROJECT_KEYS = (
     "secret_check",
     "tables",
 )
-# The roles that pprl secrets writes a key file for.
-_KEY_FILES = (Role.MERGE, Role.RECIPIENT)
 # The roles other than the sites that get a bundle.
 BUNDLE_ROLES = (*AGENTS, Role.RECIPIENT)
 # The table settings that pprl select applies. Only the sites' bundles hold
@@ -161,10 +167,15 @@ def roles_sent_to(sites: list[str], roles: Iterable[str] = BUNDLE_ROLES) -> list
     return [(Role.SITE, site) for site in sites] + [(r, None) for r in roles]
 
 
-def _bundle_names(sites: list[str]) -> dict[str, str]:
-    """Map each role to its bundle's file name: the sites, then the others."""
+def _outbox_paths(sites: list[str], name: Callable[[str, str | None], str]) -> dict:
+    """Map each role to its file's path in the outbox: the sites, then the others.
+
+    ``name`` gives the file's name from the role and site, such as
+    bundle_name.
+    """
     return {
-        site or role: bundle_name(role, site) for role, site in roles_sent_to(sites)
+        site or role: outbox(site or role, name(role, site))
+        for role, site in roles_sent_to(sites)
     }
 
 
@@ -194,7 +205,7 @@ def _merge_tables(tables: dict) -> dict:
 
 
 def _bundles(project: dict, sites: list[str], project_id: str) -> dict[str, dict]:
-    """Return each bundle's contents, keyed by its path in the outbox.
+    """Return each bundle's contents, by its owner.
 
     Each bundle holds its role's settings from
     project.yml. A site's bundle also holds the site's own name. Each bundle
@@ -220,7 +231,7 @@ def _bundles(project: dict, sites: list[str], project_id: str) -> dict[str, dict
                 "tables": tables.get(role),
             }
         )
-        bundles[outbox(site or role, bundle_name(role, site))] = common | {
+        bundles[site or role] = common | {
             "role": role,
             **{key: settings[key] for key in _bundle.ROLE_KEYS[role]},
         }
@@ -256,36 +267,63 @@ def check_project(ctx: ValidationContext, project: dict) -> bool:
     return sites_ok
 
 
-def write_bundles(marker: Marker, folder: Path) -> int:
-    """Run ``pprl bundles``: write every role's bundle to the outbox.
+def _refuse_existing(
+    ctx: ValidationContext,
+    folder: Path,
+    paths: dict[str, str],
+    messages: tuple[Message, Message],
+) -> None:
+    """Report each of ``paths``, by owner, that already exists in ``folder``.
 
-    Check project.yml in the workspace ``folder``, whose marker is
-    ``marker``. Then write the bundles for the workspace's project. Return
-    the exit code.
+    ``messages`` are the problem's label, which names the owner, and its text.
+    """
+    label, message = messages
+    for owner, path in paths.items():
+        if (folder / path).exists():
+            ctx.fail(label(who=owner), message(name=path))
+
+
+def write_invitations(marker: Marker, folder: Path) -> int:
+    """Run ``pprl invitations``: write every role's invitation to the outbox.
+
+    Check the project's name and sites in project.yml, in the workspace
+    ``folder``, whose marker is ``marker``. Then write an invitation for each
+    site, both agents and the recipient. Return the exit code.
     """
     project = load_config(PROJECT_FILE, PROJECT_KEYS)
     if isinstance(project, int):
         return project
 
     ctx = ValidationContext()
-    if check_project(ctx, project):
-        for who, name in _bundle_names(project["sites"]).items():
-            label = Label.BUNDLE(who=who)
-            if (folder / outbox(who, name)).exists():
-                ctx.fail(label, msg.BUNDLE_EXISTS(name=outbox(who, name)))
+    _check_name(ctx, project.get("name"))
+    sites = project.get("sites")
+    if check_sites(ctx, sites, msg.SITES_NOT_LIST, 2, RESERVED_SITES):
+        sites = cast("list[str]", sites)
+        paths = _outbox_paths(sites, invitation_name)
+        _refuse_existing(ctx, folder, paths, (Label.INVITATION, msg.INVITATION_EXISTS))
     if ctx.conclude():
         return 1
 
-    bundles = _bundles(project, project["sites"], marker.project)
-    add_work(len(bundles))
-    with for_writing_together(*(folder / path for path in bundles)):
-        for path, contents in bundles.items():
-            _bundle.write(folder / path, contents)
+    sites = cast("list[str]", sites)
+    paths = {owner: folder / path for owner, path in paths.items()}
+    add_work(len(paths))
+    with for_writing_together(*paths.values()):
+        for (role, site), path in zip(
+            roles_sent_to(sites), paths.values(), strict=True
+        ):
+            _bundle.write_invitation(
+                path,
+                {
+                    "project": {"id": marker.project, "name": project["name"]},
+                    "role": role,
+                    "site": site,
+                },
+            )
             advance()
     finish_progress()
     ok_user(
-        msg.WROTE_BUNDLES(
-            names=_wording.listed(display_name(folder / p) for p in bundles)
+        msg.WROTE_INVITATIONS(
+            names=_wording.listed(display_name(p) for p in paths.values())
         )
     )
     return 0
@@ -297,112 +335,99 @@ def _public_keys(
     """Read the public key of each of ``sites``, both agents and the recipient.
 
     The keys are saved in the coordinator's workspace ``folder``, and must
-    belong to the project with id ``project``, and to one bundle set. Return
-    each key that can be read, by its owner; ``ctx`` records each problem.
+    belong to the project with id ``project``, and each to its owner. Return
+    each key that can be read and locked to, by its owner; ``ctx`` records
+    each problem.
     """
-    # Each role whose public key is read, with its site, if it is one.
-    owners = {**{site: site for site in sites}, **dict.fromkeys(BUNDLE_ROLES)}
     found = {}
-    for owner, site in owners.items():
+    for role, site in roles_sent_to(sites):
+        owner = site or role
+        label = Label.OWNER_KEY(owner=owner)
         key = check_pprl_input(
             ctx,
-            Label.OWNER_KEY(owner=owner),
+            label,
             file_name("public_key", owner),
             folder,
             "public_key",
             provenance={"project": project},
             site=site,
         )
-        if key:
+        if key is None:
+            continue
+        with ctx.attempt(label, PprlFileError) as attempt:
+            _locking.check_public_key(key)
+            if role == Role.MERGE:
+                _locking.signing_key(key)
+        if not attempt.failed:
             found[owner] = key
-    if len({key.header["bundle_set"] for key in found.values()}) > 1:
-        ctx.fail(Label.KEYS, msg.KEYS_OF_SEVERAL_SETS())
     return found
 
 
-def _written(
-    ctx: ValidationContext, sites: list[str], found: dict[str, PprlFile]
+def _key_members(
+    sites: list[str], found: dict[str, PprlFile], bundles: dict
 ) -> dict[str, tuple[dict, list[PprlFile]]]:
-    """Make the ``key`` member of each file that pprl secrets writes.
+    """Make the ``key`` member of each bundle that has one, by owner.
 
-    ``found`` holds the public keys, by owner. Lock one new secret to each of
-    ``sites``' keys, with both agents' keys beside it. Give the merge agent
-    the recipient's public key, and the recipient the merge agent's public
-    signing key. Return each member, with the files it is made from, by the
-    role it is for; ``ctx`` records each problem.
+    ``found`` holds every role's public key, by owner, and ``bundles`` each
+    bundle's contents. Lock one new secret to each of ``sites``' keys, for
+    the site's bundle, with both agents' keys beside it. Give the merge
+    agent the recipient's public key, and the recipient the merge agent's
+    public signing key. Return each member with the public key files it is
+    made from.
     """
-    agents, written = {}, {}
-    for role in AGENTS:
-        if key := found.get(role):
-            with ctx.attempt(Label.OWNER_KEY(owner=role), PprlFileError):
-                agents[role] = _locking.public_key(key)
-    if key := found.get(Role.MERGE):
-        with ctx.attempt(Label.OWNER_KEY(owner=Role.MERGE), PprlFileError):
-            written[Role.RECIPIENT] = {"signing": _locking.signing_key(key)}, [key]
-    if key := found.get(Role.RECIPIENT):
-        with ctx.attempt(Label.OWNER_KEY(owner=Role.RECIPIENT), PprlFileError):
-            written[Role.MERGE] = {"public": _locking.public_key(key)}, [key]
-    if len(agents) < len(AGENTS):
-        return written
-    secret = new_secret()
+    agents = {str(role): _locking.public_key(found[role]) for role in AGENTS}
     of_agents = [found[role] for role in AGENTS]
-    for site in sites:
-        if key := found.get(site):
-            with ctx.attempt(Label.OWNER_KEY(owner=site), PprlFileError):
-                member = _locking.lock(secret, key, agents)
-                written[site] = member, [key, *of_agents]
-    return written
+    secret = new_secret()
+    members = {
+        site: (
+            _locking.lock(secret, found[site], agents, provenance(bundles[site])),
+            [found[site], *of_agents],
+        )
+        for site in sites
+    }
+    recipient, merge = found[Role.RECIPIENT], found[Role.MERGE]
+    members[Role.MERGE] = {"public": _locking.public_key(recipient)}, [recipient]
+    members[Role.RECIPIENT] = {"signing": _locking.signing_key(merge)}, [merge]
+    return members
 
 
-def write_secrets(marker: Marker, folder: Path) -> int:
-    """Run ``pprl secrets``: lock a new secret, and write the key files.
+def write_bundles(marker: Marker, folder: Path) -> int:
+    """Run ``pprl bundles``: write every role's bundle to the outbox.
 
-    Make one new secret. Lock it to the public key of each site in
-    project.yml, with both agents' public keys beside it; the keys are saved
-    in the workspace ``folder``, whose marker is ``marker``. Write each
-    site's secret file to the outbox, with the merge agent's key file, which
-    holds the recipient's public key, and the recipient's, which holds the
-    merge agent's public signing key. The secret is not kept anywhere else,
-    so each run makes a different secret. Return the exit code.
+    Check project.yml in the workspace ``folder``, whose marker is
+    ``marker``, and the public key of every role saved there. Then write the
+    bundles for the workspace's project, with one new secret locked to each
+    site's key. The secret is kept nowhere else, so each run makes a
+    different secret. Return the exit code.
     """
     project = load_config(PROJECT_FILE, PROJECT_KEYS)
     if isinstance(project, int):
         return project
 
     ctx = ValidationContext()
-    sites = project.get("sites")
-    if not check_sites(ctx, sites, msg.SITES_NOT_LIST, 2, RESERVED_SITES):
-        sites = []
-    sites = cast("list[str]", sites)  # check_sites has already ensured a list
-    found = _public_keys(ctx, sites, folder, marker.project)
-    names = {
-        **{site: outbox(site, file_name("secret", site)) for site in sites},
-        **{role: outbox(role, file_name("keys", role)) for role in _KEY_FILES},
-    }
-    for owner, name in names.items():
-        if (folder / name).exists():
-            ctx.fail(Label.OWNER_KEY(owner=owner), msg.SECRET_EXISTS(name=name))
-    written = _written(ctx, sites, found)
+    found: dict[str, PprlFile] = {}
+    if check_project(ctx, project):
+        paths = _outbox_paths(project["sites"], bundle_name)
+        _refuse_existing(ctx, folder, paths, (Label.BUNDLE, msg.BUNDLE_EXISTS))
+        found = _public_keys(ctx, project["sites"], folder, marker.project)
     if ctx.conclude():
         return 1
 
-    paths = {owner: folder / name for owner, name in names.items()}
+    sites = project["sites"]
+    bundles = _bundles(project, sites, marker.project)
+    keys = _key_members(sites, found, bundles)
+    paths = {owner: folder / path for owner, path in paths.items()}
     add_work(len(paths))
     with for_writing_together(*paths.values()):
         for owner, path in paths.items():
-            member, inputs = written[owner]
-            _pprl_file.write(
-                path,
-                "keys" if owner in _KEY_FILES else "secret",
-                {Member.KEY: member},
-                provenance=inputs[0].header,
-                inputs=inputs,
-            )
+            key, inputs = keys.get(owner, (None, []))
+            _bundle.write(path, bundles[owner], key, inputs)
             advance()
+    fact("bundle_set", bundles[sites[0]]["bundle_set"])
     finish_progress()
     ok_user(
-        msg.WROTE_SECRETS(
-            names=_wording.listed(display_name(path) for path in paths.values())
+        msg.WROTE_BUNDLES(
+            names=_wording.listed(display_name(p) for p in paths.values())
         )
     )
     return 0

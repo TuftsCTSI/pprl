@@ -31,8 +31,10 @@ from tests.helpers import (
     SYNTH_ID,
     TEST_PROJECT,
     TEST_SET,
+    other_public_key,
     packed_tables,
     provenance,
+    site_key,
     write_again,
     write_locked_tables,
     write_selected,
@@ -218,7 +220,7 @@ PPRL = [
         "pprl",
         "valid",
         "ran pprl pack --help, in a workspace (the private key among its files)",
-        "site_a.clean.pprl, site_a.private_key.pprl, site_a.secret.pprl",
+        "site_a.clean.pprl, site_a.private_key.pprl, site_a.linkage.pprl",
         argv=("pack", "--help"),
         accepted=True,
     ),
@@ -226,7 +228,7 @@ PPRL = [
 
 
 BUNDLES_WROTE = (
-    "Wrote outbox/site_a/site_a.bundle.pprl, outbox/site_b/site_b.bundle.pprl"
+    "wrote outbox/site_a/site_a.bundle.pprl, outbox/site_b/site_b.bundle.pprl"
 )
 
 
@@ -812,12 +814,18 @@ def _resaved(path: Path) -> bytes:
 
 
 def _replaced(path: Path) -> bytes:
-    """Rewrite a bundle's bytes, as a later run of pprl bundles would.
+    """Rewrite a site's bundle's bytes, as a later run of pprl bundles would.
 
-    The settings are the same, but in a different bundle set.
+    The settings are the same, but in a different bundle set, with the
+    secret locked anew to the site's public key.
     """
     staged = path.with_name("replaced.tmp")
-    _bundle.write(staged, _bundle.read(path) | {"bundle_set": OTHER_SET})
+    contents = _bundle.read(path)
+    contents["bundle_set"] = OTHER_SET
+    site = contents["site"]
+    public = path.parent / "outbox" / "coordinator" / f"{site}.public_key.pprl"
+    of = {"project": contents["project"]["id"], "bundle_set": OTHER_SET, "site": site}
+    _bundle.write(staged, contents, site_key(public, of=of))
     data = staged.read_bytes()
     staged.unlink()
     return data
@@ -847,8 +855,8 @@ def bundle_cases() -> list[Case]:
         Case(
             command,
             "bundle-changed",
-            "put in a bundle from a later set (pprl bundles run again)",
-            (msg.BUNDLE_UNUSABLE, msg.BUNDLE_REASONS["replaced"]()),
+            "put in a bundle from a later set, but kept the files of the earlier",
+            (msg.FILE_OTHER_SET, CLEANED_FILE),
             bundle_text=_replaced,
         ),
         Case(
@@ -902,6 +910,7 @@ def _bundle_bytes(folder: Path) -> bytes:
             "sites": list(SITES),
             "tables": MERGE_TABLES,
         },
+        {"public": other_public_key()},
     )
     data = staged.read_bytes()
     staged.unlink()
@@ -1389,13 +1398,6 @@ HASH = [
     Case(
         "hash",
         "input-missing",
-        "has no secret file (the coordinator has not sent it)",
-        (msg.FILE_NOT_FOUND, "site_a.secret.pprl"),
-        files={"site_a.secret.pprl": DROP},
-    ),
-    Case(
-        "hash",
-        "input-missing",
         "has no private key (it was deleted)",
         (msg.FILE_NOT_FOUND, "site_a.private_key.pprl"),
         files={"site_a.private_key.pprl": DROP},
@@ -1621,13 +1623,6 @@ PACK = [
     ),
     Case(
         "pack",
-        "input-missing",
-        "has no secret file (the coordinator has not sent it)",
-        (msg.FILE_NOT_FOUND, "site_a.secret.pprl"),
-        files={"site_a.secret.pprl": DROP},
-    ),
-    Case(
-        "pack",
         "input-empty",
         "gave an empty selected tables file",
         msg.NOT_A_PPRL_FILE,
@@ -1781,13 +1776,6 @@ UNPACK = [
         "has no merged dataset file (the merge agent has not sent it)",
         (msg.FILE_NOT_FOUND, MERGED_FILE),
         files={MERGED_FILE: DROP},
-    ),
-    Case(
-        "unpack",
-        "input-missing",
-        "has not received the key file (the coordinator has not sent it)",
-        (msg.FILE_NOT_FOUND, "recipient.keys.pprl"),
-        files={"recipient.keys.pprl": DROP},
     ),
     Case(
         "unpack",
@@ -2294,13 +2282,6 @@ MERGE = [
         "has not received site_b's tables",
         (msg.FILE_NOT_FOUND, "site_b.tables.pprl"),
         files={"site_b.tables.pprl": DROP},
-    ),
-    Case(
-        "merge",
-        "input-missing",
-        "has not received the key file (the coordinator has not sent it)",
-        (msg.FILE_NOT_FOUND, "merge.keys.pprl"),
-        files={"merge.keys.pprl": DROP},
     ),
     Case(
         "merge",

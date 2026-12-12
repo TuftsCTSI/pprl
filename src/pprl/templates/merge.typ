@@ -6,22 +6,22 @@ $part_install
 
 == #step[$step_workspace.] Create your workspace$pprl_workspace
 
-$contact_name sends you your bundle, $bundle, and this guide by encrypted email. Create your workspace at any time before merging.
+$contact_name sends you your invitation, $invitation, and this guide by encrypted email.
 
 $part_workspace
 
-Put the bundle in the folder, with any tables files you have, open a terminal there, and run:
+Put the invitation in the folder, open a terminal there, and run:
 
 #cmd($init)
 
 Check that it shows your role. You use this one workspace for merging: open a terminal in it for every step below.
 
-#note[If you ever receive a file meant for another role, such as a site's bundle, secret file or hashes, do not open it: delete it, and tell $contact_name.]
+#note[If you ever receive a file meant for another role, such as a site's bundle or hashes, do not open it: delete it, and tell $contact_name.]
 
-== #step[$step_keys.] Exchange keys$pprl_keys
+== #step[$step_bundle.] Exchange your public key for your bundle$pprl_bundle
 
 + Send $key_out, your public key, to $contact by encrypted email.
-+ $contact_name sends back your key file, which holds the recipient's public key, by encrypted email. Save it in your workspace as $keys, without opening it.
++ Once every role's key is in, $contact_name sends you your bundle, $bundle, by encrypted email: your settings for merging, and the recipient's public key. Save it in your workspace under that name, without opening it.
 
 == #step[$step_merge.] Merge the sites' tables$pprl_merge
 
@@ -47,7 +47,7 @@ Send $merged_out, as it is, to the recipient, $contact_recipient, over a secure 
 
 - the sites' tables;
 - the merged dataset;
-- your key file and your bundle;
+- your invitation and your bundle;
 - any in your downloads folder or in messages.
 
 Then, in your workspace, run:

@@ -65,12 +65,12 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 
 | Message | [IDEA] |
 | --- | --- |
-| This folder holds no bundle and no project.yml. | Put your bundle here, then run pprl init again. |
-| This folder holds {count:bundle(s)}, and pprl cannot tell which is yours: {names}. | Remove every bundle but yours, then run pprl init again. |
+| This folder holds no invitation and no project.yml. | Put your invitation here, then run pprl init again. |
+| This folder holds a bundle but no invitation, and a workspace is made from an invitation. | Put your invitation here in place of the bundle, then run pprl init again. Save the bundle in the workspace once it is made. |
+| This folder holds {count:invitation(s)}, and pprl cannot tell which is yours: {names}. | Remove every invitation but yours, then run pprl init again. |
 | {name} cannot be used: {reason}. | Download it again, or install the release your guide names. |
 | Created the workspace for {owner} in {project}: |  |
 | Created the workspace for {owner}, for a new project: |  |
-| This folder is the workspace for {owner} in {project}: |  |
 | This folder is the workspace for {owner}: |  |
 | {status}: {what} |  |
 
@@ -97,13 +97,12 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | `sites` should list 2 or more site names, but is {value}. | Write them as a list, such as `sites: [site_a, site_b]`; the first is the one whose values merge prefers. |
 | `sites` lists {sites} more than once. | List each site once. |
 | `sites` lists {sites}, which would name a site's bundle as another file. | Name each site anything but {names}. |
-| {name} already exists, and pprl never replaces a file or folder. | To write new bundles, first delete every earlier one. |
+| {name} already exists, and pprl never replaces a file or folder. | To write new invitations, first delete every earlier one. |
 | Wrote {names}. |  |
-| {name} already exists, and pprl never replaces a file or folder. | To make a new secret, first delete every site's earlier secret file, in outbox/<site>/, and the earlier key files, in outbox/merge/ and outbox/recipient/. |
-| The public keys are of different sets of bundles. | Ask each role with an earlier bundle to make a new workspace from the latest one, and to send you the new public key. |
+| {name} already exists, and pprl never replaces a file or folder. | To write new bundles, first delete every earlier one. |
+| Locked one new secret to each site's public key, and wrote {names}. |  |
 | {name} holds no signing key, so it is not the merge agent's public key. | Save the public key that the merge agent sent you as {name}, in place of this file. |
-| Locked one new secret to each site's public key, and wrote the key files for the merge agent and the recipient. Wrote {names}. |  |
-| The bundle {name} is missing from this workspace. | Put the copy you received back in this folder, unchanged, or ask the coordinator to send it again. |
+| The bundle {name} is not in this workspace. | Save the bundle that the coordinator sent you in this folder, unchanged. |
 | The bundle {name} cannot be used: {reason}. | Put the copy you received back in this folder, unchanged, or ask the coordinator to send it again. |
 | {command} needs the setting `{setting}`, which the bundle {name} does not have. | Run {command} in a workspace whose bundle has it. |
 | {command} needs the setting `{setting}`, and this workspace has no bundle. | Run {command} in a workspace whose bundle has it. |
@@ -208,7 +207,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | {name} is from another project. | Use the file sent for this project. |
 | {name} was made with other bundles than this workspace's: an earlier set, or another project's. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
 | {name} holds the records of {found}, not {site}. | Use {site}'s own file, saved under the name your guide gives. |
-| {name} was not locked to this workspace's public key. | Ask the coordinator to check that the public key in {site}'s secret file is this workspace's, and then ask the {site} participant for a new {file}, sent over a secure channel. |
+| {name} was not locked to this workspace's public key. | Ask the coordinator to check that the public key in {site}'s bundle is this workspace's, and then ask the {site} participant for a new {file}, sent over a secure channel. |
 | {name} and {linkage} come from different runs of pprl clean at {site}: the study_ids would join the wrong patients' records. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
 
 ## File contents
@@ -227,7 +226,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 
 | Message | [IDEA] |
 | --- | --- |
-| {name} was not locked to this workspace's public key. | Send outbox/coordinator/{site}.public_key.pprl to the coordinator over a secure channel, and ask for a new secret file. |
+| {name} was not locked to this workspace's public key. | Send outbox/coordinator/{site}.public_key.pprl to the coordinator by encrypted email, and ask for a new bundle. |
 | The config file has no `fields`. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Write each field to hash on a line of its own under `fields`, with its weight, such as `name: 0.45`, or with its weight and type, such as `dob: {{weight: 0.25, type: date}}`.) |
 | The config file has no `id`. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Set `id` to the name of the column of each site's patient file and tables that holds the site's own id for each patient, such as `id: person_id`.) |
 | `id` should be the name of a column, without spaces around it, but is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Set `id` to the name of the column of each site's patient file and tables that holds the site's own id for each patient, such as `id: person_id`.) |
@@ -475,11 +474,10 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | why clean set a row aside | its {column} has 4 digits, so it may have lost a leading zero |
 | why clean set a row aside | its {column} is not a 5-digit ZIP code |
 | why clean set a row aside | its {column} is not a 2-letter state code |
+| a kind of pprl file | invitation |
 | a kind of pprl file | bundle |
 | a kind of pprl file | private key file |
 | a kind of pprl file | public key file |
-| a kind of pprl file | secret file |
-| a kind of pprl file | key file |
 | a kind of pprl file | selected tables file |
 | a kind of pprl file | cleaned patient file |
 | a kind of pprl file | hash file |

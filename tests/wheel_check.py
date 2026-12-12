@@ -8,9 +8,10 @@ wheel with ``uv tool install``, using uv tool folders of its own. Then, using
 only the installed pprl, it:
 
 1. creates the coordinator's workspace from the example project.yml, and
-   makes synthetic data, every bundle and every guide
-2. runs pprl init on every bundle, each in a folder of its own
-3. runs pprl destroy in every workspace, answering yes
+   makes every invitation, synthetic data and every guide
+2. runs pprl init on every invitation, each in a folder of its own
+3. writes every bundle from the public keys, and reads each in its workspace
+4. runs pprl destroy in every workspace, answering yes
 
 It exits with code 1 at the first step that fails, after showing that
 step's output.
@@ -123,8 +124,8 @@ def _coordinator(
 ) -> tuple[Path, Path, list[Path]]:
     """Make the coordinator's workspace in ``root``/project with the installed ``pprl``.
 
-    Make its test data, bundles and guides. Return the project's folder, the
-    coordinator's folder, and the bundles.
+    Make its invitations, test data and guides. Return the project's folder,
+    the coordinator's folder, and the invitations.
     """
     project = root / "project"
     project.mkdir()
@@ -133,23 +134,23 @@ def _coordinator(
     shutil.copy(EXAMPLES / "project.yml", coordinator)
     shutil.copy(EXAMPLES / "deployment.yml", coordinator)
     write_text(coordinator / "synth.yml", yaml.safe_dump(SCENARIO))
-    for command in ("init", "synth", "bundles", "guides"):
+    for command in ("init", "invitations", "synth", "guides"):
         _run(f"pprl {command}", [pprl, command], coordinator, env=env)
     if not (coordinator / "synth" / "site_a" / "patients.csv").is_file():
         _fail("pprl synth wrote no patient file for site_a")
     if not (coordinator / "coordinator.guide.pdf").is_file():
         _fail("pprl guides wrote no guide for the coordinator")
-    bundles = sorted((coordinator / OUTBOX).glob("*/*.pprl"))
-    roles = {_pprl_file.read_header(b)["role"] for b in bundles}
+    invitations = sorted((coordinator / OUTBOX).glob("*/*.invitation.pprl"))
+    roles = {_pprl_file.read(i).members["settings"]["role"] for i in invitations}
     if roles != set(ROLES):
-        _fail(f"the bundles are for {sorted(roles)}, not every role")
-    return project, coordinator, bundles
+        _fail(f"the invitations are for {sorted(roles)}, not every role")
+    return project, coordinator, invitations
 
 
 def _every_role(
     project: Path,
     coordinator: Path,
-    bundles: list[Path],
+    invitations: list[Path],
     *,
     wheel: Path,
     pprl: str,
@@ -157,33 +158,33 @@ def _every_role(
 ) -> None:
     """Make each role's workspace, then destroy them all.
 
-    Each workspace is made from its bundle, and the secrets are locked and
-    read. Then every workspace is destroyed, leaving its receipt.
+    Each workspace is made from its invitation, and each role's bundle is
+    written from the public keys, then read. Then every workspace is
+    destroyed, leaving its receipt.
     """
     release = wheel.name.split("-")[1]
-    names = [bundle.stem for bundle in bundles]
-    for bundle, name in zip(bundles, names, strict=True):
+    names = [invitation.name.partition(".")[0] for invitation in invitations]
+    for invitation, name in zip(invitations, names, strict=True):
         folder = project / name
         folder.mkdir()
-        shutil.copy(bundle, folder / bundle.name)
+        shutil.copy(invitation, folder / invitation.name)
         _run(f"pprl init in {name}", [pprl, "init"], folder, env=env)
         marker = yaml.safe_load(read_text(folder / MARKER_NAME))
         if marker["release"] != release:
             _fail(f"{name}'s marker records {marker['release']}")
-    sites = [name for name in names if name not in ROLES]
     for name in names:
         shutil.copy(
             project / name / OUTBOX / "coordinator" / f"{name}.public_key.pprl",
             coordinator,
         )
-    _run("pprl secrets", [pprl, "secrets"], coordinator, env=env)
-    for site in sites:
-        secret = f"{site}.secret.pprl"
-        shutil.copy(coordinator / OUTBOX / site / secret, project / site)
+    _run("pprl bundles", [pprl, "bundles"], coordinator, env=env)
+    for name in names:
+        bundle = f"{name}.bundle.pprl"
+        shutil.copy(coordinator / OUTBOX / name / bundle, project / name)
         _run(
-            f"pprl inspect in {site}",
-            [pprl, "inspect", secret],
-            project / site,
+            f"pprl inspect in {name}",
+            [pprl, "inspect", bundle],
+            project / name,
             env=env,
         )
     for name in (*names, "coordinator"):
@@ -209,8 +210,8 @@ def main(argv: list[str]) -> int:
     with tempfile.TemporaryDirectory() as temporary:
         root = Path(temporary)
         env, pprl = _installed(wheel, root)
-        project, coordinator, bundles = _coordinator(root, pprl, env)
-        _every_role(project, coordinator, bundles, wheel=wheel, pprl=pprl, env=env)
+        project, coordinator, invitations = _coordinator(root, pprl, env)
+        _every_role(project, coordinator, invitations, wheel=wheel, pprl=pprl, env=env)
     print(f"{wheel.name} installs, and works for every role.")
     return 0
 

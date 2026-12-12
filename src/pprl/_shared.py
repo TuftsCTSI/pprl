@@ -80,7 +80,8 @@ class Member(StrEnum):
 
     # The only member of a bundle: the project's name and the role's settings.
     SETTINGS = "settings"
-    # The only member of a private key, public key, secret or key file.
+    # The only member of a private key or public key file, and the member of
+    # a bundle that holds the keys its role needs.
     KEY = "key"
     # The member of a selected tables file (written by pprl select) that lists
     # the study's patients by their site id, for pprl clean to use. The name

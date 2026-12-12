@@ -6,20 +6,20 @@ $part_install
 
 == #step[$step_workspace.] Create your workspace$pprl_workspace
 
-$contact_name sends you your bundle, $bundle, and this guide by encrypted email. Never forward or open the bundle.
+$contact_name sends you your invitation, $invitation, and this guide by encrypted email.
 
 $part_workspace
 
-Put the bundle in the folder, open a terminal there, and run:
+Put the invitation in the folder, open a terminal there, and run:
 
 #cmd($init)
 
 Check that it shows your role and $site. Open a terminal in your workspace for every step below.
 
-== #step[$step_keys.] Exchange keys for the project's secret$pprl_keys
+== #step[$step_bundle.] Exchange your public key for your bundle$pprl_bundle
 
 + Send $key_out, your public key, to $contact by encrypted email.
-+ $contact_name sends back your secret file by encrypted email. Save it in your workspace as $secret, without opening it.
++ Once every role's key is in, $contact_name sends you your bundle, $bundle, by encrypted email: your settings, and the project's secret, locked to your key. Save it in your workspace under that name, without opening it, and never forward it.
 
 Never send or copy your private key, $private_key: it unlocks the secret.
 
@@ -86,7 +86,7 @@ Send $tables_out, as it is, to the merge agent, $contact_merge, over a secure ch
 *Do not run #ic($destroy) until $contact_name tells you that the project's transfers are complete.* Then delete every copy outside your workspace of a file you sent or received, emptying deleted items:
 
 - your hashes and your tables;
-- your secret file and your bundle;
+- your invitation and your bundle;
 - any in your downloads folder or in messages.
 
 Then, in your workspace, run:

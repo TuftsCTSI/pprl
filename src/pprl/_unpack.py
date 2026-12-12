@@ -3,12 +3,12 @@
 The merge agent sends the recipient a merged dataset file, locked to the
 recipient's public key and signed with the merge agent's signing key.
 unpack checks the signature with the merge agent's public signing key, from
-the recipient's key file, then unlocks the file with the recipient's
+the recipient's bundle, then unlocks the file with the recipient's
 private key, and writes each table as a CSV file in a new folder.
 
 - unpack runs only in the recipient's workspace.
-- The merged file, the key file and the private key must belong to this
-  workspace's project and bundle set.
+- The merged file and the bundle must belong to this workspace's project
+  and bundle set, and the private key to its project.
 - A file that the merge agent did not sign, or that has changed since, is
   refused before anything is unlocked.
 - If any check fails, or the file does not unlock whole, nothing is written.
@@ -31,7 +31,7 @@ if TYPE_CHECKING:
 
 def unpack(
     merged: str | None = None,
-    keys: str | None = None,
+    bundle: str | None = None,
     private_key: str | None = None,
     output: str | None = None,
     *,
@@ -46,8 +46,8 @@ def unpack(
     ----------
     merged : str
         Filename of the merged dataset file the merge agent sent.
-    keys : str
-        Filename of the recipient's key file, which holds the merge agent's
+    bundle : str
+        Filename of the recipient's bundle, which holds the merge agent's
         public signing key.
     private_key : str
         Filename of the recipient's private key file, which unlocks it.
@@ -79,10 +79,10 @@ def unpack(
     )
     key_file = checked_key_file(
         ctx,
-        Label.KEY_FILE,
-        keys,
+        Label.OWN_BUNDLE,
+        bundle,
         data_folder,
-        "keys",
+        "bundle",
         check=_locking.check_verifier,
         provenance=provenance,
     )

@@ -1,17 +1,18 @@
 """Lock the secret, the hashes, the tables and the merged dataset, to their readers.
 
-``pprl init`` makes a key pair for every role but the coordinator. The
-merge agent's also holds an Ed25519 signing key. ``pprl secrets`` holds no
-key: it locks the secret to each site's public key, with both agents'
+``pprl init`` makes a key pair for every role but the coordinator, from the
+role's invitation, before any bundle is written. The merge agent's also
+holds an Ed25519 signing key. ``pprl bundles`` holds no key: it locks the
+secret to each site's public key, in the site's bundle, with both agents'
 public keys beside it, and keeps no copy. ``pprl hash`` then unlocks the
 secret with the site's private key, and locks the hash file to the link
 agent's public key from beside it. ``pprl pack`` locks the tables file to
 the merge agent's public key from beside it. ``pprl link`` unlocks the hash
 files with the link agent's private key, and ``pprl merge`` the tables files
 with the merge agent's. ``pprl merge`` locks the merged dataset file to the
-recipient's public key, from the merge agent's key file, and signs it with
+recipient's public key, from the merge agent's bundle, and signs it with
 the merge agent's signing key. ``pprl unpack`` checks the signature with
-the merge agent's public signing key, from the recipient's key file, and
+the merge agent's public signing key, from the recipient's bundle, and
 only then unlocks the file with the recipient's private key.
 
 Locking uses HPKE (RFC 9180) in its base mode, with the hybrid KEM
@@ -21,26 +22,28 @@ holds, and against any computer, so long as X25519 holds. A public key is
 the ML-KEM-768 public key (1184 bytes) followed by the X25519 public key (32
 bytes), as X-Wing lays them out. A private key is the ML-KEM-768 seed (64
 bytes) followed by the X25519 private key (32 bytes). The project, bundle
-set and site from the file's header, and the agents' public keys, are
+set and site from the bundle's header, and the agents' public keys, are
 included in the HPKE ``info``. This binds the locked secret to them, so it
-cannot be passed off as the secret of another project or site, or with
-other agents' keys.
+cannot be passed off as the secret of another project, bundle set or site,
+or with other agents' keys.
 
-Each of these files is a pprl file with one JSON member, ``key``, which holds
-bytes written in hexadecimal:
+Each of these files is a pprl file with a JSON member, ``key``, which holds
+bytes written in hexadecimal. A key pair belongs to no bundle set, so a
+later set of bundles can use the same keys. A bundle also holds its role's
+settings (see _bundle), and the link agent's has no ``key`` member:
 
     private_key   site_a.private_key.pprl   {"private": "..."}
                   merge.private_key.pprl    {"private": "...", "signing": "..."}
     public_key    site_a.public_key.pprl    {"public": "..."}
                   merge.public_key.pprl     {"public": "...", "signing": "..."}
-    secret        site_a.secret.pprl        {"locked": "...", "link": "...",
+    bundle        site_a.bundle.pprl        {"locked": "...", "link": "...",
                                              "merge": "..."}
-    keys          merge.keys.pprl           {"public": "..."}
-                  recipient.keys.pprl       {"signing": "..."}
+                  merge.bundle.pprl         {"public": "..."}
+                  recipient.bundle.pprl     {"signing": "..."}
 
-A secret file's ``link`` and ``merge`` are the agents' public keys. The
-merge agent's key file holds the recipient's public key, and the
-recipient's holds the merge agent's public signing key.
+A site's bundle's ``link`` and ``merge`` are the agents' public keys. The
+merge agent's bundle holds the recipient's public key, and the recipient's
+holds the merge agent's public signing key.
 
 A hash file that ``pprl hash`` writes, ``site_a.hashes.pprl``, is locked
 to the link agent's public key, a tables file, ``site_a.tables.pprl``, to
@@ -318,19 +321,23 @@ def signing_key(public_file: PprlFile) -> str:
     return value.hex()
 
 
-def lock(secret: str, key_file: PprlFile, agents: dict[str, str]) -> dict:
+def lock(
+    secret: str, key_file: PprlFile, agents: dict[str, str], provenance: dict
+) -> dict:
     """Lock the text ``secret`` to the public key in ``key_file``.
 
     ``agents`` are the agents' public keys, by role, in hexadecimal (see
-    ``public_key``). Return the ``key`` member of a secret file, which holds
-    them beside the locked secret, bound to it. Raise PprlFileError if
-    ``key_file`` does not hold a usable public key.
+    ``public_key``). ``provenance`` is the project, bundle set and site of
+    the site's bundle that will hold the secret. Return that bundle's
+    ``key`` member, which holds the agents' keys beside the locked secret,
+    bound to it. Raise PprlFileError if ``key_file`` does not hold a usable
+    public key.
     """
     agents = {role: agents[role] for role in AGENTS}
     try:
         public_key = _public_key(_value(key_file, "public"))
         locked = _SUITE.encrypt(
-            secret.encode("ascii"), public_key, info=_info(key_file.header, agents)
+            secret.encode("ascii"), public_key, info=_info(provenance, agents)
         )
     except ValueError:
         raise _damaged(key_file) from None
@@ -340,8 +347,9 @@ def lock(secret: str, key_file: PprlFile, agents: dict[str, str]) -> dict:
 def unlock(secret_file: PprlFile, private_file: PprlFile) -> str:
     """Unlock the secret in ``secret_file`` with the private key in ``private_file``.
 
-    Raise PprlFileError if either file is unusable, or if the secret was
-    locked to a different key, or with other agents' keys.
+    ``secret_file`` is a site's bundle. Raise PprlFileError if either file is
+    unusable, or if the secret was locked to a different key, or for another
+    bundle, or with other agents' keys.
     """
     try:
         private_key = _private_key(_value(private_file, "private"))
@@ -466,7 +474,7 @@ def write_merged(
     """Write a merged dataset file at ``path``, locked to the recipient's public key.
 
     ``tables`` are the compressed tables, by name, in order. ``key_file`` is
-    the merge agent's key file, which holds the recipient's public key, and
+    the merge agent's bundle, which holds the recipient's public key, and
     ``private_file`` the merge agent's private key file, whose signing key
     signs the file. ``provenance`` is the project and bundle set the file
     is for, as ``_pprl_file.write`` takes it, and ``inputs`` are the files
@@ -500,11 +508,11 @@ def write_for_agent(
     The agent is the one in AGENT_OF: a hash file is the link agent's, and a
     tables file the merge agent's. ``tables`` are the compressed tables, by
     name, in order: a hash file's one table is its hashes. ``secret_file``
-    is the site's secret file, which holds each agent's public key beside
-    the secret. ``unlock`` has unlocked it, which shows that the key is the
-    one the coordinator locked the secret with. ``provenance`` and
-    ``inputs`` are as ``write_merged`` takes them. Return the file's header.
-    Raise PprlFileError if the secret file holds no usable public key.
+    is the site's bundle, which holds each agent's public key beside the
+    secret. ``unlock`` has unlocked it, which shows that the key is the one
+    the coordinator locked the secret with. ``provenance`` and ``inputs``
+    are as ``write_merged`` takes them. Return the file's header. Raise
+    PprlFileError if the bundle holds no usable public key.
     """
     return _write_locked(
         path,
@@ -566,10 +574,10 @@ def _write_locked(
 
 
 def check_public_key(key_file: PprlFile, name: str = "public") -> None:
-    """Check that the key file ``key_file`` holds a usable public key.
+    """Check that the pprl file ``key_file`` holds a usable public key.
 
-    The key is the one under ``name`` in the file's ``key`` member: a secret
-    file holds the agents' public keys under their roles. Some keys read as
+    The key is the one under ``name`` in the file's ``key`` member: a site's
+    bundle holds the agents' public keys under their roles. Some keys read as
     keys but cannot be locked to, so this locks nothing to the key. Raise
     PprlFileError if it fails.
     """
@@ -670,9 +678,9 @@ def _signed(info: bytes, locked: bytes) -> bytes:
 def _check_signature(merged_file: PprlFile, key_file: PprlFile) -> None:
     """Check the merge agent's signature of ``merged_file``.
 
-    The public signing key is in the recipient's ``key_file``. Raise
+    The public signing key is in the recipient's bundle, ``key_file``. Raise
     PprlFileError if the file has no signature, or one that the key does not
-    verify, or if the key file is unusable.
+    verify, or if the bundle is unusable.
     """
     verifier = _verifier(key_file)
     not_signed = PprlFileError(

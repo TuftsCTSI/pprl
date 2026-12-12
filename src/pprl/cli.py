@@ -61,9 +61,10 @@ if TYPE_CHECKING:
 
 # The commands on the project, which the coordinator runs. Each reads its
 # config under a fixed name in the workspace, and takes no file argument:
-# synth reads synth.yml, sweep reads sweep.yml, bundles reads project.yml,
-# guides reads deployment.yml, and report reads the receipts.
-PROJECT_COMMANDS = ("synth", "sweep", "bundles", "secrets", "guides", "report")
+# synth reads synth.yml, sweep reads sweep.yml, invitations reads
+# project.yml, bundles reads project.yml and the public keys, guides reads
+# deployment.yml, and report reads the receipts.
+PROJECT_COMMANDS = ("invitations", "synth", "sweep", "bundles", "guides", "report")
 SYNTH_CONFIG = "synth.yml"
 SWEEP_CONFIG = "sweep.yml"
 # The steps of synth's progress bar, with each step's share of the bar.
@@ -84,11 +85,11 @@ def run_inspect(file_name: str) -> int:
 
     For a pprl file, show what kind it is, whose it is, its project, bundle
     set and release, when it was written, and each member's rows and
-    columns. Also show a hash file's bits and a bundle's settings. A key or
-    a locked secret is never shown, and an encrypted table shows only its
-    name. For a CSV file, show its rows and columns. There is no way to turn
-    a pprl file back into CSV. A pprl file is described whatever its
-    project.
+    columns. Also show a hash file's bits, and an invitation's or a
+    bundle's settings. A key or a locked secret is never shown, and an
+    encrypted table shows only its name. For a CSV file, show its rows and
+    columns. There is no way to turn a pprl file back into CSV. A pprl file
+    is described whatever its project.
 
     The file's name is text the user supplied, and every message marks it
     that way, so that the log withholds it.
@@ -112,7 +113,7 @@ def run_inspect(file_name: str) -> int:
             return ctx.fail_once(Label.INSPECT_FILE, str(e))
         finish_progress()
         info_block(lines)
-        if pprl_file.header["kind"] == "bundle":
+        if pprl_file.header["kind"] in _SHOWN_SETTINGS:
             _show_settings(pprl_file.members.get(Member.SETTINGS) or {})
         return 0
     file_path, df = check_input_csv(
@@ -141,6 +142,10 @@ def run_inspect(file_name: str) -> int:
     return 0
 
 
+# The kinds of file whose settings inspect shows.
+_SHOWN_SETTINGS = ("invitation", "bundle")
+
+
 def _show_settings(settings: dict) -> None:
     """Show a bundle's settings as YAML.
 
@@ -167,9 +172,10 @@ def _described(name: str, pprl_file: PprlFile) -> list[tuple[str, str]]:
     ]
     if header["site"]:
         lines.append((labels["site"], header["site"]))
+    lines.append((labels["project"], header["project"]))
+    if header["bundle_set"] is not None:  # A key pair and an invitation have none.
+        lines.append((labels["bundle_set"], header["bundle_set"]))
     lines += [
-        (labels["project"], header["project"]),
-        (labels["bundle_set"], header["bundle_set"]),
         (labels["release"], header["release"]),
         (labels["created"], _wording.when(header["created"])),
     ]
@@ -178,7 +184,9 @@ def _described(name: str, pprl_file: PprlFile) -> list[tuple[str, str]]:
             lines.append((labels["member"], msg.INSPECT_LOCKED(name=member["name"])))
             continue
         if member["type"] != "csv":
-            below = header["kind"] == "bundle"
+            below = (
+                header["kind"] in _SHOWN_SETTINGS and member["name"] == Member.SETTINGS
+            )
             shown = (
                 msg.INSPECT_SETTINGS(name=member["name"]) if below else member["name"]
             )
@@ -489,7 +497,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     version, pprl on its own, the _OUTSIDE commands, and an unknown command
     typed outside a workspace. Every other command runs in the workspace it
     is typed in (see ``in_workspace``). It is logged under its command line
-    (see ``command_line``).
+    (see ``command_line``). Only the role commands read the bundle, so the
+    rest run in a workspace whose bundle has not arrived yet.
     """
     prepare_terminal()
     parser = _build_parser()
@@ -507,7 +516,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         or _unknown_outside(argv[0])
     ):
         return guarded(lambda: parsed(None, None))
-    return in_workspace(logged, parsed, argv[0] if argv[0] in _COMMANDS else None)
+    return in_workspace(
+        logged,
+        parsed,
+        argv[0] if argv[0] in _COMMANDS else None,
+        needs_bundle=argv[0] in ROLE_COMMANDS,
+    )
 
 
 # The options a command line may have. The log shows them as typed.
@@ -636,19 +650,19 @@ def _run_project_command(args: argparse.Namespace, marker: Marker, folder: Path)
             from . import _sweep  # noqa: PLC0415 (loads pandas)
 
             return run_command(_sweep.sweep, {"config_path": SWEEP_CONFIG})
+    if args.command == "invitations":
+        with progress("invitations", ((msg.STEP_WRITING_INVITATIONS, 1),)):
+            from . import _project  # noqa: PLC0415 (loads pandas)
+
+            return run_command(
+                _project.write_invitations, {"marker": marker, "folder": folder}
+            )
     if args.command == "bundles":
         with progress("bundles", ((msg.STEP_WRITING_BUNDLES, 1),)):
             from . import _project  # noqa: PLC0415 (loads pandas)
 
             return run_command(
                 _project.write_bundles, {"marker": marker, "folder": folder}
-            )
-    if args.command == "secrets":
-        with progress("secrets", ((msg.STEP_LOCKING_SECRETS, 1),)):
-            from . import _project  # noqa: PLC0415 (loads pandas)
-
-            return run_command(
-                _project.write_secrets, {"marker": marker, "folder": folder}
             )
     if args.command == "report":
         with progress("report", ((msg.STEP_WRITING_REPORT, 1),)):

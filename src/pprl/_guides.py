@@ -42,7 +42,7 @@ from anyascii import anyascii
 
 from . import _messages as msg
 from . import _wording
-from ._bundle import bundle_name
+from ._bundle import bundle_name, invitation_name
 from ._commands import FILES, ROLE_FILES, SITE
 from ._config import load_config
 from ._destroy import RECEIPTS, REPORT, receipt_name
@@ -94,8 +94,8 @@ GUIDE_STEPS: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
     Role.SITE: (
         ("install_uv", ()),
         ("install", ()),
-        ("workspace", ("send_bundles", "init")),
-        ("keys", ("public_key", "secret_file")),
+        ("workspace", ("send_invitations", "init")),
+        ("bundle", ("public_key", "send_bundles")),
         ("export_tables", ("export_tables",)),
         ("select", ("select",)),
         ("export_patients", ("export_patients",)),
@@ -112,8 +112,8 @@ GUIDE_STEPS: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
     Role.LINK: (
         ("install_uv", ()),
         ("install", ()),
-        ("workspace", ("send_bundles", "init")),
-        ("keys", ("public_key",)),
+        ("workspace", ("send_invitations", "init")),
+        ("bundle", ("public_key", "send_bundles")),
         ("link", ("hashes", "link")),
         ("send_linkage", ("linkage",)),
         ("end", ("end", "destroy", "receipts")),
@@ -123,8 +123,8 @@ GUIDE_STEPS: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
     Role.MERGE: (
         ("install_uv", ()),
         ("install", ()),
-        ("workspace", ("send_bundles", "init")),
-        ("keys", ("public_key", "key_file")),
+        ("workspace", ("send_invitations", "init")),
+        ("bundle", ("public_key", "send_bundles")),
         ("merge", ("tables", "merge")),
         ("send_merged", ("merged",)),
         ("end", ("end", "destroy", "receipts")),
@@ -134,8 +134,8 @@ GUIDE_STEPS: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
     Role.RECIPIENT: (
         ("install_uv", ()),
         ("install", ()),
-        ("workspace", ("send_bundles", "init")),
-        ("keys", ("public_key", "key_file")),
+        ("workspace", ("send_invitations", "init")),
+        ("bundle", ("public_key", "send_bundles")),
         ("unpack", ("merged", "unpack")),
         ("store", ("store", "confirmation")),
         ("end", ("end", "destroy", "receipts")),
@@ -146,9 +146,9 @@ GUIDE_STEPS: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
         ("install_uv", ()),
         ("install", ()),
         ("workspace", ("coordinator_init",)),
-        ("bundles", ("bundles", "guides")),
-        ("send_bundles", ("send_bundles",)),
-        ("secrets", ("public_key", "secrets", "secret_file", "key_file")),
+        ("invitations", ("invitations", "guides")),
+        ("send_invitations", ("send_invitations",)),
+        ("bundles", ("public_key", "bundles", "send_bundles")),
         (
             "end",
             ("confirmation", "end", "receipts", "report", "coordinator_destroy"),
@@ -441,8 +441,8 @@ def _merged_tables(rules: dict, folder: str | None = None) -> str:
 def guide_steps(role: str) -> dict[str, tuple[int, ...]]:
     """Return a role's steps, in order, each with the process steps it holds.
 
-    >>> guide_steps(Role.COORDINATOR)["secrets"]
-    (6, 7, 8, 9)
+    >>> guide_steps(Role.COORDINATOR)["bundles"]
+    (6, 7, 8)
     """
     numbers = {step["name"]: n for n, step in enumerate(process_steps(), 1)}
     return {name: tuple(numbers[p] for p in held) for name, held in GUIDE_STEPS[role]}
@@ -472,7 +472,7 @@ def step_numbers(role: str) -> dict[str, str]:
 
     >>> agent = step_numbers(Role.MERGE)
     >>> agent["step_merge"], agent["step_end"], agent["pprl_merge"]
-    ('E', 'G', ' #pprl-step[(PPRL steps 19 and 20)]')
+    ('E', 'G', ' #pprl-step[(PPRL steps 18 and 19)]')
     >>> site = step_numbers(Role.SITE)
     >>> site["step_end"], site["pprl_install"]
     ('N', '')
@@ -553,6 +553,7 @@ def _values(
     }
     if role != Role.COORDINATOR:
         values["bundle"] = code(bundle_name(role, site), "file")
+        values["invitation"] = code(invitation_name(role, site), "file")
         values["key_out"] = code(
             FILES["public_key"].written(owner_name(role, site)), "file"
         )
@@ -580,7 +581,14 @@ def _values(
         values |= _coordinator_values(sites, contacts)
         values |= {
             command: _literal(f"pprl {command}")
-            for command in ("synth", "sweep", "bundles", "secrets", "guides", "report")
+            for command in (
+                "invitations",
+                "synth",
+                "sweep",
+                "bundles",
+                "guides",
+                "report",
+            )
         }
         values["may_open"] = (
             f" but {values['project_file']}, {values['deployment_file']} and the guides"
@@ -783,42 +791,24 @@ def _coordinator_values(sites: list[str], contacts: dict) -> dict:
     def send(who: str, contact: str, what: str) -> str:
         return _cells(_e(who), _person(contacts[contact]), what)
 
-    rows = []
+    invitations, bundles = [], []
     for role, site in roles_sent_to(sites):
         folder = site or role
-        files = [bundle_name(role, site), guide_name(role, site)]
-        rows.append(
-            send(
-                msg.owner(role, site) if site else msg.SENT_TO[role],
-                folder,
-                _listed(code(outbox(folder, f), "file") for f in files),
-            )
+        who = msg.owner(role, site) if site else msg.SENT_TO[role]
+        files = [invitation_name(role, site), guide_name(role, site)]
+        invitations.append(
+            send(who, folder, _listed(code(outbox(folder, f), "file") for f in files))
         )
-    secrets = [
-        send(msg.owner(Role.SITE, s), s, code(FILES["secret"].written(s), "file"))
-        for s in sites
-    ]
-    secrets += [
-        send(
-            msg.SENT_TO[Role.MERGE], Role.MERGE, code(FILES["keys"].written(), "file")
-        ),
-        send(
-            msg.SENT_TO[Role.RECIPIENT],
-            Role.RECIPIENT,
-            code(FILES["recipient_keys"].written(), "file"),
-        ),
-    ]
+        bundles.append(
+            send(who, folder, code(outbox(folder, bundle_name(role, site)), "file"))
+        )
     owners = [*sites, *map(str, BUNDLE_ROLES)]
     return {
         "project_file": code(PROJECT_FILE, "file"),
         "deployment_file": code(DEPLOYMENT_FILE, "file"),
         "keys": _listed(code(FILES["public_key"].named(o), "file") for o in owners),
-        "secret_files": _listed(
-            code(FILES["secret"].written(s), "file") for s in sites
-        ),
-        "merge_keys": code(FILES["keys"].written(), "file"),
-        "secret_sends": "\n".join(secrets),
-        "sends": "\n".join(rows),
+        "invitation_sends": "\n".join(invitations),
+        "bundle_sends": "\n".join(bundles),
     }
 
 

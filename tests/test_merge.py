@@ -13,6 +13,7 @@ import pytest
 
 from pprl import _locking, _merge, _pprl_file, _ui
 from pprl import _messages as msg
+from pprl._bundle import bundle_name
 from pprl._io import read_csv_frame, read_text
 from pprl._merge import (
     BY_SITES,
@@ -23,21 +24,24 @@ from pprl._merge import (
 )
 from pprl._merge_rules import GROUP_COLUMN, SITE_COLUMN
 from pprl._pprl_file import PprlFileError, file_name
-from pprl._shared import PERSON_KEY, STUDY_ID, Member
+from pprl._shared import PERSON_KEY, STUDY_ID
 from tests import merge_reference
 from tests.helpers import (
     SITES,
     files_in,
+    key_provenance,
+    merge_key,
     other_public_key,
     provenance,
-    recipient_key_file,
+    recipient_bundle,
     recipient_key_pair,
+    rewrite_header,
     seeds,
     shows,
     strip_ansi,
     unusable_public_key,
     write_agent_key_pair,
-    write_key_file,
+    write_bundle_file,
     write_locked_tables,
 )
 
@@ -66,7 +70,7 @@ class MergeCase:
     with none. Each study_id becomes a person key (see ``person_key``), and
     each file names, as its input, a linkage file of the case's one run of
     link (see ``lineage``). The merge agent's key pair is in the folder, and
-    its key file, merge.keys.pprl, holds the public key of a key pair made
+    its bundle, merge.bundle.pprl, holds the public key of a key pair made
     for the recipient in keys/. A file that already exists is kept.
     """
 
@@ -141,7 +145,7 @@ class MergeCase:
         *,
         sites: list[str] | None = None,
         output: str = "output",
-        keys: str = file_name("keys", "merge"),
+        bundle: str = bundle_name("merge"),
         private_key: str = file_name("private_key", "merge"),
     ) -> int:
         """Merge with the rules in ``tables``, into the folder ``output``.
@@ -149,8 +153,8 @@ class MergeCase:
         The sites are in the order given, or the case's order by default.
         The sites' tables files are unlocked with the private key file named
         ``private_key``. The recipient's merged dataset file is written in
-        the folder, locked to the key in the key file named ``keys``. Return
-        the exit code.
+        the folder, locked to the key in the merge agent's bundle, named
+        ``bundle``. Return the exit code.
         """
         for site, members in self.tables.items():
             tables_file = self.folder / file_name("tables", site)
@@ -164,14 +168,15 @@ class MergeCase:
                 )
         if not (self.folder / file_name("private_key", "merge")).exists():
             write_agent_key_pair(self.folder, "merge")
-        key_file = self.folder / file_name("keys", "merge")
-        if not key_file.exists():
-            write_key_file(key_file, recipient_key_pair(self.folder / "keys"))
+        own_bundle = self.folder / bundle_name("merge")
+        if not own_bundle.exists():
+            public = recipient_key_pair(self.folder / "keys")
+            write_bundle_file(own_bundle, "merge", merge_key(public))
         return _merge.merge(
             sites=self.sites if sites is None else sites,
             id_column="person_id",
             tables=tables,
-            keys=keys,
+            bundle=bundle,
             output=f"{output}/{file_name('merged')}",
             private_key=private_key,
             provenance=provenance(),
@@ -191,7 +196,7 @@ class MergeCase:
             _locking.unlock_merged(
                 _pprl_file.read(self.folder / output / file_name("merged")),
                 _pprl_file.read(self.folder / "keys" / private),
-                recipient_key_file(),
+                recipient_bundle(),
                 folder,
             )
         return folder
@@ -1084,7 +1089,7 @@ class TestMergedFile:
     """Merge writes one merged dataset file, for the recipient.
 
     The file is locked to the recipient's public key, from the merge agent's
-    key file.
+    bundle.
     """
 
     SITES: ClassVar = ["site_a", "site_b", "site_c"]
@@ -1120,12 +1125,12 @@ class TestMergedFile:
         for site in self.SITES:
             private = tmp_path / "keys" / file_name("private_key", site)
             public = tmp_path / "keys" / file_name("public_key", site)
-            _locking.write_key_pair(private, public, provenance(site))
+            _locking.write_key_pair(private, public, key_provenance(site))
             with pytest.raises(PprlFileError) as problem:
                 _locking.unlock_merged(
                     _pprl_file.read(merged),
                     _pprl_file.read(private),
-                    recipient_key_file(),
+                    recipient_bundle(),
                     tmp_path / "opened",
                 )
             assert shows(msg.MERGED_OTHER_KEY, str(problem.value)), site
@@ -1154,27 +1159,26 @@ class TestMergedFile:
     def test_unusable_key(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """A key file without a usable public key is damaged.
+        """A merge agent's bundle without a usable public key is damaged.
 
         Merge says so with its other checks, before merging, and writes
         nothing.
         """
         case = self._case(tmp_path)
-        _pprl_file.write(
-            tmp_path / file_name("keys", "merge"),
-            "keys",
-            {Member.KEY: {"public": unusable_public_key()}},
-            provenance=provenance(),
+        write_bundle_file(
+            tmp_path / bundle_name("merge"),
+            "merge",
+            {"public": unusable_public_key()},
         )
         assert case.run(self.RULES) == 1
         assert _said(capsys, msg.FILE_DAMAGED)
         assert not (tmp_path / "output").exists()
 
-    def test_no_key_file(
+    def test_no_bundle(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """Merge needs the key file, and writes nothing without it."""
-        assert self._case(tmp_path).run(self.RULES, keys="other.keys.pprl") == 1
+        """Merge needs the merge agent's bundle, and writes nothing without it."""
+        assert self._case(tmp_path).run(self.RULES, bundle="other.bundle.pprl") == 1
         assert _said(capsys, msg.FILE_NOT_FOUND)
         assert not (tmp_path / "output").exists()
 
@@ -1186,22 +1190,20 @@ class TestMergedFile:
         ],
         ids=["project", "bundle_set"],
     )
-    def test_other_key_file(
+    def test_other_bundle(
         self,
         tmp_path: Path,
         capsys: pytest.CaptureFixture[str],
         header: dict,
         says: Message,
     ) -> None:
-        """A key file of another project or bundle set is refused."""
+        """A merge agent's bundle of another project or bundle set is refused."""
         case = self._case(tmp_path)
-        public = _pprl_file.read(recipient_key_pair(tmp_path / "keys"))
-        _pprl_file.write(
-            tmp_path / file_name("keys", "merge"),
-            "keys",
-            {Member.KEY: public.members[Member.KEY]},
-            provenance=provenance() | header,
+        path = tmp_path / bundle_name("merge")
+        write_bundle_file(
+            path, "merge", merge_key(recipient_key_pair(tmp_path / "keys"))
         )
+        rewrite_header(path, **header)
         assert case.run(self.RULES) == 1
         assert _said(capsys, says)
         assert not (tmp_path / "output").exists()

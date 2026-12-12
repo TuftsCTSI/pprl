@@ -26,7 +26,7 @@ from tests.helpers import (
     SOURCE_ROOT,
     TEST_DIR,
     assert_text_matches,
-    coordinator_workspace,
+    invitations_workspace,
     python_files,
     run_in,
 )
@@ -778,12 +778,12 @@ class TestStartup:
         assert _heavy_loaded(tmp_path, argv) == []
 
     def test_init(self, tmp_path: Path) -> None:
-        """Pprl init with a site's bundle loads no heavy library."""
-        coordinator = tmp_path / "coordinator"
-        coordinator_workspace(coordinator)
+        """Pprl init with a site's invitation loads no heavy library."""
+        coordinator = invitations_workspace(tmp_path / "coordinator")
         folder = tmp_path / "study"
         folder.mkdir()
-        shutil.copy(coordinator / "outbox" / "site_a" / "site_a.bundle.pprl", folder)
+        name = "site_a.invitation.pprl"
+        shutil.copy(coordinator / "outbox" / "site_a" / name, folder)
         assert _heavy_loaded(folder, ["init"]) == []
         assert (folder / "pprl-workspace.yml").is_file(), "Init made no workspace"
 

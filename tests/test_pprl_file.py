@@ -468,7 +468,7 @@ NEEDED = {
     "bundle": (Member.SETTINGS, "json"),
     "private_key": (Member.KEY, "json"),
     "public_key": (Member.KEY, "json"),
-    "secret": (Member.KEY, "json"),
+    "invitation": (Member.SETTINGS, "json"),
     "selected": (Member.COHORT, "csv"),
     "clean": (Member.PATIENTS, "csv"),
     "hashes": (Member.HASHES, "csv"),
@@ -674,6 +674,8 @@ def written(tmp_path_factory: pytest.TempPathFactory) -> list[Path]:
     """Return every pprl file that a project's roles write, as the commands write it."""
     root = tmp_path_factory.mktemp("project")
     coordinator_workspace(root / "coordinator")
+    rc, output = run_in(root / "coordinator", ["invitations"])
+    assert rc == 0, output
     linker = root / "link"
     make_workspace(linker, role="link")
     merger = root / "merge"

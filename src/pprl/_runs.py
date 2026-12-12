@@ -117,11 +117,15 @@ def in_workspace(
     command_line: str,
     body: Callable[[Marker, dict | None], int],
     command: str | None,
+    *,
+    needs_bundle: bool = True,
 ) -> int:
     """Run ``body(marker, bundle)`` in the workspace and return its exit code.
 
     The workspace is the current folder. ``command`` names the command, for
     the log's data line (see _facts), or is None if it is not one of pprl's.
+    Without ``needs_bundle``, the bundle is not read, and ``body`` gets None
+    for it: a workspace is made before its bundle arrives.
 
     Every run in a workspace starts the same way: find the marker, open the
     log, check the marker and the bundle, and then run the body. A problem
@@ -143,23 +147,29 @@ def in_workspace(
             # This is the documented hook, though typeshed declares it a
             # plain function.
             warnings.showwarning = show_warning  # ty: ignore[invalid-assignment]
-            run.exit_code = guarded(lambda: _verified(marker, folder, body))
+            run.exit_code = guarded(
+                lambda: _verified(marker, folder, body, needs_bundle=needs_bundle)
+            )
     except LogFailedError as e:  # shown on screen, but not logged
         return fail(str(e))
     return run.exit_code
 
 
 def _verified(
-    marker: Marker, folder: Path, body: Callable[[Marker, dict | None], int]
+    marker: Marker,
+    folder: Path,
+    body: Callable[[Marker, dict | None], int],
+    *,
+    needs_bundle: bool,
 ) -> int:
     """Check the marker and the bundle, then run ``body(marker, bundle)``.
 
     ``bundle`` is the workspace's bundle, or None in the coordinator's
-    workspace, which has none.
+    workspace, which has none, or without ``needs_bundle``.
     """
     try:
         verify_workspace(marker)
-        bundle = workspace_bundle(marker, folder)
+        bundle = workspace_bundle(marker, folder) if needs_bundle else None
     except WorkspaceError as e:
         return fail(str(e))
     return body(marker, bundle)

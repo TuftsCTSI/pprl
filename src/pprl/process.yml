@@ -16,14 +16,14 @@ before: "Before the first step, each pair's channel is set up and tested."
 
 steps:
   - {name: coordinator_init, kind: command, roles: [coordinator], text: pprl init}
-  - {name: bundles, kind: command, roles: [coordinator], text: pprl bundles}
+  - {name: invitations, kind: command, roles: [coordinator], text: pprl invitations}
   - {name: guides, kind: command, roles: [coordinator], text: pprl guides}
-  - name: send_bundles
+  - name: send_invitations
     kind: transfer
     from: [coordinator]
     to: [site, link, merge, recipient]
     method: email
-    text: Bundle and guide
+    text: Invitation and guide
   - {name: init, kind: command, roles: [site, link, merge, recipient], text: pprl init}
   - name: public_key
     kind: transfer
@@ -31,19 +31,13 @@ steps:
     to: [coordinator]
     method: email
     text: Public key
-  - {name: secrets, kind: command, roles: [coordinator], text: pprl secrets}
-  - name: secret_file
+  - {name: bundles, kind: command, roles: [coordinator], text: pprl bundles}
+  - name: send_bundles
     kind: transfer
     from: [coordinator]
-    to: [site]
+    to: [site, link, merge, recipient]
     method: email
-    text: Secret file
-  - name: key_file
-    kind: transfer
-    from: [coordinator]
-    to: [merge, recipient]
-    method: email
-    text: Key file
+    text: Bundle
   - {name: export_tables, kind: action, roles: [site], text: Export tables}
   - {name: select, kind: command, roles: [site], text: pprl select}
   - {name: export_patients, kind: action, roles: [site], text: Export identifiers}

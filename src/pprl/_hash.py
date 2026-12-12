@@ -165,7 +165,7 @@ def _collected(results: Iterable) -> list:
 
 
 def hash_with_key(
-    secret_file: str,
+    bundle: str,
     private_key: str,
     *,
     provenance: dict,
@@ -182,14 +182,14 @@ def hash_with_key(
 ) -> int:
     """Run ``pprl hash``: unlock the secret, then call ``hash_records`` with it.
 
-    The secret is in ``secret_file`` and is unlocked with ``private_key``.
-    Both files are in data_folder. The hash file is locked to the link
-    agent's public key, which the secret file holds beside the secret. The
-    other arguments are passed on to ``hash_records``.
+    The secret is in the site's ``bundle`` and is unlocked with
+    ``private_key``. Both files are in data_folder. The hash file is locked
+    to the link agent's public key, which the bundle holds beside the
+    secret. The other arguments are passed on to ``hash_records``.
     """
     ctx = ValidationContext()
     secret, locked = unlocked_secret(
-        ctx, secret_file, private_key, data_folder, provenance, agent=Role.LINK
+        ctx, bundle, private_key, data_folder, provenance, agent=Role.LINK
     )
     return hash_records(
         patients,
@@ -259,7 +259,7 @@ def hash_records(
         The setting that salts each record's keys separately, if any (see
         ``record_salt_values``).
     link_key : PprlFile
-        The site's secret file, unlocked, which holds the link agent's
+        The site's bundle, whose secret is unlocked, which holds the link agent's
         public key, if the hash file is to be locked to it.
     ctx : ValidationContext
         Holds the problems already found, if any.

@@ -84,6 +84,7 @@ from tests.helpers import (
     provenance,
     run_in,
     run_scenario,
+    save_public_keys,
     shows,
     strip_ansi,
     synthesize_patients,
@@ -742,7 +743,6 @@ class TestReliability:
             "site_a.bundle.pprl",
             "site_a.log",
             "site_a.private_key.pprl",
-            "site_a.secret.pprl",
             "site_a.selected.pprl",
         ], "Neither output, nor any part of one, is left"
         rc, output = run_in(tmp_path, ["clean"])
@@ -785,16 +785,15 @@ class TestReliability:
             "site_a.bundle.pprl",
             "site_a.log",
             "site_a.private_key.pprl",
-            "site_a.secret.pprl",
             "site_a.selected.pprl",
             "site_a.set_aside.csv",
         ], "Neither of clean's outputs, nor any part of one, is left"
 
-    @pytest.mark.parametrize("command", ["bundles", "guides"])
+    @pytest.mark.parametrize("command", ["invitations", "bundles", "guides"])
     def test_files_that_appear(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, command: str
     ) -> None:
-        """Bundles and guides write every one of their files, or none.
+        """Invitations, bundles and guides write every one of their files, or none.
 
         Here, something else writes one of the command's files after the
         command has checked for it. The command leaves that file as it is,
@@ -803,9 +802,9 @@ class TestReliability:
         """
         make_workspace(tmp_path, role="coordinator")
         write_yaml(tmp_path / "project.yml", PROJECT_SETTINGS)
+        if command == "bundles":
+            save_public_keys(tmp_path)
         if command == "guides":
-            rc, output = run_in(tmp_path, ["bundles"])
-            assert rc == 0, output
             deployment = read_config(EXAMPLES / DEPLOYMENT_FILE)
             write_yaml(tmp_path / DEPLOYMENT_FILE, deployment)
         before = files_in(tmp_path)
@@ -823,7 +822,7 @@ class TestReliability:
             path.unlink()
         before = files_in(tmp_path)
         stray = written[-1]
-        module = "pprl._project" if command == "bundles" else "pprl._guides"
+        module = "pprl._guides" if command == "guides" else "pprl._project"
         advanced = _ui.advance
 
         def written_meanwhile(count: float = 1) -> None:

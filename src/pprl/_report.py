@@ -20,8 +20,10 @@ needs it says so. Where a declared relation makes a count equal to one
 that another role logged (link logs each site's records; merge logs the
 patients that each site packed rows for), the report shows that count,
 marked ‡. A receipt is not used, and the report lists it, if it is from
-another project or bundle set, from another release, or from a workspace
-whose key is not the public key that the coordinator saved for its owner.
+another project, from another release, from a workspace whose bundle is
+not of the set that the coordinator's last ``pprl bundles`` wrote, or from
+a workspace whose key is not the public key that the coordinator saved for
+its owner.
 
 The report holds no identifier, hash or supplied text: its names come from
 pprl, project.yml and the data lines, which hold none.
@@ -156,7 +158,7 @@ def _receipts(
 
     A receipt is used if every data line in it is from this release and
     names its owner, and the workspace it records belongs to the project
-    ``project`` and to the bundle set of the ``saved`` keys, and has the
+    ``project``, has a bundle of the ``saved`` bundle set, and has the
     owner's saved key, as far as each is known.
     """
     texts: dict[str, list[str]] = {}
@@ -795,7 +797,7 @@ def _timeline(data: _Data) -> str:
     roles = {_COORDINATOR: data.coordinator, **data.received.used}
     steps = [
         ("guides", [_COORDINATOR]),
-        ("secrets", [_COORDINATOR]),
+        ("bundles", [_COORDINATOR]),
         ("hash", data.sites),
         ("link", ["link"]),
         ("pack", data.sites),
@@ -977,35 +979,35 @@ def _summary(data: _Data, masked: Masked) -> dict[str, str]:
 
 @dataclass
 class _Saved:
-    """What the public keys saved in the coordinator's workspace tell.
+    """What the coordinator's workspace tells of the project's workspaces.
 
-    ``bundle_set`` is their bundle set, or None if no key can be read or
-    the keys are of several sets. ``fingerprints`` gives each readable
-    key's fingerprint (see _locking.fingerprint), by its owner.
+    ``bundle_set`` is the set of bundles that the coordinator's last
+    successful ``pprl bundles`` wrote, or None if its log tells none.
+    ``fingerprints`` gives each readable public key's fingerprint (see
+    _locking.fingerprint), by its owner.
     """
 
     bundle_set: str | None
     fingerprints: dict[str, str]
 
 
-def _saved_keys(folder: Path, owners: Iterable[str]) -> _Saved:
-    """Read the public keys of ``owners`` saved in ``folder`` (see _Saved).
+def _saved_keys(folder: Path, owners: Iterable[str], coordinator: _Role) -> _Saved:
+    """Read what ``folder``, the coordinator's workspace, tells (see _Saved).
 
-    pprl secrets locks the secret to keys of one set, which is the set of
-    every workspace in the project.
+    It reads the public keys of ``owners`` saved there, and the bundle set
+    from ``coordinator``, what the coordinator's log holds.
     """
     from ._locking import fingerprint  # noqa: PLC0415 (loads cryptography)
 
-    sets, fingerprints = set(), {}
+    fingerprints = {}
     for owner in owners:
         path = folder / FILES["public_key"].named(owner)
         try:
-            key_file = read(path, "public_key")
-            fingerprints[owner] = fingerprint(key_file)
+            fingerprints[owner] = fingerprint(read(path, "public_key"))
         except OSError, PprlFileError:
             continue
-        sets.add(key_file.header["bundle_set"])
-    return _Saved(sets.pop() if len(sets) == 1 else None, fingerprints)
+    bundle_set = coordinator.ran.get("bundles", {}).get("bundle_set")
+    return _Saved(bundle_set if isinstance(bundle_set, str) else None, fingerprints)
 
 
 def build(
@@ -1028,7 +1030,8 @@ def build(
         else []
     )
     owners = [*sites, *_OTHERS]
-    received = _receipts(folder, owners, _saved_keys(folder, owners), marker.project)
+    saved = _saved_keys(folder, owners, coordinator)
+    received = _receipts(folder, owners, saved, marker.project)
     data = _Data(project, sites, _known(received.used), received, coordinator)
 
     counts = _facts.counts(data.known)

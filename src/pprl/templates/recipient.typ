@@ -6,11 +6,11 @@ $part_install
 
 == #step[$step_workspace.] Create your workspace$pprl_workspace
 
-$contact_name sends you your bundle, $bundle, and this guide by encrypted email.
+$contact_name sends you your invitation, $invitation, and this guide by encrypted email.
 
 $part_workspace
 
-Put the bundle in the folder, open a terminal there, and run:
+Put the invitation in the folder, open a terminal there, and run:
 
 #cmd($init)
 
@@ -18,10 +18,10 @@ Check that it shows your role. Open a terminal in your workspace for every step 
 
 #note[If you ever receive a file meant for another role, such as a site's bundle, hashes or tables, do not open it: delete it, and tell $contact_name.]
 
-== #step[$step_keys.] Exchange keys$pprl_keys
+== #step[$step_bundle.] Exchange your public key for your bundle$pprl_bundle
 
 + Send $key_out, your public key, to $contact by encrypted email.
-+ $contact_name sends back your key file, which holds the merge agent's public key, by encrypted email. Save it in your workspace, without opening it.
++ Once every role's key is in, $contact_name sends you your bundle, $bundle, by encrypted email: it holds the merge agent's public signing key. Save it in your workspace under that name, without opening it.
 
 Never send or copy your private key, $private_key: it unlocks the merged dataset.
 
@@ -45,7 +45,7 @@ Move the $merged_folder folder from your workspace to the storage approved for t
 *Do not run #ic($destroy) until $contact_name tells you that the project's transfers are complete.* Check first that the merged dataset is in its approved storage: #ic($destroy) deletes every copy in your workspace. Then delete every copy outside your workspace and its approved storage of a file you sent or received, emptying deleted items:
 
 - the merged dataset file;
-- your key file and your bundle;
+- your invitation and your bundle;
 - any in your downloads folder or in messages.
 
 Then, in your workspace, run:

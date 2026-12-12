@@ -8,7 +8,7 @@ of pprl link. Each site's tables file is locked to the merge agent's
 public key, and merge unlocks it with the merge agent's private key, a
 chunk at a time, into a working folder that it removes again. merge writes
 the merged tables into one merged dataset file for the recipient, locked
-to the recipient's public key, which is in the merge agent's key file, and
+to the recipient's public key, which is in the merge agent's bundle, and
 signed with the merge agent's signing key.
 When several sites' records belong to the same person, strategies resolve
 the conflicts. A column's ``rank_by`` lists strategies in order, each
@@ -80,7 +80,7 @@ def merge(
     sites: list[str] | None = None,
     id_column: str | None = None,
     tables: dict | None = None,
-    keys: str | None = None,
+    bundle: str | None = None,
     output: str | None = None,
     *,
     private_key: str | None = None,
@@ -105,8 +105,8 @@ def merge(
         tables.
     tables : dict
         Per-table merge configuration (primary keys, strategies, tethers).
-    keys : str
-        Filename of the merge agent's key file (in data_folder), which holds
+    bundle : str
+        Filename of the merge agent's bundle (in data_folder), which holds
         the recipient's public key.
     output : str
         Filename of the recipient's merged dataset file (in output_folder),
@@ -132,10 +132,10 @@ def merge(
     _check_same_linkage(ctx, site_files)
     key_file = checked_key_file(
         ctx,
-        Label.KEY_FILE,
-        keys,
+        Label.OWN_BUNDLE,
+        bundle,
         data_folder,
-        "keys",
+        "bundle",
         check=_locking.check_public_key,
         provenance=provenance,
     )

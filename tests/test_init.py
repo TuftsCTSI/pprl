@@ -1,9 +1,9 @@
 """Test creating a workspace with pprl init.
 
-pprl init runs in a new folder that holds the bundle. It checks the bundle,
-makes the folder the workspace, and reports each file it created. It asks
-no questions. Running pprl init in an existing workspace lists the same
-files.
+pprl init runs in a new folder that holds the invitation. It checks the
+invitation, makes the folder the workspace, makes the key pair, and reports
+each file it created. It asks no questions. Running pprl init in an
+existing workspace lists the same files.
 """
 
 import re
@@ -19,9 +19,11 @@ from pprl._io import write_text
 from pprl._shared import HASH_COLUMNS, Member
 from tests.helpers import (
     PROJECT_SETTINGS,
+    TEST_SET,
     coordinator_workspace,
     files_in,
     has_log,
+    invitations_workspace,
     log_sections,
     rewrite_header,
     run_in,
@@ -36,22 +38,16 @@ if TYPE_CHECKING:
 pytestmark = pytest.mark.reliability
 
 
-def _bundles(folder: Path) -> Path:
-    """Write every bundle of a new project with pprl bundles.
-
-    The bundles are written in the coordinator's workspace ``folder``.
-    """
-    coordinator_workspace(folder)
-    return folder
+INVITATION = "site_a.invitation.pprl"
 
 
 @pytest.fixture
 def downloads(tmp_path: Path) -> Path:
-    """Make a new folder for the workspace, holding site_a's bundle."""
-    coordinator = _bundles(tmp_path / "coordinator")
+    """Make a new folder for the workspace, holding site_a's invitation."""
+    coordinator = invitations_workspace(tmp_path / "coordinator")
     folder = tmp_path / "study"
     folder.mkdir()
-    shutil.copy(coordinator / "outbox" / "site_a" / "site_a.bundle.pprl", folder)
+    shutil.copy(coordinator / "outbox" / "site_a" / INVITATION, folder)
     return folder
 
 
@@ -66,26 +62,25 @@ class TestCreating:
     def test_creates(self, downloads: Path) -> None:
         """Init makes the folder a workspace, and reports what it created.
 
-        It keeps the bundle, makes a site's keys, and asks nothing. The log's
-        first section holds everything that was shown.
+        It keeps the invitation, makes a site's keys, and asks nothing. The
+        log's first section holds everything that was shown.
         """
         rc, output = _init(downloads)
         assert rc == 0, output
         assert sorted(p.name for p in downloads.iterdir()) == [
             "outbox",
             "pprl-workspace.yml",
-            "site_a.bundle.pprl",
+            INVITATION,
             "site_a.log",
             "site_a.private_key.pprl",
         ]
-        bundle = _bundle.read(downloads / "site_a.bundle.pprl")
+        invitation = _bundle.read_invitation(downloads / INVITATION)
         marker = _workspace.read(downloads)
         assert (marker.role, marker.site) == ("site", "site_a")
-        assert marker.project == bundle["project"]["id"]
-        assert marker.bundle_set == bundle["bundle_set"]
+        assert marker.project == invitation["project"]["id"]
         assert shows(msg.INIT_CREATED, output), output
         for name, status in (
-            ("site_a.bundle.pprl", "kept"),
+            (INVITATION, "kept"),
             ("pprl-workspace.yml", "created"),
             ("site_a.log", "created"),
         ):
@@ -97,53 +92,54 @@ class TestCreating:
         assert footer == "----- exit code 0 -----"
 
     def test_other_pprl_files(self, downloads: Path) -> None:
-        """Init finds the bundle among other pprl files, and leaves them be.
+        """Init finds the invitation among other pprl files, and leaves them be.
 
         The link agent, for example, may receive hash files before it
         makes its workspace.
         """
-        bundle = _pprl_file.read_header(downloads / "site_a.bundle.pprl")
+        invitation = _pprl_file.read_header(downloads / INVITATION)
         other = downloads / "site_b.hashes.pprl"
         _pprl_file.write(
             other,
             "hashes",
             {Member.HASHES: pd.DataFrame(columns=list(HASH_COLUMNS))},
             provenance={
-                "project": bundle["project"],
-                "bundle_set": bundle["bundle_set"],
-            }
-            | {"site": "site_b"},
+                "project": invitation["project"],
+                "bundle_set": TEST_SET,
+                "site": "site_b",
+            },
         )
         before = other.read_bytes()
         rc, output = _init(downloads)
         assert rc == 0, output
-        assert _file_line("site_a.bundle.pprl", "kept").search(output), output
+        assert _file_line(INVITATION, "kept").search(output), output
         assert other.read_bytes() == before, "The other pprl file stays as it was"
 
     def test_renamed(self, downloads: Path) -> None:
-        """A bundle saved under another name is renamed to its proper name.
+        """An invitation saved under another name is renamed to its proper name.
 
         A browser does this, for example, with a second download.
         """
-        (downloads / "site_a.bundle.pprl").rename(downloads / "site_a.bundle (1).pprl")
+        (downloads / INVITATION).rename(downloads / "site_a.invitation (1).pprl")
         rc, output = _init(downloads)
         assert rc == 0, output
-        assert (downloads / "site_a.bundle.pprl").is_file(), output
-        assert _file_line(
-            "site_a.bundle.pprl", "renamed from site_a.bundle (1).pprl"
-        ).search(output)
+        assert (downloads / INVITATION).is_file(), output
+        assert _file_line(INVITATION, "renamed from site_a.invitation (1).pprl").search(
+            output
+        )
 
     def test_all_or_nothing(
         self, downloads: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """When the last step fails, init leaves the folder as it was.
 
-        The keys it wrote are removed, and the bundle gets back the name it
-        was saved under. Then pprl init runs again and makes the workspace.
+        The keys it wrote are removed, and the invitation gets back the name
+        it was saved under. Then pprl init runs again and makes the workspace.
         """
-        (downloads / "site_a.bundle.pprl").rename(downloads / "site_a.bundle (1).pprl")
+        saved = downloads / "site_a.invitation (1).pprl"
+        (downloads / INVITATION).rename(saved)
         before = files_in(downloads)
-        contents = (downloads / "site_a.bundle (1).pprl").read_bytes()
+        contents = saved.read_bytes()
 
         def unwritable(*_: object) -> None:
             raise OSError
@@ -153,23 +149,22 @@ class TestCreating:
             rc, output = _init(downloads)
         assert rc == 1, output
         assert files_in(downloads) == before, output
-        assert (downloads / "site_a.bundle (1).pprl").read_bytes() == contents
+        assert saved.read_bytes() == contents
         rc, output = _init(downloads)
         assert rc == 0, output
         assert _workspace.is_workspace(downloads), output
 
     def test_log_withholds_user_text(self, tmp_path: Path) -> None:
-        """A bundle name that the user chose is shown, but withheld from the log.
+        """An invitation's name that the user chose is shown, but withheld from the log.
 
         The name belongs to the user.
         """
         canary = "Canary_Q7"
-        coordinator = _bundles(tmp_path / "coordinator")
+        coordinator = invitations_workspace(tmp_path / "coordinator")
         folder = tmp_path / "study"
         folder.mkdir()
         shutil.copy(
-            coordinator / "outbox" / "site_a" / "site_a.bundle.pprl",
-            folder / f"{canary}.pprl",
+            coordinator / "outbox" / "site_a" / INVITATION, folder / f"{canary}.pprl"
         )
         rc, output = _init(folder)
         assert rc == 0, output
@@ -180,18 +175,19 @@ class TestCreating:
     @pytest.mark.parametrize(
         ("role", "file"),
         [
-            ("site", "site_b.bundle.pprl"),
-            ("link", "link.bundle.pprl"),
-            ("merge", "merge.bundle.pprl"),
-            ("recipient", "recipient.bundle.pprl"),
+            ("site", "site_b.invitation.pprl"),
+            ("link", "link.invitation.pprl"),
+            ("merge", "merge.invitation.pprl"),
+            ("recipient", "recipient.invitation.pprl"),
         ],
     )
     def test_each_role(self, tmp_path: Path, role: str, file: str) -> None:
         """Init makes each role's workspace, and says whose it is.
 
-        Running pprl on its own there then lists every command.
+        Running pprl on its own there then lists every command, though the
+        bundle has not arrived yet.
         """
-        coordinator = _bundles(tmp_path / "coordinator")
+        coordinator = invitations_workspace(tmp_path / "coordinator")
         folder = tmp_path / "w"
         folder.mkdir()
         shutil.copy(coordinator / "outbox" / file.partition(".")[0] / file, folder)
@@ -223,53 +219,64 @@ def _file_line(name: str, status: str) -> re.Pattern[str]:
 class TestRefusing:
     """When pprl init refuses to make a workspace."""
 
-    def _nothing_created(
-        self, folder: Path, bundle: str | None = "site_a.bundle.pprl"
-    ) -> None:
+    def _nothing_created(self, folder: Path, kept: str | None = INVITATION) -> None:
         assert not (folder / "pprl-workspace.yml").exists(), "Nothing is created"
         assert not has_log(folder), "Nothing is logged"
-        if bundle:
-            assert (folder / bundle).exists(), "The bundle stays as it was"
+        assert not (folder / "outbox").exists(), "No key is written"
+        if kept:
+            assert (folder / kept).exists(), "The invitation stays as it was"
 
-    def test_no_bundle(self, downloads: Path) -> None:
-        """Init stops if there is no bundle in the folder."""
-        (downloads / "site_a.bundle.pprl").unlink()
+    def test_no_invitation(self, downloads: Path) -> None:
+        """Init stops if there is no invitation in the folder."""
+        (downloads / INVITATION).unlink()
         rc, output = _init(downloads)
         assert rc == 1, output
-        assert shows(msg.INIT_NO_BUNDLE, output), output
-        self._nothing_created(downloads, bundle=None)
+        assert shows(msg.INIT_NO_INVITATION, output), output
+        self._nothing_created(downloads, kept=None)
+
+    def test_bundle_first(self, tmp_path: Path) -> None:
+        """Init made from a bundle alone stops, and asks for the invitation."""
+        coordinator_workspace(tmp_path / "coordinator")
+        folder = tmp_path / "study"
+        folder.mkdir()
+        bundle = "site_a.bundle.pprl"
+        shutil.copy(tmp_path / "coordinator" / "outbox" / "site_a" / bundle, folder)
+        rc, output = _init(folder)
+        assert rc == 1, output
+        assert shows(msg.INIT_BUNDLE_FIRST, output), output
+        assert not style_problems(output, rejected=True), output
+        self._nothing_created(folder, kept=bundle)
 
     def test_several(self, tmp_path: Path, downloads: Path) -> None:
-        """Init stops if there is more than one bundle in the folder."""
-        shutil.copy(
-            tmp_path / "coordinator" / "outbox" / "site_b" / "site_b.bundle.pprl",
-            downloads,
-        )
+        """Init stops if there is more than one invitation in the folder."""
+        other = "site_b.invitation.pprl"
+        shutil.copy(tmp_path / "coordinator" / "outbox" / "site_b" / other, downloads)
         rc, output = _init(downloads)
         assert rc == 1, output
-        assert shows(msg.INIT_SEVERAL_BUNDLES, output), output
-        assert "site_a.bundle.pprl" in output, output
-        assert "site_b.bundle.pprl" in output, output
+        assert shows(msg.INIT_SEVERAL_INVITATIONS, output), output
+        assert INVITATION in output, output
+        assert other in output, output
         self._nothing_created(downloads)
 
-    def test_bundle_problems(self, downloads: Path) -> None:
-        """A bad bundle stops init before anything is created.
+    def test_invitation_problems(self, downloads: Path) -> None:
+        """A bad invitation stops init before anything is created.
 
-        A bad bundle is one that is not a bundle, is damaged, or is for
-        another release.
+        A bad invitation is one that is not an invitation, is damaged, or is
+        for another release.
         """
-        path = downloads / "site_a.bundle.pprl"
+        path = downloads / INVITATION
         valid = path.read_bytes()
         rewrite_header(path, release="0.0.1")
         other_release = path.read_bytes()
         for data, says in (
-            (b"role: [\n", msg.BUNDLE_REASONS["not a bundle"]()),
-            (valid[:-20], msg.BUNDLE_REASONS["not a bundle"]()),
+            (b"role: [\n", msg.BUNDLE_REASONS["not an invitation"]()),
+            (valid[:-20], msg.BUNDLE_REASONS["not an invitation"]()),
             (other_release, "it is for pprl 0.0.1"),
         ):
             path.write_bytes(data)
             rc, output = _init(downloads)
             assert rc == 1, output
+            assert shows(msg.INIT_INVITATION_UNUSABLE, output), output
             assert shows(says, output), output
             assert not style_problems(output, rejected=True), output
             self._nothing_created(downloads)
@@ -292,7 +299,7 @@ class TestAfterwards:
         rc, output = _init(downloads)
         assert rc == 0, output
         assert shows(msg.INIT_HERE, output), output
-        for name in ("site_a.bundle.pprl", "pprl-workspace.yml", "site_a.log"):
+        for name in (INVITATION, "pprl-workspace.yml", "site_a.log"):
             assert _file_line(name, "already here").search(output), output
 
     def test_moved(self, downloads: Path) -> None:
@@ -301,27 +308,14 @@ class TestAfterwards:
         assert rc == 0, output
         moved = downloads.parent / "moved"
         shutil.copytree(downloads, moved)
-        rc, output = run_in(moved, ["inspect", "site_a.bundle.pprl"])
+        rc, output = run_in(moved, ["inspect", INVITATION])
         assert rc == 0, output
 
-    def test_replaced_bundle(self, tmp_path: Path, downloads: Path) -> None:
-        """A workspace whose bundle was replaced by another is refused.
-
-        The replacement is for the same project, role and site, but from a
-        later run of pprl bundles.
-        """
+    def test_before_the_bundle(self, downloads: Path) -> None:
+        """Until its bundle arrives, a workspace's role commands stop and say so."""
         rc, output = _init(downloads)
         assert rc == 0, output
-        coordinator = tmp_path / "coordinator"
-        for path in (coordinator / "outbox").glob("*/*.pprl"):
-            path.unlink()
-        rc, output = run_in(coordinator, ["bundles"])
-        assert rc == 0, output
-        shutil.copy(
-            coordinator / "outbox" / "site_a" / "site_a.bundle.pprl",
-            downloads / "site_a.bundle.pprl",
-        )
-        rc, output = run_in(downloads, ["hash"])
+        rc, output = run_in(downloads, ["select"])
         assert rc == 1, output
-        assert shows(msg.BUNDLE_UNUSABLE, output)
-        assert msg.BUNDLE_REASONS["replaced"]() in output
+        assert shows(msg.BUNDLE_MISSING, output), output
+        assert "site_a.bundle.pprl" in output, output

@@ -550,15 +550,16 @@ class TestProjects:
             *(
                 (name, "coordinator", who)
                 for who in (*SITES, *OTHER_ROLES)
-                for name in (_bundle_of(who), f"{who}.guide.pdf")
+                for name in (
+                    _bundle_of(who),
+                    f"{who}.invitation.pprl",
+                    f"{who}.guide.pdf",
+                )
             ),
             *(
                 (f"{who}.public_key.pprl", who, "coordinator")
                 for who in (*SITES, *OTHER_ROLES)
             ),
-            *((f"{site}.secret.pprl", "coordinator", site) for site in SITES),
-            ("merge.keys.pprl", "coordinator", "merge"),
-            ("recipient.keys.pprl", "coordinator", "recipient"),
             *((f"{site}.hashes.pprl", site, "link") for site in SITES),
             *((f"{site}.linkage.pprl", "link", site) for site in SITES),
             *((f"{site}.tables.pprl", site, "merge") for site in SITES),

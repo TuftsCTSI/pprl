@@ -18,6 +18,11 @@ where it came from, with the same keys for every kind of file:
      "inputs": [{"kind": "clean", "id": "<its id>", "site": "site_a",
                  "inputs": [...]}]}
 
+An invitation and the two halves of a key pair belong to a project and its
+owner, but to no bundle set: their ``bundle_set`` is null. A key pair is
+made before the bundles, and stays the owner's when a later set replaces
+them.
+
 A file holds no checksum, and nothing computed from the secret except the
 hashes themselves. zlib's own check, together with the row and column
 counts the header gives for each member, catches a damaged file. The
@@ -76,11 +81,10 @@ FIRST_LINE = (
 )
 # What each kind of file is called, in file names and in messages.
 KINDS = (
+    "invitation",
     "bundle",
     "private_key",
     "public_key",
-    "secret",
-    "keys",
     "selected",
     "clean",
     "hashes",
@@ -90,11 +94,10 @@ KINDS = (
 )
 _LENGTH = struct.Struct(">Q")
 _REQUIRED_MEMBERS = {
+    "invitation": {Member.SETTINGS: ()},
     "bundle": {Member.SETTINGS: ()},
     "private_key": {Member.KEY: ()},
     "public_key": {Member.KEY: ()},
-    "secret": {Member.KEY: ()},
-    "keys": {Member.KEY: ()},
     "selected": {Member.COHORT: ()},
     "clean": {Member.PATIENTS: ()},
     "hashes": {Member.HASHES: HASH_COLUMNS},
@@ -104,14 +107,15 @@ _REQUIRED_MEMBERS = {
 }
 # The members written as JSON.
 _JSON_MEMBERS = {
-    "bundle": {Member.SETTINGS},
+    "invitation": {Member.SETTINGS},
+    "bundle": {Member.SETTINGS, Member.KEY},
     "private_key": {Member.KEY},
     "public_key": {Member.KEY},
-    "secret": {Member.KEY},
-    "keys": {Member.KEY},
     "tables": {Member.KEY},
     "merged": {Member.KEY},
 }
+# The kinds that belong to no bundle set: their header's bundle_set is null.
+UNSET_KINDS = frozenset({"invitation", "private_key", "public_key"})
 # The kinds whose members other than the JSON ones are locked. All other
 # kinds' members are CSV.
 _LOCKED_KINDS = {"tables", "merged"}
@@ -477,7 +481,8 @@ def read(
     member's rows and columns as the header says. Check that it is from this
     release, unless ``check_release`` is false. For each of ``kind``,
     ``project``, ``bundle_set`` (the bundle set) and ``site`` that is given,
-    check that the file matches it.
+    check that the file matches it. A file of a kind in UNSET_KINDS belongs
+    to no bundle set, so ``bundle_set`` is not checked for it.
 
     ``lazy`` reads only the JSON members, for a file too large to hold in
     memory. It still checks that the file is complete. Each CSV member's
@@ -508,7 +513,11 @@ def read(
         )
     if project is not None and header["project"] != project:
         raise PprlFileError(msg.FILE_OTHER_PROJECT(name=name))
-    if bundle_set is not None and header["bundle_set"] != bundle_set:
+    if (
+        bundle_set is not None
+        and header["kind"] not in UNSET_KINDS
+        and header["bundle_set"] != bundle_set
+    ):
         raise PprlFileError(msg.FILE_OTHER_SET(name=name))
     if site is not None and header["site"] != site:
         raise PprlFileError(
@@ -647,7 +656,8 @@ def _well_formed(header: dict) -> bool:
         isinstance(header, dict)
         and set(header) == _HEADER_KEYS
         and header["kind"] in KINDS
-        and all(_is_id(header[key]) for key in ("id", "bundle_set", "project"))
+        and all(_is_id(header[key]) for key in ("id", "project"))
+        and _is_set(header["kind"], header["bundle_set"])
         and _is_site(header["site"])
         and isinstance(header["release"], str)
         and _RELEASE.fullmatch(header["release"]) is not None
@@ -672,6 +682,14 @@ def _is_id(value: object) -> bool:
         return str(uuid.UUID(value)) == value
     except ValueError:
         return False
+
+
+def _is_set(kind: str, value: object) -> bool:
+    """Tell whether ``value`` is valid as the bundle set of a file of ``kind``.
+
+    It is null for a kind in UNSET_KINDS, and an id for every other kind.
+    """
+    return value is None if kind in UNSET_KINDS else _is_id(value)
 
 
 def _is_site(value: object) -> bool:

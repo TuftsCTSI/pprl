@@ -6,21 +6,22 @@ $part_install
 
 == #step[$step_workspace.] Create your workspace$pprl_workspace
 
-$contact_name sends you your bundle, $bundle, and this guide by encrypted email. Create your workspace at any time before linking.
+$contact_name sends you your invitation, $invitation, and this guide by encrypted email.
 
 $part_workspace
 
-Put the bundle in the folder, with any hash files you have, open a terminal there, and run:
+Put the invitation in the folder, open a terminal there, and run:
 
 #cmd($init)
 
 Check that it shows your role. You use this one workspace for linking: open a terminal in it for every step below.
 
-#note[If you ever receive a file meant for another role, such as a site's bundle, secret file or tables, or the merged dataset, do not open it: delete it, and tell $contact_name.]
+#note[If you ever receive a file meant for another role, such as a site's bundle or tables, or the merged dataset, do not open it: delete it, and tell $contact_name.]
 
-== #step[$step_keys.] Send your public key$pprl_keys
+== #step[$step_bundle.] Exchange your public key for your bundle$pprl_bundle
 
-Send $key_out, your public key, to $contact by encrypted email.
++ Send $key_out, your public key, to $contact by encrypted email.
++ Once every role's key is in, $contact_name sends you your bundle, $bundle, by encrypted email: your settings for linking. Save it in your workspace under that name, without opening it.
 
 == #step[$step_link.] Link the sites' hashes$pprl_link
 
@@ -53,6 +54,7 @@ Delete every copy of the hash files outside your workspace, emptying deleted ite
 
 - the hashes;
 - the linkage files;
+- your invitation and your bundle;
 - any in your downloads folder or in messages.
 
 Then, in your workspace, run:

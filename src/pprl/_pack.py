@@ -9,9 +9,9 @@ the group id, under a key made from the project's secret (see
 ``_locking.person_key``). Linked patients at different sites share a group
 id, so their rows get the same person key, which only a holder of the
 secret can make. The tables file is locked to the merge agent's public key,
-which the site's secret file holds beside the secret.
+which the site's bundle holds beside the secret.
 
-- If a selected file, cleaned patient file, linkage file, secret file or
+- If a selected file, cleaned patient file, linkage file, bundle or
   private key file is missing, damaged, or from another run, pack stops and
   writes nothing. (Clean must have read the same selected file that pack
   reads.)
@@ -118,7 +118,7 @@ def pack(
     *,
     linkage: str | None = None,
     hashes: str | None = None,
-    secret_file: str | None = None,
+    bundle: str | None = None,
     private_key: str | None = None,
     output: str | None = None,
     provenance: dict,
@@ -144,10 +144,10 @@ def pack(
     hashes : str
         Filename of the hash file that the site sent, as pprl hash left it
         in the outbox. The linkage file must have been linked from it.
-    secret_file : str
-        Filename of the site's secret file. The secret makes the person keys,
-        and the tables file is locked to the merge agent's public key, which
-        the secret file holds beside the secret.
+    bundle : str
+        Filename of the site's bundle. Its secret makes the person keys, and
+        the tables file is locked to the merge agent's public key, which the
+        bundle holds beside the secret.
     private_key : str
         Filename of the site's private key file. It unlocks the secret.
     output : str
@@ -189,7 +189,7 @@ def pack(
         ctx, (linkage, hashes, cleaned), clean_file, data_folder, provenance
     )
     secret, locked = unlocked_secret(
-        ctx, secret_file, private_key, data_folder, provenance, agent=Role.MERGE
+        ctx, bundle, private_key, data_folder, provenance, agent=Role.MERGE
     )
     if (
         selected_file

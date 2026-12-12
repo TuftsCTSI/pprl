@@ -1,23 +1,23 @@
 """Create a workspace with ``pprl init``.
 
-The user creates a new, empty folder and puts the bundle they received in
-it. Then they open a terminal there and run ``pprl init``. The command takes
-no arguments: the workspace is always the current folder. ``pprl init``
-does the following:
+The user creates a new, empty folder and puts the invitation they received
+in it. Then they open a terminal there and run ``pprl init``. The command
+takes no arguments: the workspace is always the current folder. ``pprl
+init`` does the following:
 
-1. Find the bundle: the one pprl file in the folder whose header says it is
-   a bundle. Other pprl files, such as hash files that arrived before the
-   workspace was made, stay where they are. A pprl file whose header can't
-   be read might be a damaged bundle, so it counts as one. If there are
-   several bundles, or none and no project.yml, stop. Never look at the
-   folder's files that aren't pprl files.
-2. Check the bundle: it must be readable, complete, and meant for this
+1. Find the invitation: the one pprl file in the folder whose header says
+   it is an invitation. Other pprl files stay where they are. A pprl file
+   whose header can't be read might be a damaged invitation, so it counts
+   as one. If there are several invitations, or none and no project.yml,
+   stop. Never look at the folder's files that aren't pprl files.
+2. Check the invitation: it must be readable, complete, and meant for this
    release. If not, create nothing.
-3. Make the role's key pair. The merge agent's also holds a signing key.
-   The private key stays in the workspace. The public key goes to
+3. Make the role's key pair, which belongs to the project and the role,
+   and to no bundle set. The merge agent's also holds a signing key. The
+   private key stays in the workspace. The public key goes to
    outbox/coordinator/, to be sent to the coordinator.
-4. Rename the bundle to its role's name if it has a different name. Write
-   the workspace marker last.
+4. Rename the invitation to its role's name if it has a different name.
+   Write the workspace marker last.
 
    Before step 3, check that none of the files it makes exists, since pprl
    never replaces a file. If any step from 3 on fails, undo the earlier
@@ -25,9 +25,13 @@ does the following:
 5. Report each file it created, and record the same list in the log's first
    section.
 
+Once the coordinator has every role's public key, they send each role its
+bundle, which the role saves in the workspace beside the invitation. Every
+command but init and destroy needs it.
+
 The coordinator works differently. They write project.yml in a new folder,
 and ``pprl init`` there makes the folder the coordinator's workspace for a
-new project, with no bundle.
+new project, with no invitation and no bundle.
 
 Running ``pprl init`` in an existing workspace lists the same files, each
 with its status.
@@ -39,7 +43,7 @@ from typing import TYPE_CHECKING
 
 from . import _bundle, _locking, _pprl_file, _wording, _workspace
 from . import _messages as msg
-from ._commands import FILES, provenance
+from ._commands import FILES
 from ._io import display_name, rename_new, workspace
 from ._messages import Label
 from ._runs import in_workspace
@@ -68,7 +72,7 @@ if TYPE_CHECKING:
     from ._workspace import Marker
 
 # The workspace files that init creates.
-_STATUS_KEYS = ("bundle", "private_key", "public_key", "marker", "log")
+_STATUS_KEYS = ("invitation", "private_key", "public_key", "marker", "log")
 
 
 def _files(role: str, site: str | None, statuses: dict) -> None:
@@ -89,7 +93,7 @@ def _files(role: str, site: str | None, statuses: dict) -> None:
             **names,
         }
     if role != Role.COORDINATOR:
-        names = {"bundle": _bundle.bundle_name(role, site), **names}
+        names = {"invitation": _bundle.invitation_name(role, site), **names}
     info_block(
         [
             (name, msg.INIT_FILE(status=statuses[key], what=msg.INIT_WHAT[key]))
@@ -98,23 +102,23 @@ def _files(role: str, site: str | None, statuses: dict) -> None:
     )
 
 
-def _found_bundles(folder: Path) -> list[Path]:
-    """Find the pprl files in ``folder`` that may be a bundle.
+def _found_invitations(folder: Path) -> list[Path]:
+    """Find the pprl files in ``folder`` that may be an invitation.
 
-    These are the bundles, and any pprl file whose header can't be read. If
-    there is exactly one, it is the bundle.
+    These are the invitations, and any pprl file whose header can't be read.
+    If there is exactly one, it is the invitation.
     """
     return sorted(
         path
         for path in folder.glob("*.pprl")
-        if path.is_file() and _may_be_bundle(path)
+        if path.is_file() and _may_be_invitation(path)
     )
 
 
-def _may_be_bundle(path: Path) -> bool:
-    """Tell whether the file at ``path`` is a bundle, or may be a damaged one."""
+def _may_be_invitation(path: Path) -> bool:
+    """Tell whether the file at ``path`` is an invitation, or may be a damaged one."""
     try:
-        return _pprl_file.read_header(path)["kind"] == "bundle"
+        return _pprl_file.read_header(path)["kind"] == "invitation"
     except FileNotFoundError:  # The file was removed after it was found.
         return False
     except OSError, _pprl_file.PprlFileError:
@@ -122,10 +126,10 @@ def _may_be_bundle(path: Path) -> bool:
 
 
 def _renaming(path: Path, name: str) -> tuple[tuple[Path, Path] | None, str]:
-    """Tell how the bundle at ``path`` gets its role's name, ``name``.
+    """Tell how the invitation at ``path`` gets its role's name, ``name``.
 
     Return its path now and its new path, or None if it already has that
-    name, and the bundle's status.
+    name, and the invitation's status.
     """
     if path.name == name:
         return None, msg.INIT_STATUS["kept"]()
@@ -143,18 +147,24 @@ def _any_exist(paths: list[Path]) -> bool:
 
 
 def _write_keys(
-    keys: tuple[Path, Path], bundle: dict | None, role: str, undo: ExitStack
+    keys: tuple[Path, Path], invitation: dict | None, role: str, undo: ExitStack
 ) -> None:
     """Write the role's key pair: the private key, then the public key, ``keys``.
 
-    ``bundle`` gives the keys' provenance. Add to ``undo`` the removal of the
-    keys and of each folder made for them.
+    The keys belong to the project and site of ``invitation``, and to no
+    bundle set. Add to ``undo`` the removal of the keys and of each folder
+    made for them.
     """
-    if bundle is None:  # Only the coordinator's workspace has no bundle.
+    if invitation is None:  # Only the coordinator's workspace has none.
         raise AssertionError
+    of = {
+        "project": invitation["project"]["id"],
+        "bundle_set": None,
+        "site": invitation.get("site"),
+    }
     made = [p for p in keys[1].parents if not p.exists()]  # deepest first
     undo.callback(_remove_folders, made)
-    _locking.write_key_pair(*keys, provenance(bundle), signing=role == SIGNING_ROLE)
+    _locking.write_key_pair(*keys, of, signing=role == SIGNING_ROLE)
     undo.callback(_remove_files, keys)
 
 
@@ -183,20 +193,20 @@ def _create(
     role: str,
     project: str,
     *,
-    bundle: dict | None = None,
+    invitation: dict | None = None,
     path: Path | None = None,
 ) -> int:
     """Make the current folder a workspace for ``role`` and return the exit code.
 
-    The workspace belongs to the project with id ``project``. A site or agent
-    workspace uses the settings in ``bundle``, read from the file at ``path``.
-    The coordinator's workspace has neither.
+    The workspace belongs to the project with id ``project``. A site's,
+    agent's or recipient's workspace is made from ``invitation``, read from
+    the file at ``path``. The coordinator's workspace has neither.
     Either the whole workspace is made, or the folder is left as it was.
     """
     folder = workspace()
-    site = bundle.get("site") if bundle else None
+    site = invitation.get("site") if invitation else None
     owner = msg.owner(role, site)
-    name = bundle["project"]["name"] if bundle else None
+    name = invitation["project"]["name"] if invitation else None
     statuses = dict.fromkeys(_STATUS_KEYS, msg.INIT_STATUS["created"]())
     keys: tuple[Path, Path] | None = None
     if role in KEY_ROLES:
@@ -206,10 +216,12 @@ def _create(
             folder / FILES["public_key"].written(own),
         )
     move = None
-    if bundle:
-        if path is None:  # A bundle always comes with the path it was read from.
+    if invitation:
+        if path is None:  # An invitation always comes with the path it was read from.
             raise AssertionError
-        move, statuses["bundle"] = _renaming(path, _bundle.bundle_name(role, site))
+        move, statuses["invitation"] = _renaming(
+            path, _bundle.invitation_name(role, site)
+        )
     marker = folder / _workspace.MARKER_NAME
     if _any_exist([*(keys or ()), *(move[1:] if move else ()), marker]):
         return 1
@@ -217,63 +229,66 @@ def _create(
     try:
         with contextlib.ExitStack() as undo:
             if keys:
-                _write_keys(keys, bundle, role, undo)
+                _write_keys(keys, invitation, role, undo)
             if move:
                 rename_new(*move)
                 undo.callback(_rename_back, *move)
-            _workspace.create(
-                folder,
-                project=project,
-                role=role,
-                site=site,
-                bundle_set=bundle["bundle_set"] if bundle else None,
-            )
+            _workspace.create(folder, project=project, role=role, site=site)
             undo.pop_all()
     except FileExistsError as e:  # A file appeared after the check.
         return fail(str(e))
 
     def created(_marker: Marker, _: dict | None) -> int:
         finish_progress()
-        if bundle:
+        if invitation:
             ok_user(msg.INIT_CREATED(owner=owner, project=name))
         else:
             ok_user(msg.INIT_COORDINATOR_CREATED(owner=owner))
         _files(role, site, statuses)
         return 0
 
-    return in_workspace(command_line, created, "init")
+    return in_workspace(command_line, created, "init", needs_bundle=False)
+
+
+def _not_one(folder: Path, found: list[Path]) -> str:
+    """Say why ``folder``, with the invitations ``found``, has no one invitation."""
+    if found:
+        names = _wording.listed(_wording.supplied(path.name) for path in found)
+        return msg.INIT_SEVERAL_INVITATIONS(count=len(found), names=names)
+    if any(_bundle.is_bundle_name(path.name) for path in folder.glob("*.pprl")):
+        return msg.INIT_BUNDLE_FIRST()
+    return msg.INIT_NO_INVITATION()
 
 
 def init(command_line: str) -> int:
     """Run ``pprl init`` in a folder that is not yet a workspace.
 
-    Make the folder a workspace from the bundle in it. If there is no bundle
-    but there is a project.yml, make it the coordinator's workspace for a new
-    project. Return the exit code.
+    Make the folder a workspace from the invitation in it. If there is no
+    invitation but there is a project.yml, make it the coordinator's
+    workspace for a new project. Return the exit code.
     """
     folder = workspace()
-    found = _found_bundles(folder)
+    found = _found_invitations(folder)
     if not found and (folder / PROJECT_FILE).is_file():
         return _create(command_line, Role.COORDINATOR, str(uuid.uuid4()))
-    if not found:
-        return fail(msg.INIT_NO_BUNDLE())
-    if len(found) > 1:
-        names = _wording.listed(_wording.supplied(path.name) for path in found)
-        return fail(msg.INIT_SEVERAL_BUNDLES(count=len(found), names=names))
+    if len(found) != 1:
+        return fail(_not_one(folder, found))
     path = found[0]
     try:
-        bundle = _bundle.read(path)
-    except FileNotFoundError:  # The bundle was removed after it was found.
-        return fail(msg.INIT_NO_BUNDLE())
+        invitation = _bundle.read_invitation(path)
+    except FileNotFoundError:  # The invitation was removed after it was found.
+        return fail(msg.INIT_NO_INVITATION())
     except _bundle.BundleError as e:
         return fail(
-            msg.INIT_BUNDLE_UNUSABLE(name=_wording.supplied(path.name), reason=str(e))
+            msg.INIT_INVITATION_UNUSABLE(
+                name=_wording.supplied(path.name), reason=str(e)
+            )
         )
     return _create(
         command_line,
-        bundle["role"],
-        bundle["project"]["id"],
-        bundle=bundle,
+        invitation["role"],
+        invitation["project"]["id"],
+        invitation=invitation,
         path=path,
     )
 
@@ -284,15 +299,12 @@ def show_files(command_line: str) -> int:
     Return the exit code.
     """
 
-    def body(marker: Marker, bundle: dict | None) -> int:
+    def body(marker: Marker, _: dict | None) -> int:
         finish_progress()
         owner = marker.owner
-        if bundle:
-            note_user(msg.INIT_HERE(owner=owner, project=bundle["project"]["name"]))
-        else:
-            note_user(msg.INIT_COORDINATOR_HERE(owner=owner))
+        note_user(msg.INIT_HERE(owner=owner))
         here = dict.fromkeys(_STATUS_KEYS, msg.INIT_STATUS["here"]())
         _files(marker.role, marker.site, here)
         return 0
 
-    return in_workspace(command_line, body, "init")
+    return in_workspace(command_line, body, "init", needs_bundle=False)

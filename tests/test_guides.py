@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from pprl import _commands
-from pprl._bundle import bundle_name
+from pprl._bundle import bundle_name, invitation_name
 from pprl._commands import (
     FILES,
     PATIENTS,
@@ -155,8 +155,8 @@ def _known_files(project: dict, role: str, site: str) -> set[str]:
         files = site_files(site)
         return common | {
             files["bundle"],
+            invitation_name("site", site),
             files["private_key"],
-            files["secret"],
             outbox("coordinator", files["public_key"]),
             PATIENTS,
             f"{TABLES}/",
@@ -169,7 +169,11 @@ def _known_files(project: dict, role: str, site: str) -> set[str]:
             outbox("merge", files["tables"]),
         }
     if role != "coordinator":
-        common |= {bundle_name(role), FILES["public_key"].written(role)}
+        common |= {
+            bundle_name(role),
+            invitation_name(role),
+            FILES["public_key"].written(role),
+        }
     if role == "link":
         return common | {
             *(site_files(s)["hashes"] for s in sites),
@@ -177,7 +181,6 @@ def _known_files(project: dict, role: str, site: str) -> set[str]:
         }
     if role == "merge":
         return common | {
-            FILES["keys"].named(),
             *(site_files(s)["tables"] for s in sites),
             FILES["merged"].written(),
         }
@@ -185,12 +188,13 @@ def _known_files(project: dict, role: str, site: str) -> set[str]:
         merged = FILES["merged_folder"].name
         return common | {
             FILES["private_key"].named(role),
-            FILES["recipient_keys"].named(),
             FILES["merged"].named(),
             FILES["merged_folder"].named(),
             *(f"{merged}/{t}.csv" for t in tables),
         }
     sent = [outbox(s, bundle_name("site", s)) for s in sites]
+    sent += [outbox(s, invitation_name("site", s)) for s in sites]
+    sent += [outbox(r, invitation_name(r)) for r in BUNDLE_ROLES]
     sent += [outbox(s, guide_name("site", s)) for s in sites]
     sent += [outbox(r, bundle_name(r)) for r in BUNDLE_ROLES]
     sent += [outbox(r, guide_name(r)) for r in BUNDLE_ROLES]
@@ -199,9 +203,6 @@ def _known_files(project: dict, role: str, site: str) -> set[str]:
         DEPLOYMENT_FILE,
         guide_name("coordinator"),
         *(FILES["public_key"].named(o) for o in [*sites, *BUNDLE_ROLES]),
-        *(outbox(s, site_files(s)["secret"]) for s in sites),
-        FILES["keys"].written(),
-        FILES["recipient_keys"].written(),
         REPORT,
         *sent,
     }

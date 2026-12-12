@@ -17,42 +17,43 @@ each role's guide can name them exactly. These rules hold for every file:
 Every other file, including inputs and received files, is in the workspace
 folder itself. For site_a, and the other roles:
 
-    site     init   site_a.bundle.pprl
+    site     init   site_a.invitation.pprl
                         -> site_a.private_key.pprl,
                            outbox/coordinator/site_a.public_key.pprl
              select tables/<table>.csv -> site_a.selected.pprl
              clean  patients.csv, site_a.selected.pprl
                         -> site_a.clean.pprl, site_a.set_aside.csv
-             hash   site_a.clean.pprl, site_a.private_key.pprl,
-                    site_a.secret.pprl
+             hash   site_a.clean.pprl, site_a.private_key.pprl
                         -> outbox/link/site_a.hashes.pprl
              pack   site_a.selected.pprl, site_a.clean.pprl,
-                    site_a.private_key.pprl, site_a.secret.pprl,
-                    site_a.linkage.pprl,
+                    site_a.private_key.pprl, site_a.linkage.pprl,
                     outbox/link/site_a.hashes.pprl
                         -> outbox/merge/site_a.tables.pprl
-    link     init   link.bundle.pprl
+    link     init   link.invitation.pprl
                         -> link.private_key.pprl,
                            outbox/coordinator/link.public_key.pprl
              link   site_X.hashes.pprl for every site, link.private_key.pprl
                         -> outbox/site_X/site_X.linkage.pprl for each site
-    merge    init   merge.bundle.pprl
+    merge    init   merge.invitation.pprl
                         -> merge.private_key.pprl,
                            outbox/coordinator/merge.public_key.pprl
-             merge  site_X.tables.pprl for every site, merge.keys.pprl,
-                    merge.private_key.pprl
+             merge  site_X.tables.pprl for every site, merge.private_key.pprl
                         -> outbox/recipient/merged.pprl
     recipient
-             init   recipient.bundle.pprl
+             init   recipient.invitation.pprl
                         -> recipient.private_key.pprl,
                            outbox/coordinator/recipient.public_key.pprl
-             unpack merged.pprl, recipient.keys.pprl,
-                    recipient.private_key.pprl
+             unpack merged.pprl, recipient.private_key.pprl
                         -> merged/<table>.csv
 
-The coordinator writes the rest: each role's bundle and guide, in
-outbox/<role>/, each site's secret, in outbox/<site>/, and the key files of
-the merge agent and the recipient, in outbox/merge/ and outbox/recipient/.
+Every command but init also reads the role's bundle, site_a.bundle.pprl,
+link.bundle.pprl and so on, which the coordinator sends once every public
+key is in. A site's bundle holds the locked secret, the merge agent's the
+recipient's public key, and the recipient's the merge agent's public
+signing key.
+
+The coordinator writes the rest: each role's invitation, bundle and guide,
+in outbox/<role>/.
 
 ``FILES`` names each file once, along with the role it is sent to. Each
 command names the files it reads and writes. Each role's files
@@ -61,9 +62,9 @@ role's guide, and what init and destroy say about a workspace's files all
 take their file names from these definitions.
 
 Every pprl file a command reads must belong to this workspace's project
-and bundle set. Any command can be started in any workspace. If the
-bundle lacks a setting the command needs, the command stops and names the
-setting.
+and, but for the key pair, to its bundle's set. Any command can be started
+in any workspace. If the bundle lacks a setting the command needs, the
+command stops and names the setting.
 """
 
 import importlib
@@ -130,8 +131,8 @@ class File:
     def written(self, site: str | None = None) -> str:
         """Return where the writing role keeps the file: in its outbox, if sent.
 
-        >>> FILES["hashes"].written("site_a"), FILES["secret"].written("site_a")
-        ('outbox/link/site_a.hashes.pprl', 'outbox/site_a/site_a.secret.pprl')
+        >>> FILES["hashes"].written("site_a"), FILES["linkage"].written("site_a")
+        ('outbox/link/site_a.hashes.pprl', 'outbox/site_a/site_a.linkage.pprl')
         """
         name = self.named(site)
         if self.sent_to is None:
@@ -161,7 +162,6 @@ class File:
 FILES = {
     "private_key": File(file_name("private_key", SITE)),
     "public_key": File(file_name("public_key", SITE), Role.COORDINATOR),
-    "secret": File(file_name("secret", SITE), SITE),
     "patients": File(PATIENTS),
     "tables_folder": File(TABLES, folder=True),
     "selected": File(file_name("selected", SITE)),
@@ -170,8 +170,6 @@ FILES = {
     "hashes": File(file_name("hashes", SITE), Role.LINK),
     "linkage": File(file_name("linkage", SITE), SITE),
     "tables": File(file_name("tables", SITE), Role.MERGE),
-    "keys": File(file_name("keys", Role.MERGE), Role.MERGE),
-    "recipient_keys": File(file_name("keys", Role.RECIPIENT), Role.RECIPIENT),
     "merged": File(file_name("merged"), Role.RECIPIENT),
     "merged_folder": File("merged", folder=True),
 }
@@ -209,9 +207,10 @@ def workspace_bundle(marker: Marker, folder: Path) -> dict | None:
     """Return the settings of the bundle in the workspace ``folder``.
 
     ``marker`` is the workspace's marker. The bundle must be for this
-    workspace's project, role and site, and from the set the workspace was
-    created with. Raise WorkspaceError if not. Return None for the
-    coordinator's workspace, which has no bundle.
+    workspace's project, role and site. Raise WorkspaceError if not. Return
+    None for the coordinator's workspace, which has no bundle. Any set of
+    bundles will do: the bundle's set is the one every file a command reads
+    must belong to.
     """
     name = marker.bundle_name
     if name is None:  # This is the coordinator's workspace.
@@ -227,12 +226,12 @@ def workspace_bundle(marker: Marker, folder: Path) -> dict | None:
         or bundle["role"] != marker.role
         or bundle.get("site") != marker.site
     ):
-        reason = msg.BUNDLE_REASONS["other workspace"]()
-    elif bundle["bundle_set"] != marker.bundle_set:
-        reason = msg.BUNDLE_REASONS["replaced"]()
-    else:
-        return bundle
-    raise WorkspaceError(msg.BUNDLE_UNUSABLE(name=name, reason=reason))
+        raise WorkspaceError(
+            msg.BUNDLE_UNUSABLE(
+                name=name, reason=msg.BUNDLE_REASONS["other workspace"]()
+            )
+        )
+    return bundle
 
 
 def _files(bundle: dict) -> dict[str, str]:
@@ -243,6 +242,11 @@ def _files(bundle: dict) -> dict[str, str]:
 def _written(key: str, bundle: dict) -> str:
     """Return where FILES[key] is written in the workspace of ``bundle``'s role."""
     return FILES[key].written(bundle.get("site"))
+
+
+def _bundle_file(bundle: dict) -> str:
+    """Return the file name of the workspace's ``bundle``."""
+    return _bundle.bundle_name(bundle["role"], bundle.get("site"))
 
 
 def _own(key: str, bundle: dict) -> str:
@@ -321,11 +325,11 @@ COMMANDS = {
         Role.SITE,
         "_hash",
         "hash_with_key",
-        ("cleaned", "private_key", "secret"),
+        ("cleaned", "private_key"),
         ("hashes",),
         lambda bundle: {
             "patients": _files(bundle)["cleaned"],
-            "secret_file": _files(bundle)["secret"],
+            "bundle": _bundle_file(bundle),
             "private_key": _files(bundle)["private_key"],
             "fields": bundle["fields"],
             "hash_length": bundle["hash_length"],
@@ -345,7 +349,7 @@ COMMANDS = {
         Role.SITE,
         "_pack",
         "pack",
-        ("selected", "cleaned", "private_key", "secret", "linkage", "hashes"),
+        ("selected", "cleaned", "private_key", "linkage", "hashes"),
         ("tables",),
         lambda bundle: {
             "tables": bundle["tables"],
@@ -353,7 +357,7 @@ COMMANDS = {
             "selected": _files(bundle)["selected"],
             "cleaned": _files(bundle)["cleaned"],
             "private_key": _files(bundle)["private_key"],
-            "secret_file": _files(bundle)["secret"],
+            "bundle": _bundle_file(bundle),
             "linkage": _files(bundle)["linkage"],
             "hashes": _written("hashes", bundle),
             "output": _written("tables", bundle),
@@ -393,13 +397,13 @@ COMMANDS = {
         Role.MERGE,
         "_merge",
         "merge",
-        ("tables", "keys", "private_key"),
+        ("tables", "private_key"),
         ("merged",),
         lambda bundle: {
             "sites": bundle["sites"],
             "id_column": bundle["id"],
             "tables": bundle["tables"],
-            "keys": FILES["keys"].named(),
+            "bundle": _bundle_file(bundle),
             "private_key": _own("private_key", bundle),
             "output": FILES["merged"].written(),
         },
@@ -419,12 +423,12 @@ COMMANDS = {
         Role.RECIPIENT,
         "_unpack",
         "unpack",
-        ("merged", "recipient_keys", "private_key"),
+        ("merged", "private_key"),
         ("merged_folder",),
         lambda bundle: {
             "role": bundle["role"],
             "merged": FILES["merged"].named(),
-            "keys": FILES["recipient_keys"].named(),
+            "bundle": _bundle_file(bundle),
             "private_key": _own("private_key", bundle),
             "output": FILES["merged_folder"].name,
         },

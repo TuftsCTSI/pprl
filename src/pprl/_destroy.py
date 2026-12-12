@@ -24,10 +24,10 @@ coordinator's final report, outbox/report.pdf, is kept too, and the receipt
 says so (see _report).
 
 The command writes no log, since it deletes the log. The receipt serves
-as its log. Its data line names the workspace's project and bundle set, and
-the fingerprint of its public key (see _locking.fingerprint), which lets
-the coordinator's report match the receipt to the public key the
-coordinator saved.
+as its log. Its data line names the workspace's project, the bundle set of
+the bundle in it, and the fingerprint of its public key (see
+_locking.fingerprint), which lets the coordinator's report match the
+receipt to the bundles and the public key the coordinator saved.
 """
 
 import contextlib
@@ -38,6 +38,7 @@ from typing import TYPE_CHECKING
 
 from . import _messages as msg
 from . import _pprl_file, _wording, _workspace
+from ._bundle import invitation_name
 from ._commands import FILES, ROLE_FILES, SITE, workspace_bundle
 from ._config import ConfigError, read_config
 from ._io import read_text, remove, workspace, write_text
@@ -105,9 +106,10 @@ def _named(name: str, known: set[str], text: str | None = None) -> str:
 def known_names(marker: Marker | None, settings: dict | None) -> set:
     """List the names that pprl gives the files in a workspace, based on its role.
 
-    The names include the marker, the log and the bundle, the role's inputs
-    and outputs, and the files the role receives. An upload is listed under
-    its own name and also under the name the role that receives it gives it.
+    The names include the marker, the log, the invitation and the bundle,
+    the role's inputs and outputs, and the files the role receives. An
+    upload is listed under its own name and also under the name the role
+    that receives it gives it.
     The coordinator's are its settings and the guides (see ``_guides``).
     Each table's CSV file in a folder of tables is listed too. If the marker
     cannot be read, no role-specific names are included.
@@ -119,6 +121,7 @@ def known_names(marker: Marker | None, settings: dict | None) -> set:
     if marker.role == Role.COORDINATOR:
         return known | {PROJECT_FILE, "deployment.yml", *_guides(settings or {})}
     known.add(marker.bundle_name)
+    known.add(invitation_name(marker.role, marker.site))
     settings = settings or {}
     files = ROLE_FILES[marker.role]
     site = marker.site
@@ -205,8 +208,8 @@ def _settings(folder: Path, marker: Marker | None) -> dict | None:
     """Return the workspace's settings, or None if they cannot be read.
 
     These are the bundle's, or in the coordinator's workspace project.yml's.
-    A missing, damaged or replaced marker, bundle or project.yml must not
-    stop a workspace from being destroyed.
+    A missing or damaged marker, bundle or project.yml must not stop a
+    workspace from being destroyed.
     """
     if marker is None:
         return {}
@@ -250,7 +253,8 @@ def destroy() -> int:
         marker = None
     owner = marker.owner if marker else msg.DESTROY_UNKNOWN_OWNER
     files = contents(folder)
-    known = known_names(marker, _settings(folder, marker))
+    settings = _settings(folder, marker)
+    known = known_names(marker, settings)
     with held() as shown:
         note_user(
             msg.DESTROY_HOLDS(
@@ -266,16 +270,17 @@ def destroy() -> int:
         answer = ask(msg.DESTROY_PROMPT, answers=(msg.DESTROY_YES,))
     if answer is None or answer.lower() != msg.DESTROY_YES:
         return fail(msg.DESTROY_DECLINED())
-    run.facts = _facts(folder, marker)
+    run.facts = _facts(folder, marker, settings)
     with progress("destroy", ((msg.STEP_DELETING, 1),)):
         return _delete(folder, marker, run, shown, files, known=known)
 
 
-def _facts(folder: Path, marker: Marker | None) -> dict:
+def _facts(folder: Path, marker: Marker | None, settings: dict | None) -> dict:
     """Start the data line of pprl destroy's record (see _facts).
 
-    It names the workspace's owner, project and bundle set, and its key's
-    fingerprint. Each is null if it is unknown.
+    It names the workspace's owner, project, the bundle set of its bundle,
+    whose contents are ``settings``, and its key's fingerprint. Each is null
+    if it is unknown.
     """
     if marker is None:
         return {"role": None, "command": "destroy"} | dict.fromkeys(
@@ -285,7 +290,7 @@ def _facts(folder: Path, marker: Marker | None) -> dict:
         "role": owner_name(marker.role, marker.site),
         "command": "destroy",
         "project": marker.project,
-        "bundle_set": marker.bundle_set,
+        "bundle_set": (settings or {}).get("bundle_set"),
         "key_fingerprint": _fingerprint(folder, marker),
     }
 

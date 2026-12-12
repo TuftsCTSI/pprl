@@ -17,7 +17,7 @@ from typing import Never
 import pytest
 import yaml
 
-from pprl import _destroy, _facts, _locking, _pprl_file, _wording
+from pprl import _bundle, _destroy, _facts, _locking, _pprl_file, _wording
 from pprl import _messages as msg
 from pprl._io import read_text, write_text
 from tests.commands import DESTROY_YES
@@ -374,6 +374,7 @@ class TestDeleting:
         """
         study, outside = self._full(tmp_path)
         marker = yaml.safe_load(read_text(study / "pprl-workspace.yml"))
+        bundle_set = _bundle.read(study / "site_a.bundle.pprl")["bundle_set"]
         log = read_text(log_of(study))
         public = study / "outbox" / "coordinator" / "site_a.public_key.pprl"
         key = _locking.fingerprint(_pprl_file.read(public))
@@ -402,7 +403,7 @@ class TestDeleting:
         assert facts["command"] == "destroy", facts
         assert facts["exit_code"] == 0, facts
         assert facts["project"] == marker["project"], facts
-        assert facts["bundle_set"] == marker["bundle_set"], facts
+        assert facts["bundle_set"] == bundle_set, facts
         assert facts["key_fingerprint"] == key, facts
         assert self.SECRET_VALUE not in text, "No patient data"
 
