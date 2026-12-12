@@ -21,7 +21,7 @@ Check that it shows your role. Open a terminal in your workspace for every step 
 == #step[$step_bundle.] Exchange your public key for your bundle$pprl_bundle
 
 + Send $key_out, your public key, to $contact by encrypted email.
-+ Once every role's key is in, $contact_name sends you your bundle, $bundle, by encrypted email: it holds the merge agent's public signing key. Save it in your workspace under that name, without opening it.
++ Once every role's key is in, $contact_name sends you your bundle, $bundle, by encrypted email: it holds the merge agent's public signing key, locked to your key. Save it in your workspace under that name, without opening it.
 
 Never send or copy your private key, $private_key: it unlocks the merged dataset.
 

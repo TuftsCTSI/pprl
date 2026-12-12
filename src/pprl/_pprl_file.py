@@ -95,7 +95,7 @@ KINDS = (
 _LENGTH = struct.Struct(">Q")
 _REQUIRED_MEMBERS = {
     "invitation": {Member.SETTINGS: ()},
-    "bundle": {Member.SETTINGS: ()},
+    "bundle": {Member.KEY: ()},
     "private_key": {Member.KEY: ()},
     "public_key": {Member.KEY: ()},
     "selected": {Member.COHORT: ()},
@@ -108,7 +108,7 @@ _REQUIRED_MEMBERS = {
 # The members written as JSON.
 _JSON_MEMBERS = {
     "invitation": {Member.SETTINGS},
-    "bundle": {Member.SETTINGS, Member.KEY},
+    "bundle": {Member.KEY},
     "private_key": {Member.KEY},
     "public_key": {Member.KEY},
     "tables": {Member.KEY},
@@ -122,7 +122,10 @@ _LOCKED_KINDS = {"tables", "merged"}
 # The kinds whose files may be locked or not, each with the members a locked
 # file of the kind needs. A locked file's members are its JSON ``key`` and
 # its locked members.
-_LOCKABLE_KINDS = {"hashes": {Member.KEY: (), Member.HASHES: ()}}
+_LOCKABLE_KINDS = {
+    "hashes": {Member.KEY: (), Member.HASHES: ()},
+    "linkage": {Member.KEY: (), Member.LINKAGE: ()},
+}
 # How many rows of a DataFrame member are written as CSV at a time.
 RENDER_ROWS = 50_000
 # The header keys every file has.

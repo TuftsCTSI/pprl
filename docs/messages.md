@@ -100,9 +100,11 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | {name} already exists, and pprl never replaces a file or folder. | To write new invitations, first delete every earlier one. |
 | Wrote {names}. |  |
 | {name} already exists, and pprl never replaces a file or folder. | To write new bundles, first delete every earlier one. |
-| Locked one new secret to each site's public key, and wrote {names}. |  |
+| Wrote {names}, each locked to its owner's public key, with one new secret in each site's. |  |
 | {name} holds no signing key, so it is not the merge agent's public key. | Save the public key that the merge agent sent you as {name}, in place of this file. |
 | The bundle {name} is not in this workspace. | Save the bundle that the coordinator sent you in this folder, unchanged. |
+| {name} was not locked to this workspace's public key. | Send outbox/coordinator/{owner}.public_key.pprl to the coordinator by encrypted email, and ask for a new bundle. |
+| The private key {name} is not in this workspace, so the bundle cannot be opened. | Put the private key back if it was moved. If it was deleted, make a new workspace from your invitation, and send its public key to the coordinator for a new bundle. |
 | The bundle {name} cannot be used: {reason}. | Put the copy you received back in this folder, unchanged, or ask the coordinator to send it again. |
 | {command} needs the setting `{setting}`, which the bundle {name} does not have. | Run {command} in a workspace whose bundle has it. |
 | {command} needs the setting `{setting}`, and this workspace has no bundle. | Run {command} in a workspace whose bundle has it. |
@@ -208,6 +210,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | {name} was made with other bundles than this workspace's: an earlier set, or another project's. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
 | {name} holds the records of {found}, not {site}. | Use {site}'s own file, saved under the name your guide gives. |
 | {name} was not locked to this workspace's public key. | Ask the coordinator to check that the public key in {site}'s bundle is this workspace's, and then ask the {site} participant for a new {file}, sent over a secure channel. |
+| {name} was not locked to this workspace's public key. | Ask the coordinator to check that the public key for {site} in the link agent's bundle is this workspace's, and then ask the link agent for a new linkage file, sent over a secure channel. |
 | {name} and {linkage} come from different runs of pprl clean at {site}: the study_ids would join the wrong patients' records. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
 
 ## File contents
@@ -226,7 +229,6 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 
 | Message | [IDEA] |
 | --- | --- |
-| {name} was not locked to this workspace's public key. | Send outbox/coordinator/{site}.public_key.pprl to the coordinator by encrypted email, and ask for a new bundle. |
 | The config file has no `fields`. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Write each field to hash on a line of its own under `fields`, with its weight, such as `name: 0.45`, or with its weight and type, such as `dob: {{weight: 0.25, type: date}}`.) |
 | The config file has no `id`. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Set `id` to the name of the column of each site's patient file and tables that holds the site's own id for each patient, such as `id: person_id`.) |
 | `id` should be the name of a column, without spaces around it, but is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Set `id` to the name of the column of each site's patient file and tables that holds the site's own id for each patient, such as `id: person_id`.) |
@@ -259,6 +261,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | {name} has hashes (the hash column) that cannot be read. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
 | {name} has hashes of different lengths, which pprl hash never writes. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
 | {name} is not locked to the link agent's public key, as pprl hash locks it. | Ask the {site} participant for the hash file that pprl hash wrote to outbox/link/, sent over a secure channel. |
+| {name} is not locked to this site's public key, as pprl link locks it. | Ask the link agent for the linkage file that pprl link wrote to outbox/{site}/, sent over a secure channel. |
 | {name} is locked to the link agent's public key, so only pprl link can read its hashes. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
 | The hash files have different lengths: {details}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
 

@@ -40,10 +40,11 @@ so on. Each bundle holds only its role's settings:
 - The recipient's bundle holds no settings of its own.
 
 Each bundle also holds the keys its role needs. ``pprl bundles`` makes one
-new secret, and locks it to each site's public key, with both agents'
-public keys beside it, in the site's bundle; it keeps no copy. The merge
-agent's bundle holds the recipient's public key, and the recipient's the
-merge agent's public signing key. The link agent's needs no key.
+new secret, and puts it in each site's bundle, with both agents' public
+keys; it keeps no copy. The link agent's bundle holds each site's public
+key, the merge agent's the recipient's public key, and the recipient's the
+merge agent's public signing key. Each bundle is locked, whole, to its
+owner's public key, so a bundle sent to the wrong person cannot be opened.
 
 The project's id is the workspace's. The bundle set is a new id on each
 run, and each run makes a new secret. The keys belong to no bundle set, so
@@ -57,7 +58,6 @@ from typing import TYPE_CHECKING, cast
 from . import _bundle, _locking, _wording
 from . import _messages as msg
 from ._bundle import RESERVED_SITES, bundle_name, invitation_name
-from ._commands import provenance
 from ._config import load_config
 from ._inputs import (
     check_fields,
@@ -364,27 +364,25 @@ def _public_keys(
 
 
 def _key_members(
-    sites: list[str], found: dict[str, PprlFile], bundles: dict
+    sites: list[str], found: dict[str, PprlFile]
 ) -> dict[str, tuple[dict, list[PprlFile]]]:
-    """Make the ``key`` member of each bundle that has one, by owner.
+    """Make the ``key`` member of each opened bundle, by owner (see KEY_MEMBERS).
 
-    ``found`` holds every role's public key, by owner, and ``bundles`` each
-    bundle's contents. Lock one new secret to each of ``sites``' keys, for
-    the site's bundle, with both agents' keys beside it. Give the merge
-    agent the recipient's public key, and the recipient the merge agent's
-    public signing key. Return each member with the public key files it is
-    made from.
+    ``found`` holds every role's public key, by owner. Give each of
+    ``sites`` one new secret, with both agents' keys beside it, and the link
+    agent each site's public key. Give the merge agent the recipient's
+    public key, and the recipient the merge agent's public signing key.
+    Return each member with the public key files it is made from, besides
+    its owner's.
     """
     agents = {str(role): _locking.public_key(found[role]) for role in AGENTS}
     of_agents = [found[role] for role in AGENTS]
     secret = new_secret()
-    members = {
-        site: (
-            _locking.lock(secret, found[site], agents, provenance(bundles[site])),
-            [found[site], *of_agents],
-        )
-        for site in sites
-    }
+    members = {site: ({"secret": secret, **agents}, of_agents) for site in sites}
+    members[Role.LINK] = (
+        {site: _locking.public_key(found[site]) for site in sites},
+        [found[site] for site in sites],
+    )
     recipient, merge = found[Role.RECIPIENT], found[Role.MERGE]
     members[Role.MERGE] = {"public": _locking.public_key(recipient)}, [recipient]
     members[Role.RECIPIENT] = {"signing": _locking.signing_key(merge)}, [merge]
@@ -396,9 +394,9 @@ def write_bundles(marker: Marker, folder: Path) -> int:
 
     Check project.yml in the workspace ``folder``, whose marker is
     ``marker``, and the public key of every role saved there. Then write the
-    bundles for the workspace's project, with one new secret locked to each
-    site's key. The secret is kept nowhere else, so each run makes a
-    different secret. Return the exit code.
+    bundles for the workspace's project, each locked to its owner's public
+    key, with one new secret in each site's. The secret is kept nowhere
+    else, so each run makes a different secret. Return the exit code.
     """
     project = load_config(PROJECT_FILE, PROJECT_KEYS)
     if isinstance(project, int):
@@ -415,13 +413,13 @@ def write_bundles(marker: Marker, folder: Path) -> int:
 
     sites = project["sites"]
     bundles = _bundles(project, sites, marker.project)
-    keys = _key_members(sites, found, bundles)
+    keys = _key_members(sites, found)
     paths = {owner: folder / path for owner, path in paths.items()}
     add_work(len(paths))
     with for_writing_together(*paths.values()):
         for owner, path in paths.items():
-            key, inputs = keys.get(owner, (None, []))
-            _bundle.write(path, bundles[owner], key, inputs)
+            key, inputs = keys[owner]
+            _bundle.write(path, bundles[owner], key, found[owner], inputs)
             advance()
     fact("bundle_set", bundles[sites[0]]["bundle_set"])
     finish_progress()

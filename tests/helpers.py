@@ -7,13 +7,14 @@ in a workspace that ``cli_in`` makes in a tmp_path.
 
 import contextlib
 import csv
+import hashlib
 import io
 import json
 import os
 import re
-import shutil
 import struct
 import sys
+import uuid
 import zlib
 from importlib.metadata import version
 from pathlib import Path
@@ -199,19 +200,20 @@ def role_settings(role: str, site: str | None = None) -> dict:
     }[role]
 
 
-def site_key(
-    public_key: Path, secret: str = SYNTH_SECRET, of: dict | None = None
-) -> dict:
-    """Return a site's bundle's ``key`` member, as pprl bundles makes it.
+def site_key(secret: str = SYNTH_SECRET) -> dict:
+    """Return a site's opened bundle's ``key`` member, as pprl bundles makes it.
 
-    It holds ``secret``, locked to the public key in the file at
-    ``public_key``, with the test agents' keys (see agent_keys). It is bound
-    to ``of``, the bundle's project, bundle set and site: by default the
-    test project and set, and the public key's site.
+    It holds ``secret``, with the test agents' keys (see agent_keys).
     """
-    public = _pprl_file.read(public_key)
-    of = of or provenance(public.header["site"])
-    return _locking.lock(secret, public, agent_keys(), of)
+    return {"secret": secret, **agent_keys()}
+
+
+def link_key(sites: Sequence[str] = SITES) -> dict:
+    """Return the link agent's opened bundle's ``key`` member, as pprl bundles makes it.
+
+    It holds each of ``sites``' test public keys (see owner_public_key).
+    """
+    return {site: owner_public_key(site) for site in sites}
 
 
 def merge_key(public_key: Path) -> dict:
@@ -231,20 +233,38 @@ def recipient_key(signing: str | None = None) -> dict:
     return {"signing": signing or merge_signing_key()}
 
 
+def _default_key(role: str, sites: object) -> dict:
+    """Return the test ``key`` member of ``role``'s opened bundle (see KEY_MEMBERS).
+
+    The link agent's holds a key for each of ``sites``, and the merge agent's
+    the test recipient's public key.
+    """
+    if role == "site":
+        return site_key()
+    if role == "link":
+        return link_key(sites if isinstance(sites, list) else SITES)
+    if role == "merge":
+        return {"public": owner_public_key("recipient")}
+    return recipient_key()
+
+
 def write_bundle_file(
     path: Path,
     role: str,
     key: dict | None = None,
     *,
     site: str | None = None,
+    owner_key: PprlFile | None = None,
     **settings: object,
 ) -> dict:
     """Write ``role``'s bundle at ``path``, as pprl bundles would.
 
     The bundle holds the role's test settings, for ``site`` if a site's,
     with ``settings`` replacing any of them, and ``key`` as its ``key``
-    member. It belongs to the test project and bundle set, unless
-    ``settings`` give another. Return its contents.
+    member: by default, the role's test keys (see _default_key). It is
+    locked to the public key file ``owner_key``, by default the owner's
+    test key (see owner_key_files), and belongs to the test project and
+    bundle set, unless ``settings`` give another. Return its contents.
     """
     contents = {
         "project": {"id": TEST_PROJECT, "name": PROJECT_SETTINGS["name"]},
@@ -254,7 +274,11 @@ def write_bundle_file(
         **role_settings(role, site),
         **settings,
     }
-    _bundle.write(Path(path), contents, key)
+    owner = site or role
+    if owner_key is None:
+        owner_key = owner_key_files(owner)[1]
+    key = _default_key(role, contents.get("sites")) if key is None else key
+    _bundle.write(Path(path), contents, key, owner_key)
     return contents
 
 
@@ -268,33 +292,49 @@ def write_bundle(
     """Write the bundle for the workspace ``folder``, as pprl bundles would.
 
     The bundle holds the role's test settings, with ``settings`` replacing
-    any of them, in place of any bundle already there. Its ``key`` member is
-    ``key``, or else what pprl bundles gives the role: for a site,
-    ``secret``, locked to the site's public key in the outbox; for the merge
-    agent, the public key of a recipient's key pair made in the folder's
-    keys/ folder; for the recipient, the test merge agent's public signing
-    key. Return its contents.
+    any of them, in place of any bundle already there, locked to the
+    workspace's public key in its outbox. Its ``key`` member is ``key``, or
+    else what pprl bundles gives the role: for a site, ``secret`` with the
+    test agents' keys; for the link agent, the test sites' public keys; for
+    the merge agent, the public key of a recipient's key pair made in the
+    folder's keys/ folder; for the recipient, the test merge agent's public
+    signing key. Return its contents.
     """
     marker = read_workspace(folder)
     folder = Path(folder)
     assert marker.bundle_name is not None  # Every role here has a bundle.
     path = folder / marker.bundle_name
-    of = {
-        "project": marker.project,
-        "bundle_set": settings.get("bundle_set", TEST_SET),
-        "site": marker.site,
-    }
+    owner = marker.site or marker.role
     if key is None and marker.role == "site":
-        public = (
-            folder / "outbox" / "coordinator" / file_name("public_key", marker.site)
-        )
-        key = site_key(public, secret, of)
+        key = site_key(secret)
     elif key is None and marker.role == "merge":
         key = merge_key(recipient_key_pair(folder / "keys"))
-    elif key is None and marker.role == "recipient":
-        key = recipient_key()
+    public = folder / OUTBOX / "coordinator" / file_name("public_key", owner)
     path.unlink(missing_ok=True)
-    return write_bundle_file(path, marker.role, key, site=marker.site, **settings)
+    return write_bundle_file(
+        path,
+        marker.role,
+        key,
+        site=marker.site,
+        owner_key=_pprl_file.read(public),
+        **settings,
+    )
+
+
+def open_test_bundle(path: Path, owner: str) -> PprlFile:
+    """Open ``owner``'s bundle at ``path`` with the owner's test private key.
+
+    Return it with its members as they were locked (see _locking.open_bundle).
+    """
+    return _locking.open_bundle(_pprl_file.read(path), owner_key_files(owner)[0], owner)
+
+
+def read_test_bundle(path: Path, owner: str) -> dict:
+    """Read ``owner``'s bundle at ``path``, opened with the owner's test private key.
+
+    Return its contents, as _bundle.read gives them.
+    """
+    return _bundle.read(Path(path), owner_key_files(owner)[0], owner)
 
 
 def workspace_provenance(folder: Path) -> dict:
@@ -304,10 +344,10 @@ def workspace_provenance(folder: Path) -> dict:
     """
     marker = read_workspace(folder)
     assert marker.bundle_name is not None  # Every role here has a bundle.
-    bundle = _bundle.read(Path(folder) / marker.bundle_name)
+    header = _pprl_file.read_header(Path(folder) / marker.bundle_name)
     return {
         "project": marker.project,
-        "bundle_set": bundle["bundle_set"],
+        "bundle_set": header["bundle_set"],
         "site": marker.site,
     }
 
@@ -316,21 +356,19 @@ def write_site_keys(folder: Path) -> None:
     """Give a site's workspace the key pair that pprl init gives it.
 
     These are, in ``folder``: the private key, and the public key in
-    outbox/coordinator/.
+    outbox/coordinator/. They are the site's test keys (see
+    owner_key_files), so the site opens what a test locks to it.
     """
-    marker = read_workspace(folder)
-    site = marker.site
-    public = Path(folder) / "outbox" / "coordinator" / file_name("public_key", site)
-    _locking.write_key_pair(
-        Path(folder) / file_name("private_key", site),
-        public,
-        {"project": marker.project, "bundle_set": None, "site": site},
-    )
+    site = read_workspace(folder).site
+    assert site is not None  # This is a site's workspace.
+    write_owner_key_pair(folder, site)
 
 
-# The bytes of each agent's private key in a test's site bundles: an
-# ML-KEM-768 seed of 64 bytes, then an X25519 private key of 32.
+# The bytes of each agent's private key in a test: an ML-KEM-768 seed of 64
+# bytes, then an X25519 private key of 32.
 _AGENT_PRIVATE = {"link": bytes([1]) * 96, "merge": bytes([2]) * 96}
+# The roles whose key pairs belong to no site.
+_ROLES = ("link", "merge", "recipient")
 # The bytes of the merge agent's signing key in a test.
 _MERGE_SIGNING = bytes([3]) * 32
 
@@ -380,30 +418,73 @@ def merge_signing_key() -> str:
     return signing.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw).hex()
 
 
+def _owner_private(owner: str) -> bytes:
+    """Return the bytes of ``owner``'s private key in a test.
+
+    The agents' are fixed (see _AGENT_PRIVATE), and every other owner's is
+    made from its name, so each test owner has a key of its own.
+    """
+    if owner in _AGENT_PRIVATE:
+        return _AGENT_PRIVATE[owner]
+    return hashlib.sha256(f"pprl test key {owner}".encode()).digest() * 3
+
+
+def owner_public_key(owner: str) -> str:
+    """Return the test public key of ``owner``, a site or role, in hexadecimal."""
+    return public_key_of(_owner_private(owner))
+
+
+def owner_key_files(owner: str) -> tuple[PprlFile, PprlFile]:
+    """Return ``owner``'s test key pair, as read, though unwritten: (private, public).
+
+    The merge agent's also holds the test signing key (see
+    merge_signing_key).
+    """
+    site = None if owner in _ROLES else owner
+    private = {"private": _owner_private(owner).hex()}
+    public = {"public": owner_public_key(owner)}
+    if owner == "merge":
+        private["signing"] = _MERGE_SIGNING.hex()
+        public["signing"] = merge_signing_key()
+    files = []
+    for kind, member in (("private_key", private), ("public_key", public)):
+        header = key_provenance(site) | {
+            "kind": kind,
+            "id": str(uuid.uuid5(uuid.NAMESPACE_URL, f"pprl:{owner}:{kind}")),
+            "inputs": [],
+        }
+        files.append(
+            PprlFile(header, Path(file_name(kind, owner)), {Member.KEY: member})
+        )
+    return files[0], files[1]
+
+
+def write_owner_key_pair(folder: Path, owner: str) -> None:
+    """Write ``owner``'s test key pair in the workspace ``folder``, as init names it.
+
+    The private key is in the folder and the public key in
+    outbox/coordinator/ (see owner_key_files).
+    """
+    folder = Path(folder)
+    site = None if owner in _ROLES else owner
+    public = folder / OUTBOX / "coordinator" / file_name("public_key", owner)
+    public.parent.mkdir(parents=True, exist_ok=True)
+    private_file, public_file = owner_key_files(owner)
+    for path, kind, pprl_file in (
+        (folder / file_name("private_key", owner), "private_key", private_file),
+        (public, "public_key", public_file),
+    ):
+        _pprl_file.write(path, kind, pprl_file.members, provenance=key_provenance(site))
+
+
 def write_agent_key_pair(folder: Path, role: str) -> None:
     """Write an agent's key pair in its workspace ``folder``, as pprl init names it.
 
     Its private key is the one whose public key a test's site bundles hold
-    beside the secret (see agent_keys), so the agent unlocks what a test
-    site locks to it. The merge agent's pair also holds a signing key.
+    (see agent_keys), so the agent unlocks what a test site locks to it.
+    The merge agent's pair also holds a signing key.
     """
-    folder = Path(folder)
-    public = folder / "outbox" / "coordinator" / file_name("public_key", role)
-    public.parent.mkdir(parents=True, exist_ok=True)
-    private = {"private": _AGENT_PRIVATE[role].hex()}
-    public_keys = {"public": agent_keys()[role]}
-    if role == "merge":
-        private["signing"] = _MERGE_SIGNING.hex()
-        public_keys["signing"] = merge_signing_key()
-    _pprl_file.write(
-        folder / file_name("private_key", role),
-        "private_key",
-        {Member.KEY: private},
-        provenance=key_provenance(),
-    )
-    _pprl_file.write(
-        public, "public_key", {Member.KEY: public_keys}, provenance=key_provenance()
-    )
+    write_owner_key_pair(folder, role)
 
 
 def agent_private_key(role: str) -> PprlFile:
@@ -413,10 +494,7 @@ def agent_private_key(role: str) -> PprlFile:
     ``role`` (see agent_keys). The merge agent's also holds its signing key
     (see merge_signing_key).
     """
-    private = {"private": _AGENT_PRIVATE[role].hex()}
-    if role == "merge":
-        private["signing"] = _MERGE_SIGNING.hex()
-    return PprlFile({}, Path(file_name("private_key", role)), {Member.KEY: private})
+    return owner_key_files(role)[0]
 
 
 def write_for_agent(
@@ -543,22 +621,30 @@ def packed_tables(path: Path) -> dict[str, pd.DataFrame]:
 
 
 def recipient_key_pair(folder: Path) -> Path:
-    """Make the recipient's key pair in ``folder``, once, as pprl init names it.
+    """Write the recipient's test key pair in ``folder``, once, as pprl init names it.
 
-    Return the path of the public key file.
+    It is the recipient's test key pair (see owner_key_files), so the
+    recipient's workspace opens its bundle with it. Return the path of the
+    public key file.
     """
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     public = folder / file_name("public_key", "recipient")
     if not public.exists():
-        _locking.write_key_pair(
-            folder / file_name("private_key", "recipient"), public, key_provenance()
-        )
+        for kind, pprl_file in zip(
+            ("private_key", "public_key"), owner_key_files("recipient"), strict=True
+        ):
+            _pprl_file.write(
+                folder / file_name(kind, "recipient"),
+                kind,
+                pprl_file.members,
+                provenance=key_provenance(),
+            )
     return public
 
 
 def recipient_bundle(signing: str | None = None) -> PprlFile:
-    """Return the recipient's bundle of a test, as read, though unwritten.
+    """Return the recipient's opened bundle of a test, though unwritten.
 
     Its ``key`` member holds the public signing key ``signing``, in
     hexadecimal: by default the test merge agent's (see merge_signing_key).
@@ -575,17 +661,41 @@ def linkage_names(sites: Sequence[str] = SITES) -> list[str]:
     return [file_name("linkage", site) for site in sites]
 
 
-def linked_records(linkage_files: list[PprlFile]) -> pd.DataFrame:
+def linked_records(
+    linkage_files: list[PprlFile], private_keys: dict[str, PprlFile] | None = None
+) -> pd.DataFrame:
     """Join the sites' linkage files into the records that link, by group.
 
     Return one row for each record whose group holds records at two or more
     of the files' sites, with the columns group_id, site and study_id. A
-    test judges a linkage by these rows.
+    test judges a linkage by these rows. Each locked file is unlocked with
+    its site's private key file in ``private_keys``, if given (see
+    linkage_rows).
     """
+    keys = private_keys or {}
     return _link._linked(
-        [linkage_file.members[Member.LINKAGE] for linkage_file in linkage_files],
+        [
+            linkage_rows(linkage_file, keys.get(linkage_file.header["site"]))
+            for linkage_file in linkage_files
+        ],
         [linkage_file.header["site"] for linkage_file in linkage_files],
     )
+
+
+def linkage_rows(
+    linkage_file: PprlFile, private: PprlFile | None = None
+) -> pd.DataFrame:
+    """Return the rows of ``linkage_file``.
+
+    A linkage file that pprl link locked to its site is unlocked with the
+    private key file ``private``, or else as the site of a test unlocks it
+    (see owner_key_files).
+    """
+    if linkage_file.locked:
+        if private is None:
+            private = owner_key_files(linkage_file.header["site"])[0]
+        return _locking.unlock_linkage(linkage_file, private)
+    return linkage_file.members[Member.LINKAGE]
 
 
 def linked_groups(folder: Path, sites: Sequence[str] = SITES) -> pd.DataFrame:
@@ -626,9 +736,10 @@ def write_linkage(
     """Write a site workspace's linkage file, as pprl link writes it.
 
     Each study_id in the hash file in the site's outbox gets its group id
-    from ``groups``, or else a group id of its own. The file names
-    ``inputs`` as its hash files: by default the site's own alone, as if no
-    other site's records were linked. Return the file, as read.
+    from ``groups``, or else a group id of its own. The file is locked to
+    the site's test public key (see owner_key_files), and names ``inputs``
+    as its hash files: by default the site's own alone, as if no other
+    site's records were linked. Return the file, as read.
     """
     of_site = workspace_provenance(folder)
     site = of_site["site"]
@@ -645,14 +756,36 @@ def write_linkage(
         }
     )
     path = Path(folder) / file_name("linkage", site)
-    _pprl_file.write(
-        path,
-        "linkage",
-        {Member.LINKAGE: rows},
-        provenance=of_site,
-        inputs=list(inputs or [hashes]),
+    write_locked_linkage(
+        path, rows, provenance=of_site, inputs=list(inputs or [hashes])
     )
     return _pprl_file.read(path)
+
+
+def write_locked_linkage(
+    path: Path,
+    rows: pd.DataFrame,
+    *,
+    provenance: dict,
+    inputs: Sequence[PprlFile | dict] = (),
+    site_key: str | None = None,
+) -> None:
+    """Write a linkage file holding ``rows`` at ``path``, locked as pprl link locks it.
+
+    It is for the site of ``provenance``, and locked to ``site_key``, a
+    public key in hexadecimal, or else to the site's test public key (see
+    owner_public_key).
+    """
+    path = Path(path)
+    site = provenance["site"]
+    link_bundle = PprlFile(
+        {}, path, {Member.KEY: {site: site_key or owner_public_key(site)}}
+    )
+    with scratch(path.parent) as working:
+        compressed = _locking.compress_frame(rows, working, Member.LINKAGE)
+        _locking.write_linkage(
+            path, compressed, link_bundle, provenance=provenance, inputs=list(inputs)
+        )
 
 
 def person_keyed(
@@ -663,7 +796,7 @@ def person_keyed(
     The group ids come from the site's ``linkage_file``, and the key from
     ``secret``, for the file's project and bundle set.
     """
-    group_of = linkage_file.members[Member.LINKAGE].set_index(STUDY_ID)[GROUP_ID]
+    group_of = linkage_rows(linkage_file).set_index(STUDY_ID)[GROUP_ID]
     key = _locking.rekeying_key(secret, linkage_file.header)
     keys = [_locking.person_key(key, group_of[s]) for s in rows[STUDY_ID]]
     return rows.assign(**{STUDY_ID: keys}).rename(columns={STUDY_ID: PERSON_KEY})
@@ -698,10 +831,9 @@ def make_workspace(
 ) -> Marker:
     """Make ``folder`` a workspace, as pprl init does, and return the marker.
 
-    Create the folder and write its marker. Add the role's keys, as pprl
-    init writes them: a site's and the recipient's new, and the agents'
-    those that unlock what a test site locks to them (see
-    ``write_agent_key_pair``). Then put the role's bundle there (see
+    Create the folder and write its marker. Add the role's test keys, as
+    pprl init names them (see ``write_owner_key_pair``), so it opens what a
+    test locks to it. Then put the role's bundle there (see
     ``write_bundle``).
     """
     folder = Path(folder)
@@ -714,11 +846,7 @@ def make_workspace(
     if role in ("link", "merge"):
         write_agent_key_pair(folder, role)
     if role == "recipient":
-        _locking.write_key_pair(
-            folder / file_name("private_key", role),
-            folder / "outbox" / "coordinator" / file_name("public_key", role),
-            key_provenance(),
-        )
+        write_owner_key_pair(folder, role)
     if role != "coordinator":
         write_bundle(folder, **settings)
     return read_workspace(folder)
@@ -774,23 +902,17 @@ def invitations_workspace(folder: Path) -> Path:
 def save_public_keys(folder: Path, sites: Sequence[str] = SITES) -> None:
     """Save every role's public key in the coordinator's workspace ``folder``.
 
-    Each is saved as the coordinator saves the key the role sent. The
-    agents' are the test agents' (see write_agent_key_pair), so they unlock
-    what a site locks with the bundles. Each site's and the recipient's is
-    of a new key pair, whose private key is kept in a folder beside the
-    workspace, named for it with "_keys" added.
+    Each is saved as the coordinator saves the key the role sent: the
+    owner's test key (see owner_key_files), so each bundle opens with the
+    owner's test private key (see read_test_bundle).
     """
-    folder = Path(folder)
-    keys = folder.parent / f"{folder.name}_keys"
-    for role in ("link", "merge"):
-        write_agent_key_pair(keys / role, role)
-        public = keys / role / OUTBOX / "coordinator" / file_name("public_key", role)
-        shutil.copy(public, folder)
-    for owner, site in [*((s, s) for s in sites), ("recipient", None)]:
-        _locking.write_key_pair(
-            keys / file_name("private_key", owner),
-            folder / file_name("public_key", owner),
-            key_provenance(site),
+    for owner in (*sites, *_ROLES):
+        site = None if owner in _ROLES else owner
+        _pprl_file.write(
+            Path(folder) / file_name("public_key", owner),
+            "public_key",
+            owner_key_files(owner)[1].members,
+            provenance=key_provenance(site),
         )
 
 

@@ -85,9 +85,9 @@ def run_inspect(file_name: str) -> int:
 
     For a pprl file, show what kind it is, whose it is, its project, bundle
     set and release, when it was written, and each member's rows and
-    columns. Also show a hash file's bits, and an invitation's or a
-    bundle's settings. A key or a locked secret is never shown, and an
-    encrypted table shows only its name. For a CSV file, show its rows and
+    columns. Also show a hash file's bits, and an invitation's settings. A
+    key or a locked bundle is never shown, and an encrypted table shows only
+    its name. For a CSV file, show its rows and
     columns. There is no way to turn a pprl file back into CSV. A pprl file
     is described whatever its project.
 
@@ -143,7 +143,8 @@ def run_inspect(file_name: str) -> int:
 
 
 # The kinds of file whose settings inspect shows.
-_SHOWN_SETTINGS = ("invitation", "bundle")
+# A bundle is locked, so its settings are not shown.
+_SHOWN_SETTINGS = ("invitation",)
 
 
 def _show_settings(settings: dict) -> None:

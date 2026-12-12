@@ -32,8 +32,10 @@ from tests.helpers import (
     TEST_PROJECT,
     TEST_SET,
     other_public_key,
+    owner_key_files,
     packed_tables,
     provenance,
+    read_test_bundle,
     site_key,
     write_again,
     write_locked_tables,
@@ -228,7 +230,7 @@ PPRL = [
 
 
 BUNDLES_WROTE = (
-    "wrote outbox/site_a/site_a.bundle.pprl, outbox/site_b/site_b.bundle.pprl"
+    "Wrote outbox/site_a/site_a.bundle.pprl, outbox/site_b/site_b.bundle.pprl"
 )
 
 
@@ -592,7 +594,11 @@ BUNDLES = [
         "made a project with two sites",
         (
             BUNDLES_WROTE,
-            "outbox/merge/merge.bundle.pprl, outbox/recipient/recipient.bundle.pprl.",
+            (
+                "outbox/merge/merge.bundle.pprl, "
+                "outbox/recipient/recipient.bundle.pprl, "
+                "each locked to its owner's public key"
+            ),
         ),
         accepted=True,
         creates="outbox/recipient/recipient.bundle.pprl",
@@ -816,16 +822,15 @@ def _resaved(path: Path) -> bytes:
 def _replaced(path: Path) -> bytes:
     """Rewrite a site's bundle's bytes, as a later run of pprl bundles would.
 
-    The settings are the same, but in a different bundle set, with the
-    secret locked anew to the site's public key.
+    The settings are the same, but in a different bundle set, locked anew
+    to the site's public key.
     """
     staged = path.with_name("replaced.tmp")
-    contents = _bundle.read(path)
+    site = _pprl_file.read_header(path)["site"]
+    contents = read_test_bundle(path, site)
     contents["bundle_set"] = OTHER_SET
-    site = contents["site"]
     public = path.parent / "outbox" / "coordinator" / f"{site}.public_key.pprl"
-    of = {"project": contents["project"]["id"], "bundle_set": OTHER_SET, "site": site}
-    _bundle.write(staged, contents, site_key(public, of=of))
+    _bundle.write(staged, contents, site_key(), _pprl_file.read(public))
     data = staged.read_bytes()
     staged.unlink()
     return data
@@ -911,6 +916,7 @@ def _bundle_bytes(folder: Path) -> bytes:
             "tables": MERGE_TABLES,
         },
         {"public": other_public_key()},
+        owner_key_files("merge")[1],
     )
     data = staged.read_bytes()
     staged.unlink()
@@ -1399,7 +1405,7 @@ HASH = [
         "hash",
         "input-missing",
         "has no private key (it was deleted)",
-        (msg.FILE_NOT_FOUND, "site_a.private_key.pprl"),
+        (msg.PRIVATE_KEY_MISSING, "site_a.private_key.pprl"),
         files={"site_a.private_key.pprl": DROP},
     ),
     Case(
@@ -1604,7 +1610,7 @@ PACK = [
         "pack",
         "input-missing",
         "has no private key (it was deleted)",
-        (msg.FILE_NOT_FOUND, "site_a.private_key.pprl"),
+        (msg.PRIVATE_KEY_MISSING, "site_a.private_key.pprl"),
         files={"site_a.private_key.pprl": DROP},
     ),
     Case(
@@ -1781,7 +1787,7 @@ UNPACK = [
         "unpack",
         "input-missing",
         "has no private key (it was deleted)",
-        (msg.FILE_NOT_FOUND, PRIVATE_KEY),
+        (msg.PRIVATE_KEY_MISSING, PRIVATE_KEY),
         files={PRIVATE_KEY: DROP},
     ),
     Case(
@@ -1859,7 +1865,7 @@ LINK = [
         "link",
         "input-missing",
         "has no private key (it was deleted)",
-        (msg.FILE_NOT_FOUND, LINK_PRIVATE_KEY),
+        (msg.PRIVATE_KEY_MISSING, LINK_PRIVATE_KEY),
         files={LINK_PRIVATE_KEY: DROP},
     ),
     Case(
@@ -2287,7 +2293,7 @@ MERGE = [
         "merge",
         "input-missing",
         "has no private key (it was deleted)",
-        (msg.FILE_NOT_FOUND, MERGE_PRIVATE_KEY),
+        (msg.PRIVATE_KEY_MISSING, MERGE_PRIVATE_KEY),
         files={MERGE_PRIVATE_KEY: DROP},
     ),
     Case(

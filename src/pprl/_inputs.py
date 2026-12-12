@@ -810,6 +810,41 @@ def checked_key_file(
     return None if attempt.failed else key_file
 
 
+def opened_bundle(
+    ctx: ValidationContext,
+    bundle: object,
+    private_file: PprlFile | None,
+    folder: Path | str,
+    provenance: dict,
+    *,
+    owner: str,
+    check: Callable[[PprlFile], object],
+) -> PprlFile | None:
+    """Open ``owner``'s ``bundle`` in ``folder`` with the owner's ``private_file``.
+
+    Check the bundle as check_pprl_input does, open it, then check the keys
+    it holds with ``check``, which raises PprlFileError if a key the command
+    needs is not usable. Return the opened bundle (see _locking.open_bundle),
+    or None if any of this fails or ``private_file`` is None; ``ctx``
+    records the problem.
+    """
+    bundle_file = check_pprl_input(
+        ctx,
+        Label.OWN_BUNDLE,
+        bundle,
+        folder,
+        "bundle",
+        provenance=provenance,
+        site=provenance.get("site"),
+    )
+    if bundle_file is None or private_file is None:
+        return None
+    with ctx.attempt(Label.OWN_BUNDLE, _pprl_file.PprlFileError) as attempt:
+        opened = _locking.open_bundle(bundle_file, private_file, owner)
+        check(opened)
+    return None if attempt.failed else opened
+
+
 def unlocked_secret(
     ctx: ValidationContext,
     bundle: object,
@@ -818,24 +853,15 @@ def unlocked_secret(
     provenance: dict,
     *,
     agent: str,
-) -> tuple[str | None, PprlFile | None]:
-    """Unlock the secret in the site's ``bundle`` with the site's private key.
+) -> tuple[str | None, PprlFile | None, PprlFile | None]:
+    """Open the site's ``bundle`` with the site's private key, for its secret.
 
-    Return the secret and the bundle, which also holds the agents' public
-    keys. The public key of ``agent``, the role that the command's output is
-    locked to, must be usable. The secret is None if either file fails, and
-    the bundle None if it cannot be read; ``ctx`` records the problem.
+    Return the secret, the opened bundle, which also holds the agents'
+    public keys, and the private key file. The public key of ``agent``, the
+    role that the command's output is locked to, must be usable. Each is
+    None if it fails; ``ctx`` records the problem.
     """
     site = provenance["site"]
-    locked = check_pprl_input(
-        ctx,
-        Label.SECRET,
-        bundle,
-        folder,
-        "bundle",
-        provenance=provenance,
-        site=site,
-    )
     private = check_pprl_input(
         ctx,
         Label.PRIVATE_KEY,
@@ -845,13 +871,17 @@ def unlocked_secret(
         provenance=provenance,
         site=site,
     )
-    if not (locked and private):
-        return None, locked
-    with ctx.attempt(Label.SECRET, _pprl_file.PprlFileError):
-        secret = _locking.unlock(locked, private)
-        _locking.check_public_key(locked, agent)
-        return secret, locked
-    return None, locked
+
+    def usable(opened: PprlFile) -> None:
+        _locking.secret_of(opened)
+        _locking.check_public_key(opened, agent)
+
+    opened = opened_bundle(
+        ctx, bundle, private, folder, provenance, owner=site, check=usable
+    )
+    if opened is None:
+        return None, None, private
+    return _locking.secret_of(opened), opened, private
 
 
 # ---------------------------------------------------------------------------

@@ -4,7 +4,8 @@ Each group gets a random group id, and so does each record that links to
 no other. Link writes a linkage file for each site, which gives each of the
 site's study_ids its group id (see ``_write_linkages``). Each site's hash
 file is locked to the link agent's public key, and link unlocks it with the
-link agent's private key.
+link agent's private key. Link locks each site's linkage file to that
+site's public key, from the link agent's bundle.
 
 The command checks all of its inputs before it writes any output. It reads
 input files from ``data_folder`` and writes output to ``output_folder``.
@@ -30,10 +31,11 @@ from ._inputs import (
     check_pprl_input,
     check_workers,
     checked_hash_files,
+    opened_bundle,
 )
-from ._io import display_name, for_writing_together, remove
+from ._io import display_name, for_writing_together, remove, scratch
 from ._messages import Label
-from ._shared import GROUP_ID, LINKAGE_COLUMNS, STUDY_ID, Member, present
+from ._shared import GROUP_ID, LINKAGE_COLUMNS, STUDY_ID, Member, Role, present
 from ._ui import (
     ValidationContext,
     advance,
@@ -409,6 +411,7 @@ def link(
     provenance: dict | None = None,
     delete_hashes: bool = False,
     private_key: str | None = None,
+    bundle: str | None = None,
     data_folder: Path | str,
     output_folder: Path | str,
 ) -> int:
@@ -461,6 +464,11 @@ def link(
         it, as in pprl link, every hash file must be locked to the link
         agent's public key, and is unlocked with it. Without it, as in a
         sweep on its own hash files, no hash file may be locked.
+    bundle : str, optional
+        Filename of the link agent's bundle (in data_folder), which is opened
+        with the private key. It holds each site's public key, and each
+        site's linkage file is locked to it. It is needed with
+        ``private_key``. Without either, the linkage files are not locked.
 
     Returns
     -------
@@ -469,8 +477,9 @@ def link(
 
     Output schema
     -------------
-    Each site's linkage file is for that site, and its ``linkage`` member
-    has the columns study_id and group_id. It has one row for each of the
+    Each site's linkage file is for that site, and its ``linkage`` member,
+    locked to the site's public key if there is a bundle, has the columns
+    study_id and group_id. It has one row for each of the
     site's hashes, in study_id order. A group id is 128 random bits, drawn
     anew for each group of linked records and for each record that links to
     no other, so linked records at different sites share a group id and no
@@ -494,6 +503,17 @@ def link(
             data_folder,
             "private_key",
             provenance=provenance,
+        )
+    link_bundle = None
+    if private_key is not None or bundle is not None:
+        link_bundle = opened_bundle(
+            ctx,
+            bundle,
+            private_file,
+            data_folder,
+            provenance or {},
+            owner=Role.LINK,
+            check=lambda opened: _check_site_keys(opened, sites),
         )
     hash_files = check_hash_files(
         ctx,
@@ -546,7 +566,17 @@ def link(
         )
     step(msg.STEP_WRITING_LINKAGE)
     with for_writing_together(*linkage_paths):
-        _write_linkages(linkage_paths, hash_files, groups, provenance)
+        if link_bundle is None:
+            _write_linkages(linkage_paths, hash_files, groups, provenance, None)
+        else:
+            with scratch(output_folder) as working:
+                _write_linkages(
+                    linkage_paths,
+                    hash_files,
+                    groups,
+                    provenance,
+                    (link_bundle, working),
+                )
     finish_progress()
     ok_user(
         msg.WROTE_LINKAGES(
@@ -720,28 +750,48 @@ def _study_id_order(study_ids: pd.Series) -> pd.Series:
     return study_ids if numbers.isna().any() else numbers
 
 
+def _check_site_keys(link_bundle: _pprl_file.PprlFile, sites: object) -> None:
+    """Check that the opened ``link_bundle`` holds a usable key for each of ``sites``.
+
+    Raise PprlFileError if not.
+    """
+    for site in sites if isinstance(sites, list) else []:
+        _locking.check_public_key(link_bundle, site)
+
+
 def _write_linkages(
     paths: list[Path],
     hash_files: list[HashFile],
     groups: list,
     provenance: dict,
+    locking: tuple[_pprl_file.PprlFile, Path] | None,
 ) -> None:
     """Write each site's linkage file, at its place in ``paths``.
 
     Each file is for its hash file's site. Its ``linkage`` member gives each
     of the site's study_ids its group id (see _group_ids), in study_id
-    order. Every file names every hash file as an input.
+    order. With ``locking``, the opened link agent's bundle and a working
+    folder, it is locked to the site's public key in the bundle. Every file
+    names every hash file as an input.
     """
     files = [hash_file.file for hash_file in hash_files]
     for path, hash_file, rows in zip(
         paths, hash_files, _linkage_rows(hash_files, groups), strict=True
     ):
-        _pprl_file.write(
-            path,
-            "linkage",
-            {Member.LINKAGE: rows},
-            provenance={**provenance, "site": hash_file.site},
-            inputs=files,
+        of_site = {**provenance, "site": hash_file.site}
+        if locking is None:
+            _pprl_file.write(
+                path,
+                "linkage",
+                {Member.LINKAGE: rows},
+                provenance=of_site,
+                inputs=files,
+            )
+            continue
+        link_bundle, working = locking
+        compressed = _locking.compress_frame(rows, working, hash_file.site)
+        _locking.write_linkage(
+            path, compressed, link_bundle, provenance=of_site, inputs=files
         )
 
 

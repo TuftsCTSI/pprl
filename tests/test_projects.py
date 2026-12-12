@@ -33,6 +33,7 @@ from tests.helpers import (
     MERGE_TABLES,
     RECEIPT_GLOB,
     files_in,
+    linkage_rows,
     linked_records,
     log_of,
     run_in,
@@ -155,6 +156,7 @@ def _linked_truly(project: Project, agent: Path) -> None:
         for site in SITES
     }
     person_of = {}
+    privates = {}
     for site in SITES:
         clean = _pprl_file.read(project.folder / site / f"{site}.clean.pprl")
         study_ids = clean.members[Member.STUDY_IDS]
@@ -164,7 +166,10 @@ def _linked_truly(project: Project, agent: Path) -> None:
         person_of[site] = dict(
             zip(study_ids["study_id"], study_ids["person_id"], strict=True)
         )
-        rows = files[site].members[Member.LINKAGE]
+        privates[site] = _pprl_file.read(
+            project.folder / site / f"{site}.private_key.pprl"
+        )
+        rows = linkage_rows(files[site], privates[site])
         assert list(rows["study_id"]) == sorted(person_of[site], key=int), (
             f"{site}'s linkage file gives each study_id once, in order"
         )
@@ -174,7 +179,9 @@ def _linked_truly(project: Project, agent: Path) -> None:
             person_of[site][study_id]
             for site, study_id in zip(group["site"], group["study_id"], strict=True)
         ]
-        for _, group in linked_records(list(files.values())).groupby("group_id")
+        for _, group in linked_records(list(files.values()), privates).groupby(
+            "group_id"
+        )
     ]
     assert len(groups) == AT_EVERY_SITE, "The people at every site, and only they, link"
     assert all(len(group) == len(SITES) for group in groups), "One record a site"

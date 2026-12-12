@@ -19,7 +19,7 @@ Check that it shows your role and $site. Open a terminal in your workspace for e
 == #step[$step_bundle.] Exchange your public key for your bundle$pprl_bundle
 
 + Send $key_out, your public key, to $contact by encrypted email.
-+ Once every role's key is in, $contact_name sends you your bundle, $bundle, by encrypted email: your settings, and the project's secret, locked to your key. Save it in your workspace under that name, without opening it, and never forward it.
++ Once every role's key is in, $contact_name sends you your bundle, $bundle, by encrypted email: your settings and the project's secret, locked to your key. Save it in your workspace under that name, without opening it, and never forward it.
 
 Never send or copy your private key, $private_key: it unlocks the secret.
 

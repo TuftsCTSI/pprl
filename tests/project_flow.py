@@ -132,9 +132,9 @@ def key_exchange(flow: Flow) -> str:
     """Exchange the public keys for the bundles.
 
     Each site participant, both agents and the recipient send a public key
-    to the coordinator, who writes every bundle, with the secret locked to
-    each site's key, and sends each role its own. Return the secret, as the
-    sites unlock it.
+    to the coordinator, who writes every bundle, each locked to its owner's
+    key, and sends each role its own. Return the secret, as the sites open
+    it from their bundles.
     """
     flow.say("Each role sends its public key, and the coordinator writes the bundles")
     for name in (*flow.sites, *OTHER_ROLES):
@@ -146,12 +146,12 @@ def key_exchange(flow: Flow) -> str:
         flow.send("coordinator", name, bundle)
         if name in flow.sites:
             workspace = flow.workspace(name)
-            secrets.add(
-                _locking.unlock(
-                    _pprl_file.read(workspace / bundle),
-                    _pprl_file.read(workspace / f"{name}.private_key.pprl"),
-                )
+            opened = _locking.open_bundle(
+                _pprl_file.read(workspace / bundle),
+                _pprl_file.read(workspace / f"{name}.private_key.pprl"),
+                name,
             )
+            secrets.add(_locking.secret_of(opened))
     assert len(secrets) == 1, "One secret"
     [secret] = secrets
     return secret

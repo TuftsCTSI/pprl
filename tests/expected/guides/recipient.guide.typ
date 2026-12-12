@@ -406,7 +406,7 @@ Check that it shows your role. Open a terminal in your workspace for every step 
 == #step[D.] Exchange your public key for your bundle #pprl-step[(PPRL steps 6 and 8)]
 
 + Send #file("outbox/coordinator/recipient.public_key.pprl"), your public key, to Jo Example (#link("mailto:jo@example.org")[jo\@example.org]) by encrypted email.
-+ Once every role's key is in, Jo Example sends you your bundle, #file("recipient.bundle.pprl"), by encrypted email: it holds the merge agent's public signing key. Save it in your workspace under that name, without opening it.
++ Once every role's key is in, Jo Example sends you your bundle, #file("recipient.bundle.pprl"), by encrypted email: it holds the merge agent's public signing key, locked to your key. Save it in your workspace under that name, without opening it.
 
 Never send or copy your private key, #file("recipient.private_key.pprl"): it unlocks the merged dataset.
 

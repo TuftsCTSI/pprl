@@ -21,7 +21,7 @@ Check that it shows your role. You use this one workspace for merging: open a te
 == #step[$step_bundle.] Exchange your public key for your bundle$pprl_bundle
 
 + Send $key_out, your public key, to $contact by encrypted email.
-+ Once every role's key is in, $contact_name sends you your bundle, $bundle, by encrypted email: your settings for merging, and the recipient's public key. Save it in your workspace under that name, without opening it.
++ Once every role's key is in, $contact_name sends you your bundle, $bundle, by encrypted email: your settings for merging, and the recipient's public key, locked to your key. Save it in your workspace under that name, without opening it.
 
 == #step[$step_merge.] Merge the sites' tables$pprl_merge
 

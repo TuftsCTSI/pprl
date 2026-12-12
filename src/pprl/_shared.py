@@ -78,10 +78,11 @@ class Member(StrEnum):
     In a tables file or a selected tables file, every other member is a table.
     """
 
-    # The only member of a bundle: the project's name and the role's settings.
+    # The only member of an invitation, and a member of an opened bundle:
+    # the project's name, the role and its settings.
     SETTINGS = "settings"
-    # The only member of a private key or public key file, and the member of
-    # a bundle that holds the keys its role needs.
+    # The only member of a key file or a bundle, and the member of an opened
+    # bundle that holds the keys its role needs.
     KEY = "key"
     # The member of a selected tables file (written by pprl select) that lists
     # the study's patients by their site id, for pprl clean to use. The name

@@ -21,7 +21,7 @@ Check that it shows your role. You use this one workspace for linking: open a te
 == #step[$step_bundle.] Exchange your public key for your bundle$pprl_bundle
 
 + Send $key_out, your public key, to $contact by encrypted email.
-+ Once every role's key is in, $contact_name sends you your bundle, $bundle, by encrypted email: your settings for linking. Save it in your workspace under that name, without opening it.
++ Once every role's key is in, $contact_name sends you your bundle, $bundle, by encrypted email: your settings for linking, and each site's public key, locked to your key. Save it in your workspace under that name, without opening it.
 
 == #step[$step_link.] Link the sites' hashes$pprl_link
 
@@ -36,7 +36,7 @@ pprl writes each site's linkage file. Then it deletes the hash files from your w
 
 == #step[$step_send_linkage.] Send the linkage files$pprl_send_linkage
 
-Send each site's linkage file, as it is, to its site's participant, over a secure channel:
+Each linkage file is locked to its site's public key, so only that site can open it. Send each, as it is, to its site's participant, over a secure channel:
 
 #table(
   columns: 3,

@@ -188,7 +188,7 @@ def hash_with_key(
     secret. The other arguments are passed on to ``hash_records``.
     """
     ctx = ValidationContext()
-    secret, locked = unlocked_secret(
+    secret, locked, _private = unlocked_secret(
         ctx, bundle, private_key, data_folder, provenance, agent=Role.LINK
     )
     return hash_records(

@@ -1,19 +1,24 @@
-"""Lock the secret, the hashes, the tables and the merged dataset, to their readers.
+"""Lock the bundles, hashes, linkage files, tables and merged dataset to their readers.
 
 ``pprl init`` makes a key pair for every role but the coordinator, from the
 role's invitation, before any bundle is written. The merge agent's also
-holds an Ed25519 signing key. ``pprl bundles`` holds no key: it locks the
-secret to each site's public key, in the site's bundle, with both agents'
-public keys beside it, and keeps no copy. ``pprl hash`` then unlocks the
-secret with the site's private key, and locks the hash file to the link
-agent's public key from beside it. ``pprl pack`` locks the tables file to
-the merge agent's public key from beside it. ``pprl link`` unlocks the hash
-files with the link agent's private key, and ``pprl merge`` the tables files
-with the merge agent's. ``pprl merge`` locks the merged dataset file to the
+holds an Ed25519 signing key. ``pprl bundles`` holds no key: it locks each
+whole bundle, settings and keys alike, to its owner's public key (see
+``lock_bundle``), and keeps no copy of the secret that the sites' bundles
+hold. Every role's command opens its own bundle with its private key (see
+``open_bundle``). ``pprl hash`` locks the hash file to the link agent's
+public key from the site's bundle, and ``pprl pack`` the tables file to the
+merge agent's. ``pprl link`` unlocks the hash files with the link agent's
+private key, and locks each site's linkage file to that site's public key,
+from the link agent's bundle. ``pprl pack`` unlocks the linkage file with
+the site's private key. ``pprl merge`` unlocks the tables files with the
+merge agent's private key, locks the merged dataset file to the
 recipient's public key, from the merge agent's bundle, and signs it with
 the merge agent's signing key. ``pprl unpack`` checks the signature with
 the merge agent's public signing key, from the recipient's bundle, and
-only then unlocks the file with the recipient's private key.
+only then unlocks the file with the recipient's private key. So every file
+that anyone sends after the invitations opens only for the one role it is
+meant for.
 
 Locking uses HPKE (RFC 9180) in its base mode, with the hybrid KEM
 ML-KEM-768 + X25519 (X-Wing), HKDF-SHA256 and AES-256-GCM. A file locked
@@ -21,48 +26,52 @@ today stays locked against a quantum computer later, so long as ML-KEM-768
 holds, and against any computer, so long as X25519 holds. A public key is
 the ML-KEM-768 public key (1184 bytes) followed by the X25519 public key (32
 bytes), as X-Wing lays them out. A private key is the ML-KEM-768 seed (64
-bytes) followed by the X25519 private key (32 bytes). The project, bundle
-set and site from the bundle's header, and the agents' public keys, are
-included in the HPKE ``info``. This binds the locked secret to them, so it
-cannot be passed off as the secret of another project, bundle set or site,
-or with other agents' keys.
+bytes) followed by the X25519 private key (32 bytes).
 
 Each of these files is a pprl file with a JSON member, ``key``, which holds
 bytes written in hexadecimal. A key pair belongs to no bundle set, so a
-later set of bundles can use the same keys. A bundle also holds its role's
-settings (see _bundle), and the link agent's has no ``key`` member:
+later set of bundles can use the same keys:
 
     private_key   site_a.private_key.pprl   {"private": "..."}
                   merge.private_key.pprl    {"private": "...", "signing": "..."}
     public_key    site_a.public_key.pprl    {"public": "..."}
                   merge.public_key.pprl     {"public": "...", "signing": "..."}
-    bundle        site_a.bundle.pprl        {"locked": "...", "link": "...",
-                                             "merge": "..."}
-                  merge.bundle.pprl         {"public": "..."}
-                  recipient.bundle.pprl     {"signing": "..."}
+    bundle        site_a.bundle.pprl        {"locked": "..."}
 
-A site's bundle's ``link`` and ``merge`` are the agents' public keys. The
-merge agent's bundle holds the recipient's public key, and the recipient's
-holds the merge agent's public signing key.
+A bundle's ``locked`` is an HPKE seal of its contents, as JSON: the
+``settings`` (see _bundle) and, once opened, a ``key`` member of its own:
 
-A hash file that ``pprl hash`` writes, ``site_a.hashes.pprl``, is locked
-to the link agent's public key, a tables file, ``site_a.tables.pprl``, to
-the merge agent's, and the merged dataset file, ``merged.pprl``, to the
-recipient's. They are too large to lock the same way as a secret. Each
-one's ``key`` member, {"locked": "..."}, holds an HPKE seal, with the same
-suite, of a random file key and each table's rows and columns. The
-``info`` binds the seal to the kind of file, and to the project, bundle
-set, site, inputs and table names in the file's header. So no locked file
-can be passed off as one of another kind. A hash file's one table is its
-hashes. Each table follows as a locked member: its CSV, compressed with
-zlib, then encrypted with AES-256-GCM under the file key, CHUNK bytes at a
-time. Each chunk's nonce is the member's place in the file (4 bytes), the
-chunk's place in the member (7 bytes) and whether it is the last chunk (1
-byte). So a chunk that is changed, moved, dropped or added, or a member
-that is cut short or moved, does not decrypt. Anyone with an agent's public
-key can lock a file to it, so a table that decompresses to far more than its
-encrypted size could fill the disk. Unlocking stops once a table grows past a
-ceiling (see ``_MAX_RATIO``).
+    site_a        {"secret": "...", "link": "...", "merge": "..."}
+    link          {"site_a": "...", "site_b": "..."}
+    merge         {"public": "..."}
+    recipient     {"signing": "..."}
+
+A site's holds the project's secret and both agents' public keys. The link
+agent's holds each site's public key, the merge agent's the recipient's
+public key, and the recipient's the merge agent's public signing key. The
+seal's ``info`` binds it to the project, bundle set and site in the
+bundle's header, so it cannot be passed off as another project's, bundle
+set's or site's bundle.
+
+A hash file that ``pprl hash`` writes, ``site_a.hashes.pprl``, is locked to
+the link agent's public key, a linkage file, ``site_a.linkage.pprl``, to its
+site's, a tables file, ``site_a.tables.pprl``, to the merge agent's, and the
+merged dataset file, ``merged.pprl``, to the recipient's. They are too large
+to lock the same way as a bundle. Each one's ``key`` member, {"locked":
+"..."}, holds an HPKE seal, with the same suite, of a random file key and
+each table's rows and columns. The ``info`` binds the seal to the kind of
+file, and to the project, bundle set, site, inputs and table names in the
+file's header. So no locked file can be passed off as one of another kind. A
+hash file's one table is its hashes, and a linkage file's its linkage. Each
+table follows as a locked member: its CSV, compressed with zlib, then
+encrypted with AES-256-GCM under the file key, CHUNK bytes at a time. Each
+chunk's nonce is the member's place in the file (4 bytes), the chunk's place
+in the member (7 bytes) and whether it is the last chunk (1 byte). So a
+chunk that is changed, moved, dropped or added, or a member that is cut
+short or moved, does not decrypt. Anyone with a public key can lock a file
+to it, so a table that decompresses to far more than its encrypted size
+could fill the disk. Unlocking stops once a table grows past a ceiling (see
+``_MAX_RATIO``).
 
 A merged dataset file's ``key`` member also holds a ``signature``: an
 Ed25519 signature, by the merge agent, of pprl's own label, the seal's
@@ -133,7 +142,7 @@ from ._io import (
     write_csv_frame,
 )
 from ._pprl_file import PprlFileError, Spooled, Streamed
-from ._shared import AGENTS, Member, Role
+from ._shared import Member, Role
 from ._ui import add_work, advance
 
 if TYPE_CHECKING:
@@ -148,12 +157,14 @@ _SUITE = Suite(KEM.MLKEM768_X25519, KDF.HKDF_SHA256, AEAD.AES_256_GCM)
 # first in a public key and a private key.
 _MLKEM_PUBLIC = 1184
 _MLKEM_SEED = 64
-_INFO = b"pprl secret 1 "
-# The labels of locked files' ``info``, by kind.
+# The label of a bundle's seal's ``info``.
+_BUNDLE_INFO = b"pprl bundle 1 "
 # The agent that each kind of file a site locks is for.
 AGENT_OF = {"hashes": Role.LINK, "tables": Role.MERGE}
+# The labels of locked files' ``info``, by kind.
 _LOCKED_INFO = {
     "hashes": b"pprl hashes 1 ",
+    "linkage": b"pprl linkage 1 ",
     "tables": b"pprl tables 1 ",
     "merged": b"pprl merged 1 ",
 }
@@ -263,15 +274,14 @@ def _damaged(pprl_file: PprlFile) -> PprlFileError:
     return PprlFileError(msg.FILE_DAMAGED(name=display_name(pprl_file.path)))
 
 
-def _info(header: dict, agents: dict[str, str]) -> bytes:
-    """Return the HPKE ``info`` bytes that a locked secret is bound to.
+def _bundle_info(header: dict) -> bytes:
+    """Return the HPKE ``info`` bytes that a bundle's seal is bound to.
 
-    They hold pprl's own label, the project, bundle set and site from the
-    file's header, and the agents' public keys, ``agents``, by role.
+    They hold pprl's own label, and the project, bundle set and site from
+    the bundle's header.
     """
     fields = {key: header[key] for key in ("project", "bundle_set", "site")}
-    fields |= {role: agents[role] for role in AGENTS}
-    return _INFO + json.dumps(fields, sort_keys=True).encode("utf-8")
+    return _BUNDLE_INFO + json.dumps(fields, sort_keys=True).encode("utf-8")
 
 
 def public_key(public_file: PprlFile) -> str:
@@ -321,53 +331,64 @@ def signing_key(public_file: PprlFile) -> str:
     return value.hex()
 
 
-def lock(
-    secret: str, key_file: PprlFile, agents: dict[str, str], provenance: dict
-) -> dict:
-    """Lock the text ``secret`` to the public key in ``key_file``.
+def lock_bundle(contents: dict, key_file: PprlFile, provenance: dict) -> dict:
+    """Lock a bundle's ``contents`` to the public key in ``key_file``.
 
-    ``agents`` are the agents' public keys, by role, in hexadecimal (see
-    ``public_key``). ``provenance`` is the project, bundle set and site of
-    the site's bundle that will hold the secret. Return that bundle's
-    ``key`` member, which holds the agents' keys beside the locked secret,
-    bound to it. Raise PprlFileError if ``key_file`` does not hold a usable
+    ``contents`` are the bundle's members, as ``open_bundle`` gives them:
+    its ``settings``, and any ``key``. ``provenance`` is the project, bundle
+    set and site of the bundle. Return the bundle's ``key`` member, as it is
+    written. Raise PprlFileError if ``key_file`` does not hold a usable
     public key.
     """
-    agents = {role: agents[role] for role in AGENTS}
-    try:
-        public_key = _public_key(_value(key_file, "public"))
-        locked = _SUITE.encrypt(
-            secret.encode("ascii"), public_key, info=_info(provenance, agents)
-        )
-    except ValueError:
-        raise _damaged(key_file) from None
-    return {"locked": locked.hex(), **agents}
+    # The members keep their order: a project's fields are listed in order.
+    data = json.dumps(contents).encode("utf-8")
+    return {"locked": _sealed(key_file, data, _bundle_info(provenance)).hex()}
 
 
-def unlock(secret_file: PprlFile, private_file: PprlFile) -> str:
-    """Unlock the secret in ``secret_file`` with the private key in ``private_file``.
+def open_bundle(bundle_file: PprlFile, private_file: PprlFile, owner: str) -> PprlFile:
+    """Open ``bundle_file``, the bundle of ``owner``, with the owner's ``private_file``.
 
-    ``secret_file`` is a site's bundle. Raise PprlFileError if either file is
-    unusable, or if the secret was locked to a different key, or for another
-    bundle, or with other agents' keys.
+    Return the bundle with its members as they were locked: its ``settings``
+    and any ``key``. Raise PprlFileError if either file is unusable, or if
+    the bundle was locked to a different key, or for another project,
+    bundle set or site.
     """
     try:
         private_key = _private_key(_value(private_file, "private"))
     except ValueError:
         raise _damaged(private_file) from None
-    locked = _value(secret_file, "locked")
-    agents = {str(role): _value(secret_file, role).hex() for role in AGENTS}
-    info = _info(secret_file.header, agents)
+    locked = _value(bundle_file, "locked")
     try:
-        secret = _SUITE.decrypt(locked, private_key, info=info)
-        return secret.decode("ascii")
+        opened = _SUITE.decrypt(
+            locked, private_key, info=_bundle_info(bundle_file.header)
+        )
     except InvalidTag, ValueError:
         raise PprlFileError(
-            msg.SECRET_OTHER_KEY(
-                name=display_name(secret_file.path),
-                site=secret_file.header["site"],
-            )
+            msg.BUNDLE_OTHER_KEY(name=display_name(bundle_file.path), owner=owner)
         ) from None
+    try:
+        members = json.loads(opened.decode("utf-8"))
+    except ValueError:
+        raise _damaged(bundle_file) from None
+    if not (
+        isinstance(members, dict)
+        and isinstance(members.get(Member.SETTINGS), dict)
+        and set(members) <= {Member.SETTINGS, Member.KEY}
+        and isinstance(members.get(Member.KEY, {}), dict)
+    ):
+        raise _damaged(bundle_file)
+    return _pprl_file.PprlFile(bundle_file.header, bundle_file.path, members)
+
+
+def secret_of(site_bundle: PprlFile) -> str:
+    """Return the secret in the site's opened bundle ``site_bundle``.
+
+    Raise PprlFileError if it holds none.
+    """
+    secret = site_bundle.members.get(Member.KEY, {}).get("secret")
+    if not isinstance(secret, str) or not secret.isascii():
+        raise _damaged(site_bundle)
+    return secret
 
 
 # ---------------------------------------------------------------------------
@@ -508,10 +529,9 @@ def write_for_agent(
     The agent is the one in AGENT_OF: a hash file is the link agent's, and a
     tables file the merge agent's. ``tables`` are the compressed tables, by
     name, in order: a hash file's one table is its hashes. ``secret_file``
-    is the site's bundle, which holds each agent's public key beside the
-    secret. ``unlock`` has unlocked it, which shows that the key is the one
-    the coordinator locked the secret with. ``provenance`` and ``inputs``
-    are as ``write_merged`` takes them. Return the file's header. Raise
+    is the site's bundle, opened (see ``open_bundle``), which holds each
+    agent's public key beside the secret. ``provenance`` and ``inputs`` are
+    as ``write_merged`` takes them. Return the file's header. Raise
     PprlFileError if the bundle holds no usable public key.
     """
     return _write_locked(
@@ -519,6 +539,33 @@ def write_for_agent(
         kind,
         tables,
         (secret_file, AGENT_OF[kind]),
+        provenance=provenance,
+        inputs=inputs,
+    )
+
+
+def write_linkage(
+    path: Path | str,
+    linkage: Compressed,
+    link_bundle: PprlFile,
+    *,
+    provenance: dict,
+    inputs: Iterable[PprlFile | dict],
+) -> dict:
+    """Write a site's linkage file at ``path``, locked to the site's public key.
+
+    ``linkage`` is the compressed linkage table. ``link_bundle`` is the link
+    agent's bundle, opened (see ``open_bundle``), which holds each site's
+    public key under its name. The site is ``provenance``'s, and
+    ``provenance`` and ``inputs`` are as ``write_merged`` takes them. Return
+    the file's header. Raise PprlFileError if the bundle holds no usable
+    public key for the site.
+    """
+    return _write_locked(
+        path,
+        "linkage",
+        {Member.LINKAGE: linkage},
+        (link_bundle, provenance["site"]),
         provenance=provenance,
         inputs=inputs,
     )
@@ -733,6 +780,23 @@ def unlock_hashes(hash_file: PprlFile, private_file: PprlFile) -> pd.DataFrame:
         folder = working / "hashes"
         unlock_for_agent(hash_file, private_file, folder)
         return read_strings_csv(folder / f"{Member.HASHES}.csv")
+
+
+def unlock_linkage(linkage_file: PprlFile, private_file: PprlFile) -> pd.DataFrame:
+    """Decrypt the locked ``linkage_file`` with its site's ``private_file``.
+
+    Return its linkage rows, as a DataFrame of strings. They are decrypted
+    into a working folder beside the linkage file, which is removed again.
+    Raise PprlFileError if the file was locked to another key, or was
+    changed, or if either file is unusable.
+    """
+    other_key = msg.LINKAGE_OTHER_KEY(
+        name=display_name(linkage_file.path), site=linkage_file.header["site"]
+    )
+    with scratch(Path(linkage_file.path).parent) as working:
+        folder = working / "linkage"
+        _unlock_locked(linkage_file, private_file, folder, other_key)
+        return read_strings_csv(folder / f"{Member.LINKAGE}.csv")
 
 
 def _unlock_locked(

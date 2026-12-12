@@ -407,7 +407,7 @@ Check that it shows your role. You use this one workspace for linking: open a te
 == #step[D.] Exchange your public key for your bundle #pprl-step[(PPRL steps 6 and 8)]
 
 + Send #file("outbox/coordinator/link.public_key.pprl"), your public key, to Jo Example (#link("mailto:jo@example.org")[jo\@example.org]) by encrypted email.
-+ Once every role's key is in, Jo Example sends you your bundle, #file("link.bundle.pprl"), by encrypted email: your settings for linking. Save it in your workspace under that name, without opening it.
++ Once every role's key is in, Jo Example sends you your bundle, #file("link.bundle.pprl"), by encrypted email: your settings for linking, and each site's public key, locked to your key. Save it in your workspace under that name, without opening it.
 
 == #step[E.] Link the sites' hashes #pprl-step[(PPRL steps 14 and 15)]
 
@@ -423,7 +423,7 @@ pprl writes each site's linkage file. Then it deletes the hash files from your w
 
 == #step[F.] Send the linkage files #pprl-step[(PPRL step 16)]
 
-Send each site's linkage file, as it is, to its site's participant, over a secure channel:
+Each linkage file is locked to its site's public key, so only that site can open it. Send each, as it is, to its site's participant, over a secure channel:
 
 #table(
   columns: 3,

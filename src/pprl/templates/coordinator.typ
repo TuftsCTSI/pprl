@@ -52,7 +52,7 @@ Each site participant, the link agent, the merge agent and the recipient sends y
 
 #cmd($bundles)
 
-It makes a new secret, locks it to each site's public key, and writes every role's bundle. Send each bundle by encrypted email:
+It makes a new secret, and writes every role's bundle, each locked to its owner's public key, so that only its owner can open it. Send each bundle by encrypted email:
 
 #table(
   columns: 3,

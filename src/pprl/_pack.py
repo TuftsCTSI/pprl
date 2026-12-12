@@ -15,10 +15,11 @@ which the site's bundle holds beside the secret.
   private key file is missing, damaged, or from another run, pack stops and
   writes nothing. (Clean must have read the same selected file that pack
   reads.)
-- The linkage file must have been linked from the hash file that this site
-  sent, which pprl hash left in its outbox, and from the cleaned patient
-  file that pack reads. It must give each of the cleaned file's study_ids
-  exactly one group id.
+- The linkage file must be locked to this site's public key, as pprl link
+  locks it, and is unlocked with the site's private key. It must have been
+  linked from the hash file that this site sent, which pprl hash left in
+  its outbox, and from the cleaned patient file that pack reads. It must
+  give each of the cleaned file's study_ids exactly one group id.
 - pack also stops if a row breaks one of the project's rules, which means
   select should not have written it. pack checks
   every rule again.
@@ -62,7 +63,15 @@ from ._io import CHUNK_ROWS, Buckets, display_name, scratch
 from ._messages import Label
 from ._pprl_file import PprlFileError, lineage_ids
 from ._rules import bucket_rows, check_site_tables, keys_from, looked_in, violations
-from ._shared import GROUP_ID, PERSON_KEY, STUDY_ID, Member, Role, present
+from ._shared import (
+    GROUP_ID,
+    LINKAGE_COLUMNS,
+    PERSON_KEY,
+    STUDY_ID,
+    Member,
+    Role,
+    present,
+)
 from ._ui import (
     ValidationContext,
     advance,
@@ -188,9 +197,10 @@ def pack(
     linkage_file = _linkage(
         ctx, (linkage, hashes, cleaned), clean_file, data_folder, provenance
     )
-    secret, locked = unlocked_secret(
+    secret, locked, private = unlocked_secret(
         ctx, bundle, private_key, data_folder, provenance, agent=Role.MERGE
     )
+    linkage_rows = _unlocked_linkage(ctx, linkage_file, private)
     if (
         selected_file
         and clean_file
@@ -203,7 +213,7 @@ def pack(
         )
         selected_file = None
     mapping = _study_ids(ctx, clean_file, cleaned, id_column if id_ok else None)
-    group_of = _group_ids(ctx, linkage_file, mapping, (linkage, cleaned))
+    group_of = _group_ids(ctx, linkage_rows, mapping, (linkage, cleaned))
     with scratch(output_folder) as working:
         packed = {}
         if tables_ok and selected_file and not ctx.has_failures:
@@ -308,22 +318,51 @@ def _linkage(
     return linkage_file
 
 
+def _unlocked_linkage(
+    ctx: ValidationContext, linkage_file: PprlFile | None, private: PprlFile | None
+) -> pd.DataFrame | None:
+    """Return the rows of the site's ``linkage_file``, unlocked with ``private``.
+
+    The file must be locked to the site's public key, as pprl link locks it.
+    Return None if either file failed its own checks, or if this fails;
+    ``ctx`` records the problem.
+    """
+    if linkage_file is None:
+        return None
+    if not linkage_file.locked:
+        ctx.fail(
+            Label.LINKAGE_FILE,
+            msg.LINKAGE_NOT_LOCKED(
+                name=display_name(linkage_file.path),
+                site=linkage_file.header["site"],
+            ),
+        )
+        return None
+    if private is None:  # Its own check failed, and ctx has the problem.
+        return None
+    with ctx.attempt(Label.LINKAGE_FILE, PprlFileError):
+        return _locking.unlock_linkage(linkage_file, private)
+    return None
+
+
 def _group_ids(
     ctx: ValidationContext,
-    linkage_file: PprlFile | None,
+    rows: pd.DataFrame | None,
     mapping: pd.DataFrame | None,
     names: tuple[str | None, str | None],
 ) -> pd.Series | None:
-    """Return each study_id's group id, from the site's linkage file.
+    """Return each study_id's group id, from the rows of the site's linkage file.
 
     ``mapping`` is the cleaned patient file's study_ids member. The linkage
     file must give each of its study_ids exactly one group id, and no other
     study_id any. ``names`` are the linkage file's and the cleaned patient
     file's. Return None if it does not; ``ctx`` records the problem.
     """
-    if linkage_file is None or mapping is None or STUDY_ID not in mapping:
+    if rows is None or mapping is None or STUDY_ID not in mapping:
         return None
-    rows = linkage_file.members[Member.LINKAGE]
+    if list(rows.columns) != list(LINKAGE_COLUMNS):
+        ctx.fail(Label.LINKAGE_FILE, msg.FILE_DAMAGED(name=names[0]))
+        return None
     study_ids = rows[STUDY_ID]
     if study_ids.duplicated().any() or set(study_ids) != set(mapping[STUDY_ID]):
         linkage, cleaned = names

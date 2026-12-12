@@ -22,27 +22,30 @@ merge.bundle.pprl, recipient.bundle.pprl. Its header gives the project,
 the bundle set (a new id each time ``pprl bundles`` writes the bundles),
 the pprl release it is for, and for a site's bundle, the site.
 
-Its member ``settings`` holds the project's name, the role, and the role's
-settings:
+A bundle is locked, whole, to its owner's public key, so only its owner
+can open it, with their private key (see _locking). Its one member on
+disk, ``key``, holds the seal. Opened, it holds two members. ``settings``
+holds the project's name, the role, and the role's settings:
 
     {"name": "Study 2026", "role": "site", "id": "person_id",
      "fields": {"name": 0.5, "dob": {"weight": 0.3, "type": "date"}},
      "tables": {"scores": ["person_id", "score"]}}
 
-Every bundle but the link agent's also has a ``key`` member (see _locking):
-a site's holds the secret, locked to the site's public key, with both
-agents' public keys; the merge agent's holds the recipient's public key; the
-recipient's holds the merge agent's public signing key.
+``key`` holds the keys the role needs (see KEY_MEMBERS): a site's, the
+project's secret and both agents' public keys; the link agent's, each
+site's public key; the merge agent's, the recipient's public key; the
+recipient's, the merge agent's public signing key.
 
-zlib's own checksum catches a damaged bundle or invitation. Every file a
+zlib's own checksum catches a damaged bundle or invitation, and the seal
+a bundle that was changed. Every file a
 command writes belongs to the bundle set of the bundle it ran with, so a
 file from an earlier set is refused once a later bundle replaces it.
 """
 
 from typing import TYPE_CHECKING
 
+from . import _locking, _pprl_file
 from . import _messages as msg
-from . import _pprl_file
 from ._shared import (
     RELEASE,
     ROLE_KEYS,
@@ -117,10 +120,10 @@ _STORED = {
     role: tuple(key for key in keys if key != "site")
     for role, keys in ROLE_KEYS.items()
 }
-# What the ``key`` member of each role's bundle holds (see _locking). The link
-# agent's bundle has no ``key`` member.
+# What the ``key`` member of each role's opened bundle holds (see _locking).
+# The link agent's holds each site's public key, under the site's name.
 KEY_MEMBERS = {
-    Role.SITE: ("locked", Role.LINK, Role.MERGE),
+    Role.SITE: ("secret", Role.LINK, Role.MERGE),
     Role.MERGE: ("public",),
     Role.RECIPIENT: ("signing",),
 }
@@ -151,38 +154,40 @@ def write_invitation(path: Path, contents: dict) -> None:
 def write(
     path: Path,
     contents: dict,
-    key: dict | None = None,
+    key: dict,
+    owner_key: PprlFile,
     inputs: Iterable[PprlFile] = (),
 ) -> None:
-    """Write a bundle to ``path``. ``contents`` has the form ``read`` returns.
+    """Write a bundle to ``path``, locked to the public key in ``owner_key``.
 
-    ``key`` is the bundle's ``key`` member, which every role's bundle but the
-    link agent's has, and ``inputs`` are the public key files it was made
-    from.
+    ``contents`` has the form ``read`` returns. ``key`` is the opened
+    bundle's ``key`` member (see KEY_MEMBERS), and ``inputs`` are the public
+    key files it was made from. Raise PprlFileError if ``owner_key`` holds
+    no usable public key.
     """
     role = contents["role"]
-    if (key is None) != (role not in KEY_MEMBERS):
-        raise ValueError(role)
     settings = {name: contents[name] for name in _STORED[role]}
-    members: dict = {
+    members = {
         Member.SETTINGS: {
             "name": contents["project"]["name"],
             "role": str(role),
             **settings,
-        }
+        },
+        Member.KEY: key,
     }
-    if key is not None:
-        members[Member.KEY] = key
+    if not _has_key_member(role, members):
+        raise ValueError(role)
+    provenance = {
+        "project": contents["project"]["id"],
+        "bundle_set": contents["bundle_set"],
+        "site": contents.get("site"),
+    }
     _pprl_file.write(
         path,
         "bundle",
-        members,
-        provenance={
-            "project": contents["project"]["id"],
-            "bundle_set": contents["bundle_set"],
-            "site": contents.get("site"),
-        },
-        inputs=inputs,
+        {Member.KEY: _locking.lock_bundle(members, owner_key, provenance)},
+        provenance=provenance,
+        inputs=[owner_key, *inputs],
     )
 
 
@@ -207,11 +212,17 @@ def _role(header: dict, settings: object, stored: dict) -> Role | None:
 
 
 def _has_key_member(role: Role, members: dict) -> bool:
-    """Tell whether a bundle's ``members`` hold the ``key`` member its role needs."""
+    """Tell whether an opened bundle's ``members`` hold the ``key`` its role needs.
+
+    Each value is text. The link agent's holds a key for each of its sites.
+    """
     key = members.get(Member.KEY)
-    if role not in KEY_MEMBERS:
-        return key is None
-    return isinstance(key, dict) and set(key) == set(map(str, KEY_MEMBERS[role]))
+    if not isinstance(key, dict) or not all(is_text(v) for v in key.values()):
+        return False
+    if role == Role.LINK:
+        sites = members[Member.SETTINGS].get("sites")
+        return isinstance(sites, list) and set(key) == set(map(str, sites))
+    return set(key) == set(map(str, KEY_MEMBERS[role]))
 
 
 def _contents(header: dict, members: dict) -> dict | None:
@@ -265,22 +276,33 @@ def _check_release(header: dict) -> None:
         )
 
 
-def read(path: Path) -> dict:
-    """Read and check the bundle at ``path``.
+def read(path: Path, private_key: PprlFile, owner: str) -> dict:
+    """Read, open and check the bundle at ``path``, which is ``owner``'s.
 
-    The file must be a complete bundle for this release of pprl. Return the
-    project (its id and name), the bundle set, the release, the role and the
-    role's settings.
+    The file must be a complete bundle for this release of pprl, locked to
+    the public key of ``private_key``, the owner's private key file. Return
+    the project (its id and name), the bundle set, the release, the role and
+    the role's settings.
 
-    Raise BundleError if the bundle is not valid, and FileNotFoundError if
-    there is no file. The commands that use the settings check the settings
-    themselves, and those that use its ``key`` member check that member.
+    Raise BundleError if the bundle is not valid, PprlFileError if it was
+    locked to another key or ``private_key`` is unusable, and
+    FileNotFoundError if there is no file. The commands that use the
+    settings check the settings themselves, and those that use the keys open
+    the bundle again (see _locking.open_bundle).
     """
     header, members = _read_kind(path, "bundle")
-    contents = _contents(header, members)
-    if contents is None:
+    sealed = members.get(Member.KEY)
+    if set(members) != {Member.KEY} or not (
+        isinstance(sealed, dict) and set(sealed) == {"locked"}
+    ):
         raise BundleError(msg.BUNDLE_REASONS["not a bundle"]())
     _check_release(header)
+    opened = _locking.open_bundle(
+        _pprl_file.PprlFile(header, path, members), private_key, owner
+    )
+    contents = _contents(header, opened.members)
+    if contents is None:
+        raise BundleError(msg.BUNDLE_REASONS["not a bundle"]())
     return contents
 
 

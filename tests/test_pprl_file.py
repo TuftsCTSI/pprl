@@ -113,7 +113,7 @@ def _valid(folder: Path, kind: str = "linkage") -> tuple[dict, list[bytes]]:
         "inputs": [],
     }
     if kind == "bundle":
-        members = {Member.SETTINGS: {"name": "Test project", "role": "site"}}
+        members = {Member.KEY: {"locked": "00"}}
     else:
         members = {
             Member.LINKAGE: pd.DataFrame({"study_id": ["1"], "group_id": ["1"]}),
@@ -402,7 +402,7 @@ class TestMemberReading:
         self._damaged(lambda: pprl_file.blocks("absent"))
         bundle, parts = _valid(tmp_path, "bundle")
         path = _framed(tmp_path / "bundle.pprl", bundle, parts)
-        self._damaged(lambda: _pprl_file.read(path).chunks(Member.SETTINGS, 1))
+        self._damaged(lambda: _pprl_file.read(path).chunks(Member.KEY, 1))
 
     def test_other_rows(self, tmp_path: Path) -> None:
         """A CSV member with other rows than its header says is damaged.
@@ -465,7 +465,7 @@ CSV_OTHER = {"name": "other", "type": "csv", "rows": 0, "columns": ["a"]}
 JSON_OTHER = {"name": "other", "type": "json"}
 # Kinds of file that need a particular member to be usable, and its type.
 NEEDED = {
-    "bundle": (Member.SETTINGS, "json"),
+    "bundle": (Member.KEY, "json"),
     "private_key": (Member.KEY, "json"),
     "public_key": (Member.KEY, "json"),
     "invitation": (Member.SETTINGS, "json"),

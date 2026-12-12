@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING
 
 from . import _locking
 from . import _messages as msg
-from ._inputs import check_output, check_pprl_input, checked_key_file
+from ._inputs import check_output, check_pprl_input, opened_bundle
 from ._io import display_name
 from ._messages import Label
 from ._pprl_file import PprlFileError
@@ -77,15 +77,6 @@ def unpack(
         provenance=provenance,
         lazy=True,
     )
-    key_file = checked_key_file(
-        ctx,
-        Label.OWN_BUNDLE,
-        bundle,
-        data_folder,
-        "bundle",
-        check=_locking.check_verifier,
-        provenance=provenance,
-    )
     private_file = check_pprl_input(
         ctx,
         Label.PRIVATE_KEY,
@@ -93,6 +84,15 @@ def unpack(
         data_folder,
         "private_key",
         provenance=provenance,
+    )
+    key_file = opened_bundle(
+        ctx,
+        bundle,
+        private_file,
+        data_folder,
+        provenance,
+        owner=Role.RECIPIENT,
+        check=_locking.check_verifier,
     )
     rows = None
     if not ctx.has_failures:

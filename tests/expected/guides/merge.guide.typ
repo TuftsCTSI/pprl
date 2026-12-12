@@ -408,7 +408,7 @@ Check that it shows your role. You use this one workspace for merging: open a te
 == #step[D.] Exchange your public key for your bundle #pprl-step[(PPRL steps 6 and 8)]
 
 + Send #file("outbox/coordinator/merge.public_key.pprl"), your public key, to Jo Example (#link("mailto:jo@example.org")[jo\@example.org]) by encrypted email.
-+ Once every role's key is in, Jo Example sends you your bundle, #file("merge.bundle.pprl"), by encrypted email: your settings for merging, and the recipient's public key. Save it in your workspace under that name, without opening it.
++ Once every role's key is in, Jo Example sends you your bundle, #file("merge.bundle.pprl"), by encrypted email: your settings for merging, and the recipient's public key, locked to your key. Save it in your workspace under that name, without opening it.
 
 == #step[E.] Merge the sites' tables #pprl-step[(PPRL steps 18 and 19)]
 

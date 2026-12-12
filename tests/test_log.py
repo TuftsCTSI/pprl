@@ -849,8 +849,7 @@ class TestWithheld:
         assert shows(msg.INSPECT_LOCKED(name="hashes"), output), output
         rc, output = run_in(folder, ["inspect", "site_a.bundle.pprl"])
         assert rc == 0, output
-        assert CANARY in output, "inspect shows the bundle's settings"
-        assert "record_salt" in output, output
+        assert CANARY not in output, "A bundle is locked, so inspect shows no setting"
         log = read_text(log_of(folder))
         for detail in (
             CANARY,

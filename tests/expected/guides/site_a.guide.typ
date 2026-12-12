@@ -405,7 +405,7 @@ Check that it shows your role and site\_a. Open a terminal in your workspace for
 == #step[D.] Exchange your public key for your bundle #pprl-step[(PPRL steps 6 and 8)]
 
 + Send #file("outbox/coordinator/site_a.public_key.pprl"), your public key, to Jo Example (#link("mailto:jo@example.org")[jo\@example.org]) by encrypted email.
-+ Once every role's key is in, Jo Example sends you your bundle, #file("site_a.bundle.pprl"), by encrypted email: your settings, and the project's secret, locked to your key. Save it in your workspace under that name, without opening it, and never forward it.
++ Once every role's key is in, Jo Example sends you your bundle, #file("site_a.bundle.pprl"), by encrypted email: your settings and the project's secret, locked to your key. Save it in your workspace under that name, without opening it, and never forward it.
 
 Never send or copy your private key, #file("site_a.private_key.pprl"): it unlocks the secret.
 

@@ -72,7 +72,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from . import _bundle, _wording
+from . import _bundle, _pprl_file, _wording
 from . import _messages as msg
 from ._config import run_command
 from ._pprl_file import file_name
@@ -206,21 +206,28 @@ def provenance(bundle: dict) -> dict:
 def workspace_bundle(marker: Marker, folder: Path) -> dict | None:
     """Return the settings of the bundle in the workspace ``folder``.
 
-    ``marker`` is the workspace's marker. The bundle must be for this
-    workspace's project, role and site. Raise WorkspaceError if not. Return
-    None for the coordinator's workspace, which has no bundle. Any set of
-    bundles will do: the bundle's set is the one every file a command reads
-    must belong to.
+    ``marker`` is the workspace's marker. The bundle is opened with the
+    workspace's private key, and must be for this workspace's project, role
+    and site. Raise WorkspaceError if not. Return None for the coordinator's
+    workspace, which has no bundle. Any set of bundles will do: the bundle's
+    set is the one every file a command reads must belong to.
     """
     name = marker.bundle_name
     if name is None:  # This is the coordinator's workspace.
         return None
+    owner = owner_name(marker.role, marker.site)
+    private_name = file_name("private_key", owner)
+    if not (folder / name).is_file():
+        raise WorkspaceError(msg.BUNDLE_MISSING(name=name))
     try:
-        bundle = _bundle.read(folder / name)
-    except FileNotFoundError:
+        private = _private_key(folder / private_name, marker)
+        bundle = _bundle.read(folder / name, private, owner)
+    except FileNotFoundError:  # The bundle was removed after it was found.
         raise WorkspaceError(msg.BUNDLE_MISSING(name=name)) from None
     except _bundle.BundleError as e:
         raise WorkspaceError(msg.BUNDLE_UNUSABLE(name=name, reason=str(e))) from None
+    except _pprl_file.PprlFileError as e:
+        raise WorkspaceError(str(e)) from None
     if (
         bundle["project"]["id"] != marker.project
         or bundle["role"] != marker.role
@@ -232,6 +239,20 @@ def workspace_bundle(marker: Marker, folder: Path) -> dict | None:
             )
         )
     return bundle
+
+
+def _private_key(path: Path, marker: Marker) -> _pprl_file.PprlFile:
+    """Read the workspace's private key file at ``path``, which opens its bundle.
+
+    It must belong to the workspace's project and site. Raise WorkspaceError
+    if there is none, and PprlFileError if it cannot be used.
+    """
+    try:
+        return _pprl_file.read(
+            path, "private_key", project=marker.project, site=marker.site
+        )
+    except FileNotFoundError:
+        raise WorkspaceError(msg.PRIVATE_KEY_MISSING(name=path.name)) from None
 
 
 def _files(bundle: dict) -> dict[str, str]:
@@ -379,6 +400,7 @@ COMMANDS = {
         lambda bundle: {
             "hashes": FILES["hashes"].each(sites=bundle["sites"]),
             "private_key": _own("private_key", bundle),
+            "bundle": _bundle_file(bundle),
             "threshold": bundle["threshold"],
             "secret_check": bundle["secret_check"],
             "expected_overlap": bundle["expected_overlap"],

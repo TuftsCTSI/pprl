@@ -348,7 +348,8 @@ BUNDLE_EXISTS = Message(
     "To write new bundles, first delete every earlier one.",
 )
 WROTE_BUNDLES = Message(
-    "Locked one new secret to each site's public key, and wrote {names}."
+    "Wrote {names}, each locked to its owner's public key, with one new "
+    "secret in each site's."
 )
 KEY_NOT_SIGNING = Message(
     "{name} holds no signing key, so it is not the merge agent's public key.",
@@ -373,6 +374,17 @@ _PUT_BUNDLE_BACK = (
 BUNDLE_MISSING = Message(
     "The bundle {name} is not in this workspace.",
     "Save the bundle that the coordinator sent you in this folder, unchanged.",
+)
+BUNDLE_OTHER_KEY = Message(
+    "{name} was not locked to this workspace's public key.",
+    "Send outbox/coordinator/{owner}.public_key.pprl to the coordinator by "
+    "encrypted email, and ask for a new bundle.",
+)
+PRIVATE_KEY_MISSING = Message(
+    "The private key {name} is not in this workspace, so the bundle cannot be opened.",
+    "Put the private key back if it was moved. If it was deleted, make a new "
+    "workspace from your invitation, and send its public key to the "
+    "coordinator for a new bundle.",
 )
 BUNDLE_UNUSABLE = Message(
     "The bundle {name} cannot be used: {reason}.",
@@ -782,6 +794,13 @@ AGENT_OTHER_KEY = Message(
     "this workspace's, and then ask the {site} participant for a new {file}, "
     "sent over a secure channel.",
 )
+# A linkage file, which the link agent locks for a site.
+LINKAGE_OTHER_KEY = Message(
+    "{name} was not locked to this workspace's public key.",
+    "Ask the coordinator to check that the public key for {site} in the link "
+    "agent's bundle is this workspace's, and then ask the link agent for a "
+    "new linkage file, sent over a secure channel.",
+)
 FILE_OTHER_RUN = Message(
     "{name} and {linkage} come from different runs of pprl clean at {site}: the "
     "study_ids would join the wrong patients' records.",
@@ -864,11 +883,6 @@ _COPY_FIELDS = (
     "`dob: {{weight: 0.25, type: date}}`."
 )
 
-SECRET_OTHER_KEY = Message(
-    "{name} was not locked to this workspace's public key.",
-    "Send outbox/coordinator/{site}.public_key.pprl to the coordinator by "
-    "encrypted email, and ask for a new bundle.",
-)
 FIELDS_MISSING = Message(
     "The config file has no `fields`.", _COPY_FIELDS, kind=SETTINGS
 )
@@ -1020,6 +1034,11 @@ HASHES_NOT_LOCKED = Message(
     "{name} is not locked to the link agent's public key, as pprl hash locks it.",
     "Ask the {site} participant for the hash file that pprl hash wrote to "
     "outbox/link/, sent over a secure channel.",
+)
+LINKAGE_NOT_LOCKED = Message(
+    "{name} is not locked to this site's public key, as pprl link locks it.",
+    "Ask the link agent for the linkage file that pprl link wrote to "
+    "outbox/{site}/, sent over a secure channel.",
 )
 # A sweep reads only the hash files that it writes for itself, which are not
 # locked.
@@ -1703,7 +1722,6 @@ class Label:
     IDS = "ids"
     IDENTIFIERS = "identifying values"
     COLUMNS = "columns"
-    SECRET = "secret"  # noqa: S105 (a label, not a secret)
     OWNER_KEY = Message("{owner} key")
     PRIVATE_KEY = "private key"
     FIELDS = "fields"
@@ -1903,7 +1921,7 @@ HELP_FILES = {
     "invitations": ("project.yml", "every role's invitation, in outbox/<role>/"),
     "bundles": (
         "project.yml, and every role's public key",
-        "every role's bundle, in outbox/<role>/",
+        "every role's bundle, locked to its owner's public key, in outbox/<role>/",
     ),
     "guides": (
         "project.yml and deployment.yml",

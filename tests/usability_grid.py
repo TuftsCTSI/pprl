@@ -34,6 +34,7 @@ from pprl._guides import DEPLOYMENT_FILE
 from pprl._io import read_csv_frame, write_csv_frame, write_text
 from pprl._pprl_file import file_name
 from pprl._schema import hash_from_text, hash_text
+from pprl._shared import Member
 from pprl._wording import Message
 from pprl._workspace import read as read_workspace
 from pprl.cli import main
@@ -50,6 +51,7 @@ from tests.helpers import (
     call_kwargs,
     cli_in,
     linkage_names,
+    linkage_rows,
     locked_copy,
     make_workspace,
     markdown_cell,
@@ -67,6 +69,7 @@ from tests.helpers import (
     write_bundle,
     write_bundle_file,
     write_cleaned,
+    write_locked_linkage,
     write_locked_tables,
     write_packed,
     write_selected,
@@ -738,6 +741,17 @@ def build_inputs(folder: Path) -> None:
         **call_kwargs(folder),
     )
     assert rc == 0, "Could not link the inputs"
+    for site in ("site_a", "site_b"):
+        # Each site's linkage file is locked to its site, as pprl link locks it.
+        path = folder / file_name("linkage", site)
+        plain = _pprl_file.read(path)
+        path.unlink()
+        write_locked_linkage(
+            path,
+            plain.members[Member.LINKAGE],
+            provenance=provenance(site),
+            inputs=plain.header["inputs"],
+        )
     for site, rows in scored.items():
         write_packed(
             folder / file_name("tables", site),
@@ -797,8 +811,9 @@ def repacked(
     """Make file bytes by rewriting the workspace's pprl file ``name`` with changes.
 
     Its ``member`` (by default its only CSV member) is passed through
-    ``change``. A tables file's tables are locked, so they are unlocked,
-    changed and locked again, as pprl pack locks them. ``header`` replaces
+    ``change``. A tables file's tables and a linkage file's rows are
+    locked, so they are unlocked, changed and locked again, as pprl pack
+    and pprl link lock them. ``header`` replaces
     any of the header's project, set, site, kind or release. Only a
     deliberate edit could produce such a file.
     """
@@ -815,6 +830,17 @@ def repacked(
             tables[key] = change(tables[key])
             write_locked_tables(
                 staged, tables, provenance=written, inputs=original.header["inputs"]
+            )
+            result = staged.read_bytes()
+            staged.unlink()
+            return result
+        if original.header["kind"] == "linkage":
+            rows = linkage_rows(original)
+            write_locked_linkage(
+                staged,
+                rows if change is None else change(rows),
+                provenance=written,
+                inputs=original.header["inputs"],
             )
             result = staged.read_bytes()
             staged.unlink()

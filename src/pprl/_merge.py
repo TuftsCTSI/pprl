@@ -36,6 +36,7 @@ from ._inputs import (
     check_pprl_input,
     check_sites,
     checked_key_file,
+    opened_bundle,
 )
 from ._io import CHUNK_ROWS, Buckets, read_strings_csv, scratch
 from ._merge_checks import TableFacts, check_table, check_tables
@@ -50,7 +51,7 @@ from ._merge_rules import (
 )
 from ._messages import Label
 from ._pprl_file import PprlFileError, Spooled, file_name, lineage_ids
-from ._shared import PERSON_KEY, present
+from ._shared import PERSON_KEY, Role, present
 from ._ui import (
     ValidationContext,
     advance,
@@ -130,15 +131,6 @@ def merge(
     out_path = check_output(ctx, Label.OUTPUT, "output", output, output_folder)
     site_files = _site_files(ctx, sites, data_folder, provenance)
     _check_same_linkage(ctx, site_files)
-    key_file = checked_key_file(
-        ctx,
-        Label.OWN_BUNDLE,
-        bundle,
-        data_folder,
-        "bundle",
-        check=_locking.check_public_key,
-        provenance=provenance,
-    )
     private_file = checked_key_file(
         ctx,
         Label.PRIVATE_KEY,
@@ -147,6 +139,15 @@ def merge(
         "private_key",
         check=_locking.check_signer,
         provenance=provenance,
+    )
+    key_file = opened_bundle(
+        ctx,
+        bundle,
+        private_file,
+        data_folder,
+        provenance,
+        owner=Role.MERGE,
+        check=_locking.check_public_key,
     )
 
     with scratch(output_folder) as working:
