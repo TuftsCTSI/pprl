@@ -134,7 +134,7 @@ def _coordinator(
     shutil.copy(EXAMPLES / "project.yml", coordinator)
     shutil.copy(EXAMPLES / "deployment.yml", coordinator)
     write_text(coordinator / "synth.yml", yaml.safe_dump(SCENARIO))
-    for command in ("init", "invitations", "synth", "guides"):
+    for command in ("init", "invite", "synth", "guides"):
         _run(f"pprl {command}", [pprl, command], coordinator, env=env)
     if not (coordinator / "synth" / "site_a" / "patients.csv").is_file():
         _fail("pprl synth wrote no patient file for site_a")

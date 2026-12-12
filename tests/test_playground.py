@@ -21,6 +21,7 @@ class TestPlayground:
     """The playground's demo, start to finish."""
 
     @pytest.mark.extended
+    @pytest.mark.slow
     def test_demo(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """The demo, with messy exports, leaves every role with its receipt."""
         folder = tmp_path / "build" / "playground"

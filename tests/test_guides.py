@@ -14,6 +14,7 @@ from datetime import datetime
 from pathlib import Path
 
 import pytest
+import typst
 
 from pprl import _commands
 from pprl._bundle import bundle_name, invitation_name
@@ -34,15 +35,12 @@ from pprl._guides import (
     UNINSTALL_PPRL,
     UV_COMMANDS,
     UV_INSTALL_URL,
-    UV_REMOVE_DATA,
-    UV_REMOVE_UNIX,
-    UV_REMOVE_WINDOWS,
+    UV_UNINSTALL_URL,
     guide_name,
     guide_steps,
     guides,
     pdf,
     render,
-    workspace_name,
 )
 from pprl._io import read_text
 from pprl._project import BUNDLE_ROLES, roles_sent_to
@@ -58,6 +56,8 @@ EXAMPLE_GUIDES = EXPECTED_DIR / "guides"
 # example guides change only with the templates and the release. They name the
 # running release, so they are regenerated after each version change.
 EXAMPLE_GENERATED = datetime.fromisoformat("2026-11-16T08:30:00-05:00")
+# The most pages an example guide may fill, the process diagram included.
+MAX_PAGES = 4
 # Commands that every pprl role may run.
 EVERY_ROLE = {"init", "inspect", "destroy"}
 _FILE_LIKE = re.compile(r"/|\.(csv|pprl|pdf|txt|log|yml|md)\b")
@@ -135,20 +135,10 @@ def _example() -> tuple[dict, dict]:
     return project, roles
 
 
-def _transfer_rows(page: str) -> list[str]:
-    """Return the rows of a guide's table of transfers, without its header row."""
-    section = re.search(
-        r"^== Who sends what$(.*?)(?=^== )", page, re.DOTALL | re.MULTILINE
-    )
-    assert section, "The guide has no section Who sends what"
-    return re.findall(r"^  \[.*$", section.group(1), re.MULTILINE)
-
-
 def _known_files(project: dict, role: str, site: str) -> set[str]:
     """Return every file and folder a role's guide may name, as the code names them."""
     sites, tables = project["sites"], project["tables"]
-    folder = workspace_name(project["name"], role, site)
-    common = {log_name(role, site), f"{OUTBOX}/", MARKER_NAME, folder}
+    common = {log_name(role, site), f"{OUTBOX}/", MARKER_NAME}
     common.add(f"{RECEIPTS}/{receipt_name(owner_name(role, site), 1)}")
     if role == "site":
         files = site_files(site)
@@ -177,6 +167,7 @@ def _known_files(project: dict, role: str, site: str) -> set[str]:
         return common | {
             *(site_files(s)["hashes"] for s in sites),
             *(FILES["linkage"].written(s) for s in sites),
+            *(FILES["linkage"].named(s) for s in sites),
         }
     if role == "merge":
         return common | {
@@ -191,12 +182,13 @@ def _known_files(project: dict, role: str, site: str) -> set[str]:
             FILES["merged_folder"].named(),
             *(f"{merged}/{t}.csv" for t in tables),
         }
-    sent = [outbox(s, bundle_name("site", s)) for s in sites]
-    sent += [outbox(s, invitation_name("site", s)) for s in sites]
-    sent += [outbox(r, invitation_name(r)) for r in BUNDLE_ROLES]
-    sent += [outbox(s, guide_name("site", s)) for s in sites]
-    sent += [outbox(r, bundle_name(r)) for r in BUNDLE_ROLES]
-    sent += [outbox(r, guide_name(r)) for r in BUNDLE_ROLES]
+    # The coordinator's tables of sends name each file alone.
+    owners = [*(("site", s) for s in sites), *((r, None) for r in BUNDLE_ROLES)]
+    sent = [
+        name(role, site)
+        for name in (bundle_name, invitation_name, guide_name)
+        for role, site in owners
+    ]
     return common | {
         PROJECT_FILE,
         DEPLOYMENT_FILE,
@@ -275,15 +267,29 @@ class TestGuides:
         """Each example guide compiles to a PDF/A file."""
         assert pdf(guides[name], EXAMPLE_GENERATED).startswith(b"%PDF-"), name
 
+    @pytest.mark.parametrize("name", list(_example()[1]))
+    def test_short(self, guides: dict, name: str) -> None:
+        """Each example guide is short enough to follow every time, not read once."""
+        pages = typst.compile(
+            guides[name].encode(), ignore_system_fonts=True, format="svg"
+        )
+        count = len(pages) if isinstance(pages, list) else 1
+        assert count <= MAX_PAGES, f"{name} fills {count} pages"
+
     def test_walkthrough_cites_guides(self, guides: dict) -> None:
         """The walkthrough's steps are the process's, citing the guides correctly.
 
         docs/walkthrough.md has one step for each step of process.yml, under
         its number. Each has a Guide line that names, for each role the step
         involves, the guide and its step that holds the process step. Each
-        pprl command the walkthrough step runs is in a guide step it names.
+        pprl command the walkthrough step runs that is a step of process.yml
+        is in a guide step it names. Commands outside the process, such as
+        those that make the walkthrough's synthetic data, need no guide.
         """
         project = read_config(EXAMPLES / PROJECT_FILE)
+        process_commands = {
+            step["text"] for step in process_steps() if step["kind"] == "command"
+        }
         steps = read_text(WALKTHROUGH).split("\n## Step ")[1:]
         numbers = [step.split(".", 1)[0] for step in steps]
         expected = [str(n) for n in range(1, len(process_steps()) + 1)]
@@ -330,12 +336,12 @@ class TestGuides:
             problems += [
                 f"Step {heading}: {command!r} is in none of the steps it names"
                 for command in _WALKTHROUGH_COMMAND.findall(step)
-                if command not in shown
+                if command in process_commands and command not in shown
             ]
         assert not problems, "\n".join(problems)
 
     def test_generated_at(self) -> None:
-        """Every guide from one run shows the same time, in header and footer."""
+        """Every guide from one run shows the same time, in its footer only."""
         project = read_config(EXAMPLES / PROJECT_FILE)
         deployment = read_config(EXAMPLES / DEPLOYMENT_FILE)
         pages = guides(project, deployment, RELEASE, EXAMPLE_GENERATED)
@@ -343,7 +349,7 @@ class TestGuides:
         assert len(pages) == len(roles_sent_to(project["sites"], GUIDE_ROLES))
         for name, page in pages.items():
             text = _unescaped(page)
-            assert f"pprl {RELEASE}, generated at {shown}." in text, name
+            assert text.count(shown) == 1, name
             assert f"This guide was generated at {shown} for " in text, name
 
     @pytest.mark.parametrize("name", list(_example()[1]))
@@ -381,16 +387,16 @@ class TestGuides:
         """A guide installs uv and then pprl first, and removes them last.
 
         Its first step links to uv's installation page, its second installs
-        pprl, the step before last uninstalls pprl, and the last removes uv.
+        pprl, the step before last uninstalls pprl, and the last links to
+        uv's own instructions for removing uv.
         """
         steps = list(_guide_steps(guides[name]).values())
         shown = [[t for k, t in _code(s) if k == "command"] for s in steps]
-        second, before_last, last = shown[1], shown[-2], shown[-1]
+        second, before_last = shown[1], shown[-2]
         assert UV_INSTALL_URL in steps[0], name
         assert any(c.startswith("uv tool install ") for c in second), name
         assert UNINSTALL_PPRL in before_last, name
-        removal = {*UV_REMOVE_DATA, *UV_REMOVE_UNIX, *UV_REMOVE_WINDOWS}
-        assert removal <= set(last), name
+        assert UV_UNINSTALL_URL in steps[-1], name
 
     @pytest.mark.parametrize("name", list(_example()[1]))
     def test_steps_cited(self, guides: dict, name: str) -> None:
@@ -449,46 +455,3 @@ class TestGuides:
         own = [c for c, cmd in _commands.COMMANDS.items() if cmd.role == role]
         if role != "coordinator":
             assert list(dict.fromkeys(commands)) == own, f"{role} runs {own}, in order"
-
-    @pytest.mark.parametrize("name", list(_example()[1]))
-    def test_transfers(self, guides: dict, name: str) -> None:
-        """A guide's table of transfers lists every pair its role is in, and no other.
-
-        A pair is two roles that send each other a file in process.yml. A
-        guide lists its role's pairs, and the coordinator's lists every pair.
-        Each row names how the pair sends, as process.yml does. No site
-        receives the merged dataset.
-        """
-        project, roles = _example()
-        role, site = roles[name]
-        contacts = read_config(EXAMPLES / DEPLOYMENT_FILE)["contacts"]
-        me = site or role
-        expected = {}
-        for step in process_steps():
-            if step["kind"] != "transfer":
-                continue
-            for a in step["from"]:
-                for b in step["to"]:
-                    for x in project["sites"] if a == "site" else [a]:
-                        for y in project["sites"] if b == "site" else [b]:
-                            expected[frozenset((x, y))] = step["method"]
-        if role != "coordinator":
-            expected = {pair: m for pair, m in expected.items() if me in pair}
-        rows = _transfer_rows(guides[name])
-        assert len(rows) == len(expected), f"{name} lists {len(rows)} transfers"
-        shown = {
-            "channel": "Secure channel",
-            "email": "Encrypted email",
-        }
-        for pair, method in expected.items():
-            emails = [contacts[p]["email"] for p in pair if p != me]
-            found = [
-                row
-                for row in rows
-                if all(e in row for e in emails)
-                and not any(contacts[o]["email"] in row for o in set(contacts) - pair)
-            ]
-            assert len(found) == 1, f"{name}: {sorted(pair)} in {len(found)} rows"
-            assert shown[method] in found[0], f"{name}: {found[0]}"
-            if pair & set(project["sites"]):
-                assert "merged" not in found[0].lower(), f"{name}: {found[0]}"

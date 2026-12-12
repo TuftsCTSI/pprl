@@ -87,10 +87,10 @@ Because the folder holds `project.yml` and no invitation, `init` makes it the co
 In `coordinator`, run:
 
 ```text
-pprl invitations
+pprl invite
 ```
 
-`invitations` writes each role's invitation: `coordinator/outbox/site_a/site_a.invitation.pprl`, `coordinator/outbox/site_b/site_b.invitation.pprl`, `coordinator/outbox/link/link.invitation.pprl`, `coordinator/outbox/merge/merge.invitation.pprl` and `coordinator/outbox/recipient/recipient.invitation.pprl`. An invitation names only the project and the role it is for, which is all a role needs to make its workspace and its key pair. It reads only the project's name and sites from `project.yml`, so the other settings can still change until the bundles are written.
+`invite` writes each role's invitation: `coordinator/outbox/site_a/site_a.invitation.pprl`, `coordinator/outbox/site_b/site_b.invitation.pprl`, `coordinator/outbox/link/link.invitation.pprl`, `coordinator/outbox/merge/merge.invitation.pprl` and `coordinator/outbox/recipient/recipient.invitation.pprl`. An invitation names only the project and the role it is for, which is all a role needs to make its workspace and its key pair. It reads only the project's name and sites from `project.yml`, so the other settings can still change until the bundles are written.
 
 Files that should be transferred are written to a workspace's `outbox/`.
 

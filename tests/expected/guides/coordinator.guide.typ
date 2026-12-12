@@ -1,27 +1,34 @@
 #set document(title: [Example project: guide for the coordinator], author: "pprl")
 #set page(paper: "us-letter", margin: 0.75in, numbering: "1 of 1")
-#set text(font: "Libertinus Serif", size: 11pt, lang: "en")
-#set par(justify: false)
+#set text(font: "Libertinus Serif", size: 10.5pt, lang: "en")
+#set par(justify: false, spacing: 0.75em)
+#set list(spacing: 0.5em)
 #show raw: set text(font: "DejaVu Sans Mono")
-#show heading: set block(above: 1.6em, below: 0.8em)
-#show heading.where(level: 1): set text(size: 18pt)
+#show heading: set block(above: 1.3em, below: 0.6em)
+#show heading.where(level: 1): set text(size: 16pt)
+#show heading.where(level: 2): set text(size: 11.5pt)
 #show link: set text(fill: rgb("#2b5a9e"))
 #set table(
   stroke: (_, y) => (bottom: 0.5pt + luma(200)),
-  inset: (x: 4pt, y: 5pt),
+  inset: (x: 4pt, y: 3.5pt),
   align: left + top,
 )
 #show table.cell.where(y: 0): strong
 
 #let muted = rgb("#5c5c66")
-// A step's letter, and the steps of the process it holds, in its heading.
-#let step(body) = text(fill: muted, weight: "regular", body)
+// A step's box to tick and its letter, which start its heading.
+#let step(body) = {
+  box(width: 0.8em, height: 0.8em, stroke: 0.8pt, baseline: 0.05em)
+  h(0.5em)
+  text(fill: muted, weight: "regular", body)
+}
+// The steps of the process that a step holds, at the end of its heading.
 #let pprl-step(body) = text(fill: muted, weight: "regular", body)
 // Commands to type, each on a line of its own that never wraps. A command
 // too wide for the line is set smaller until it fits. Raw text is set at
 // 0.8em, so 11.25pt gives 9pt.
 #let cmd(..commands) = layout(size => {
-  let inset = 6pt
+  let inset = 5pt
   let body = commands.pos().join("\n")
   let full = measure(text(size: 11.25pt, raw(body, block: true))).width
   let room = size.width - 2 * inset
@@ -42,6 +49,7 @@
 #let code(body) = text(size: 0.9em, raw(body))
 // A note the reader must not miss.
 #let note(body) = block(
+  breakable: false,
   stroke: (left: 3pt + rgb("#8a4b00")),
   inset: (left: 0.9em, y: 0.25em),
   body,
@@ -50,30 +58,29 @@
 #let diagram(svg) = image(bytes(svg), format: "svg", width: 100%)
 // The closing lines of the guide.
 #let generated-by(body) = {
-  v(2em)
+  v(1.5em)
   line(length: 100%, stroke: 0.5pt + luma(200))
   text(size: 0.9em, fill: muted, body)
 }
 
 = Example project: guide for the coordinator
 
-#text(fill: muted)[pprl 3.0.0, generated at 2026\-11\-16 08:30:00 UTC\-05:00. Questions: Jo Example (#link("mailto:jo@example.org")[jo\@example.org]).]
+#text(fill: muted)[pprl 3.0.0. Questions: Jo Example (#link("mailto:jo@example.org")[jo\@example.org]).]
 
 #line(length: 100%, stroke: 0.5pt + luma(200))
 
-You are *the coordinator* of Example project: you choose its settings, and write and send every role's invitation, guide and bundle. This guide stays in your workspace, and is never sent.
+You are *the coordinator* of Example project: you choose its settings and prepare files for each role. Users may reach out to you for technical assistance during the process.
 
-#note[Each role is held by a different person: the site participants, the link agent, the merge agent and the recipient. The link agent sees the sites' hashes, and the merge agent their tables: neither holds the project's secret.]
+#block(breakable: false)[
+== The whole process
 
-== Who sends what
-
-Before the first step, each pair\'s channel is set up and tested.
+Before the first step, each pair\'s channel is set up and tested. Each row is a step of the project. Your own role's lane is highlighted, and the steps you take no part in are faded.
 
 #diagram(```svg
 <svg xmlns="http://www.w3.org/2000/svg" class="pprl-process" role="img" viewBox="0 0 950 920" width="950" height="920" aria-labelledby="process-title process-desc">
 <title id="process-title">The steps of a project, with the coordinator&#x27;s steps highlighted</title>
 <desc id="process-desc">1. The coordinator: pprl init.
-2. The coordinator: pprl invitations.
+2. The coordinator: pprl invite.
 3. The coordinator: pprl guides.
 4. Invitation and guide, by encrypted email, from the coordinator to each site participant and the link agent and the merge agent and the recipient.
 5. Each site participant and the link agent and the merge agent and the recipient: pprl init.
@@ -198,7 +205,7 @@ Before the first step, each pair\'s channel is set up and tested.
 </g>
 <g class="row" data-step="2">
 <text class="number" x="28" y="91">2</text>
-<g class="pill command" data-role="coordinator"><rect x="79.2" y="78" width="121.6" height="18" rx="9"/><text x="140" y="91">pprl invitations</text></g>
+<g class="pill command" data-role="coordinator"><rect x="95.7" y="78" width="88.6" height="18" rx="9"/><text x="140" y="91">pprl invite</text></g>
 </g>
 <g class="row" data-step="3">
 <text class="number" x="28" y="121">3</text>
@@ -214,10 +221,10 @@ Before the first step, each pair\'s channel is set up and tested.
 </g>
 <g class="row faded" data-step="5">
 <text class="number" x="28" y="181">5</text>
-<g class="pill command" data-role="site"><rect x="280.3" y="168" width="75.4" height="18" rx="9"/><text x="318" y="181">pprl init</text></g>
-<g class="pill command" data-role="link"><rect x="458.3" y="168" width="75.4" height="18" rx="9"/><text x="496" y="181">pprl init</text></g>
-<g class="pill command" data-role="merge"><rect x="636.3" y="168" width="75.4" height="18" rx="9"/><text x="674" y="181">pprl init</text></g>
-<g class="pill command" data-role="recipient"><rect x="814.3" y="168" width="75.4" height="18" rx="9"/><text x="852" y="181">pprl init</text></g>
+<g class="pill command faded" data-role="site"><rect x="280.3" y="168" width="75.4" height="18" rx="9"/><text x="318" y="181">pprl init</text></g>
+<g class="pill command faded" data-role="link"><rect x="458.3" y="168" width="75.4" height="18" rx="9"/><text x="496" y="181">pprl init</text></g>
+<g class="pill command faded" data-role="merge"><rect x="636.3" y="168" width="75.4" height="18" rx="9"/><text x="674" y="181">pprl init</text></g>
+<g class="pill command faded" data-role="recipient"><rect x="814.3" y="168" width="75.4" height="18" rx="9"/><text x="852" y="181">pprl init</text></g>
 </g>
 <g class="row" data-step="6">
 <text class="number" x="28" y="211">6</text>
@@ -241,23 +248,23 @@ Before the first step, each pair\'s channel is set up and tested.
 </g>
 <g class="row faded" data-step="9">
 <text class="number" x="28" y="301">9</text>
-<g class="pill action" data-role="site"><rect x="267.1" y="288" width="101.8" height="18" rx="9"/><text x="318" y="301">Export tables</text></g>
+<g class="pill action faded" data-role="site"><rect x="267.1" y="288" width="101.8" height="18" rx="9"/><text x="318" y="301">Export tables</text></g>
 </g>
 <g class="row faded" data-step="10">
 <text class="number" x="28" y="331">10</text>
-<g class="pill command" data-role="site"><rect x="273.7" y="318" width="88.6" height="18" rx="9"/><text x="318" y="331">pprl select</text></g>
+<g class="pill command faded" data-role="site"><rect x="273.7" y="318" width="88.6" height="18" rx="9"/><text x="318" y="331">pprl select</text></g>
 </g>
 <g class="row faded" data-step="11">
 <text class="number" x="28" y="361">11</text>
-<g class="pill action" data-role="site"><rect x="250.6" y="348" width="134.8" height="18" rx="9"/><text x="318" y="361">Export identifiers</text></g>
+<g class="pill action faded" data-role="site"><rect x="250.6" y="348" width="134.8" height="18" rx="9"/><text x="318" y="361">Export identifiers</text></g>
 </g>
 <g class="row faded" data-step="12">
 <text class="number" x="28" y="391">12</text>
-<g class="pill command" data-role="site"><rect x="277" y="378" width="82" height="18" rx="9"/><text x="318" y="391">pprl clean</text></g>
+<g class="pill command faded" data-role="site"><rect x="277" y="378" width="82" height="18" rx="9"/><text x="318" y="391">pprl clean</text></g>
 </g>
 <g class="row faded" data-step="13">
 <text class="number" x="28" y="421">13</text>
-<g class="pill command" data-role="site"><rect x="280.3" y="408" width="75.4" height="18" rx="9"/><text x="318" y="421">pprl hash</text></g>
+<g class="pill command faded" data-role="site"><rect x="280.3" y="408" width="75.4" height="18" rx="9"/><text x="318" y="421">pprl hash</text></g>
 </g>
 <g class="row faded" data-step="14">
 <text class="number" x="28" y="451">14</text>
@@ -266,7 +273,7 @@ Before the first step, each pair\'s channel is set up and tested.
 </g>
 <g class="row faded" data-step="15">
 <text class="number" x="28" y="481">15</text>
-<g class="pill command" data-role="link"><rect x="458.3" y="468" width="75.4" height="18" rx="9"/><text x="496" y="481">pprl link</text></g>
+<g class="pill command faded" data-role="link"><rect x="458.3" y="468" width="75.4" height="18" rx="9"/><text x="496" y="481">pprl link</text></g>
 </g>
 <g class="row faded" data-step="16">
 <text class="number" x="28" y="511">16</text>
@@ -275,7 +282,7 @@ Before the first step, each pair\'s channel is set up and tested.
 </g>
 <g class="row faded" data-step="17">
 <text class="number" x="28" y="541">17</text>
-<g class="pill command" data-role="site"><rect x="280.3" y="528" width="75.4" height="18" rx="9"/><text x="318" y="541">pprl pack</text></g>
+<g class="pill command faded" data-role="site"><rect x="280.3" y="528" width="75.4" height="18" rx="9"/><text x="318" y="541">pprl pack</text></g>
 </g>
 <g class="row faded" data-step="18">
 <text class="number" x="28" y="571">18</text>
@@ -284,7 +291,7 @@ Before the first step, each pair\'s channel is set up and tested.
 </g>
 <g class="row faded" data-step="19">
 <text class="number" x="28" y="601">19</text>
-<g class="pill command" data-role="merge"><rect x="633" y="588" width="82" height="18" rx="9"/><text x="674" y="601">pprl merge</text></g>
+<g class="pill command faded" data-role="merge"><rect x="633" y="588" width="82" height="18" rx="9"/><text x="674" y="601">pprl merge</text></g>
 </g>
 <g class="row faded" data-step="20">
 <text class="number" x="28" y="631">20</text>
@@ -293,11 +300,11 @@ Before the first step, each pair\'s channel is set up and tested.
 </g>
 <g class="row faded" data-step="21">
 <text class="number" x="28" y="661">21</text>
-<g class="pill command" data-role="recipient"><rect x="807.7" y="648" width="88.6" height="18" rx="9"/><text x="852" y="661">pprl unpack</text></g>
+<g class="pill command faded" data-role="recipient"><rect x="807.7" y="648" width="88.6" height="18" rx="9"/><text x="852" y="661">pprl unpack</text></g>
 </g>
 <g class="row faded" data-step="22">
 <text class="number" x="28" y="691">22</text>
-<g class="pill action" data-role="recipient"><rect x="764.8" y="678" width="174.4" height="18" rx="9"/><text x="852" y="691">Move to approved storage</text></g>
+<g class="pill action faded" data-role="recipient"><rect x="764.8" y="678" width="174.4" height="18" rx="9"/><text x="852" y="691">Move to approved storage</text></g>
 </g>
 <g class="row" data-step="23">
 <text class="number" x="28" y="721">23</text>
@@ -314,10 +321,10 @@ Before the first step, each pair\'s channel is set up and tested.
 </g>
 <g class="row faded" data-step="25">
 <text class="number" x="28" y="781">25</text>
-<g class="pill command" data-role="site"><rect x="270.4" y="768" width="95.2" height="18" rx="9"/><text x="318" y="781">pprl destroy</text></g>
-<g class="pill command" data-role="link"><rect x="448.4" y="768" width="95.2" height="18" rx="9"/><text x="496" y="781">pprl destroy</text></g>
-<g class="pill command" data-role="merge"><rect x="626.4" y="768" width="95.2" height="18" rx="9"/><text x="674" y="781">pprl destroy</text></g>
-<g class="pill command" data-role="recipient"><rect x="804.4" y="768" width="95.2" height="18" rx="9"/><text x="852" y="781">pprl destroy</text></g>
+<g class="pill command faded" data-role="site"><rect x="270.4" y="768" width="95.2" height="18" rx="9"/><text x="318" y="781">pprl destroy</text></g>
+<g class="pill command faded" data-role="link"><rect x="448.4" y="768" width="95.2" height="18" rx="9"/><text x="496" y="781">pprl destroy</text></g>
+<g class="pill command faded" data-role="merge"><rect x="626.4" y="768" width="95.2" height="18" rx="9"/><text x="674" y="781">pprl destroy</text></g>
+<g class="pill command faded" data-role="recipient"><rect x="804.4" y="768" width="95.2" height="18" rx="9"/><text x="852" y="781">pprl destroy</text></g>
 </g>
 <g class="row" data-step="26">
 <text class="number" x="28" y="811">26</text>
@@ -343,153 +350,95 @@ Before the first step, each pair\'s channel is set up and tested.
 </g>
 </svg>
 ```.text)
+]
 
-Files go between two roles in one of two ways: through the pair's secure channel, which only those two people share, or by encrypted email. Each pair in the project sends these:
+#pagebreak(weak: true)
 
-#table(
-  columns: 5,
-  table.header([Between], [And], [The first sends], [The second sends], [How]),
-  [You], [the site\_a participant: Ana Example (#link("mailto:ana@example.org")[ana\@example.org])], [Invitation and guide; bundle; signal to wrap up], [Public key; receipt], [Encrypted email],
-  [You], [the site\_b participant: Ben Example (#link("mailto:ben@example.org")[ben\@example.org])], [Invitation and guide; bundle; signal to wrap up], [Public key; receipt], [Encrypted email],
-  [You], [the link agent: Lee Example (#link("mailto:lee@example.org")[lee\@example.org])], [Invitation and guide; bundle; signal to wrap up], [Public key; receipt], [Encrypted email],
-  [You], [the merge agent: Max Example (#link("mailto:max@example.org")[max\@example.org])], [Invitation and guide; bundle; signal to wrap up], [Public key; receipt], [Encrypted email],
-  [You], [the recipient: Rae Example (#link("mailto:rae@example.org")[rae\@example.org])], [Invitation and guide; bundle; signal to wrap up], [Public key; confirmation; receipt], [Encrypted email],
-  [the site\_a participant: Ana Example (#link("mailto:ana@example.org")[ana\@example.org])], [the link agent: Lee Example (#link("mailto:lee@example.org")[lee\@example.org])], [Hashes], [Linkage file], [Secure channel, set up by the link agent],
-  [the site\_b participant: Ben Example (#link("mailto:ben@example.org")[ben\@example.org])], [the link agent: Lee Example (#link("mailto:lee@example.org")[lee\@example.org])], [Hashes], [Linkage file], [Secure channel, set up by the link agent],
-  [the site\_a participant: Ana Example (#link("mailto:ana@example.org")[ana\@example.org])], [the merge agent: Max Example (#link("mailto:max@example.org")[max\@example.org])], [Tables], [Nothing], [Secure channel, set up by the merge agent],
-  [the site\_b participant: Ben Example (#link("mailto:ben@example.org")[ben\@example.org])], [the merge agent: Max Example (#link("mailto:max@example.org")[max\@example.org])], [Tables], [Nothing], [Secure channel, set up by the merge agent],
-  [the merge agent: Max Example (#link("mailto:max@example.org")[max\@example.org])], [the recipient: Rae Example (#link("mailto:rae@example.org")[rae\@example.org])], [Merged dataset], [Nothing], [Secure channel, set up by the merge agent],
-)
+Before the project, ask the link agent, Lee Example (#link("mailto:lee@example.org")[lee\@example.org]), to set up a secure channel with each site participant, and the merge agent, Max Example (#link("mailto:max@example.org")[max\@example.org]), to set up one with each site participant and one with the recipient, Rae Example (#link("mailto:rae@example.org")[rae\@example.org]). Each pair checks that both have access.
 
-Each channel is set up and tested before the project starts with pprl. If one stops working, its pair writes to you.
-
-== Before the project: the channels
-
-Ask the link agent, Lee Example (#link("mailto:lee@example.org")[lee\@example.org]), to set up a secure channel with each site participant, and the merge agent, Max Example (#link("mailto:max@example.org")[max\@example.org]), to set up one with each site participant and one with the recipient, Rae Example (#link("mailto:rae@example.org")[rae\@example.org]). Participants should verify that they have access.
+#note[
+- Don't share any files with anyone, unless the protocol says to do so.
+- Don't open any file in your workspace but #file("project.yml");, #file("deployment.yml"); and the guides. If you want to inspect a file, run #ic("pprl inspect") on it.
+- Don't rename or copy any files, and don't keep any files after the process is done.
+]
 
 == #step[A.] Install uv
 
-uv is a tool that installs Python and any packages the software needs.
+uv is used to to install Python and any required packages. Use one of methods on the installation page, #link("https://docs.astral.sh/uv/getting-started/installation/"). 
 
-To check if uv is already installed:
-
-#cmd("uv --version")
-
-If it shows a version, uv is installed: go on to step B. Otherwise, install it as uv's installation page describes: #link("https://docs.astral.sh/uv/getting-started/installation/")
-
-Then open a new terminal, and run #ic("uv --version") again: it should show a version.
-
-== #step[B.] Install pprl
-
-Install pprl 3.0.0:
+== #step[B.] Install pprl 3.0.0
 
 #cmd("uv tool install --compile-bytecode https://github.com/TuftsCTSI/pprl/releases/download/v3.0.0/pprl-3.0.0-py3-none-any.whl")
 
-Open a new terminal, and run #ic("pprl"): it lists its commands. If the terminal says that #ic("pprl") is not found, run #ic("uv tool update-shell"), open a new terminal, and try again.
+In a new terminal, run #ic("uv tool update-shell").
 
 == #step[C.] Your workspace and the project's settings #pprl-step[(PPRL step 1)]
 
-Your workspace is a new, empty folder you create, such as #file("example-project-coordinator"). It must be somewhere your organization has approved for the project's data, on an encrypted drive, where files can be deleted permanently. Keep it out of search indexing, cloud sync and backups.
+Create a new, empty folder in a location that is not covered by search indexing, cloud sync, or backups. Your hard drive must be encrypted.
 
-#note[Every file in this folder is deleted at the end of the project, so keep nothing else here, such as your notes.
-
-Open no file in your workspace but #file("project.yml"), #file("deployment.yml") and the guides, not even to look: an editor, a spreadsheet or your computer itself can leave copies of a file elsewhere on the disk, such as backup and AutoRecover files or a search index, which pprl cannot delete. To see what a file holds, run #ic("pprl inspect") on it.]
-
-In it, write #file("project.yml"), the project's settings: its sites, each site's id column, the fields to hash and their weights, the threshold, and how each table is merged. List first the site whose records for the study's tables are the most complete and current (then the enrolling site, then the one with the most patients), and note why beside it: the order of the sites breaks every tie in the merge.
-
-Then open a terminal in the folder, and run:
+In it, write the project's settings to #file("project.yml");. Then run the following in the workspace:
 
 #cmd("pprl init")
 
-Open a terminal in your workspace for every step below.
-
 == #step[D.] The invitations and the guides #pprl-step[(PPRL steps 2 and 3)]
 
-Write every invitation:
+#cmd("pprl invite")
 
-#cmd("pprl invitations")
-
-An invitation says only whose workspace it makes, so the other settings may still change. Write #file("deployment.yml") beside #file("project.yml"): whom each role writes to. Then write every guide:
+Write #file("deployment.yml"); beside #file("project.yml");, then run:
 
 #cmd("pprl guides")
 
-The guides name each table and its columns, and the fields of each site's patient file, so settle those first. Read each role's guide, in its folder in #file("outbox/"), before you send it.
-
 == #step[E.] Send the invitations and guides #pprl-step[(PPRL step 4)]
 
-Send the #file("outbox/") files to each role by encrypted email:
+Send each user their files by encrypted email:
 
 #table(
   columns: 3,
   table.header([To], [Contact], [Files]),
-  [the site\_a participant], [Ana Example (#link("mailto:ana@example.org")[ana\@example.org])], [#file("outbox/site_a/site_a.invitation.pprl") and #file("outbox/site_a/site_a.guide.pdf")],
-  [the site\_b participant], [Ben Example (#link("mailto:ben@example.org")[ben\@example.org])], [#file("outbox/site_b/site_b.invitation.pprl") and #file("outbox/site_b/site_b.guide.pdf")],
-  [the link agent], [Lee Example (#link("mailto:lee@example.org")[lee\@example.org])], [#file("outbox/link/link.invitation.pprl") and #file("outbox/link/link.guide.pdf")],
-  [the merge agent], [Max Example (#link("mailto:max@example.org")[max\@example.org])], [#file("outbox/merge/merge.invitation.pprl") and #file("outbox/merge/merge.guide.pdf")],
-  [the recipient], [Rae Example (#link("mailto:rae@example.org")[rae\@example.org])], [#file("outbox/recipient/recipient.invitation.pprl") and #file("outbox/recipient/recipient.guide.pdf")],
+  [the site\_a participant], [Ana Example (#link("mailto:ana@example.org")[ana\@example.org])], [#file("site_a.invitation.pprl"); and #file("site_a.guide.pdf");],
+  [the site\_b participant], [Ben Example (#link("mailto:ben@example.org")[ben\@example.org])], [#file("site_b.invitation.pprl"); and #file("site_b.guide.pdf");],
+  [the link agent], [Lee Example (#link("mailto:lee@example.org")[lee\@example.org])], [#file("link.invitation.pprl"); and #file("link.guide.pdf");],
+  [the merge agent], [Max Example (#link("mailto:max@example.org")[max\@example.org])], [#file("merge.invitation.pprl"); and #file("merge.guide.pdf");],
+  [the recipient], [Rae Example (#link("mailto:rae@example.org")[rae\@example.org])], [#file("recipient.invitation.pprl"); and #file("recipient.guide.pdf");],
 )
 
 == #step[F.] The bundles #pprl-step[(PPRL steps 6 to 8)]
 
-While the roles install pprl and create their workspaces, choose the fields' weights, the hash length, the fill ratio and the threshold on synthetic data, with #ic("pprl synth") and #ic("pprl sweep").
-
-Each site participant, the link agent, the merge agent and the recipient sends you a public key by encrypted email. Accept each only from the contact you already know for that role: pprl has no other check of whose it is. Save each in your workspace as #file("site_a.public_key.pprl"), #file("site_b.public_key.pprl"), #file("link.public_key.pprl"), #file("merge.public_key.pprl") and #file("recipient.public_key.pprl"). Once every key is saved and the settings are final, run:
+The other users will each set up their workspaces and send their public key by encrypted email. Put each key in your workspace and run:
 
 #cmd("pprl bundles")
 
-It makes a new secret, and writes every role's bundle, each locked to its owner's public key, so that only its owner can open it. Send each bundle by encrypted email:
+Send each bundle by encrypted email:
 
 #table(
   columns: 3,
   table.header([To], [Contact], [File]),
-  [the site\_a participant], [Ana Example (#link("mailto:ana@example.org")[ana\@example.org])], [#file("outbox/site_a/site_a.bundle.pprl")],
-  [the site\_b participant], [Ben Example (#link("mailto:ben@example.org")[ben\@example.org])], [#file("outbox/site_b/site_b.bundle.pprl")],
-  [the link agent], [Lee Example (#link("mailto:lee@example.org")[lee\@example.org])], [#file("outbox/link/link.bundle.pprl")],
-  [the merge agent], [Max Example (#link("mailto:max@example.org")[max\@example.org])], [#file("outbox/merge/merge.bundle.pprl")],
-  [the recipient], [Rae Example (#link("mailto:rae@example.org")[rae\@example.org])], [#file("outbox/recipient/recipient.bundle.pprl")],
+  [the site\_a participant], [Ana Example (#link("mailto:ana@example.org")[ana\@example.org])], [#file("site_a.bundle.pprl");],
+  [the site\_b participant], [Ben Example (#link("mailto:ben@example.org")[ben\@example.org])], [#file("site_b.bundle.pprl");],
+  [the link agent], [Lee Example (#link("mailto:lee@example.org")[lee\@example.org])], [#file("link.bundle.pprl");],
+  [the merge agent], [Max Example (#link("mailto:max@example.org")[max\@example.org])], [#file("merge.bundle.pprl");],
+  [the recipient], [Rae Example (#link("mailto:rae@example.org")[rae\@example.org])], [#file("recipient.bundle.pprl");],
 )
-
-A site's bundle holds the fields' weights, so it goes to that site's participant only. To change a setting before any role has run a command with its bundle, delete the earlier bundles in #file("outbox/"), and run #ic("pprl bundles") again: the keys you saved still serve, and each role saves the new bundle in place of the old one.
 
 == #step[G.] At the end of the project #pprl-step[(PPRL steps 23, 24, 26, 27 and 28)]
 
-When the recipient tells you that the merged dataset is stored, tell every site participant, both agents and the recipient that the project's transfers are complete, and that the workspaces may be destroyed. Each destroys its workspace and sends you its receipt. Save each receipt in your workspace, under the name it came with. Then write the final report:
+When the recipient confirms that the merged dataset is stored, tell every role that the process is complete. Each user destroys their workspace and sends you the receipt. Once you have all receipts saved in your workspace, run:
 
 #cmd("pprl report")
 
-It writes #file("outbox/report.pdf") from the receipts you saved and your workspace's log: what each step counted, and when it finished, for readers inside and outside your organization. It shows no count from 1 to 10, nor any count that would give one away. A receipt that never arrives doesn't stop it: the report says which receipts it used, and which were not received. No one waits on you to read it, and #ic("pprl destroy") keeps it, so share it from there once the workspace is destroyed.
-
-Delete any copy of the invitations, guides and bundles you sent. Each agent deletes its channels. Then, in your workspace, run:
+Delete any files you shared, then run:
 
 #cmd("pprl destroy")
 
-pprl lists every file in your workspace, asks you to type "yes", and deletes them permanently. It leaves the folder, with only your receipt, #file("outbox/coordinator/coordinator.receipt.txt"). The receipt holds your workspace's #file("coordinator.log"), and no patient details or secret.
-
-#ic("pprl destroy") cannot delete copies kept by your storage (recycle bins, version history, retention policies and backups; OneDrive keeps deleted files for up to 93 days), so follow these up. Nor can it delete files you sent on, such as hashes at the link agent: each role that receives a file destroys its copy, and confirms that. Your drive's encryption protects data left on the drive after deletion.
+This deletes every file in your workspace and writes a receipt, #file("outbox/coordinator/coordinator.receipt.txt");.
 
 == #step[H.] Uninstall pprl
 
-Once your workspace is destroyed, you may uninstall pprl:
-
 #cmd("uv tool uninstall pprl")
 
-== #step[I.] Remove uv
+== #step[I.] Remove uv (optional)
 
-You may also wish to remove uv. First run:
-
-#cmd("uv cache clean", "rm -r \"$(uv python dir)\"", "rm -r \"$(uv tool dir)\"")
-
-Then, on Windows, run:
-
-#cmd("rm $HOME\\.local\\bin\\uv.exe", "rm $HOME\\.local\\bin\\uvx.exe", "rm $HOME\\.local\\bin\\uvw.exe")
-
-On macOS or Linux, run:
-
-#cmd("rm ~/.local/bin/uv ~/.local/bin/uvx")
-
-== Questions
-
-Welcome every question a role writes to you with, however small, and when pprl's message doesn't settle a problem, the role sends you the workspace's log by encrypted email.
+Follow uv's own instructions: #link("https://docs.astral.sh/uv/getting-started/installation/#uninstallation")
 
 
 #generated-by[This guide was generated at 2026\-11\-16 08:30:00 UTC\-05:00 for Example project by pprl guides, for pprl 3.0.0. If anything in it does not match what pprl shows you, stop, and write to Jo Example (#link("mailto:jo@example.org")[jo\@example.org]).]

@@ -16,7 +16,7 @@ there to make the folder their workspace:
     secret_check: true               # whether link runs the same-secret check
     tables: {...}                    # each table's selection and merge rules
 
-``pprl invitations`` then writes one invitation for each site, each agent
+``pprl invite`` then writes one invitation for each site, each agent
 and the recipient into the workspace's outbox, in the folder of the role it
 is for: outbox/site_a/site_a.invitation.pprl, outbox/link/link.invitation.pprl
 and so on. It needs only the project's name and sites, so the coordinator
@@ -284,7 +284,7 @@ def _refuse_existing(
 
 
 def write_invitations(marker: Marker, folder: Path) -> int:
-    """Run ``pprl invitations``: write every role's invitation to the outbox.
+    """Run ``pprl invite``: write every role's invitation to the outbox.
 
     Check the project's name and sites in project.yml, in the workspace
     ``folder``, whose marker is ``marker``. Then write an invitation for each

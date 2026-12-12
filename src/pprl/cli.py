@@ -61,10 +61,10 @@ if TYPE_CHECKING:
 
 # The commands on the project, which the coordinator runs. Each reads its
 # config under a fixed name in the workspace, and takes no file argument:
-# synth reads synth.yml, sweep reads sweep.yml, invitations reads
+# synth reads synth.yml, sweep reads sweep.yml, invite reads
 # project.yml, bundles reads project.yml and the public keys, guides reads
 # deployment.yml, and report reads the receipts.
-PROJECT_COMMANDS = ("invitations", "synth", "sweep", "bundles", "guides", "report")
+PROJECT_COMMANDS = ("invite", "synth", "sweep", "bundles", "guides", "report")
 SYNTH_CONFIG = "synth.yml"
 SWEEP_CONFIG = "sweep.yml"
 # The steps of synth's progress bar, with each step's share of the bar.
@@ -651,8 +651,8 @@ def _run_project_command(args: argparse.Namespace, marker: Marker, folder: Path)
             from . import _sweep  # noqa: PLC0415 (loads pandas)
 
             return run_command(_sweep.sweep, {"config_path": SWEEP_CONFIG})
-    if args.command == "invitations":
-        with progress("invitations", ((msg.STEP_WRITING_INVITATIONS, 1),)):
+    if args.command == "invite":
+        with progress("invite", ((msg.STEP_WRITING_INVITATIONS, 1),)):
             from . import _project  # noqa: PLC0415 (loads pandas)
 
             return run_command(

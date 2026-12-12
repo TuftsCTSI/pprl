@@ -465,7 +465,7 @@ class TestProjectCommands:
         role, commands = msg.HELP_GROUPS[1]
         line = next(line for line in output.splitlines() if line.startswith(role))
         assert line.split()[1:] == list(commands), output
-        for command in ("invitations", "synth", "sweep", "bundles", "guides"):
+        for command in ("invite", "synth", "sweep", "bundles", "guides"):
             assert command in commands, commands
         assert "review" not in output, output
 

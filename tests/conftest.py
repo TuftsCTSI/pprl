@@ -52,7 +52,7 @@ def pytest_configure(config: pytest.Config) -> None:
 
     The objectives are OBJECTIVES in the objectives module. ``extended`` marks
     the exhaustive tests, which run only when every test is run. ``slow``
-    marks the default tests that take longest (see
+    marks the tests that take longest in the run they are part of (see
     ``pytest_collection_modifyitems``).
     """
     for name, description in OBJECTIVES.items():
@@ -65,7 +65,7 @@ def pytest_configure(config: pytest.Config) -> None:
     )
     config.addinivalue_line(
         "markers",
-        "slow: one of the longest tests in the default run, started first",
+        "slow: one of the longest tests in the run it is part of, started first",
     )
     if not hasattr(config, "workerinput"):
         config.pluginmanager.register(_RunLimit(config), "pprl_run_limit")

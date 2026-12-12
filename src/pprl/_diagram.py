@@ -17,8 +17,8 @@ recipient) and one row for each step, read from top to bottom:
 The README shows the diagram as a file of its own for each colour scheme,
 ``docs/process.svg`` (light) and ``docs/process-dark.svg``, and picks the
 one for the reader's theme. A guide shows it in the light scheme, with its
-own role's lane highlighted and every row that doesn't involve that role
-faded.
+own role's lane highlighted, every row that doesn't involve that role
+faded, and in the other rows, every other role's arrows and pills faded.
 """
 
 import html
@@ -239,11 +239,15 @@ def _line(low: float, high: float, y: float, hops: Sequence[float], size: tuple)
     return " ".join(d)
 
 
-def _pill(role: str, text: str, kind: str, top: float) -> str:
+def _pill(
+    role: str, text: str, kind: str, top: float, highlight: str | None = None
+) -> str:
+    """Draw a step's pill in ``role``'s lane, faded if another lane is highlighted."""
     width = pill_width(text)
     x = LANE_X[role]
+    fade = " faded" if highlight and highlight != role else ""
     return (
-        f'<g class="pill {kind}" data-role="{role}">'
+        f'<g class="pill {kind}{fade}" data-role="{role}">'
         f'<rect x="{_n(x - width / 2)}" y="{_n(top + (ROW - PILL_HEIGHT) / 2)}" '
         f'width="{_n(width)}" height="{PILL_HEIGHT}" rx="{PILL_HEIGHT / 2:g}"/>'
         f'<text x="{x}" y="{_n(top + ROW / 2 + 4)}">{_e(text)}</text></g>'
@@ -388,7 +392,7 @@ def faded_steps(highlight: str | None) -> set[int]:
     """Return the numbers of the steps a role's diagram fades.
 
     These are the steps that don't involve the role. In a step that does,
-    ``draw`` fades the arrows that don't.
+    ``draw`` fades the arrows and pills of every other role.
 
     >>> sorted(faded_steps("coordinator"))[:4]
     [5, 9, 10, 11]
@@ -464,7 +468,10 @@ def draw(highlight: str | None = None, *, scheme: str = "light") -> str:
         if step["kind"] == "transfer":
             parts += _transfer(step, top, None if fade else highlight)
         else:
-            parts += [_pill(r, step["text"], step["kind"], top) for r in step["roles"]]
+            parts += [
+                _pill(r, step["text"], step["kind"], top, highlight)
+                for r in step["roles"]
+            ]
         parts.append("</g>")
     parts += _key(rows_bottom)
     parts.append("</svg>")

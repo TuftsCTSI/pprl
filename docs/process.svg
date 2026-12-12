@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" class="pprl-process" role="img" viewBox="0 0 950 920" width="950" height="920" aria-labelledby="process-title process-desc">
 <title id="process-title">The steps of a project</title>
 <desc id="process-desc">1. The coordinator: pprl init.
-2. The coordinator: pprl invitations.
+2. The coordinator: pprl invite.
 3. The coordinator: pprl guides.
 4. Invitation and guide, by encrypted email, from the coordinator to each site participant and the link agent and the merge agent and the recipient.
 5. Each site participant and the link agent and the merge agent and the recipient: pprl init.
@@ -126,7 +126,7 @@
 </g>
 <g class="row" data-step="2">
 <text class="number" x="28" y="91">2</text>
-<g class="pill command" data-role="coordinator"><rect x="79.2" y="78" width="121.6" height="18" rx="9"/><text x="140" y="91">pprl invitations</text></g>
+<g class="pill command" data-role="coordinator"><rect x="95.7" y="78" width="88.6" height="18" rx="9"/><text x="140" y="91">pprl invite</text></g>
 </g>
 <g class="row" data-step="3">
 <text class="number" x="28" y="121">3</text>

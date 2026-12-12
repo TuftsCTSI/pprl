@@ -116,7 +116,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | `contacts` should give the name and email address of one person for each of {keys}, but {problem}. | Write one line for each, such as `site_a: {{name: Ana Example, email: ana@example.org}}`. |
 | `wheel` should be the https address of pprl's wheel, optionally ending in #sha256= and the wheel's 64-character SHA-256, but is {value}. | Leave `wheel` out to use the wheel of pprl {release} on GitHub, or give the address your sites install from. |
 | {name} already exists, and pprl never replaces a file or folder. | To write them again, first delete every earlier guide. |
-| Wrote {guides}, one for each other role, and {own}, for you. |  |
+| Wrote {guides}, and {own}. |  |
 
 ## The final report
 

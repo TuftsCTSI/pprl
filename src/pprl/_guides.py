@@ -3,8 +3,12 @@
 Each role follows a guide, which is one PDF file. pprl renders each guide
 from the role's template, in Typst's markup, using the project's settings
 (project.yml) and the deployment's details, then compiles it to PDF/A with
-Typst. Text that every guide holds, such as the install step, is written
-once, as a part in templates/parts/, which each role's template places.
+Typst. A guide is a checklist: its steps each have a box to tick, and say
+only what to do and how to tell it worked. The rules that hold for every
+step are said once, before the first, and the process diagram follows the
+guide's opening paragraph. Text that every guide holds, such as the install
+step, is written once, as a part in templates/parts/, which each role's
+template places, or base.typ itself.
 The coordinator writes those details in deployment.yml, next to
 project.yml:
 
@@ -38,7 +42,6 @@ from string import Template
 from typing import TYPE_CHECKING
 
 import typst
-from anyascii import anyascii
 
 from . import _messages as msg
 from . import _wording
@@ -49,7 +52,7 @@ from ._destroy import RECEIPTS, REPORT, receipt_name
 from ._diagram import before, draw
 from ._diagram import steps as process_steps
 from ._io import display_name, for_writing, for_writing_together, read_text
-from ._merge_rules import column_rules, merged_columns, table_columns
+from ._merge_rules import table_columns
 from ._messages import Label
 from ._project import (
     BUNDLE_ROLES,
@@ -146,7 +149,7 @@ GUIDE_STEPS: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
         ("install_uv", ()),
         ("install", ()),
         ("workspace", ("coordinator_init",)),
-        ("invitations", ("invitations", "guides")),
+        ("invite", ("invite", "guides")),
         ("send_invitations", ("send_invitations",)),
         ("bundles", ("public_key", "bundles", "send_bundles")),
         (
@@ -162,42 +165,23 @@ TEMPLATES = Path(__file__).parent / "templates"
 # value part_<name>, which a role's template places.
 PARTS = (
     "install",
-    "transfers",
+    "rules",
     "workspace",
     "destroy",
     "uninstall",
     "questions",
+    "process",
 )
-# How each transfer in process.yml goes, as the guides' tables of transfers
-# name it.
-METHODS = {"channel": "Secure channel", "email": "Encrypted email"}
-# Where every guide sends the reader to install uv.
+# Where every guide sends the reader to install uv, and to remove it.
 UV_INSTALL_URL = "https://docs.astral.sh/uv/getting-started/installation/"
+UV_UNINSTALL_URL = f"{UV_INSTALL_URL}#uninstallation"
 # The commands outside pprl that every guide shows, as uv's documentation
-# gives them: checking uv, putting its tools on the PATH, uninstalling pprl,
-# then removing uv's data and uv itself.
+# gives them: checking uv, putting its tools on the PATH, and uninstalling
+# pprl.
 UV_VERSION = "uv --version"
 UV_UPDATE_SHELL = "uv tool update-shell"
 UNINSTALL_PPRL = "uv tool uninstall pprl"
-UV_REMOVE_DATA = (
-    "uv cache clean",
-    'rm -r "$(uv python dir)"',
-    'rm -r "$(uv tool dir)"',
-)
-UV_REMOVE_UNIX = ("rm ~/.local/bin/uv ~/.local/bin/uvx",)
-UV_REMOVE_WINDOWS = (
-    r"rm $HOME\.local\bin\uv.exe",
-    r"rm $HOME\.local\bin\uvx.exe",
-    r"rm $HOME\.local\bin\uvw.exe",
-)
-UV_COMMANDS = (
-    UV_VERSION,
-    UV_UPDATE_SHELL,
-    UNINSTALL_PPRL,
-    *UV_REMOVE_DATA,
-    *UV_REMOVE_UNIX,
-    *UV_REMOVE_WINDOWS,
-)
+UV_COMMANDS = (UV_VERSION, UV_UPDATE_SHELL, UNINSTALL_PPRL)
 WHEEL_URL = (
     "https://github.com/TuftsCTSI/pprl/releases/download/"
     "v{release}/pprl-{release}-py3-none-any.whl"
@@ -226,21 +210,6 @@ def _guide_path(role: str, site: str | None = None) -> str:
     """
     name = guide_name(role, site)
     return name if role == Role.COORDINATOR else outbox(site or role, name)
-
-
-def workspace_name(project_name: str, role: str, site: str | None = None) -> str:
-    """Name the workspace folder that the guide tells its reader to create.
-
-    >>> workspace_name("Study 2026", Role.SITE, "site_a")
-    'study-2026-site_a'
-    >>> workspace_name("Étude 2026", Role.LINK)
-    'etude-2026-link'
-    >>> workspace_name("!", Role.MERGE)
-    'project-merge'
-    """
-    ascii_name = anyascii(project_name).lower()
-    slug = re.sub(r"[^a-z0-9]+", "-", ascii_name).strip("-") or "project"
-    return f"{slug}-{site or role}"
 
 
 # ---------------------------------------------------------------------------
@@ -349,14 +318,10 @@ def code(text: str, kind: str | None = None) -> str:
     """Format text as code: a file or folder, or a column or value.
 
     ``kind`` is "file" or None. The guides' tests check every file marked
-    this way against the code.
+    this way against the code. The call ends with a semicolon, which Typst
+    takes as its end, so that a semicolon after it in the text still shows.
     """
-    return f"#{kind or 'code'}({_literal(text)})"
-
-
-def _commands(commands: Iterable[str]) -> str:
-    """Write commands as Typst strings, for a template to show one to a line."""
-    return ", ".join(map(_literal, commands))
+    return f"#{kind or 'code'}({_literal(text)});"
 
 
 def _listed(items: Iterable[str]) -> str:
@@ -415,22 +380,6 @@ def _site_tables(tables: dict) -> str:
             censored = _listed(code(c) for c in rules["censor"])
             text += f" pprl empties {censored} in every row."
         items.append(text)
-    return "\n".join(items)
-
-
-def _merged_tables(rules: dict, folder: str | None = None) -> str:
-    """List each merged table, with its columns and its primary key.
-
-    Each table is named as its CSV file in ``folder``, or by its name alone
-    if it is in no folder the reader has.
-    """
-    items = []
-    for name, table in rules.items():
-        columns = merged_columns(table["primary_key"], column_rules(table))
-        listed = _listed(code(c) for c in columns)
-        key = _listed(code(c) for c in table["primary_key"])
-        shown = code(name) if folder is None else code(f"{folder}/{name}.csv", "file")
-        items.append(f"- {shown}: {listed}; one row for each {key}.")
     return "\n".join(items)
 
 
@@ -519,10 +468,7 @@ def _values(
         "uv_version": _literal(UV_VERSION),
         "uv_update_shell": _literal(UV_UPDATE_SHELL),
         "uninstall_pprl": _literal(UNINSTALL_PPRL),
-        "uv_remove_data": _commands(UV_REMOVE_DATA),
-        "uv_remove_unix": _commands(UV_REMOVE_UNIX),
-        "uv_remove_windows": _commands(UV_REMOVE_WINDOWS),
-        "folder": code(workspace_name(project["name"], role, site), "file"),
+        "uv_uninstall": f"#link({_literal(UV_UNINSTALL_URL)})",
         "init": _literal("pprl init"),
         "destroy": _literal("pprl destroy"),
         "receipt": code(
@@ -533,27 +479,27 @@ def _values(
         "outbox": code(f"{OUTBOX}/", "file"),
         "sites": _listed(_e(s) for s in sites),
         "site_count": len(sites),
-        "id": code(project["id"]),
         **step_numbers(role),
         "install_help": (
             ""
             if role == Role.COORDINATOR
-            else " If a step fails, or your computer restricts what you can "
-            f"install, write to {_person(contact)}."
+            else f" If you encounter any issue, write to {_person(contact)}."
+        ),
+        "wrong_file": (
+            ""
+            if role == Role.COORDINATOR
+            else " If you receive a file meant for someone else, do not open "
+            f"it: delete it, and tell {_e(contact['name'])}."
         ),
         "may_open": "",
         "diagram": f"#diagram(```svg\n{draw(role)}```.text)",
         "before_diagram": _e(before()),
-        **_transfer_values(role, site, sites, contacts),
     }
     if role != Role.COORDINATOR:
         values["bundle"] = code(bundle_name(role, site), "file")
         values["invitation"] = code(invitation_name(role, site), "file")
         values["key_out"] = code(
             FILES["public_key"].written(owner_name(role, site)), "file"
-        )
-        values["private_key"] = code(
-            FILES["private_key"].named(owner_name(role, site)), "file"
         )
     if role in ROLE_FILES:
         values |= _file_values(role, site, project)
@@ -566,18 +512,12 @@ def _values(
         values["may_open"] = f" but {values['set_aside']} (step {values['step_clean']})"
     if role == Role.LINK:
         values["linkage_sends"] = _sends("linkage", sites, contacts)
-    if role == Role.MERGE:
-        values["merged_tables"] = _merged_tables(project["tables"])
-    if role == Role.RECIPIENT:
-        values["merged_tables"] = _merged_tables(
-            project["tables"], FILES["merged_folder"].name
-        )
     if role == Role.COORDINATOR:
         values |= _coordinator_values(sites, contacts)
         values |= {
             command: _literal(f"pprl {command}")
             for command in (
-                "invitations",
+                "invite",
                 "synth",
                 "sweep",
                 "bundles",
@@ -642,146 +582,23 @@ def _file_values(role: str, site: str | None, project: dict) -> dict:
     return values
 
 
-def transfer_pairs(sites: list[str]) -> list[tuple[tuple, tuple, str, list, list]]:
-    """List each pair of parties that send each other files, and how.
-
-    A party is a (role, site) pair, with a site only for a site participant.
-    Each entry is the pair, in the order the process first has them send,
-    then the method (channel or email), and the names of what each of the
-    two sends the other, in the order process.yml sends them.
-
-    >>> first = transfer_pairs(["site_a"])[0]
-    >>> first[:3]
-    (('coordinator', None), ('site', 'site_a'), 'email')
-    >>> first[4]
-    ['Public key', 'Receipt']
-    """
-
-    def parties(roles: list[str]) -> list[tuple]:
-        return [
-            party
-            for role in roles
-            for party in (
-                [(str(Role.SITE), s) for s in sites]
-                if role == Role.SITE
-                else [(role, None)]
-            )
-        ]
-
-    pairs: dict[tuple, tuple[list, list]] = {}
-    for step in process_steps():
-        if step["kind"] != "transfer":
-            continue
-        for sender in parties(step["from"]):
-            for receiver in parties(step["to"]):
-                forward = (sender, receiver, step["method"])
-                backward = (receiver, sender, step["method"])
-                if backward in pairs:
-                    pairs[backward][1].append(step["text"])
-                else:
-                    pairs.setdefault(forward, ([], []))[0].append(step["text"])
-    return [(a, b, method, *sent) for (a, b, method), sent in pairs.items()]
-
-
-def _what(texts: list[str]) -> str:
-    """Join the names of what is sent into one phrase.
-
-    >>> _what(["Bundle and guide", "Signal to wrap up"]), _what([])
-    ('Bundle and guide; signal to wrap up', 'Nothing')
-    """
-    if not texts:
-        return "Nothing"
-    first, *rest = texts
-    return _e("; ".join([first, *(t[0].lower() + t[1:] for t in rest)]))
-
-
-def _transfer_values(
-    role: str, site: str | None, sites: list[str], contacts: dict
-) -> dict:
-    """Return the table of a role's transfers, and the lines around it.
-
-    Each row is a pair that sends files, with what each sends and how. A
-    pair's channel is set up by its agent. The coordinator's guide lists
-    every pair in the project, and every other guide the pairs its role is in.
-    """
-    me = (str(role), site)
-
-    def name(party: tuple) -> str:
-        if party == me:
-            return "You"
-        who, where = party
-        return _e(msg.owner(who, where) if where else msg.SENT_TO[who])
-
-    def person(party: tuple) -> str:
-        who, where = party
-        return _person(contacts[where or who])
-
-    def how(pair: tuple, method: str) -> str:
-        if method != "channel":
-            return METHODS[method]
-        agent = next(party for party in pair if party[0] in AGENTS)
-        by = "you" if agent == me else _e(msg.SENT_TO[agent[0]])
-        return f"{METHODS[method]}, set up by {by}"
-
-    pairs = transfer_pairs(sites)
-    if role == Role.COORDINATOR:
-        lead = "Each pair in the project sends these:"
-        header = ("Between", "And", "The first sends", "The second sends", "How")
-        rows = [
-            _cells(
-                f"{name(a)}: {person(a)}" if a != me else name(a),
-                f"{name(b)}: {person(b)}",
-                _what(there),
-                _what(back),
-                how((a, b), method),
-            )
-            for a, b, method, there, back in pairs
-        ]
-        help_line = " If one stops working, its pair writes to you."
-    else:
-        lead = "You send and receive these:"
-        header = ("With", "Contact", "You send", "You receive", "How")
-        rows = []
-        for a, b, method, there, back in pairs:
-            if me in (a, b):
-                other, sent, received = (
-                    (b, there, back) if a == me else (a, back, there)
-                )
-                rows.append(
-                    _cells(
-                        name(other),
-                        person(other),
-                        _what(sent),
-                        _what(received),
-                        how((a, b), method),
-                    )
-                )
-        help_line = (
-            f" If one stops working, write to {_person(contacts[Role.COORDINATOR])}."
-        )
-    return {
-        "transfers_lead": lead,
-        "transfers": "\n".join(
-            ["  table.header(" + ", ".join(f"[{h}]" for h in header) + "),", *rows]
-        ),
-        "channel_help": help_line,
-    }
-
-
 def _sends(key: str, sites: list[str], contacts: dict) -> str:
-    """List whom an agent's guide sends each of ``sites``' copies of FILES[key] to."""
+    """List whom an agent's guide sends each of ``sites``' copies of FILES[key] to.
+
+    A table of sends names each file alone, without the outbox folder it is in.
+    """
     return "\n".join(
         _cells(
             _e(msg.owner(Role.SITE, s)),
             _person(contacts[s]),
-            code(FILES[key].written(s), "file"),
+            code(FILES[key].named(s), "file"),
         )
         for s in sites
     )
 
 
 def _coordinator_values(sites: list[str], contacts: dict) -> dict:
-    """List which files the coordinator's guide sends to whom."""
+    """List which files the coordinator's guide sends to whom, by name alone."""
 
     def send(who: str, contact: str, what: str) -> str:
         return _cells(_e(who), _person(contacts[contact]), what)
@@ -791,12 +608,8 @@ def _coordinator_values(sites: list[str], contacts: dict) -> dict:
         folder = site or role
         who = msg.owner(role, site) if site else msg.SENT_TO[role]
         files = [invitation_name(role, site), guide_name(role, site)]
-        invitations.append(
-            send(who, folder, _listed(code(outbox(folder, f), "file") for f in files))
-        )
-        bundles.append(
-            send(who, folder, code(outbox(folder, bundle_name(role, site)), "file"))
-        )
+        invitations.append(send(who, folder, _listed(code(f, "file") for f in files)))
+        bundles.append(send(who, folder, code(bundle_name(role, site), "file")))
     owners = [*sites, *map(str, BUNDLE_ROLES)]
     return {
         "project_file": code(PROJECT_FILE, "file"),

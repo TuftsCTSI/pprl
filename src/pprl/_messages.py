@@ -429,7 +429,7 @@ GUIDE_EXISTS = Message(
     "To write them again, first delete every earlier guide.",
 )
 WROTE_GUIDES = Message(
-    "Wrote {guides}, one for each other role, and {own}, for you.",
+    "Wrote {guides}, and {own}.",
 )
 
 # ---------------------------------------------------------------------------
@@ -1847,7 +1847,7 @@ HELP_TITLE = Message("pprl {version} · Privacy-Preserving Record Linkage")
 # role runs them. Every role runs the workspace's commands.
 HELP_GROUPS = (
     ("Workspace", ("init", "inspect <file>", "destroy")),
-    ("Coordinator", ("invitations", "guides", "synth", "sweep", "bundles", "report")),
+    ("Coordinator", ("invite", "guides", "synth", "sweep", "bundles", "report")),
     ("Site", ("select", "clean", "hash", "pack")),
     ("Link", ("link",)),
     ("Merge", ("merge",)),
@@ -1861,7 +1861,7 @@ HELP_DESCRIPTIONS = {
     "destroy": "Delete every file in this workspace permanently",
     "synth": "Generate synthetic data from synth.yml",
     "sweep": "Compare linkage across thresholds or schemas, from sweep.yml",
-    "invitations": "Write every role's invitation from project.yml",
+    "invite": "Write every role's invitation from project.yml",
     "bundles": "Write every role's bundle, with a new secret, from project.yml",
     "guides": "Write every role's guide from project.yml and deployment.yml",
     "report": "Write the final report from the receipts of every role",
@@ -1918,7 +1918,7 @@ HELP_FILES = {
         "sweep.yml, and the files it names",
         "a CSV file of the results",
     ),
-    "invitations": ("project.yml", "every role's invitation, in outbox/<role>/"),
+    "invite": ("project.yml", "every role's invitation, in outbox/<role>/"),
     "bundles": (
         "project.yml, and every role's public key",
         "every role's bundle, locked to its owner's public key, in outbox/<role>/",

@@ -888,13 +888,13 @@ def invitations_workspace(folder: Path) -> Path:
     """Make the coordinator's workspace at ``folder``, with every invitation.
 
     The workspace holds project.yml, with the test project's settings, and
-    each role's invitation in its outbox, as pprl invitations writes them.
+    each role's invitation in its outbox, as pprl invite writes them.
     Return the folder.
     """
     folder = Path(folder)
     make_workspace(folder, role="coordinator")
     write_yaml(folder / "project.yml", PROJECT_SETTINGS)
-    rc, output = run_in(folder, ["invitations"])
+    rc, output = run_in(folder, ["invite"])
     assert rc == 0, output
     return folder
 

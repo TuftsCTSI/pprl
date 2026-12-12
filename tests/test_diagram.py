@@ -3,7 +3,7 @@
 The README shows the diagram as docs/process.svg, or docs/process-dark.svg
 under a dark theme, and every guide shows it too, with its own role
 highlighted, the rows that don't involve that role faded, and in the
-other rows, the arrows that don't involve it faded.
+other rows, the arrows and pills of every other role faded.
 """
 
 import re
@@ -243,17 +243,23 @@ class TestDiagram:
             assert faded == expected, f"{where} fades {faded}"
 
     def test_faded_arrows(self, diagrams: dict) -> None:
-        """In a row it doesn't fade, a guide fades each arrow its role isn't on."""
+        """In a row it doesn't fade, a guide fades each other role's marks.
+
+        These are the arrows its role isn't on, and the other roles' pills.
+        """
         for where, (role, svg) in diagrams.items():
             for row in _rows(svg):
                 if "faded" in _classes(row):
                     continue
-                for arrow in row.iter(_tag("g")):
-                    if "arrow" not in _classes(arrow):
+                for mark in row.iter(_tag("g")):
+                    if "arrow" in _classes(mark):
+                        ends = (mark.get("data-from"), mark.get("data-to"))
+                    elif "pill" in _classes(mark):
+                        ends = (mark.get("data-role"),)
+                    else:
                         continue
-                    ends = (arrow.get("data-from"), arrow.get("data-to"))
                     expected = role is not None and role not in ends
-                    shown = "faded" in _classes(arrow)
+                    shown = "faded" in _classes(mark)
                     assert shown == expected, f"{where}, step {row.get('data-step')}"
 
     def test_arrows(self, diagrams: dict) -> None:

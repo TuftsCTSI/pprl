@@ -789,7 +789,7 @@ class TestReliability:
             "site_a.set_aside.csv",
         ], "Neither of clean's outputs, nor any part of one, is left"
 
-    @pytest.mark.parametrize("command", ["invitations", "bundles", "guides"])
+    @pytest.mark.parametrize("command", ["invite", "bundles", "guides"])
     def test_files_that_appear(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, command: str
     ) -> None:
@@ -985,6 +985,7 @@ class TestReliability:
             )
 
     @pytest.mark.extended
+    @pytest.mark.slow
     def test_generated_histories(self, tmp_path: Path) -> None:
         """Generated histories are split between sites as the scenario says."""
 

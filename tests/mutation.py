@@ -34,7 +34,7 @@ import importlib
 import os
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
@@ -172,8 +172,9 @@ def main(argv: list[str] | None = None) -> int:
     # would shadow any of the same name.
     here = Path(__file__).resolve().parent
     sys.path[:] = [entry for entry in sys.path if Path(entry).resolve() != here]
-    # Imported by name, since only the mutation dependency group installs it.
-    configuration = importlib.import_module("mutmut.configuration")
+    # Imported by name, since only the mutation dependency group installs it,
+    # so the type checker cannot know what it holds.
+    configuration: Any = importlib.import_module("mutmut.configuration")
     module = source.relative_to(ROOT).as_posix()
     tests = args.tests.split() if args.tests else DEFAULT_TESTS
     results = RESULTS / args.module

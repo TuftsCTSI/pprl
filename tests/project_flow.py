@@ -97,7 +97,7 @@ def coordinator(
     write_yaml(workspace / "project.yml", settings)
     flow.pprl("coordinator", "init")
     flow.say("The coordinator writes every invitation, and makes test data")
-    flow.pprl("coordinator", "invitations")
+    flow.pprl("coordinator", "invite")
     write_yaml(workspace / "synth.yml", scenario)
     flow.pprl("coordinator", "synth")
     if guides:

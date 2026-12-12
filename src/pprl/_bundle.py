@@ -1,7 +1,7 @@
 """Read and write invitations and bundles, which the coordinator sends each role.
 
 The coordinator sends each person two files, one after the other. First an
-invitation, which ``pprl invitations`` writes: it says whose it is, and
+invitation, which ``pprl invite`` writes: it says whose it is, and
 holds no settings, so it can be sent before the settings are final. Each
 person's ``pprl init`` makes a workspace and a key pair from it, and the
 person sends the public key back. Once every key is in and the settings are

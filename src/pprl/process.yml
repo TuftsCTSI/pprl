@@ -16,7 +16,7 @@ before: "Before the first step, each pair's channel is set up and tested."
 
 steps:
   - {name: coordinator_init, kind: command, roles: [coordinator], text: pprl init}
-  - {name: invitations, kind: command, roles: [coordinator], text: pprl invitations}
+  - {name: invite, kind: command, roles: [coordinator], text: pprl invite}
   - {name: guides, kind: command, roles: [coordinator], text: pprl guides}
   - name: send_invitations
     kind: transfer

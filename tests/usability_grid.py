@@ -229,7 +229,7 @@ COMMANDS = {
 OUTSIDE_GRID = {
     "init": "test_init.py: makes the workspace the grid's cases run in",
     "destroy": "test_destroy.py: deletes the workspace, after a prompt",
-    "invitations": "test_bundles.py: reads only the project's name and sites",
+    "invite": "test_bundles.py: reads only the project's name and sites",
     "report": "test_projects.py: reads the receipts of every role of a whole project",
 }
 

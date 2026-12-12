@@ -2843,7 +2843,7 @@ GUIDES = [
         "guides",
         "valid",
         "wrote the guides for a project with two sites",
-        (GUIDES_WROTE, "and coordinator.guide.pdf, for you."),
+        (GUIDES_WROTE, "and coordinator.guide.pdf."),
         accepted=True,
         creates="coordinator.guide.pdf",
     ),
