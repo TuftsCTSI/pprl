@@ -1,5 +1,7 @@
 """Configure pytest: register the markers, start the slow tests first, and limit time.
 
+Each test also runs pprl with one worker process, unless it asks for more.
+
 The shared test helpers live in the ``tests.helpers`` module.
 """
 
@@ -11,6 +13,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 import pprl  # noqa: F401 (installs the handler restored below)
+from pprl import _system
 from tests.objectives import OBJECTIVES
 
 if TYPE_CHECKING:
@@ -18,9 +21,9 @@ if TYPE_CHECKING:
 
 # Importing pprl installs a handler that makes Ctrl+C stop pprl quietly while
 # it starts. Restore the default handler so pytest keeps its own handling of
-# Ctrl+C. Only the pprl package itself is imported here: the main pytest
-# process loads this file before it starts any worker, and the libraries the
-# helpers need would delay every worker.
+# Ctrl+C. Only the pprl package and its standard-library-only _system module
+# are imported here: the main pytest process loads this file before it starts
+# any worker, and the libraries the helpers need would delay every worker.
 signal.signal(signal.SIGINT, signal.default_int_handler)
 
 # How long one test may take, in seconds: a default test, and a test marked
@@ -43,6 +46,18 @@ def _limit_factor() -> int:
     coverage = sys.modules.get("coverage")
     measuring = coverage is not None and coverage.Coverage.current() is not None
     return COVERAGE_FACTOR if measuring else 1
+
+
+@pytest.fixture(autouse=True)
+def _one_worker(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Have pprl use one worker process unless a test gives a number of workers.
+
+    By default pprl uses a worker per processor. Every worker is a new Python
+    process that imports pprl and its libraries, which takes far longer than
+    the work a test hands it. The tests of parallel work give their number of
+    workers.
+    """
+    monkeypatch.setattr(_system, "cpus", lambda: 1)
 
 
 def pytest_configure(config: pytest.Config) -> None:
