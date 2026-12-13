@@ -54,7 +54,6 @@ LEFT_OUT = {
     "test_fuzz.py",
     "test_log.py",
     "test_maintainability.py",
-    "test_playground.py",
 }
 DEFAULT_TESTS = sorted(
     f"tests/{path.name}"
