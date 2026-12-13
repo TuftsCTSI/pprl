@@ -163,8 +163,7 @@ class TestQuality:
         assert salted[0] == salted[1]
         assert len({plain[0].to01(), salted[0].to01(), other[0].to01()}) == 3
 
-    @pytest.mark.parametrize("workers", [1, 2])
-    def test_record_salt_separates_records(self, workers: int | None) -> None:
+    def test_record_salt_separates_records(self) -> None:
         """Records hash alike only if their record salts agree.
 
         Each record uses its own row's salt, and the salted field is cut to
@@ -181,7 +180,7 @@ class TestQuality:
         )
         settled = encoding(fields, **HASH_SIZES)
         salt = {"field": "zip", "length": 3}
-        salted = _hash_rows(rows, SYNTH_SECRET, settled, workers, 2, record_salt=salt)
+        salted = _hash_rows(rows, SYNTH_SECRET, settled, 1, 2, record_salt=salt)
         plain = _hash_rows(rows, SYNTH_SECRET, settled)
 
         one_by_one = [

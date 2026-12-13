@@ -41,10 +41,21 @@ SIZES = [len(file) for file in HASHES]
 TILES = {"default tiles": {}, "small tiles": {"_TILE_ROWS": 3, "_TILE_WORDS": 20}}
 
 
-@pytest.mark.parametrize("case", CLKHASH["cases"])
-@pytest.mark.parametrize("workers", [1, 2])
-def test_hashes(case: str, workers: int) -> None:
-    """Records hash to clkhash's hashes, with and without folds and salts."""
+# Every case is hashed in this process. The cases with a record salt, which
+# hashes the records out of order, are also hashed by two worker processes.
+HASH_RUNS = [
+    pytest.param(workers, case, id=f"{workers}-{case}")
+    for case, answer in CLKHASH["cases"].items()
+    for workers in ((1, 2) if "record_salt" in answer["settings"] else (1,))
+]
+
+
+@pytest.mark.parametrize(("workers", "case"), HASH_RUNS)
+def test_hashes(workers: int, case: str) -> None:
+    """Records hash to clkhash's hashes, with and without folds and salts.
+
+    Hashed in worker processes, each record's hash is still in its place.
+    """
     settings = dict(CLKHASH["cases"][case]["settings"])
     record_salt = settings.pop("record_salt", None)
     fields = CLKHASH["fields"]
