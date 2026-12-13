@@ -225,6 +225,55 @@ class TestLocking:
             _locking.open_bundle(bundle, private, "site_a")
         assert shows(msg.BUNDLE_OTHER_KEY, str(problem.value))
 
+    @pytest.mark.parametrize(
+        "contents",
+        [
+            b"not JSON",
+            b"\xff",
+            b"[]",
+            b'{"settings": []}',
+            b'{"settings": {}, "other": {}}',
+            b'{"settings": {}, "key": "a secret"}',
+        ],
+        ids=[
+            "text",
+            "not UTF-8",
+            "a list",
+            "settings not a mapping",
+            "another member",
+            "key not a mapping",
+        ],
+    )
+    def test_damaged_contents(self, tmp_path: Path, contents: bytes) -> None:
+        """A bundle that opens, but holds no bundle's members, counts as damaged.
+
+        Its contents must be JSON: a mapping of the settings and any key, each
+        a mapping, with nothing else.
+        """
+        private, public = _key_pair(tmp_path)
+        bundle = _bundle_file(tmp_path, public)
+        info = _locking._bundle_info(bundle.header)
+        locked = _locking._sealed(public, contents, info)
+        bundle.members[Member.KEY] = {"locked": locked.hex()}
+        with pytest.raises(PprlFileError) as problem:
+            _locking.open_bundle(bundle, private, "site_a")
+        assert shows(msg.FILE_DAMAGED, str(problem.value))
+
+    @pytest.mark.parametrize(
+        "secret", [None, 7, "é" * 64], ids=["missing", "number", "not ASCII"]
+    )
+    def test_unusable_secret(self, tmp_path: Path, secret: object) -> None:
+        """A site's bundle whose secret is missing, not text or not ASCII is damaged."""
+        private, public = _key_pair(tmp_path)
+        opened = _locking.open_bundle(_bundle_file(tmp_path, public), private, "site_a")
+        key = {k: v for k, v in opened.members[Member.KEY].items() if k != "secret"}
+        if secret is not None:
+            key["secret"] = secret
+        opened.members[Member.KEY] = key
+        with pytest.raises(PprlFileError) as problem:
+            _locking.secret_of(opened)
+        assert shows(msg.FILE_DAMAGED, str(problem.value))
+
     def test_standard_hpke(self, tmp_path: Path) -> None:
         """A bundle's seal is standard HPKE, which any implementation can open.
 
