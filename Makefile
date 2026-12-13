@@ -1,4 +1,4 @@
-.PHONY: help test test-all update-fixtures coverage coverage-report mutate report try demo reset bench pins pins-upgrade audit clean
+.PHONY: help test update-fixtures coverage coverage-report mutate report try demo reset bench pins pins-upgrade audit clean
 
 help:
 	@echo
@@ -8,8 +8,7 @@ help:
 	@echo "  make reset                                        Delete everything in build/playground"
 	@echo
 	@echo "Testing:"
-	@echo "  make test                                         Run the basic test suite"
-	@echo "  make test-all                                     Run all tests"
+	@echo "  make test                                         Run all tests"
 	@echo "  make update-fixtures                              Make current output the new standard"
 	@echo "  make bench                                        Measure time and memory usage"
 	@echo "  make coverage                                     Measure what the tests run, in build/coverage"
@@ -26,18 +25,15 @@ help:
 test:
 	uv run pytest
 
-test-all:
-	uv run pytest -m "extended or not extended"
-
 update-fixtures:
-	UPDATE_FIXTURES=1 uv run pytest -m "extended or not extended"
+	UPDATE_FIXTURES=1 uv run pytest
 
 # The modules that lock, read, link and destroy files, which the tests must
 # cover in full
 CRITICAL = src/pprl/_destroy.py,src/pprl/_link.py,src/pprl/_locking.py,src/pprl/_pprl_file.py
 
 coverage:
-	uv run pytest -m "extended or not extended" --cov --cov-report= --cov-fail-under=0
+	uv run pytest --cov --cov-report= --cov-fail-under=0
 	$(MAKE) --no-print-directory coverage-report
 
 # Report on the data in build/coverage, and check both floors

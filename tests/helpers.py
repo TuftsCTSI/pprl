@@ -871,19 +871,6 @@ def python_files(*folders: str) -> list[Path]:
     return sorted(p for folder in folders for p in (SOURCE_ROOT / folder).rglob("*.py"))
 
 
-def seeds(count: int, quick: int) -> list:
-    """Return seeds 0 to ``count`` for a test of random cases.
-
-    The first ``quick`` seeds run with the normal suite. The rest are marked
-    extended, so they run only with every test
-    (uv run pytest -m "extended or not extended").
-    """
-    return [
-        seed if seed < quick else pytest.param(seed, marks=pytest.mark.extended)
-        for seed in range(count)
-    ]
-
-
 def invitations_workspace(folder: Path) -> Path:
     """Make the coordinator's workspace at ``folder``, with every invitation.
 

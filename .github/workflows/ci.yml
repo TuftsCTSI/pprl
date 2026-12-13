@@ -15,7 +15,6 @@ permissions:
   contents: read
 
 env:
-  TESTS: ${{ startsWith(github.ref, 'refs/tags/v') && 'extended or not extended' || 'not extended' }}
   UV_VERSION: "0.13.8"
   UV_PYTHON_PREFERENCE: only-managed
 
@@ -52,7 +51,7 @@ jobs:
       - name: Run the test suite, and measure what it covers
         shell: bash
         run: |
-          uv run pytest -q --tb=short --no-header -m "$TESTS" \
+          uv run pytest -q --tb=short --no-header \
             --cov --cov-report= --cov-fail-under=0
 
       - name: Keep the coverage data

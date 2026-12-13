@@ -969,7 +969,6 @@ class TestReliability:
         log = read_text(log_of(tmp_path))
         assert "name=" not in log, log
 
-    @pytest.mark.extended
     def test_example_scenarios(self, tmp_path: Path) -> None:
         """The example scenarios produce the same dataset every time."""
         for example, output_name in EXAMPLE_OUTPUTS.items():
@@ -984,7 +983,6 @@ class TestReliability:
                 tmp_path / output_name, EXPECTED_DIR / "examples" / output_name
             )
 
-    @pytest.mark.extended
     @pytest.mark.slow
     def test_generated_histories(self, tmp_path: Path) -> None:
         """Generated histories are split between sites as the scenario says."""

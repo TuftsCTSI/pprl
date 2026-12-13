@@ -66,7 +66,6 @@ class TestQuality:
     # Absolute precision and recall
     # =========================================================================
 
-    @pytest.mark.extended
     def test_realistic_data(self, tmp_path: Path) -> None:
         """High recall and 0 false positives when ~10% of fields differ."""
         metrics = self._measure_linkage_accuracy(
@@ -79,7 +78,6 @@ class TestQuality:
             f"Recall {metrics['recall']:.3f} < 0.90 ({metrics['fn']} false negatives)"
         )
 
-    @pytest.mark.extended
     def test_very_poor_data(self, tmp_path: Path) -> None:
         """Decent recall and 0 false positives when ~25% of fields differ."""
         metrics = self._measure_linkage_accuracy(

@@ -26,15 +26,13 @@ if TYPE_CHECKING:
 # any worker, and the libraries the helpers need would delay every worker.
 signal.signal(signal.SIGINT, signal.default_int_handler)
 
-# How long one test may take, in seconds: a default test, and a test marked
-# ``extended``. A test that takes longer fails, even if its checks pass.
+# How long one test may take, in seconds. A test that takes longer fails,
+# even if its checks pass.
 TEST_LIMIT = 10
-EXTENDED_TEST_LIMIT = 30
 
-# How long a whole run may take, in seconds: the default tests, and every
-# test. A run that takes longer fails, even if every test passes.
-RUN_LIMIT = 30
-FULL_RUN_LIMIT = 60
+# How long a whole run may take, in seconds. A run that takes longer fails,
+# even if every test passes.
+RUN_LIMIT = 60
 
 # How many times longer each limit is while coverage measures the tests,
 # which slows them down.
@@ -61,27 +59,16 @@ def _one_worker(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def pytest_configure(config: pytest.Config) -> None:
-    """Register one marker per objective, plus ``extended`` and ``slow``.
+    """Register one marker per objective, plus ``slow``.
 
     Also limit how long a whole set of tests takes (see ``_RunLimit``).
 
-    The objectives are OBJECTIVES in the objectives module. ``extended`` marks
-    the exhaustive tests, which run only when every test is run. ``slow``
-    marks the tests that take longest in the run they are part of (see
-    ``pytest_collection_modifyitems``).
+    The objectives are OBJECTIVES in the objectives module. ``slow`` marks
+    the tests that take longest (see ``pytest_collection_modifyitems``).
     """
     for name, description in OBJECTIVES.items():
         config.addinivalue_line("markers", f"{name}: {description}")
-    config.addinivalue_line(
-        "markers",
-        "extended: an exhaustive test, run only with every test "
-        "(uv run pytest -m 'extended or not extended'), "
-        "before a release and on version tags",
-    )
-    config.addinivalue_line(
-        "markers",
-        "slow: one of the longest tests in the run it is part of, started first",
-    )
+    config.addinivalue_line("markers", "slow: one of the longest tests, started first")
     if not hasattr(config, "workerinput"):
         config.pluginmanager.register(_RunLimit(config), "pprl_run_limit")
 
@@ -109,15 +96,13 @@ def pytest_runtest_makereport(
 ) -> Generator[None, pytest.TestReport, pytest.TestReport]:
     """Fail a test that passes but takes longer than its limit.
 
-    The limit is EXTENDED_TEST_LIMIT for a test marked ``extended``, and
-    TEST_LIMIT for any other, longer while coverage measures (see
+    The limit is TEST_LIMIT, longer while coverage measures (see
     COVERAGE_FACTOR). It applies only on xdist workers, so a run on one
     worker, such as one that profiles the tests, has no limit.
     """
     report = yield
     if report.when == "call" and report.passed and hasattr(item.config, "workerinput"):
-        extended = item.get_closest_marker("extended") is not None
-        limit = (EXTENDED_TEST_LIMIT if extended else TEST_LIMIT) * _limit_factor()
+        limit = TEST_LIMIT * _limit_factor()
         if call.duration > limit:
             report.outcome = "failed"
             report.longrepr = (
@@ -130,8 +115,7 @@ def pytest_runtest_makereport(
 class _RunLimit:
     """Fail a whole set of tests that takes longer than its limit.
 
-    The limit is FULL_RUN_LIMIT when a test marked ``extended`` ran, and
-    RUN_LIMIT otherwise, longer while coverage measures (see
+    The limit is RUN_LIMIT, longer while coverage measures (see
     COVERAGE_FACTOR). A whole set runs every test in the test paths that
     its markers select, with no paths or ``-k`` given, on more than one
     worker.
@@ -140,7 +124,6 @@ class _RunLimit:
     def __init__(self, config: pytest.Config) -> None:
         self.config = config
         self.started = time.monotonic()
-        self.extended_ran = False
         self.message = ""
 
     def whole_set(self) -> bool:
@@ -156,22 +139,15 @@ class _RunLimit:
         """Note when the run started."""
         self.started = time.monotonic()
 
-    def pytest_runtest_logreport(self, report: pytest.TestReport) -> None:
-        """Note whether a test marked ``extended`` ran."""
-        if "extended" in report.keywords:
-            self.extended_ran = True
-
     def pytest_sessionfinish(self, session: pytest.Session) -> None:
         """Fail the run if it is a whole set and took longer than its limit."""
         if not self.whole_set():
             return
         elapsed = time.monotonic() - self.started
-        limit = (FULL_RUN_LIMIT if self.extended_ran else RUN_LIMIT) * _limit_factor()
+        limit = RUN_LIMIT * _limit_factor()
         if elapsed > limit:
-            run = "full" if self.extended_ran else "default"
             self.message = (
-                f"The {run} test run took {elapsed:.1f} s, "
-                f"more than the limit of {limit} s."
+                f"The test run took {elapsed:.1f} s, more than the limit of {limit} s."
             )
             if session.exitstatus == pytest.ExitCode.OK:
                 session.exitstatus = pytest.ExitCode.TESTS_FAILED

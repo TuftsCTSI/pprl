@@ -64,21 +64,9 @@ def _case_id(case: Case) -> str:
     return f"{case.command}: {case.did}"
 
 
-def _one_case_per_cell(cases: Iterable[Case]) -> list:
-    """Return ``cases`` as test parameters, one per grid cell by default.
-
-    The first case of each cell runs with the normal suite. The others are
-    marked extended, so they run only with every test
-    (uv run pytest -m "extended or not extended").
-    """
-    seen: set[tuple[str, str]] = set()
-    params = []
-    for case in cases:
-        cell = (case.input, case.command)
-        marks = [pytest.mark.extended] if cell in seen else []
-        seen.add(cell)
-        params.append(pytest.param(case, marks=marks, id=_case_id(case)))
-    return params
+def _case_params(cases: Iterable[Case]) -> list:
+    """Return ``cases`` as test parameters, each named by its command and input."""
+    return [pytest.param(case, id=_case_id(case)) for case in cases]
 
 
 # Text showing that a message leaked Python or library internals.
@@ -219,7 +207,7 @@ def _names(labels: str, label: str) -> bool:
 class TestUsability:
     """What users see, for every kind of input."""
 
-    @pytest.mark.parametrize("case", _one_case_per_cell(CASES))
+    @pytest.mark.parametrize("case", _case_params(CASES))
     def test_input(self, case: Case, inputs: Path, tmp_path: Path) -> None:
         """Each kind of input is accepted or rejected as documented.
 
