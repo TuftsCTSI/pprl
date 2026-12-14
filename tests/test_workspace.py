@@ -3,7 +3,7 @@
 Every command except check runs in a workspace, which is the current folder
 holding the marker pprl-workspace.yml. The marker is read and checked
 before every command. So a command never runs in a folder that is not a
-workspace, or with another release of pprl.
+workspace, or with another release of pprl-kit.
 """
 
 from importlib.metadata import version
@@ -12,11 +12,11 @@ from typing import TYPE_CHECKING
 import pytest
 import yaml
 
-from pprl import _messages as msg
-from pprl import _workspace
-from pprl._io import read_text, write_text
-from pprl._shared import Role
-from pprl.cli import _COMMANDS
+from pprl_kit import _messages as msg
+from pprl_kit import _workspace
+from pprl_kit._io import read_text, write_text
+from pprl_kit._shared import DISTRIBUTION, Role
+from pprl_kit.cli import _COMMANDS
 from tests.helpers import (
     TEST_PROJECT,
     files_in,
@@ -54,7 +54,7 @@ class TestMarker:
             assert _workspace.read(folder) == written
             _workspace.verify(_workspace.read(folder))
             assert written.project == TEST_PROJECT
-            assert written.release == version("pprl")
+            assert written.release == version(DISTRIBUTION)
             assert (written.site is not None) == (role == "site"), role
 
     def test_one_marker(self, tmp_path: Path) -> None:
@@ -161,7 +161,7 @@ class TestWorkspaceChecks:
         assert files_in(tmp_path / "inside") == [], "Nothing is logged there"
 
     def test_other_release(self, tmp_path: Path) -> None:
-        """A workspace made with another release of pprl is refused.
+        """A workspace made with another release of pprl-kit is refused.
 
         The refusal is logged.
         """
@@ -170,7 +170,7 @@ class TestWorkspaceChecks:
         rc, output = run_in(tmp_path, ["inspect", "hashes.csv"])
         assert rc == 1, output
         assert shows(
-            msg.WORKSPACE_OTHER_RELEASE(release="0.0.1", version=version("pprl")),
+            msg.WORKSPACE_OTHER_RELEASE(release="0.0.1", version=version(DISTRIBUTION)),
             output,
         ), output
         assert not style_problems(output, rejected=True), output

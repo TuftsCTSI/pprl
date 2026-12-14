@@ -28,9 +28,9 @@ from cryptography.hazmat.primitives.asymmetric.mlkem import MLKEM768PrivateKey
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
-from pprl import _bundle, _facts, _hash, _link, _locking, _pprl_file, _wording
-from pprl import _messages as msg
-from pprl._io import (
+from pprl_kit import _bundle, _facts, _hash, _link, _locking, _pprl_file, _wording
+from pprl_kit import _messages as msg
+from pprl_kit._io import (
     read_csv_frame,
     read_strings_csv,
     read_text,
@@ -38,15 +38,22 @@ from pprl._io import (
     write_csv_frame,
     write_text,
 )
-from pprl._pprl_file import PprlFile, file_name
-from pprl._shared import GROUP_ID, OUTBOX, PERSON_KEY, STUDY_ID, Member
-from pprl._ui import ANSI, logged_runs
-from pprl._workspace import MARKER_NAME, WorkspaceError, is_workspace
-from pprl._workspace import create as create_workspace
-from pprl._workspace import read as _read_marker
-from pprl._workspace import read as read_workspace
-from pprl.cli import main
-from pprl.synth import synthesize
+from pprl_kit._pprl_file import PprlFile, file_name
+from pprl_kit._shared import (
+    DISTRIBUTION,
+    GROUP_ID,
+    OUTBOX,
+    PERSON_KEY,
+    STUDY_ID,
+    Member,
+)
+from pprl_kit._ui import ANSI, logged_runs
+from pprl_kit._workspace import MARKER_NAME, WorkspaceError, is_workspace
+from pprl_kit._workspace import create as create_workspace
+from pprl_kit._workspace import read as _read_marker
+from pprl_kit._workspace import read as read_workspace
+from pprl_kit.cli import main
+from pprl_kit.synth import synthesize
 
 # How a pprl file writes the length of each part.
 _LENGTH = struct.Struct(">Q")
@@ -54,8 +61,8 @@ _LENGTH = struct.Struct(">Q")
 if TYPE_CHECKING:
     from collections.abc import Generator, Sequence
 
-    from pprl._wording import Message
-    from pprl._workspace import Marker
+    from pprl_kit._wording import Message
+    from pprl_kit._workspace import Marker
 
 TEST_DIR = Path(__file__).resolve().parent
 SOURCE_ROOT = TEST_DIR.parent
@@ -269,7 +276,7 @@ def write_bundle_file(
     contents = {
         "project": {"id": TEST_PROJECT, "name": PROJECT_SETTINGS["name"]},
         "bundle_set": TEST_SET,
-        "release": version("pprl"),
+        "release": version(DISTRIBUTION),
         "role": role,
         **role_settings(role, site),
         **settings,

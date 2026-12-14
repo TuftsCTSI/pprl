@@ -1,11 +1,12 @@
 """Install a wheel as a user would, and create every role's workspace with it.
 
-    uv run python -m tests.wheel_check dist/pprl-*.whl
+    uv run python -m tests.wheel_check dist/pprl_kit-*.whl
 
 CI runs this on Linux, macOS on Apple silicon and Windows before a
 wheel is attached to a release. In a temporary folder, it installs the
-wheel with ``uv tool install``, using uv tool folders of its own. Then, using
-only the installed pprl, it:
+wheel with ``uv tool install``, using uv tool folders of its own, after
+checking that the wheel holds only pprl's package and its metadata. Then,
+using only the installed pprl, it:
 
 1. creates the coordinator's workspace from the example project.yml, and
    makes every invitation, synthetic data and every guide
@@ -21,15 +22,16 @@ import os
 import shutil
 import sys
 import tempfile
+import zipfile
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import yaml
 
-from pprl import _pprl_file, _system
-from pprl._io import read_text, write_text
-from pprl._shared import OUTBOX
-from pprl._workspace import MARKER_NAME
+from pprl_kit import _pprl_file, _system
+from pprl_kit._io import read_text, write_text
+from pprl_kit._shared import DISTRIBUTION, OUTBOX, PACKAGE
+from pprl_kit._workspace import MARKER_NAME
 from tests.commands import DESTROY_YES, run_text
 
 if TYPE_CHECKING:
@@ -80,6 +82,19 @@ def _fail(problem: str) -> Never:
     sys.exit(1)
 
 
+def _contents(wheel: Path) -> None:
+    """Check that ``wheel`` holds only pprl's package and its own metadata.
+
+    A file left over from an earlier build, such as a package under an old
+    name, would otherwise be installed with it.
+    """
+    with zipfile.ZipFile(wheel) as archive:
+        tops = {name.split("/")[0] for name in archive.namelist()}
+    metadata = {t for t in tops if t.endswith(".dist-info")}
+    if len(metadata) != 1 or tops - metadata != {PACKAGE}:
+        _fail(f"the wheel holds {sorted(tops)}, not only {PACKAGE} and its metadata")
+
+
 def _installed(wheel: Path, tools: Path) -> tuple[dict[str, str], str]:
     """Install ``wheel`` with uv tool install, in folders under ``tools``.
 
@@ -94,7 +109,8 @@ def _installed(wheel: Path, tools: Path) -> tuple[dict[str, str], str]:
     if pprl is None:
         _fail(f"uv tool install put no pprl in {tools / 'bin'}")
     # The installed pprl must run its own copy of pprl, never this clone's.
-    environment = tools / "tools" / "pprl"
+    # uv names the tool's environment for its package.
+    environment = tools / "tools" / DISTRIBUTION
     python = shutil.which(
         "python", path=os.pathsep.join(str(environment / d) for d in ("bin", "Scripts"))
     )
@@ -102,7 +118,7 @@ def _installed(wheel: Path, tools: Path) -> tuple[dict[str, str], str]:
         _fail(f"uv tool install made no Python in {environment}")
     where = _run(
         "pprl from the wheel",
-        [python, "-c", "import pprl; print(pprl.__file__)"],
+        [python, "-c", "import pprl_kit; print(pprl_kit.__file__)"],
         tools,
         env=env,
     )
@@ -110,11 +126,15 @@ def _installed(wheel: Path, tools: Path) -> tuple[dict[str, str], str]:
         _fail(f"the installed pprl imports pprl from {where.strip()}")
     fingerprint = _run(
         "pprl's code from the wheel",
-        [python, "-c", "from pprl import _system; print(_system.code_fingerprint())"],
+        [
+            python,
+            "-c",
+            "from pprl_kit import _system; print(_system.code_fingerprint())",
+        ],
         tools,
         env=env,
     ).strip()
-    if fingerprint != _system.code_fingerprint(SOURCE_ROOT / "src" / "pprl"):
+    if fingerprint != _system.code_fingerprint(SOURCE_ROOT / "src" / "pprl_kit"):
         _fail("the wheel's code has another fingerprint than the source's")
     return env, pprl
 
@@ -207,6 +227,7 @@ def main(argv: list[str]) -> int:
         print(__doc__)
         return 2
     wheel = Path(argv[0])
+    _contents(wheel)
     with tempfile.TemporaryDirectory() as temporary:
         root = Path(temporary)
         env, pprl = _installed(wheel, root)

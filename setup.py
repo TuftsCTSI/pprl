@@ -1,4 +1,4 @@
-"""Build pprl's wheel with the platform tags of src/pprl/_platforms.py.
+"""Build pprl's wheel with the platform tags of src/pprl_kit/_platforms.py.
 
 Everything else about the build is in pyproject.toml. setuptools tags a
 pure Python wheel py3-none-any. Here the wheel names each supported
@@ -12,7 +12,7 @@ from setuptools import setup
 from setuptools.command.bdist_wheel import bdist_wheel
 
 WHEEL_TAG = runpy.run_path(
-    str(Path(__file__).parent / "src" / "pprl" / "_platforms.py")
+    str(Path(__file__).parent / "src" / "pprl_kit" / "_platforms.py")
 )["WHEEL_TAG"]
 
 

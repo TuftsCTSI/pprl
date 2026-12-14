@@ -8,7 +8,7 @@ helpers module offers the same names to the tests.
 import subprocess
 from typing import TYPE_CHECKING
 
-from pprl import _messages as msg
+from pprl_kit import _messages as msg
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence

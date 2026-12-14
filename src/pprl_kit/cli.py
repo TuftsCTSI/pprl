@@ -33,7 +33,15 @@ from ._config import run_command
 from ._io import display_name, validated_file_path, workspace
 from ._messages import Kind, Label
 from ._runs import guarded, in_workspace, prepare_terminal
-from ._shared import RELEASE, Member, Role, UserFacingError, owner_name, present
+from ._shared import (
+    DISTRIBUTION,
+    RELEASE,
+    Member,
+    Role,
+    UserFacingError,
+    owner_name,
+    present,
+)
 from ._ui import (
     ValidationContext,
     colored,
@@ -472,7 +480,9 @@ class Parser(argparse.ArgumentParser):
 def _build_parser() -> Parser:
     parser = Parser(prog="pprl", add_help=True)
     parser.format_help = _format_help
-    parser.add_argument("--version", action="version", version=f"pprl {RELEASE}")
+    parser.add_argument(
+        "--version", action="version", version=f"{DISTRIBUTION} {RELEASE}"
+    )
     subparsers = parser.add_subparsers(dest="command")
     commands = {name: subparsers.add_parser(name) for name in _COMMANDS}
     commands["inspect"].add_argument("file", help=msg.HELP_INSPECT_ARGUMENT)

@@ -14,19 +14,19 @@ import re
 import string
 from typing import TYPE_CHECKING
 
-from pprl import _messages as msg
-from pprl import _wording
-from pprl._io import read_text
+from pprl_kit import _messages as msg
+from pprl_kit import _wording
+from pprl_kit._io import read_text
 from tests.helpers import SOURCE_ROOT, markdown_cell, markdown_page, python_files
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
 
-    from pprl._wording import Message
+    from pprl_kit._wording import Message
 
 DOC_PATH = SOURCE_ROOT / "docs" / "messages.md"
-SOURCE_DIR = SOURCE_ROOT / "src" / "pprl"
+SOURCE_DIR = SOURCE_ROOT / "src" / "pprl_kit"
 # The modules that only the commands on the project use. The coordinator runs
 # those commands and writes the project's settings, so these modules' fixes
 # may name settings.
@@ -35,7 +35,7 @@ PROJECT_MODULES = ("_project", "_guides", "_sweep", "synth")
 
 def _code_files() -> list[Path]:
     """List every module of pprl."""
-    return python_files("src/pprl")
+    return python_files("src/pprl_kit")
 
 
 # Functions that show their arguments to the user.
@@ -198,8 +198,8 @@ def render_markdown() -> str:
     """Render the text of the messages document."""
     lines = [
         (
-            "Every message a user can see is defined in src/pprl/_messages.py; this "
-            "page lists them for review. A problem's fix is shown on the line "
+            "Every message a user can see is defined in src/pprl_kit/_messages.py; "
+            "this page lists them for review. A problem's fix is shown on the line "
             "after it, after [IDEA]. In a table of problems, the fixes follow "
             "the line that ends it, each after the label of its problem. Words "
             "in {braces} are "
@@ -258,7 +258,7 @@ def render_markdown() -> str:
         lines.append(f"| inspect, a line it shows | {markdown_cell(words)} |")
     return markdown_page(
         "Every message pprl shows",
-        "src/pprl/_messages.py",
+        "src/pprl_kit/_messages.py",
         "tests/message_catalog.py",
         lines,
     )

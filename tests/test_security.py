@@ -27,12 +27,12 @@ from typing import TYPE_CHECKING, Any, Never, cast
 import pytest
 from bitarray import bitarray
 
-from pprl import _clean, _hash, _link, _pprl_file
-from pprl import _messages as msg
-from pprl._io import read_strings_csv, read_text, validated_name, write_text
-from pprl._schema import hash_from_text
-from pprl._ui import held
-from pprl.synth import synthesize
+from pprl_kit import _clean, _hash, _link, _pprl_file
+from pprl_kit import _messages as msg
+from pprl_kit._io import read_strings_csv, read_text, validated_name, write_text
+from pprl_kit._schema import hash_from_text
+from pprl_kit._ui import held
+from pprl_kit.synth import synthesize
 from tests.helpers import (
     HASH_SIZES,
     SITES,
@@ -347,7 +347,7 @@ class TestSecurity:
         self, name: str, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """Names with a Windows drive or root are outside the workspace."""
-        monkeypatch.setattr("pprl._io.Path", PureWindowsPath)
+        monkeypatch.setattr("pprl_kit._io.Path", PureWindowsPath)
         with pytest.raises(ValueError) as raised:  # noqa: PT011 (the message is checked below)
             validated_name(name, key="patients")
         assert str(raised.value) == msg.NAME_OUTSIDE(what="`patients`", name=name)
@@ -551,7 +551,7 @@ class TestSecurity:
             "site_a",
         )
         folder = workspace({"site_a.clean.pprl": clean})
-        monkeypatch.setattr("pprl._pprl_file.zlib.compressobj", broken)
+        monkeypatch.setattr("pprl_kit._pprl_file.zlib.compressobj", broken)
         rc, output = run_in(folder, ["hash"])
         assert rc == 1, output
         assert shows(msg.UNEXPECTED, output), output

@@ -13,10 +13,10 @@ from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING, NoReturn
 
-from pprl import _messages as msg
-from pprl import _wording
-from pprl._io import validated_site
-from pprl._shared import RESERVED_KEYS
+from pprl_kit import _messages as msg
+from pprl_kit import _wording
+from pprl_kit._io import validated_site
+from pprl_kit._shared import RESERVED_KEYS
 
 from .clinical_modules import MODULE_CONCEPT_ANCESTORS, MODULE_CONCEPTS, MODULES
 from .omop_cdm import (

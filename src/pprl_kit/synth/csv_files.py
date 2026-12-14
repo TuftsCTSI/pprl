@@ -9,14 +9,14 @@ import csv
 from datetime import date, datetime
 from typing import TYPE_CHECKING
 
-from pprl._io import for_writing, write_linkages
+from pprl_kit._io import for_writing, write_linkages
 
 if TYPE_CHECKING:
     from _csv import Writer
     from pathlib import Path
     from typing import IO, Literal
 
-    from pprl.synth.site_records import SiteRecord
+    from pprl_kit.synth.site_records import SiteRecord
 
 # The columns of the pprl patient file. No other column may be added, because
 # pprl clean and pprl hash reject any column that is not one of their fields.

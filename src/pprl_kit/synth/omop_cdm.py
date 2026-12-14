@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
 
-from pprl._io import for_reading
+from pprl_kit._io import for_reading
 
 CDM_SPEC_PATH = (
     Path(__file__).parent.parent

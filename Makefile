@@ -30,7 +30,7 @@ update-fixtures:
 
 # The modules that lock, read, link and destroy files, which the tests must
 # cover in full
-CRITICAL = src/pprl/_destroy.py,src/pprl/_link.py,src/pprl/_locking.py,src/pprl/_pprl_file.py
+CRITICAL = src/pprl_kit/_destroy.py,src/pprl_kit/_link.py,src/pprl_kit/_locking.py,src/pprl_kit/_pprl_file.py
 
 coverage:
 	uv run pytest --cov --cov-report= --cov-fail-under=0

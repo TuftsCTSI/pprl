@@ -40,7 +40,7 @@ There are a few different ways to install pprl. In any case, we recommend instal
 
 ### For participants
 
-Users who are following a guide as part of an ongoing PPRL deployment will download a fixed version of the code ("Wheel install"). This gives users access to the required tools and keeps exact versions aligned. After installing, you can use the software by running `pprl`. The wheel is published only as an asset of each [GitHub release](https://github.com/TuftsCTSI/pprl/releases). This software is not published on PyPI (running `pip install pprl` will install an unrelated project).
+Users who are following a guide as part of an ongoing PPRL deployment will install the exact release their guide names from PyPI, where the software is published as `pprl-kit`. This gives users access to the required tools and keeps exact versions aligned. After installing, you can use the software by running `pprl`. Each release's wheel is also attached to its [GitHub release](https://github.com/TuftsCTSI/pprl/releases).
 
 ### For developers
 
@@ -95,17 +95,17 @@ To run the tests:
 | --- | --- |
 | Run the test suite | `uv run pytest` |
 
-### Installing the wheel without uv
+### Installing without uv
 
-If you can't install uv, you can install the wheel with pip instead (you will need to install Python 3.14 first).
+If you can't install uv, you can install pprl with pip instead (you will need to install Python 3.14 first).
 
-In the commands below, replace `WHEEL` with the wheel's address from your guide's `uv tool install` command, such as `https://github.com/TuftsCTSI/pprl/releases/download/v3.0.0/pprl-3.0.0-py3-none-macosx_11_0_arm64.manylinux_2_27_aarch64.manylinux_2_27_x86_64.win_amd64.whl`, or with the path of a wheel you downloaded.
+In the commands below, replace `PACKAGE` with what your guide's `uv tool install` command installs, such as `pprl-kit==3.0.0`, or with the path of a wheel you downloaded.
 
 macOS or Linux:
 
 ```bash
 python3.14 -m venv ~/.venvs/pprl
-~/.venvs/pprl/bin/pip install WHEEL
+~/.venvs/pprl/bin/pip install PACKAGE
 ~/.venvs/pprl/bin/pprl --help
 ```
 
@@ -113,7 +113,7 @@ Windows (PowerShell):
 
 ```powershell
 py -3.14 -m venv $HOME\venvs\pprl
-& $HOME\venvs\pprl\Scripts\pip install WHEEL
+& $HOME\venvs\pprl\Scripts\pip install PACKAGE
 & $HOME\venvs\pprl\Scripts\pprl --help
 ```
 
@@ -123,9 +123,9 @@ This installs pprl into a virtual environment of its own. To run it as just `ppr
 mkdir -p ~/.local/bin && ln -s ~/.venvs/pprl/bin/pprl ~/.local/bin/pprl
 ```
 
-To upgrade, run the `pip install` command again with the new wheel. To uninstall, delete the environment's folder.
+To upgrade, run the `pip install` command again with the new release. To uninstall, delete the environment's folder.
 
-If you have [pipx](https://pipx.pypa.io/), it does all of this in one command: `pipx install --python python3.14 WHEEL`.
+If you have [pipx](https://pipx.pypa.io/), it does all of this in one command: `pipx install --python python3.14 PACKAGE`.
 
 ## Getting help
 
@@ -133,9 +133,9 @@ Contact the coordinator for questions regarding a deployment, or [open a public 
 
 ## Acknowledgements
 
-In order to generate synthetic data, this software includes portions of [OHDSI/CommonDataModel](https://github.com/OHDSI/CommonDataModel), by OHDSI, available under the Apache License 2.0. For more information, see [`src/pprl/derived/OHDSI/CommonDataModel`](src/pprl/derived/OHDSI/CommonDataModel).
+In order to generate synthetic data, this software includes portions of [OHDSI/CommonDataModel](https://github.com/OHDSI/CommonDataModel), by OHDSI, available under the Apache License 2.0. For more information, see [`src/pprl_kit/derived/OHDSI/CommonDataModel`](src/pprl_kit/derived/OHDSI/CommonDataModel).
 
-In order to perform PPRL, this software includes portions of [clkhash](https://github.com/data61/clkhash) and [anonlink](https://github.com/data61/anonlink), by CSIRO's Data61, available under the Apache License 2.0. For more information, see [`src/pprl/derived/data61`](src/pprl/derived/data61). If you use this software in your research, please cite Anonlink:
+In order to perform PPRL, this software includes portions of [clkhash](https://github.com/data61/clkhash) and [anonlink](https://github.com/data61/anonlink), by CSIRO's Data61, available under the Apache License 2.0. For more information, see [`src/pprl_kit/derived/data61`](src/pprl_kit/derived/data61). If you use this software in your research, please cite Anonlink:
 
 ```bibtex
 @misc{Anonlink,

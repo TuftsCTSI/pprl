@@ -1,7 +1,7 @@
 """Test hashing and linkage against the answers of clkhash and anonlink.
 
 pprl's hashing and grouping are adapted from clkhash and anonlink (see
-src/pprl/derived/data61), and its Dice coefficient is its own. The answers in
+src/pprl_kit/derived/data61), and its Dice coefficient is its own. The answers in
 tests/expected/known_answers were made with clkhash 0.18.3+tufts.3 and
 anonlink 0.16.0+tufts.4, so that pprl gives the same hashes and the same
 links as those libraries, bit for bit:
@@ -22,11 +22,11 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from pprl import _link
-from pprl._hash import _hash_rows
-from pprl._link import _candidate_pairs, _comparing, _solved, best_scores
-from pprl._schema import encoding, hash_from_text, hash_text
-from pprl._shared import STUDY_ID
+from pprl_kit import _link
+from pprl_kit._hash import _hash_rows
+from pprl_kit._link import _candidate_pairs, _comparing, _solved, best_scores
+from pprl_kit._schema import encoding, hash_from_text, hash_text
+from pprl_kit._shared import STUDY_ID
 from tests.helpers import EXPECTED_DIR
 
 pytestmark = pytest.mark.reliability

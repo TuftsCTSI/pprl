@@ -17,16 +17,16 @@ from typing import TYPE_CHECKING
 import pandas as pd
 import pytest
 
-from pprl import _bundle, _facts, _masking, _pprl_file, _report, _system, _wording
-from pprl import _messages as msg
-from pprl._commands import COMMANDS as ROLE_COMMANDS
-from pprl._config import read_config
-from pprl._destroy import REPORT
-from pprl._io import read_csv_frame, read_text, write_text
-from pprl._merge_rules import column_rules, merged_columns
-from pprl._shared import PROJECT_FILE, RELEASE, Member
-from pprl._ui import logged_runs
-from pprl._workspace import read as read_workspace
+from pprl_kit import _bundle, _facts, _masking, _pprl_file, _report, _system, _wording
+from pprl_kit import _messages as msg
+from pprl_kit._commands import COMMANDS as ROLE_COMMANDS
+from pprl_kit._config import read_config
+from pprl_kit._destroy import REPORT
+from pprl_kit._io import read_csv_frame, read_text, write_text
+from pprl_kit._merge_rules import column_rules, merged_columns
+from pprl_kit._shared import PROJECT_FILE, RELEASE, Member
+from pprl_kit._ui import logged_runs
+from pprl_kit._workspace import read as read_workspace
 from tests import project_flow as steps
 from tests.commands import DESTROY_YES
 from tests.helpers import (

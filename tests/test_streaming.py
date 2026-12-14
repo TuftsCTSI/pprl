@@ -12,10 +12,10 @@ from typing import TYPE_CHECKING, Never
 import pandas as pd
 import pytest
 
-from pprl import _messages as msg
-from pprl import _pack, _pprl_file, _select
-from pprl._io import csv_chunks, for_appending, read_csv_frame, write_text
-from pprl._shared import Member
+from pprl_kit import _messages as msg
+from pprl_kit import _pack, _pprl_file, _select
+from pprl_kit._io import csv_chunks, for_appending, read_csv_frame, write_text
+from pprl_kit._shared import Member
 from tests.helpers import (
     SITE_TABLES,
     files_in,
@@ -386,7 +386,7 @@ class TestDiskFull:
         def full(*_args: object, **_kwargs: object) -> Never:
             raise OSError(errno.ENOSPC, "No space left on device")
 
-        monkeypatch.setattr("pprl._pprl_file.zlib.compressobj", full)
+        monkeypatch.setattr("pprl_kit._pprl_file.zlib.compressobj", full)
         rc, output = run_in(tmp_path, ["pack"])
         assert rc == 1, output
         assert shows(msg.DISK_FULL, output), output

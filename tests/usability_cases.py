@@ -19,10 +19,10 @@ from typing import TYPE_CHECKING, Any, cast
 import pandas as pd
 import yaml
 
-from pprl import _bundle, _pprl_file, _wording
-from pprl import _messages as msg
-from pprl._io import read_strings_csv, read_text, write_text
-from pprl._shared import Member
+from pprl_kit import _bundle, _pprl_file, _wording
+from pprl_kit import _messages as msg
+from pprl_kit._io import read_strings_csv, read_text, write_text
+from pprl_kit._shared import Member
 from tests.helpers import (
     MERGE_TABLES,
     PROJECT_SETTINGS,
@@ -57,7 +57,7 @@ from tests.usability_grid import (
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
 
-    from pprl._wording import Message
+    from pprl_kit._wording import Message
 
 PATIENTS_HEADER = "person_id,name,city,state,zip,dob\n"
 CLEANED_HEADER = "study_id,name,city,state,zip,dob\n"
@@ -198,7 +198,7 @@ PPRL = [
         "pprl",
         "version",
         "ran pprl --version",
-        f"pprl {version('pprl')}",
+        f"pprl-kit {version('pprl-kit')}",
         argv=("--version",),
         accepted=True,
     ),
@@ -990,7 +990,7 @@ def pprl_cases(
         ),
         "pprl-other-release": (
             "gave a file written by another release",
-            (msg.FILE_OTHER_RELEASE, "pprl 0.0.1"),
+            (msg.FILE_OTHER_RELEASE, "pprl-kit 0.0.1"),
             repacked(name, release="0.0.1"),
         ),
     }
@@ -2805,7 +2805,7 @@ GUIDES = [
         "wrong-type",
         "gave the wheel's address over http",
         msg.WHEEL_INVALID,
-        config={"wheel": "http://example.org/pprl-3.0.0-py3-none-any.whl"},
+        config={"wheel": "http://example.org/pprl_kit-3.0.0-py3-none-any.whl"},
     ),
     Case(
         "guides",
@@ -2813,7 +2813,7 @@ GUIDES = [
         "gave the wheel's address with its SHA-256",
         GUIDES_WROTE,
         config={
-            "wheel": "https://example.org/pprl/pprl-3.0.0-py3-none-any.whl#sha256="
+            "wheel": "https://example.org/pprl/pprl_kit-3.0.0-py3-none-any.whl#sha256="
             + "0123456789abcdef" * 4
         },
         accepted=True,

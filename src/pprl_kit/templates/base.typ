@@ -65,10 +65,10 @@
 
 = $project: guide for $role_title
 
-#text(fill: muted)[pprl $release. Questions: $contact.]
+#text(fill: muted)[pprl-kit $release. Questions: $contact.]
 
 #line(length: 100%, stroke: 0.5pt + luma(200))
 
 $body
 
-#generated-by[This guide was generated at $generated for $project by pprl guides, for pprl $release. If anything in it does not match what pprl shows you, stop, and write to $contact.]
+#generated-by[This guide was generated at $generated for $project by pprl guides, for pprl-kit $release. If anything in it does not match what pprl shows you, stop, and write to $contact.]

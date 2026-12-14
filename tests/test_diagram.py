@@ -11,9 +11,9 @@ import xml.etree.ElementTree as ET
 
 import pytest
 
-from pprl import _commands, _diagram
-from pprl._config import read_config
-from pprl._diagram import (
+from pprl_kit import _commands, _diagram
+from pprl_kit._config import read_config
+from pprl_kit._diagram import (
     KINDS,
     LANE_WIDTH,
     LANE_X,
@@ -27,8 +27,8 @@ from pprl._diagram import (
     steps,
     text_width,
 )
-from pprl._shared import PROJECT_FILE, RELEASE
-from pprl.cli import PROJECT_COMMANDS
+from pprl_kit._shared import PROJECT_FILE, RELEASE
+from pprl_kit.cli import PROJECT_COMMANDS
 from tests.helpers import EXAMPLES, SOURCE_ROOT, assert_text_matches
 from tests.test_guides import EVERY_ROLE, render_examples
 

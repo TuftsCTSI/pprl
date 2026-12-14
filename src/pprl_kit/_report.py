@@ -35,7 +35,7 @@ from datetime import datetime, timedelta
 from string import Template
 from typing import TYPE_CHECKING
 
-from . import _facts, _quality
+from . import _facts, _quality, _system
 from . import _messages as msg
 from ._commands import FILES
 from ._config import load_config
@@ -869,7 +869,7 @@ def _code_ran(data: _Data) -> str:
             [
                 _literal(owner),
                 _literal(facts.get("release") or msg.REPORT_UNKNOWN),
-                _flagged(_literal(installed), outside=source != "release wheel"),
+                _flagged(_literal(installed), outside=source not in _system.RELEASED),
                 _flagged(_code(_fingerprint(facts.get("code"))), outside=not same),
             ]
         )

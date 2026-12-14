@@ -8,11 +8,11 @@ scenario YAML --load_scenario--> Scenario
 
 from pathlib import Path
 
-from pprl import _messages as msg
-from pprl._inputs import check_output
-from pprl._io import for_writing_folder, validated_name
-from pprl._messages import Label
-from pprl._ui import (
+from pprl_kit import _messages as msg
+from pprl_kit._inputs import check_output
+from pprl_kit._io import for_writing_folder, validated_name
+from pprl_kit._messages import Label
+from pprl_kit._ui import (
     ValidationContext,
     add_work,
     advance,

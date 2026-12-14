@@ -21,10 +21,10 @@ from typing import TYPE_CHECKING
 import pandas as pd
 import pytest
 
-from pprl import _hash, _histogram, _pprl_file, _ui, _wording, cli
-from pprl import _messages as msg
-from pprl._io import read_csv_frame, read_text, write_text
-from pprl._ui import ANSI
+from pprl_kit import _hash, _histogram, _pprl_file, _ui, _wording, cli
+from pprl_kit import _messages as msg
+from pprl_kit._io import read_csv_frame, read_text, write_text
+from pprl_kit._ui import ANSI
 from tests import message_catalog
 from tests.helpers import (
     HASH_SIZES,

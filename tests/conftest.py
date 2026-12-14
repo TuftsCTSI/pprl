@@ -12,8 +12,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-import pprl  # noqa: F401 (installs the handler restored below)
-from pprl import _system
+import pprl_kit  # noqa: F401 (installs the handler restored below)
+from pprl_kit import _system
 from tests.objectives import OBJECTIVES
 
 if TYPE_CHECKING:

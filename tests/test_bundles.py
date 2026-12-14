@@ -15,11 +15,11 @@ import pandas as pd
 import pytest
 import yaml
 
-from pprl import _bundle, _locking, _pprl_file, _workspace
-from pprl import _messages as msg
-from pprl._io import read_text, write_text
-from pprl._pprl_file import PprlFileError
-from pprl._shared import Role
+from pprl_kit import _bundle, _locking, _pprl_file, _workspace
+from pprl_kit import _messages as msg
+from pprl_kit._io import read_text, write_text
+from pprl_kit._pprl_file import PprlFileError
+from pprl_kit._shared import DISTRIBUTION, Role
 from tests.helpers import (
     EXAMPLES,
     MERGE_TABLES,
@@ -45,8 +45,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from pprl._wording import Message
-    from pprl._workspace import Marker
+    from pprl_kit._wording import Message
+    from pprl_kit._workspace import Marker
 
 SITES = ["site_a", "site_b", "site_c"]
 PROJECT = PROJECT_SETTINGS | {"sites": SITES}
@@ -104,7 +104,7 @@ class TestBundleContents:
                 "id": marker.project,
                 "name": PROJECT["name"],
             }, name
-            assert bundle["release"] == version("pprl"), name
+            assert bundle["release"] == version(DISTRIBUTION), name
             assert set(bundle) - common == set(_bundle.ROLE_KEYS[bundle["role"]]), name
         site_bundles = [b for b in bundles.values() if b["role"] == "site"]
         assert [b["site"] for b in site_bundles] == ["site_a", "site_b", "site_c"]
@@ -315,7 +315,7 @@ class TestReadingBundles:
         with pytest.raises(_bundle.BundleError) as problem:
             _read(path)
         assert str(problem.value) == msg.BUNDLE_REASONS["release"](
-            release="0.0.1", version=version("pprl")
+            release="0.0.1", version=version(DISTRIBUTION)
         )
 
     def test_not_a_bundle(self, tmp_path: Path) -> None:
@@ -567,8 +567,8 @@ tables:
     def test_templates_in_the_wheel(self) -> None:
         """The wheel holds the guides' templates, which pprl guides needs."""
         config = tomllib.loads(read_text(SOURCE_ROOT / "pyproject.toml"))
-        data = config["tool"]["setuptools"]["package-data"]["pprl"]
-        templates = SOURCE_ROOT / "src" / "pprl" / "templates"
+        data = config["tool"]["setuptools"]["package-data"]["pprl_kit"]
+        templates = SOURCE_ROOT / "src" / "pprl_kit" / "templates"
         for pattern in ("*.typ", "parts/*.typ"):
             assert f"templates/{pattern}" in data, data
             assert list(templates.glob(pattern)), pattern

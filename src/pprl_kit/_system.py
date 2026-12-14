@@ -9,22 +9,33 @@ path on the computer. The only names they return are the file names that
 pprl publishes (its wheels), host names, and places in code. A place in code
 is named relative to its package. Besides names, they return hashes of
 pprl's code and wheels, and git commits.
+
+This module imports only the standard library and pprl's _shared module,
+which imports nothing from pprl_kit.
 """
 
 import hashlib
 import json
 import os
 import sys
+import tomllib
 import traceback
 from importlib.metadata import PackageNotFoundError, distribution, version
 from pathlib import Path
 from typing import Protocol
 from urllib.parse import urlsplit
 
+from ._shared import DISTRIBUTION, PACKAGE
+
 # The packages whose versions affect what pprl computes or how it reads files.
 PACKAGES = ("bitarray", "numpy", "pandas", "PyYAML")
-# The address where pprl's release wheels are published.
+# The address where each release's wheel is attached on GitHub.
 RELEASES = "https://github.com/TuftsCTSI/pprl/releases/download/"
+# The host of PyPI, the package index that pprl's releases are published to.
+PYPI = "pypi.org"
+# The sources (see install_method) that install a published release: from
+# PyPI, or the wheel attached to the release on GitHub.
+RELEASED = frozenset({"pypi", "release wheel"})
 
 
 def packages() -> dict:
@@ -55,20 +66,24 @@ def install_method(prefix: Path | None = None, dist: _Metadata | None = None) ->
 
     - ``kind``: uv tool, uv, pip, other or unknown. For other, ``installer``
       names the installer.
-    - ``source``: release wheel, remote wheel, local wheel, git, editable,
-      source or index. ``wheel``, ``host``, ``sha256`` (the wheel's, if the
-      installer recorded it) and ``commit`` (a git install's) are added where
-      they apply.
+    - ``source``: pypi, release wheel, remote wheel, local wheel, git,
+      editable, source, other index or index. ``wheel``, ``host``, ``sha256``
+      (the wheel's, if the installer recorded it) and ``commit`` (a git
+      install's) are added where they apply. The sources in RELEASED install
+      a published release.
 
     ``uv tool install`` leaves uv-receipt.toml in the tool's environment. Any
     installer records its own name in INSTALLER. It records where it
     installed from in direct_url.json (PEP 610): a URL, a local file, a git
-    repository, or a source folder.
+    repository, or a source folder. An install from a package index has no
+    direct_url.json. uv's receipt names the index only if the install named
+    one; with none, uv uses PyPI. Without a receipt, the index is unknown.
     """
     prefix = Path(sys.prefix if prefix is None else prefix)
-    dist = distribution("pprl") if dist is None else dist
+    dist = distribution(DISTRIBUTION) if dist is None else dist
     installer = (dist.read_text("INSTALLER") or "").strip()
-    if (prefix / "uv-receipt.toml").is_file():
+    receipt = prefix / "uv-receipt.toml"
+    if receipt.is_file():
         kind = "uv tool"
     elif installer in ("uv", "pip"):
         kind = installer
@@ -80,7 +95,7 @@ def install_method(prefix: Path | None = None, dist: _Metadata | None = None) ->
     except ValueError:
         direct = None
     if not isinstance(direct, dict):
-        return method | {"source": "index"}
+        return method | _index(receipt if kind == "uv tool" else None)
     url = urlsplit(str(direct.get("url", "")))
     if isinstance(direct.get("vcs_info"), dict):
         commit = direct["vcs_info"].get("commit_id")
@@ -94,6 +109,28 @@ def install_method(prefix: Path | None = None, dist: _Metadata | None = None) ->
     if str(direct["url"]).startswith(RELEASES):
         return wheel | {"source": "release wheel"}
     return wheel | {"source": "remote wheel", "host": url.hostname}
+
+
+def _index(receipt: Path | None) -> dict:
+    """Say which package index pprl was installed from, by uv's ``receipt``.
+
+    Return the ``source``: pypi if the receipt names no index or only PyPI,
+    other index (with the ``host`` of the first other one, or "" for an
+    index in a folder) if it names another, and index if there is no receipt
+    or it can't be read.
+    """
+    if receipt is None:
+        return {"source": "index"}
+    try:
+        options = tomllib.loads(receipt.read_bytes().decode())["tool"].get("options")
+        indexes = (options or {}).get("index") or []
+        hosts = [urlsplit(str(index["url"])).hostname for index in indexes]
+    except OSError, UnicodeError, ValueError, LookupError, TypeError, AttributeError:
+        return {"source": "index"}
+    others = [host for host in hosts if host != PYPI]
+    if others:
+        return {"source": "other index", "host": others[0] or ""}
+    return {"source": "pypi"}
 
 
 def _wheel_hash(direct: dict) -> str | None:
@@ -237,8 +274,8 @@ def _place(filename: str) -> str:
     for marker in ("site-packages", "dist-packages", "src"):
         if marker in parts:
             return "/".join(parts[len(parts) - parts[::-1].index(marker) :])
-    if "pprl" in parts:
-        return "/".join(parts[len(parts) - 1 - parts[::-1].index("pprl") :])
+    if PACKAGE in parts:
+        return "/".join(parts[len(parts) - 1 - parts[::-1].index(PACKAGE) :])
     return Path(filename).name
 
 
@@ -258,7 +295,7 @@ def crash_frames(error: BaseException) -> list:
     """
     frames = traceback.extract_tb(error.__traceback__)
     places = [(_place(f.filename), f.lineno, f.name) for f in frames]
-    ours = [p for p in places if p[0].startswith("pprl/")]
+    ours = [p for p in places if p[0].startswith(f"{PACKAGE}/")]
     if places and places[-1] not in ours:
         ours.append(places[-1])
     return ours

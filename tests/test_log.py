@@ -26,10 +26,11 @@ from typing import TYPE_CHECKING, Never, override
 import pandas as pd
 import pytest
 
-from pprl import _hash, _pprl_file, _runs, _starting, _system, _ui, _wording
-from pprl import _messages as msg
-from pprl._io import for_appending, read_text, write_text
-from pprl._ui import ANSI
+from pprl_kit import _hash, _pprl_file, _runs, _starting, _system, _ui, _wording
+from pprl_kit import _messages as msg
+from pprl_kit._io import for_appending, read_text, write_text
+from pprl_kit._shared import DISTRIBUTION
+from pprl_kit._ui import ANSI
 from tests.commands import run_text
 from tests.helpers import (
     PROJECT_SETTINGS,
@@ -52,12 +53,12 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
     from typing import TextIO
 
-    from pprl._workspace import Marker
+    from pprl_kit._workspace import Marker
 
 pytestmark = pytest.mark.reliability
 
 _HEADER = re.compile(
-    r"===== \d{4}-\d\d-\d\d \d\d:\d\d:\d\d [+-]\d{4} · pprl (?P<version>\S+) · "
+    r"===== \d{4}-\d\d-\d\d \d\d:\d\d:\d\d [+-]\d{4} · pprl-kit (?P<version>\S+) · "
     r"(?P<role>.+) · (?P<command>.+) ====="
 )
 
@@ -113,7 +114,7 @@ class TestSections:
         ):
             match = _HEADER.fullmatch(header)
             assert match, header
-            assert match["version"] == version("pprl")
+            assert match["version"] == version(DISTRIBUTION)
             assert match["role"] == "site_a"
             assert match["command"].startswith("pprl inspect ")
             assert system.endswith(f" · Python {platform.python_version()}")
@@ -234,7 +235,7 @@ class TestInterruptions:
         def interrupted(_func: object, _configuration: object) -> Never:
             raise KeyboardInterrupt
 
-        monkeypatch.setattr("pprl._commands.run_command", interrupted)
+        monkeypatch.setattr("pprl_kit._commands.run_command", interrupted)
         rc, output = run_in(tmp_path, ["hash"])
         assert rc == 130, output
         assert shows(msg.INTERRUPTED, output), output
@@ -266,7 +267,7 @@ class TestInterruptions:
                 "-c",
                 (
                     "import signal, time\n"
-                    "import pprl.cli\n"
+                    "import pprl_kit.cli\n"
                     "signal.raise_signal(signal.SIGINT)\n"
                     "time.sleep(10)"
                 ),
@@ -299,10 +300,10 @@ class TestInterruptions:
                     "def main():\n"
                     "    signal.raise_signal(signal.SIGINT)\n"
                     "    time.sleep(10)\n"
-                    "cli = types.ModuleType('pprl.cli')\n"
+                    "cli = types.ModuleType('pprl_kit.cli')\n"
                     "cli.main = main\n"
-                    "sys.modules['pprl.cli'] = cli\n"
-                    "from pprl import _starting\n"
+                    "sys.modules['pprl_kit.cli'] = cli\n"
+                    "from pprl_kit import _starting\n"
                     "_starting.main()"
                 ),
             ],
@@ -339,7 +340,7 @@ class TestInterruptions:
             warnings.warn("SHOULD_NOT_APPEAR", UserWarning, stacklevel=1)
             return 0
 
-        monkeypatch.setattr("pprl._commands.run_command", warns)
+        monkeypatch.setattr("pprl_kit._commands.run_command", warns)
         rc, output = run_in(tmp_path, ["hash"])
         assert rc == 0, output
         assert shows(msg.LIBRARY_WARNING, output), output
@@ -422,7 +423,7 @@ class TestStarting:
         assert stopped.value.code == 0
         assert msg.STARTING() not in out.getvalue()
         assert "\r" not in out.getvalue()
-        assert out.getvalue().startswith("pprl ")
+        assert out.getvalue().startswith(f"{DISTRIBUTION} ")
 
 
 def _step_words() -> list[str]:
@@ -976,15 +977,15 @@ class TestDiagnostics:
             reason = f"{CANARY} was in the data"
             raise ValueError(reason)
 
-        monkeypatch.setattr("pprl._pprl_file.zlib.compressobj", broken)
+        monkeypatch.setattr("pprl_kit._pprl_file.zlib.compressobj", broken)
         rc, output = run_in(tmp_path, ["hash"])
         assert rc == 1, output
         assert shows(msg.UNEXPECTED, output), output
         [crash] = [
             line for line in log_info_lines(tmp_path)[-1] if line.startswith("crash:")
         ]
-        assert crash.startswith("crash: ValueError at pprl/"), crash
-        assert "pprl/_locking.py, line " in crash, crash
+        assert crash.startswith("crash: ValueError at pprl_kit/"), crash
+        assert "pprl_kit/_locking.py, line " in crash, crash
         assert CANARY not in crash
         assert str(tmp_path) not in crash
 
@@ -1040,6 +1041,15 @@ class _Installed:
         return self.files.get(name)
 
 
+def _receipt(*indexes: str) -> str:
+    """Write uv's receipt for a tool installed from ``indexes``, or none named."""
+    lines = ["[tool]", 'requirements = [{ name = "pprl-kit" }]']
+    if indexes:
+        named = ", ".join(f'{{ url = "{url}" }}' for url in indexes)
+        lines += ["[tool.options]", f"index = [{named}]"]
+    return "\n".join(lines) + "\n"
+
+
 class TestInstallMethod:
     """How pprl was installed, as the log records it."""
 
@@ -1051,7 +1061,7 @@ class TestInstallMethod:
                 {
                     "INSTALLER": "uv",
                     "direct_url.json": '{"url": "https://github.com/TuftsCTSI/pprl/'
-                    'releases/download/v3.0.0/pprl-3.0.0-py3-none-any.whl", '
+                    'releases/download/v3.0.0/pprl_kit-3.0.0-py3-none-any.whl", '
                     '"archive_info": {}}',
                 },
                 "uv tool",
@@ -1061,8 +1071,8 @@ class TestInstallMethod:
                 False,
                 {
                     "INSTALLER": "pip",
-                    "direct_url.json": '{"url": "file:///home/jdoe/pprl-3.0.0-py3-'
-                    'none-any.whl", "archive_info": {}}',
+                    "direct_url.json": '{"url": "file:///home/jdoe/pprl_kit-3.0.0-'
+                    'py3-none-any.whl", "archive_info": {}}',
                 },
                 "pip",
                 "local wheel",
@@ -1082,7 +1092,7 @@ class TestInstallMethod:
                 {
                     "INSTALLER": "conda",
                     "direct_url.json": '{"url": "https://mirror.example.org/w/'
-                    'pprl-3.0.0-py3-none-any.whl", "archive_info": {}}',
+                    'pprl_kit-3.0.0-py3-none-any.whl", "archive_info": {}}',
                 },
                 "other",
                 "remote wheel",
@@ -1125,11 +1135,46 @@ class TestInstallMethod:
         """A wheel's SHA-256 is recorded when its installer recorded it."""
         direct = (
             '{"url": "https://github.com/TuftsCTSI/pprl/releases/download/v3.0.0/'
-            f'pprl-3.0.0-py3-none-any.whl", "archive_info": {archive}}}'
+            f'pprl_kit-3.0.0-py3-none-any.whl", "archive_info": {archive}}}'
         )
         files = {"INSTALLER": "uv", "direct_url.json": direct}
         method = _system.install_method(tmp_path, _Installed(**files))
         assert method["sha256"] == sha256, method
+
+    @pytest.mark.parametrize(
+        ("receipt", "source", "host"),
+        [
+            (_receipt(), "pypi", None),
+            (_receipt("https://pypi.org/simple"), "pypi", None),
+            (
+                _receipt("https://pypi.org/simple", "https://mirror.example.org/s"),
+                "other index",
+                "mirror.example.org",
+            ),
+            (_receipt("file:///home/jdoe/w"), "other index", ""),
+            ("[tool", "index", None),
+            ('tool = "uv"\n', "index", None),
+        ],
+    )
+    def test_index(
+        self, tmp_path: Path, receipt: str, source: str, host: str | None
+    ) -> None:
+        """An install from a package index is told apart by uv's receipt.
+
+        With no index named, or only PyPI, it is the release from PyPI. A
+        receipt that can't be read leaves the index unknown.
+        """
+        write_text(tmp_path / "uv-receipt.toml", receipt)
+        method = _system.install_method(tmp_path, _Installed(INSTALLER="uv"))
+        assert (method["kind"], method["source"]) == ("uv tool", source), method
+        assert method.get("host") == host, method
+        assert "jdoe" not in repr(method), "No path on the computer"
+        shown = msg.INSTALL_SOURCES[method["source"]](**method)
+        assert host is None or host in shown, shown
+
+    def test_every_source_described(self) -> None:
+        """The log and the report describe every source, released or not."""
+        assert _system.RELEASED <= set(msg.INSTALL_SOURCES) == set(msg.REPORT_SOURCES)
 
     def test_git_commit(self, tmp_path: Path) -> None:
         """A git install records its commit, which the log shows."""

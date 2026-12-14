@@ -19,15 +19,15 @@ project.yml:
       link: {name: Lee Example, email: lee@example.org}
       merge: {name: Max Example, email: max@example.org}
       recipient: {name: Rae Example, email: rae@example.org}
-    wheel: https://...     # optional: where pprl is installed from, and its
-                           # #sha256=... if known
+    wheel: https://...     # optional: a wheel to install pprl from instead
+                           # of PyPI, and its #sha256=... if known
 
 ``pprl guides`` writes every other role's guide into that role's outbox
 folder, next to its bundle: outbox/site_a/site_a.guide.pdf and one for each other
 site, outbox/link/link.guide.pdf, outbox/merge/merge.guide.pdf and
 outbox/recipient/recipient.guide.pdf.
 The coordinator's own guide, coordinator.guide.pdf, is never sent, so it
-goes in the workspace itself. Every guide names the installed pprl release, as the
+goes in the workspace itself. Every guide names the running pprl-kit release, as the
 bundles do. A guide holds nothing from another role's bundle unless its own
 role needs it.
 
@@ -54,7 +54,6 @@ from ._diagram import steps as process_steps
 from ._io import display_name, for_writing, for_writing_together, read_text
 from ._merge_rules import table_columns
 from ._messages import Label
-from ._platforms import WHEEL_TAG
 from ._project import (
     BUNDLE_ROLES,
     PROJECT_KEYS,
@@ -65,6 +64,7 @@ from ._rules import rendered
 from ._schema import field_types
 from ._shared import (
     AGENTS,
+    DISTRIBUTION,
     OUTBOX,
     PROJECT_FILE,
     RELEASE,
@@ -178,15 +178,16 @@ UV_INSTALL_URL = "https://docs.astral.sh/uv/getting-started/installation/"
 UV_UNINSTALL_URL = f"{UV_INSTALL_URL}#uninstallation"
 # The commands outside pprl that every guide shows, as uv's documentation
 # gives them: checking uv, putting its tools on the PATH, and uninstalling
-# pprl.
+# pprl. uv names a tool by its package, pprl-kit, not by its command.
 UV_VERSION = "uv --version"
 UV_UPDATE_SHELL = "uv tool update-shell"
-UNINSTALL_PPRL = "uv tool uninstall pprl"
+UNINSTALL_PPRL = f"uv tool uninstall {DISTRIBUTION}"
 UV_COMMANDS = (UV_VERSION, UV_UPDATE_SHELL, UNINSTALL_PPRL)
-WHEEL_URL = (
-    "https://github.com/TuftsCTSI/pprl/releases/download/"
-    f"v{{release}}/pprl-{{release}}-{WHEEL_TAG}.whl"
-)
+# How every guide installs pprl: the release from PyPI, unless deployment.yml
+# gives a wheel. uv picks the one wheel that PyPI holds for the release, and
+# refuses it on a computer that its platform tags leave out (see _platforms).
+# PyPI never replaces a file it holds, so the release names one wheel.
+INSTALL = "uv tool install --compile-bytecode {requirement}"
 # How a guide shows when it was generated: local time, then its offset from UTC.
 GENERATED_FORMAT = "%Y-%m-%d %H:%M:%S"
 # The PDF standard the guides meet: PDF/A-3b, for archiving.
@@ -447,7 +448,7 @@ def _values(
     own or in a sentence.
     """
     sites = project["sites"]
-    wheel = deployment.get("wheel") or WHEEL_URL.format(release=release)
+    requirement = deployment.get("wheel") or f"{DISTRIBUTION}=={release}"
     contacts = deployment["contacts"]
     contact = contacts[Role.COORDINATOR]
     values = {
@@ -464,7 +465,7 @@ def _values(
         "contact": _person(contact),
         # Whom each role sends files to
         **{f"contact_{r}": _person(contacts[r]) for r in CONTACT_ROLES},
-        "install": _literal(f"uv tool install --compile-bytecode {wheel}"),
+        "install": _literal(INSTALL.format(requirement=requirement)),
         "uv_install": f"#link({_literal(UV_INSTALL_URL)})",
         "uv_version": _literal(UV_VERSION),
         "uv_update_shell": _literal(UV_UPDATE_SHELL),

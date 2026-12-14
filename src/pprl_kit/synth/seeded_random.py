@@ -18,7 +18,7 @@ import hashlib
 import random
 from typing import TYPE_CHECKING
 
-from pprl._shared import SEPARATOR
+from pprl_kit._shared import SEPARATOR
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence

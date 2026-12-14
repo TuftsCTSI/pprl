@@ -22,10 +22,10 @@ from typing import TYPE_CHECKING
 import pandas as pd
 import pytest
 
-from pprl import _link
-from pprl._hash import _hash_rows
-from pprl._metrics import count_true_pairs, precision_recall
-from pprl._schema import PREPARERS, Encoding, encoding
+from pprl_kit import _link
+from pprl_kit._hash import _hash_rows
+from pprl_kit._metrics import count_true_pairs, precision_recall
+from pprl_kit._schema import PREPARERS, Encoding, encoding
 from tests.helpers import (
     HASH_SIZES,
     SITES,

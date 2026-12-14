@@ -148,9 +148,19 @@ PROJECT_FILE = "project.yml"
 # command function as arguments, so a user must not be able to set these.
 RESERVED_KEYS = frozenset({"data_folder", "output_folder"})
 
+# The name pprl is published under, on PyPI and in its wheels. The command,
+# the Python package and pprl's own files are all called pprl, but an
+# unrelated project holds that name on PyPI. A release is always named with
+# it, as in "pprl-kit 4.0.0", since that is what a user installs.
+DISTRIBUTION = "pprl-kit"
+# The Python package that holds pprl's code: the folder its files are in,
+# wherever it is installed. It is named for the distribution, so that it can
+# never share a folder with the unrelated pprl on PyPI.
+PACKAGE = "pprl_kit"
+
 # The release of pprl that is running. Every workspace, bundle and file
 # records the release that made it.
-RELEASE = version("pprl")
+RELEASE = version(DISTRIBUTION)
 
 
 def is_other_release(release: str) -> bool:
@@ -251,9 +261,9 @@ def error_place(error: BaseException) -> str:
     never included, because it can quote data.
     """
     frames = traceback.extract_tb(error.__traceback__)
-    ours = [f for f in frames if "pprl" in Path(f.filename).parts] or frames
+    ours = [f for f in frames if PACKAGE in Path(f.filename).parts] or frames
     if not ours:
-        return "pprl"
+        return PACKAGE
     return f"{Path(ours[-1].filename).name}, line {ours[-1].lineno}"
 
 

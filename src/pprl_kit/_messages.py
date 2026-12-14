@@ -189,7 +189,7 @@ DISK_FULL = Message(
 )
 UNEXPECTED = Message(
     "pprl stopped because of an unexpected problem: {kind} in {place} "
-    "(pprl {version}). Nothing it was writing was kept.",
+    "(pprl-kit {version}). Nothing it was writing was kept.",
     kind=ESCALATES,
 )
 
@@ -208,7 +208,7 @@ MARKER_DAMAGED = Message(
     kind=ESCALATES,
 )
 WORKSPACE_OTHER_RELEASE = Message(
-    "This workspace uses pprl {release}, but this is pprl {version}.",
+    "This workspace uses pprl-kit {release}, but this is pprl-kit {version}.",
     "Install the release your guide names.",
 )
 
@@ -273,7 +273,7 @@ DESTROY_NOTE_MARKER = (
 )
 DESTROY_UNKNOWN_OWNER = "an unknown role"
 DESTROY_NOTE_RELEASE = Message(
-    "This workspace was created with pprl {release}; this is pprl {version}."
+    "This workspace was created with pprl-kit {release}; this is pprl-kit {version}."
 )
 # Who receives what each role sends.
 SENT_TO = {
@@ -361,7 +361,7 @@ KEY_NOT_SIGNING = Message(
 BUNDLE_REASONS = {
     "not a bundle": Message("it is not a pprl bundle"),
     "not an invitation": Message("it is not a pprl invitation"),
-    "release": Message("it is for pprl {release}, but this is pprl {version}"),
+    "release": Message("it is for pprl-kit {release}, but this is pprl-kit {version}"),
     "other workspace": Message(
         "it is for another project, role or site than this workspace"
     ),
@@ -419,10 +419,10 @@ CONTACTS_PROBLEMS = {
     "invalid": Message("{keys} has no valid name and email address"),
 }
 WHEEL_INVALID = Message(
-    "`wheel` should be the https address of pprl's wheel, optionally ending in "
-    "#sha256= and the wheel's 64-character SHA-256, but is {value}.",
-    "Leave `wheel` out to use the wheel of pprl {release} on GitHub, or give "
-    "the address your sites install from.",
+    "`wheel` should be the https address of a pprl-kit wheel, optionally ending "
+    "in #sha256= and the wheel's 64-character SHA-256, but is {value}.",
+    "Leave `wheel` out to install pprl-kit {release} from PyPI, or give the "
+    "address your sites install from.",
 )
 GUIDE_EXISTS = Message(
     _EXISTS,
@@ -455,7 +455,7 @@ REPORT_UNUSED = {
     "other workspace": Message(
         "{owner}, from a workspace whose key is not the public key saved here"
     ),
-    "other release": Message("{owner}, written by another release of pprl"),
+    "other release": Message("{owner}, written by another release of pprl-kit"),
 }
 REPORT_WHOLE_TABLE = "all"
 REPORT_TOTAL = "Total"
@@ -489,12 +489,14 @@ REPORT_TIMES = {
 REPORT_SECONDS = Message("{seconds} s")
 REPORT_MINUTES = Message("{minutes} min {seconds} s")
 REPORT_SOURCES = {
-    "release wheel": "released package",
+    "pypi": "release, from PyPI",
+    "release wheel": "release, from GitHub",
     "remote wheel": "another wheel",
     "local wheel": "a wheel on the computer",
     "git": "git",
     "editable": "source code, editable",
     "source": "source code",
+    "other index": "another package index",
     "index": "a package index",
 }
 REPORT_UNKNOWN = "unknown"
@@ -508,7 +510,7 @@ begin_section("Run log")
 # Each run is one section of the workspace's log (such as site_a.log): a
 # header, what the terminal showed, and a footer. A section without a
 # footer means the run was killed.
-LOG_HEADER = Message("===== {time} · pprl {version} · {role} · {command} =====")
+LOG_HEADER = Message("===== {time} · pprl-kit {version} · {role} · {command} =====")
 LOG_SYSTEM = Message("{system} · Python {python}")
 LOG_FOOTER = Message("----- exit code {code} -----")
 # Who a workspace is for, as the header says it.
@@ -571,12 +573,14 @@ INSTALL_KINDS = {
     "unknown": Message("by an unknown installer"),
 }
 INSTALL_SOURCES = {
+    "pypi": Message("from PyPI"),
     "release wheel": Message("from the release's wheel, {wheel}, on GitHub"),
     "remote wheel": Message("from the wheel {wheel}, at {host}"),
     "local wheel": Message("from the wheel {wheel}, on this computer"),
     "git": Message("from git, at commit {commit}"),
     "editable": Message("from source, editable"),
     "source": Message("from source"),
+    "other index": Message("from the package index at {host}"),
     "index": Message("from a package index"),
 }
 INFO_PACKAGES = Message("packages: {packages}")
@@ -586,7 +590,7 @@ INFO_INPUT_CSV = Message(
     "{endings} line endings"
 )
 INFO_INPUT_PPRL = Message(
-    "read {name}: {size} · {kind} · pprl {release} · file {id} · bundle set "
+    "read {name}: {size} · {kind} · pprl-kit {release} · file {id} · bundle set "
     "{bundle_set} · {members}{inputs}"
 )
 INFO_MEMBER = Message("{name} {rows:row(s)} × {columns:column(s)}")
@@ -771,7 +775,7 @@ FILE_OTHER_KIND = Message(
     "Use the file your guide names, saved under that name.",
 )
 FILE_OTHER_RELEASE = Message(
-    "{name} was written by pprl {release}, but this is pprl {version}.",
+    "{name} was written by pprl-kit {release}, but this is pprl-kit {version}.",
     kind=ESCALATES,
 )
 FILE_OTHER_PROJECT = Message(
@@ -1842,7 +1846,9 @@ INSPECT_INPUT = Message("{kind}{site}")
 begin_section("Help")
 # ---------------------------------------------------------------------------
 
-HELP_TITLE = Message("pprl {version} · Privacy-Preserving Record Linkage")
+HELP_TITLE = Message(
+    "pprl-kit {version} · Privacy-Preserving Record Linkage and Merging"
+)
 # Every command, on one line for each role that runs it, in the order the
 # role runs them. Every role runs the workspace's commands.
 HELP_GROUPS = (

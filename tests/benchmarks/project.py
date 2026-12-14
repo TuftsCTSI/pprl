@@ -16,9 +16,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from pprl import _messages as msg
-from pprl._io import for_appending, write_csv_frame
-from pprl._pprl_file import file_name
+from pprl_kit import _messages as msg
+from pprl_kit._io import for_appending, write_csv_frame
+from pprl_kit._pprl_file import file_name
 from tests.benchmarks import records
 from tests.commands import run_text
 from tests.helpers import SITES, log_info_lines, make_workspace
@@ -56,7 +56,7 @@ def _append(
 def pprl_command() -> list:
     """Find the pprl command installed next to this Python."""
     found = shutil.which("pprl", path=str(Path(sys.executable).parent))
-    return [found] if found else [sys.executable, "-m", "pprl.cli"]
+    return [found] if found else [sys.executable, "-m", "pprl_kit.cli"]
 
 
 @dataclass

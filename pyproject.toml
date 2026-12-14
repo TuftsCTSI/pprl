@@ -3,14 +3,16 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "pprl"
+name = "pprl-kit"
 version = "3.0.0"
 authors = [
   { name="Ashlin Harris" },
   { name="Michael Foster" }
 ]
-description = "Privacy-preserving record linkage for Tufts CTSI and collaborators"
-readme = "README.md"
+description = "Privacy-preserving record linkage and merging"
+# The project's page on PyPI, for people installing pprl. README.md is for
+# the repository and its developers, and its relative links work only there.
+readme = "docs/pypi.md"
 requires-python = "==3.14.*"
 # Every package pprl runs with, at its exact version: written by
 # `uv run --frozen python -m tests.pins` from [tool.pprl] requires; do not edit
@@ -32,9 +34,30 @@ dependencies = [
   "tzdata==2026.6",
 ]
 license = "MIT AND Apache-2.0"
+keywords = [
+  "privacy-preserving record linkage",
+  "PPRL",
+  "record linkage",
+  "Bloom filter",
+  "EHR",
+  "OMOP",
+]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Environment :: Console",
+  "Intended Audience :: Healthcare Industry",
+  "Intended Audience :: Science/Research",
+  "Operating System :: MacOS",
+  "Operating System :: Microsoft :: Windows",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.14",
+  "Topic :: Scientific/Engineering :: Medical Science Apps.",
+  "Topic :: Security :: Cryptography",
+]
 license-files = [
   "LICENSE",
-  "src/pprl/derived/*/*/LICENSE",
+  "src/pprl_kit/derived/*/*/LICENSE",
 ]
 
 [project.urls]
@@ -43,17 +66,17 @@ Repository = "https://github.com/TuftsCTSI/pprl"
 Issues = "https://github.com/TuftsCTSI/pprl/issues"
 
 [project.scripts]
-pprl = "pprl._starting:main"
+pprl = "pprl_kit._starting:main"
 
 [tool.setuptools]
 package-dir = { "" = "src" }
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["pprl*"]
+include = ["pprl_kit*"]
 
 [tool.setuptools.package-data]
-pprl = [
+pprl_kit = [
   "derived/*/*/LICENSE",
   "derived/*/*/README.md",
   "derived/OHDSI/CommonDataModel/*.csv",
@@ -122,13 +145,13 @@ check-hidden = false
 # Benchmark results go to build/benchmarks, not pytest-benchmark's hidden
 # .benchmarks folder.
 addopts = "--doctest-modules --strict-markers -n auto --dist loadgroup --benchmark-storage=build/benchmarks"
-testpaths = ["src/pprl", "tests"]
+testpaths = ["src/pprl_kit", "tests"]
 # The benchmarks take minutes; tests/benchmarks/test_benchmarks.py says how to
 # run them.
 norecursedirs = [".*", "build", "dist", "*.egg", "venv", "benchmarks"]
 
 [tool.coverage.run]
-source_pkgs = ["pprl"]
+source_pkgs = ["pprl_kit"]
 branch = true
 # Also measure the pprl commands that tests run in a subprocess, and the
 # worker processes that pprl link starts.
@@ -139,7 +162,7 @@ data_file = "build/coverage/.coverage"
 
 # The paths of the package on every platform, in the order of the first one.
 [tool.coverage.paths]
-source = ["src/pprl", "src\\pprl", "*/src/pprl", "*\\src\\pprl"]
+source = ["src/pprl_kit", "src\\pprl_kit", "*/src/pprl_kit", "*\\src\\pprl_kit"]
 
 [tool.coverage.report]
 # The floor for the whole package. `make coverage` also requires the modules
@@ -160,14 +183,14 @@ directory = "build/coverage/html"
 # module changes, which tests run, and where the results go.
 [tool.mutmut]
 # The whole package is copied, so that it imports.
-source_paths = ["src/pprl"]
+source_paths = ["src/pprl_kit"]
 also_copy = [
   "README.md",
   "docs",
   "examples",
-  "src/pprl/derived",
-  "src/pprl/process.yml",
-  "src/pprl/templates",
+  "src/pprl_kit/derived",
+  "src/pprl_kit/process.yml",
+  "src/pprl_kit/templates",
   "tests",
 ]
 # One process per change; mutmut runs the changes in parallel itself.

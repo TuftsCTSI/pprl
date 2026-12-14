@@ -16,9 +16,9 @@ import pytest
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 
-from pprl import cli
-from pprl._io import for_reading, read_text, write_text
-from pprl._platforms import PLATFORMS
+from pprl_kit import cli
+from pprl_kit._io import for_reading, read_text, write_text
+from pprl_kit._platforms import PLATFORMS
 from tests import message_catalog, pins
 from tests import test_reliability as reliability
 from tests.commands import DESTROY_YES, run_text
@@ -88,7 +88,7 @@ def output_bypassing_ui() -> list[str]:
     Each is reported as "file:line: what (in function)".
     """
     problems = []
-    for path in python_files("src/pprl"):
+    for path in python_files("src/pprl_kit"):
         if path.name == "_ui.py":
             continue
         tree = ast.parse(read_text(path), filename=str(path))
@@ -115,7 +115,7 @@ def output_bypassing_ui() -> list[str]:
 # (for a CSV file pprl wrote) in pprl's I/O module, and run_text in the tests'
 # commands module (for a command's output).
 _TEXT_HELPERS = {
-    "src/pprl/_io.py": {
+    "src/pprl_kit/_io.py": {
         "for_reading",
         "for_writing",
         "for_appending",
@@ -132,7 +132,7 @@ def text_io_outside_helpers() -> list[str]:
     "file:line: call".
     """
     problems = []
-    for path in python_files("src/pprl", "tests"):
+    for path in python_files("src/pprl_kit", "tests"):
         relative = path.relative_to(SOURCE_ROOT).as_posix()
         allowed = _TEXT_HELPERS.get(relative, set())
         tree = ast.parse(read_text(path), filename=str(path))
@@ -225,7 +225,12 @@ def _tracked_files() -> list[str]:
 # format checks it, and a string in it may hold any whitespace on purpose),
 # CSV data, the stored outputs (pprl wrote them, and they must match what it
 # writes), and the OMOP CDM files (copied unchanged from their source).
-_WHITESPACE_SKIPPED = ("*.py", "*.csv", "tests/expected/*", "src/pprl/derived/OHDSI/*")
+_WHITESPACE_SKIPPED = (
+    "*.py",
+    "*.csv",
+    "tests/expected/*",
+    "src/pprl_kit/derived/OHDSI/*",
+)
 
 # The tracked text files whose format requires tabs.
 _TABS_ALLOWED = ("Makefile",)
@@ -626,7 +631,7 @@ class TestMaintainability:
         """
         found = message_catalog.literal_messages()
         assert not found, (
-            "Text shown to users outside src/pprl/_messages.py:\n"
+            "Text shown to users outside src/pprl_kit/_messages.py:\n"
             + "\n".join(f"  {line}" for line in found)
         )
 
@@ -728,7 +733,7 @@ _LOADED = "LOADED:"
 # _LOADED, on the last line of its output.
 _STARTUP_SCRIPT = """
 import sys
-from pprl import cli
+from pprl_kit import cli
 
 try:
     cli.main(sys.argv[1:])

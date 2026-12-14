@@ -513,7 +513,7 @@ wheels = [
 ]
 
 [[package]]
-name = "pprl"
+name = "pprl-kit"
 version = "3.0.0"
 source = { editable = "." }
 dependencies = [

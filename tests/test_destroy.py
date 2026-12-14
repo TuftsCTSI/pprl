@@ -17,9 +17,9 @@ from typing import Never
 import pytest
 import yaml
 
-from pprl import _destroy, _facts, _locking, _pprl_file, _wording
-from pprl import _messages as msg
-from pprl._io import read_text, write_text
+from pprl_kit import _destroy, _facts, _locking, _pprl_file, _wording
+from pprl_kit import _messages as msg
+from pprl_kit._io import read_text, write_text
 from tests.commands import DESTROY_YES
 from tests.helpers import (
     Logged,
@@ -216,7 +216,7 @@ class TestListing:
         rc, output = _destroy_in(study, DESTROY_YES)
         assert rc == 0, output
         assert deleted == ["study"], output
-        assert "This workspace was created with pprl 0.0.1" in output, output
+        assert "This workspace was created with pprl-kit 0.0.1" in output, output
         (study / "site_a.bundle.pprl").unlink()
         rc, output = _destroy_in(study, DESTROY_YES)
         assert rc == 0, output

@@ -13,10 +13,10 @@ from typing import TYPE_CHECKING
 import pandas as pd
 import pytest
 
-from pprl import _bundle, _pprl_file, _workspace
-from pprl import _messages as msg
-from pprl._io import write_text
-from pprl._shared import HASH_COLUMNS, Member
+from pprl_kit import _bundle, _pprl_file, _workspace
+from pprl_kit import _messages as msg
+from pprl_kit._io import write_text
+from pprl_kit._shared import HASH_COLUMNS, Member
 from tests.helpers import (
     PROJECT_SETTINGS,
     TEST_SET,
@@ -271,7 +271,7 @@ class TestRefusing:
         for data, says in (
             (b"role: [\n", msg.BUNDLE_REASONS["not an invitation"]()),
             (valid[:-20], msg.BUNDLE_REASONS["not an invitation"]()),
-            (other_release, "it is for pprl 0.0.1"),
+            (other_release, "it is for pprl-kit 0.0.1"),
         ):
             path.write_bytes(data)
             rc, output = _init(downloads)

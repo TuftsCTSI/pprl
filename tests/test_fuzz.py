@@ -23,12 +23,12 @@ from bitarray import bitarray
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
-from pprl import _locking, _pprl_file
-from pprl._inputs import log_pprl_file
-from pprl._io import read_csv_converting
-from pprl._pprl_file import PprlFileError, Streamed
-from pprl._schema import hash_from_text, hash_text
-from pprl._shared import Member
+from pprl_kit import _locking, _pprl_file
+from pprl_kit._inputs import log_pprl_file
+from pprl_kit._io import read_csv_converting
+from pprl_kit._pprl_file import PprlFileError, Streamed
+from pprl_kit._schema import hash_from_text, hash_text
+from pprl_kit._shared import Member
 from tests.helpers import agent_private_key, provenance, write_locked_hashes
 
 if TYPE_CHECKING:

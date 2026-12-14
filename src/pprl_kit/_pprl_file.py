@@ -2,7 +2,7 @@ r"""Read and write pprl files, the format of every file pprl writes for any role
 
 Every pprl file is laid out the same way:
 
-    PPRL/1 hashes file, written by pprl 3.0.0. Do not open or edit it: ...\n
+    PPRL/1 hashes file, written by pprl-kit 3.0.0. Do not open or edit it: ...\n
     <zlib stream of: header length, header JSON, then each member's length
      and bytes, in the header's order; each length 8 bytes, big-endian>
 
@@ -76,7 +76,7 @@ if TYPE_CHECKING:
 
 MAGIC = b"PPRL/1 "
 FIRST_LINE = (
-    "PPRL/1 {kind} file, written by pprl {release}. Do not open or edit it: "
+    "PPRL/1 {kind} file, written by pprl-kit {release}. Do not open or edit it: "
     "run pprl inspect on it to see what it holds.\n"
 )
 # What each kind of file is called, in file names and in messages.

@@ -16,7 +16,7 @@ import json
 import sys
 from typing import TYPE_CHECKING
 
-from pprl._io import read_text
+from pprl_kit._io import read_text
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

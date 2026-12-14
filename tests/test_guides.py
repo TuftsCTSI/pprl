@@ -16,19 +16,19 @@ from pathlib import Path
 import pytest
 import typst
 
-from pprl import _commands
-from pprl._bundle import bundle_name, invitation_name
-from pprl._commands import (
+from pprl_kit import _commands
+from pprl_kit._bundle import bundle_name, invitation_name
+from pprl_kit._commands import (
     FILES,
     PATIENTS,
     TABLES,
     site_files,
 )
-from pprl._config import read_config
-from pprl._destroy import RECEIPTS, REPORT, receipt_name
-from pprl._diagram import step_roles
-from pprl._diagram import steps as process_steps
-from pprl._guides import (
+from pprl_kit._config import read_config
+from pprl_kit._destroy import RECEIPTS, REPORT, receipt_name
+from pprl_kit._diagram import step_roles
+from pprl_kit._diagram import steps as process_steps
+from pprl_kit._guides import (
     DEPLOYMENT_FILE,
     GUIDE_ROLES,
     TEMPLATES,
@@ -42,11 +42,11 @@ from pprl._guides import (
     pdf,
     render,
 )
-from pprl._io import read_text
-from pprl._project import BUNDLE_ROLES, roles_sent_to
-from pprl._shared import OUTBOX, PROJECT_FILE, RELEASE, log_name, outbox, owner_name
-from pprl._workspace import MARKER_NAME
-from pprl.cli import PROJECT_COMMANDS
+from pprl_kit._io import read_text
+from pprl_kit._project import BUNDLE_ROLES, roles_sent_to
+from pprl_kit._shared import OUTBOX, PROJECT_FILE, RELEASE, log_name, outbox, owner_name
+from pprl_kit._workspace import MARKER_NAME
+from pprl_kit.cli import PROJECT_COMMANDS
 from tests.helpers import EXAMPLES, EXPECTED_DIR, SOURCE_ROOT, assert_text_matches
 
 pytestmark = pytest.mark.maintainability

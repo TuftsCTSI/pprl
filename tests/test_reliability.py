@@ -23,38 +23,38 @@ import pytest
 import yaml
 from bitarray import bitarray
 
-from pprl import _clean, _hash, _link, _pprl_file, _ui
-from pprl import _messages as msg
-from pprl._config import read_config
-from pprl._guides import DEPLOYMENT_FILE
-from pprl._hash import _hash_rows
-from pprl._inputs import (
+from pprl_kit import _clean, _hash, _link, _pprl_file, _ui
+from pprl_kit import _messages as msg
+from pprl_kit._config import read_config
+from pprl_kit._guides import DEPLOYMENT_FILE
+from pprl_kit._hash import _hash_rows
+from pprl_kit._inputs import (
     check_hash_files,
     check_hash_length,
     check_xor_folds,
     checked_hash_files,
 )
-from pprl._io import (
+from pprl_kit._io import (
     read_csv_frame,
     read_text,
     write_csv_frame,
     write_text,
 )
-from pprl._link import _candidate_pairs, _comparing
-from pprl._metrics import count_true_pairs, precision_recall
-from pprl._rules import in_order
-from pprl._schema import (
+from pprl_kit._link import _candidate_pairs, _comparing
+from pprl_kit._metrics import count_true_pairs, precision_recall
+from pprl_kit._rules import in_order
+from pprl_kit._schema import (
     HASH_LENGTH_MAX,
     HASH_LENGTH_MIN,
     encoding,
     hash_from_text,
     hash_text,
 )
-from pprl._shared import PERSON_KEY, STUDY_ID
-from pprl._workers import worker_pool
-from pprl.synth import synthesize
-from pprl.synth.clinical_modules import MODULE_CONCEPTS, MODULES
-from pprl.synth.omop_cdm import OMOP_TABLES
+from pprl_kit._shared import PERSON_KEY, STUDY_ID
+from pprl_kit._workers import worker_pool
+from pprl_kit.synth import synthesize
+from pprl_kit.synth.clinical_modules import MODULE_CONCEPTS, MODULES
+from pprl_kit.synth.omop_cdm import OMOP_TABLES
 from tests.helpers import (
     CONFIG_DIR,
     EXAMPLES,
@@ -101,7 +101,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Sequence
     from pathlib import Path
 
-    from pprl._schema import Encoding
+    from pprl_kit._schema import Encoding
 
 pytestmark = pytest.mark.reliability
 
@@ -535,7 +535,7 @@ class TestReliability:
                 rows, secret, settled, workers, chunk_rows, record_salt=record_salt
             )
 
-        monkeypatch.setattr("pprl._hash._hash_rows", recorded)
+        monkeypatch.setattr("pprl_kit._hash._hash_rows", recorded)
         rc = _hash.hash_records(
             patients="site_a.clean.pprl",
             secret=SYNTH_SECRET,
@@ -730,7 +730,7 @@ class TestReliability:
             raise OSError(reason)
 
         with monkeypatch.context() as patched:
-            patched.setattr("pprl._clean.write_csv_frame", broken)
+            patched.setattr("pprl_kit._clean.write_csv_frame", broken)
             rc, output = run_in(tmp_path, ["clean"])
         assert rc == 1, output
         assert shows(msg.UNEXPECTED, output), output
@@ -771,7 +771,7 @@ class TestReliability:
             set_aside.write_bytes(b"left here")
 
         with monkeypatch.context() as patched:
-            patched.setattr("pprl._clean.write_csv_frame", written_meanwhile)
+            patched.setattr("pprl_kit._clean.write_csv_frame", written_meanwhile)
             rc, output = run_in(tmp_path, ["clean"])
         assert rc == 1, output
         assert shows(msg.OUTPUT_EXISTS, output), output
@@ -822,7 +822,7 @@ class TestReliability:
             path.unlink()
         before = files_in(tmp_path)
         stray = written[-1]
-        module = "pprl._guides" if command == "guides" else "pprl._project"
+        module = "pprl_kit._guides" if command == "guides" else "pprl_kit._project"
         advanced = _ui.advance
 
         def written_meanwhile(count: float = 1) -> None:
@@ -1466,5 +1466,5 @@ class TestLinkageRules:
         """
         ranges = {"site_a": (0, 99), "site_b": (20, 119), "site_c": (40, 139)}
         hashes = [_hash_file(tmp_path, s, [r]) for s, r in ranges.items()]
-        monkeypatch.setattr("pprl._link.CHAIN_AGREEMENT", 1.0)
+        monkeypatch.setattr("pprl_kit._link.CHAIN_AGREEMENT", 1.0)
         assert _groups(tmp_path, hashes, 0.7) == [[("site_a", "1"), ("site_b", "1")]]

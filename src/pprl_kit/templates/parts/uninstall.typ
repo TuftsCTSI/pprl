@@ -1,4 +1,4 @@
-== #step[$step_uninstall.] Uninstall pprl$pprl_uninstall
+== #step[$step_uninstall.] Uninstall pprl-kit$pprl_uninstall
 
 #cmd($uninstall_pprl)
 

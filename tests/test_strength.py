@@ -14,13 +14,13 @@ import numpy as np
 import pytest
 from bitarray import bitarray
 
-from pprl import _hash, _histogram, _link, _pprl_file, _quality
-from pprl import _messages as msg
-from pprl._link import _comparing, best_scores
-from pprl._masking import SMALL
-from pprl._pprl_file import file_name
-from pprl._schema import hash_from_text
-from pprl._ui import TEXT_COLUMN, held
+from pprl_kit import _hash, _histogram, _link, _pprl_file, _quality
+from pprl_kit import _messages as msg
+from pprl_kit._link import _comparing, best_scores
+from pprl_kit._masking import SMALL
+from pprl_kit._pprl_file import file_name
+from pprl_kit._schema import hash_from_text
+from pprl_kit._ui import TEXT_COLUMN, held
 from tests.helpers import (
     HASH_SIZES,
     SITES,
@@ -45,7 +45,7 @@ if TYPE_CHECKING:
     from collections.abc import Generator
     from pathlib import Path
 
-    from pprl._pprl_file import PprlFile
+    from pprl_kit._pprl_file import PprlFile
 
 pytestmark = pytest.mark.quality
 

@@ -44,7 +44,7 @@ if TYPE_CHECKING:
 pytestmark = pytest.mark.maintainability
 
 ROOT = Path(__file__).resolve().parent.parent
-PACKAGE = ROOT / "src" / "pprl"
+PACKAGE = ROOT / "src" / "pprl_kit"
 # Where each module's results go, in a folder of their own.
 RESULTS = Path("build") / "mutants"
 # The test files left out by default. Each starts pprl, or Python, in a
@@ -76,9 +76,9 @@ UNCHECKED = {"not checked", "check was interrupted by user"}
 def _function(name: str) -> str:
     """Name the function that mutant ``name`` changes, as the source does.
 
-    >>> _function("pprl._locking.x_unlock__mutmut_37")
+    >>> _function("pprl_kit._locking.x_unlock__mutmut_37")
     'unlock'
-    >>> _function("pprl._link.xǁLinkerǁ_pairs__mutmut_2")
+    >>> _function("pprl_kit._link.xǁLinkerǁ_pairs__mutmut_2")
     'Linker._pairs'
     """
     mangled = name.rpartition("__mutmut_")[0].rpartition(".")[2]
@@ -124,7 +124,7 @@ def report() -> int:
     mutmut = importlib.import_module("mutmut.__main__")
     problems = 0
     for path in mutmut.walk_mutatable_files():
-        module = Path(path).relative_to("src/pprl").with_suffix("").as_posix()
+        module = Path(path).relative_to("src/pprl_kit").with_suffix("").as_posix()
         statuses = _results(mutmut, path)
         if not statuses:
             _say(f"There are no results for {module} yet. Run mutmut first.")

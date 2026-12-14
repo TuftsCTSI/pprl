@@ -1,8 +1,8 @@
 # Every message pprl shows
 
-<!-- Generated from src/pprl/_messages.py by tests/message_catalog.py. Do not edit by hand. -->
+<!-- Generated from src/pprl_kit/_messages.py by tests/message_catalog.py. Do not edit by hand. -->
 
-Every message a user can see is defined in src/pprl/_messages.py; this page lists them for review. A problem's fix is shown on the line after it, after [IDEA]. In a table of problems, the fixes follow the line that ends it, each after the label of its problem. Words in {braces} are filled in with the details of each case: names of files, columns and settings, counts and row numbers, but never a value from a patient file, an id of any kind, or the secret. A count is shown with its noun, singular or plural: `{count:row(s)}` reads 1 row, or 1,200 rows, and `{rows:row(s)}` reads row 7, or rows 7, 9. A problem with the project's settings, which only the coordinator can put right, asks pprl's users to send the log, and gives the coordinator's fix in brackets, as pprl bundles and the other commands on the project show it. Where a message holds text the user supplied, such as a folder's name or an export's column names, the terminal shows it, and the log has <withheld> in its place. Technical details are written to the log only, each after [INFO].
+Every message a user can see is defined in src/pprl_kit/_messages.py; this page lists them for review. A problem's fix is shown on the line after it, after [IDEA]. In a table of problems, the fixes follow the line that ends it, each after the label of its problem. Words in {braces} are filled in with the details of each case: names of files, columns and settings, counts and row numbers, but never a value from a patient file, an id of any kind, or the secret. A count is shown with its noun, singular or plural: `{count:row(s)}` reads 1 row, or 1,200 rows, and `{rows:row(s)}` reads row 7, or rows 7, 9. A problem with the project's settings, which only the coordinator can put right, asks pprl's users to send the log, and gives the coordinator's fix in brackets, as pprl bundles and the other commands on the project show it. Where a message holds text the user supplied, such as a folder's name or an export's column names, the terminal shows it, and the log has <withheld> in its place. Technical details are written to the log only, each after [INFO].
 
 `uv run python -m tests.usability_cases` writes build/input-handling.md, which shows the message each kind of input gets.
 
@@ -51,7 +51,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | {command} was given more than it reads: {extra}. | Write it as {example}. |
 | pprl could not read the command line ({detail}). | Run pprl on its own to see every command. |
 | pprl stopped: the drive is full. Nothing it was writing was kept. | Free some space, then run the command again. |
-| pprl stopped because of an unexpected problem: {kind} in {place} (pprl {version}). Nothing it was writing was kept. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
+| pprl stopped because of an unexpected problem: {kind} in {place} (pprl-kit {version}). Nothing it was writing was kept. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
 
 ## Workspace
 
@@ -59,7 +59,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | --- | --- |
 | This folder is not a pprl workspace. | Open a terminal in your workspace folder, or run pprl init in a new folder holding your bundle. |
 | pprl-workspace.yml in this folder is damaged. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
-| This workspace uses pprl {release}, but this is pprl {version}. | Install the release your guide names. |
+| This workspace uses pprl-kit {release}, but this is pprl-kit {version}. | Install the release your guide names. |
 
 ## Creating a workspace (pprl init)
 
@@ -79,7 +79,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | Message | [IDEA] |
 | --- | --- |
 | This folder, {folder}, the workspace for {owner}, holds {count:file(s)}, {size} in all: |  |
-| This workspace was created with pprl {release}; this is pprl {version}. |  |
+| This workspace was created with pprl-kit {release}; this is pprl-kit {version}. |  |
 | Deleted the workspace's files permanently. |  |
 | Nothing was deleted: pprl could not write its receipt in this folder. | Check that you can create files in this folder, then run pprl destroy again. |
 | {count:file(s)} in this folder could not be deleted, and are left: | Close any program that has one of them open, then run pprl destroy again. |
@@ -114,7 +114,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | Message | [IDEA] |
 | --- | --- |
 | `contacts` should give the name and email address of one person for each of {keys}, but {problem}. | Write one line for each, such as `site_a: {{name: Ana Example, email: ana@example.org}}`. |
-| `wheel` should be the https address of pprl's wheel, optionally ending in #sha256= and the wheel's 64-character SHA-256, but is {value}. | Leave `wheel` out to use the wheel of pprl {release} on GitHub, or give the address your sites install from. |
+| `wheel` should be the https address of a pprl-kit wheel, optionally ending in #sha256= and the wheel's 64-character SHA-256, but is {value}. | Leave `wheel` out to install pprl-kit {release} from PyPI, or give the address your sites install from. |
 | {name} already exists, and pprl never replaces a file or folder. | To write them again, first delete every earlier guide. |
 | Wrote {guides}, and {own}. |  |
 
@@ -137,7 +137,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 
 | Message | [IDEA] |
 | --- | --- |
-| ===== {time} · pprl {version} · {role} · {command} ===== |  |
+| ===== {time} · pprl-kit {version} · {role} · {command} ===== |  |
 | {system} · Python {python} |  |
 | ----- exit code {code} ----- |  |
 | pprl could not open its log file, {log} ({reason}). Nothing was done. | Check that you can create and change files in this folder, then run the command again. |
@@ -154,7 +154,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | packages: {packages} |  |
 | computer: {cpus:CPU(s)} · {memory} memory |  |
 | read {name}: {size} · {rows:row(s)} · {columns:column(s)} · {encoding} · {endings} line endings |  |
-| read {name}: {size} · {kind} · pprl {release} · file {id} · bundle set {bundle_set} · {members}{inputs} |  |
+| read {name}: {size} · {kind} · pprl-kit {release} · file {id} · bundle set {bundle_set} · {members}{inputs} |  |
 | {name} {rows:row(s)} × {columns:column(s)} |  |
 |  · made from {files} |  |
 | {kind} {id} |  |
@@ -205,7 +205,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 | {name} unpacks to far more than any file of its size that pprl writes. | If you received it, download it again, and use it without opening it. If pprl wrote it here, delete it, and run again the command that writes it. |
 | {name} is a bundle, not the file your guide names. | Delete it from this workspace, and wherever you shared it, now. Send your log (the .log file in this folder) to the coordinator over a secure channel. |
 | {name} is a {found}, not a {expected}. | Use the file your guide names, saved under that name. |
-| {name} was written by pprl {release}, but this is pprl {version}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
+| {name} was written by pprl-kit {release}, but this is pprl-kit {version}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
 | {name} is from another project. | Use the file sent for this project. |
 | {name} was made with other bundles than this workspace's: an earlier set, or another project's. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
 | {name} holds the records of {found}, not {site}. | Use {site}'s own file, saved under the name your guide gives. |
@@ -438,7 +438,7 @@ Every message a user can see is defined in src/pprl/_messages.py; this page list
 
 | Message | [IDEA] |
 | --- | --- |
-| pprl {version} · Privacy-Preserving Record Linkage |  |
+| pprl-kit {version} · Privacy-Preserving Record Linkage and Merging |  |
 | {command} · {description} |  |
 | Same secret: {first}-{second}, bit correlation {correlation:.2f}. |  |
 | Same secret: {first}-{second}, not checked (turned off). |  |

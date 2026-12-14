@@ -36,12 +36,12 @@ from cryptography.hazmat.primitives.hpke import (
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
-from pprl import _bundle, _io, _locking, _pprl_file, _workspace
-from pprl import _messages as msg
-from pprl._inputs import SECRET_LENGTH
-from pprl._io import read_strings_csv, read_text, write_csv_frame, write_text
-from pprl._pprl_file import PprlFile, PprlFileError, Spooled, file_name
-from pprl._shared import GROUP_ID, PERSON_KEY, STUDY_ID, Member
+from pprl_kit import _bundle, _io, _locking, _pprl_file, _workspace
+from pprl_kit import _messages as msg
+from pprl_kit._inputs import SECRET_LENGTH
+from pprl_kit._io import read_strings_csv, read_text, write_csv_frame, write_text
+from pprl_kit._pprl_file import PprlFile, PprlFileError, Spooled, file_name
+from pprl_kit._shared import GROUP_ID, PERSON_KEY, STUDY_ID, Member
 from tests.commands import DESTROY_YES
 from tests.helpers import (
     PROJECT_SETTINGS,
@@ -93,7 +93,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from pprl._wording import Message
+    from pprl_kit._wording import Message
 
 pytestmark = pytest.mark.security
 

@@ -2,7 +2,7 @@
 
 uv is used to install Python and any required packages. Use one of the methods on the installation page, $uv_install.$install_help
 
-== #step[$step_install.] Install pprl $release$pprl_install
+== #step[$step_install.] Install pprl-kit $release$pprl_install
 
 #cmd($install)
 

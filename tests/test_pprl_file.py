@@ -17,10 +17,10 @@ from typing import TYPE_CHECKING
 import pandas as pd
 import pytest
 
-from pprl import _messages as msg
-from pprl import _pprl_file
-from pprl._io import BLOCK, write_text
-from pprl._pprl_file import (
+from pprl_kit import _messages as msg
+from pprl_kit import _pprl_file
+from pprl_kit._io import BLOCK, write_text
+from pprl_kit._pprl_file import (
     FIRST_LINE,
     KINDS,
     MAGIC,
@@ -28,7 +28,7 @@ from pprl._pprl_file import (
     MAX_LINEAGE,
     PprlFileError,
 )
-from pprl._shared import LINKAGE_COLUMNS, Member
+from pprl_kit._shared import LINKAGE_COLUMNS, Member
 from tests.helpers import (
     SITE_TABLES,
     SITES,
@@ -44,7 +44,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Sequence
     from pathlib import Path
 
-    from pprl._pprl_file import _Payload
+    from pprl_kit._pprl_file import _Payload
 
 pytestmark = pytest.mark.reliability
 

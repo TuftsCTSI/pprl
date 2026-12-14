@@ -21,7 +21,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-from pprl._io import read_text, write_text
+from pprl_kit._io import read_text, write_text
 from tests.commands import run_text
 
 ROOT = Path(__file__).resolve().parent.parent

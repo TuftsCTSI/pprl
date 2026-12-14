@@ -11,20 +11,20 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from pprl import _locking, _merge, _pprl_file, _ui
-from pprl import _messages as msg
-from pprl._bundle import bundle_name
-from pprl._io import read_csv_frame, read_text
-from pprl._merge import (
+from pprl_kit import _locking, _merge, _pprl_file, _ui
+from pprl_kit import _messages as msg
+from pprl_kit._bundle import bundle_name
+from pprl_kit._io import read_csv_frame, read_text
+from pprl_kit._merge import (
     BY_SITES,
     ColumnCounts,
     PartCounts,
     inconsistency,
     merge_table,
 )
-from pprl._merge_rules import GROUP_COLUMN, SITE_COLUMN
-from pprl._pprl_file import PprlFileError, file_name
-from pprl._shared import PERSON_KEY, STUDY_ID
+from pprl_kit._merge_rules import GROUP_COLUMN, SITE_COLUMN
+from pprl_kit._pprl_file import PprlFileError, file_name
+from pprl_kit._shared import PERSON_KEY, STUDY_ID
 from tests import merge_reference
 from tests.helpers import (
     SITES,
@@ -47,7 +47,7 @@ from tests.helpers import (
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from pprl._wording import Message
+    from pprl_kit._wording import Message
 
 # ---------------------------------------------------------------------------
 # Test fixtures

@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from pprl._masking import SMALL, Masked, Relation, adds_up, at_most, mask
+from pprl_kit._masking import SMALL, Masked, Relation, adds_up, at_most, mask
 
 if TYPE_CHECKING:
     from collections.abc import Hashable
