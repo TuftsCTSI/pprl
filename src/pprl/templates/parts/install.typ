@@ -1,6 +1,6 @@
 == #step[$step_install_uv.] Install uv$pprl_install_uv
 
-uv is used to to install Python and any required packages. Use one of methods on the installation page, $uv_install. $install_help
+uv is used to install Python and any required packages. Use one of the methods on the installation page, $uv_install.$install_help
 
 == #step[$step_install.] Install pprl $release$pprl_install
 

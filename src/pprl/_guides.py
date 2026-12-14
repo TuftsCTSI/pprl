@@ -54,6 +54,7 @@ from ._diagram import steps as process_steps
 from ._io import display_name, for_writing, for_writing_together, read_text
 from ._merge_rules import table_columns
 from ._messages import Label
+from ._platforms import WHEEL_TAG
 from ._project import (
     BUNDLE_ROLES,
     PROJECT_KEYS,
@@ -184,7 +185,7 @@ UNINSTALL_PPRL = "uv tool uninstall pprl"
 UV_COMMANDS = (UV_VERSION, UV_UPDATE_SHELL, UNINSTALL_PPRL)
 WHEEL_URL = (
     "https://github.com/TuftsCTSI/pprl/releases/download/"
-    "v{release}/pprl-{release}-py3-none-any.whl"
+    f"v{{release}}/pprl-{{release}}-{WHEEL_TAG}.whl"
 )
 # How a guide shows when it was generated: local time, then its offset from UTC.
 GENERATED_FORMAT = "%Y-%m-%d %H:%M:%S"

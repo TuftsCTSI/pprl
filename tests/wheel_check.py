@@ -1,6 +1,6 @@
 """Install a wheel as a user would, and create every role's workspace with it.
 
-    uv run python -m tests.wheel_check dist/pprl-3.0.0-py3-none-any.whl
+    uv run python -m tests.wheel_check dist/pprl-*.whl
 
 CI runs this on Linux, macOS on Apple silicon and Windows before a
 wheel is attached to a release. In a temporary folder, it installs the

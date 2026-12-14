@@ -64,7 +64,7 @@ What these settings mean:
 - **`id`** names the column in each site's exports that holds the site's own patient id.
 - **`sites`** lists the sites. Their order breaks ties when the merge agent merges a person's rows.
 - **`fields`** are the identifying details to hash, each with a weight. The fields share the hash's bits in proportion to their weights; in total they set `fill_ratio` × `hash_length` bits.
-- **`expected_overlap`** is the the predicted proportion of the smaller site's records that will be linked.
+- **`expected_overlap`** is the predicted proportion of the smaller site's records that will be linked.
 - **`secret_check`** makes `link` check that every site used the same secret. Leave it `true` unless the project uses `record_salt`.
 - **`hash_length`, `fill_ratio` and `threshold`**, along with the weights, are just example values here.
 - **`tables`** describes each clinical table the sites send. Each site's table must have exactly the columns listed under `column`, plus the primary key.

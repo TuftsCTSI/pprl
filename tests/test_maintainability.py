@@ -18,6 +18,7 @@ from packaging.utils import canonicalize_name
 
 from pprl import cli
 from pprl._io import for_reading, read_text, write_text
+from pprl._platforms import PLATFORMS
 from tests import message_catalog, pins
 from tests import test_reliability as reliability
 from tests.commands import DESTROY_YES, run_text
@@ -788,14 +789,48 @@ def test_pins_match_the_lock() -> None:
         )
 
 
-# The computers that pprl installs on: for each, the environment markers that
-# pick its pins, and its wheels' platform tag, as a regular expression.
-PLATFORMS = {
-    "Windows on x64": ("win32", "AMD64", r"win_amd64"),
-    "macOS on Apple silicon": ("darwin", "arm64", r"macosx_\d+_\d+_(arm64|universal2)"),
-    "Linux on x64": ("linux", "x86_64", r"manylinux(2014|_\d+_\d+)_x86_64"),
-    "Linux on ARM64": ("linux", "aarch64", r"manylinux(2014|_\d+_\d+)_aarch64"),
+# The environment markers that pick the pins of each platform pprl installs
+# on (see _platforms.PLATFORMS).
+MARKERS = {
+    "Windows on x64": ("win32", "AMD64"),
+    "macOS on Apple silicon": ("darwin", "arm64"),
+    "Linux on x64": ("linux", "x86_64"),
+    "Linux on ARM64": ("linux", "aarch64"),
 }
+# The older names of manylinux tags, by the glibc version they stand for.
+_LEGACY_MANYLINUX = {"manylinux1": "manylinux_2_5", "manylinux2010": "manylinux_2_12"}
+_LEGACY_MANYLINUX["manylinux2014"] = "manylinux_2_17"
+_VERSIONED = re.compile(r"(macosx|manylinux)_(\d+)_(\d+)_(\w+)")
+
+
+def _covers(tag: str, floor: str) -> bool:
+    """Say whether a wheel tagged ``tag`` runs on every computer that ``floor`` names.
+
+    ``floor`` is a platform tag of pprl's wheel. A macOS or manylinux wheel
+    runs on its own system version or a later one, for its processor; a
+    universal2 macOS wheel runs on either processor.
+
+    >>> _covers("manylinux2014_x86_64", "manylinux_2_27_x86_64")
+    True
+    >>> _covers("manylinux_2_28_x86_64", "manylinux_2_27_x86_64")
+    False
+    >>> _covers("macosx_10_9_universal2", "macosx_11_0_arm64")
+    True
+    >>> _covers("win_amd64", "win_amd64"), _covers("win_arm64", "win_amd64")
+    (True, False)
+    """
+    for old, new in _LEGACY_MANYLINUX.items():
+        tag = tag.replace(f"{old}_", f"{new}_")
+    found, wanted = _VERSIONED.fullmatch(tag), _VERSIONED.fullmatch(floor)
+    if found is None or wanted is None:
+        return tag == floor
+    system, major, minor, machine = found.groups()
+    universal = system == "macosx" and machine == "universal2"
+    return (
+        system == wanted[1]
+        and (machine == wanted[4] or universal)
+        and (int(major), int(minor)) <= (int(wanted[2]), int(wanted[3]))
+    )
 
 
 def _runs_here(wheel: str) -> bool:
@@ -828,9 +863,11 @@ def test_platforms_have_wheels() -> None:
     """Every package pprl runs with has a wheel for each platform pprl supports.
 
     On each platform, each pin that its environment markers select must have
-    a wheel in uv.lock. A package with no wheel for a platform would be built
-    from its source there, which fails during installation.
+    a wheel in uv.lock that runs on every computer pprl's wheel installs on
+    there (see _platforms). A package with no such wheel would be built from
+    its source there, which fails during installation.
     """
+    assert set(MARKERS) == set(PLATFORMS), "Give each platform its markers"
     lock = tomllib.loads(read_text(pins.LOCK))
     tags = {
         (package["name"], package["version"]): {
@@ -842,7 +879,7 @@ def test_platforms_have_wheels() -> None:
         for package in lock["package"]
     }
     missing = []
-    for platform, (system, machine, pattern) in PLATFORMS.items():
+    for platform, (system, machine) in MARKERS.items():
         environment = {
             "sys_platform": system,
             "platform_machine": machine,
@@ -854,7 +891,8 @@ def test_platforms_have_wheels() -> None:
                 continue
             version = next(iter(pin.specifier)).version
             found = tags[canonicalize_name(pin.name), version]
-            if "any" not in found and not any(re.fullmatch(pattern, t) for t in found):
+            floor = PLATFORMS[platform]
+            if "any" not in found and not any(_covers(t, floor) for t in found):
                 missing.append(f"{pin.name} {version} on {platform}")
     assert not missing, "No wheel for:\n" + "\n".join(missing)
 

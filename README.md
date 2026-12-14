@@ -32,7 +32,7 @@ At a glance, the process involves 3 major steps:
 2. The link agent compares the hashes to find likely matches.
 3. A merge agent merges the dataset based on the linkages.
 
-Careful adherence to the plan is the primary way to keep the process secure and compliant. The main responsibilities of participants are to share files only with the proper individual, permanently delete files when the project end, and make no attempt to identify patients based on what data is available to them.
+Careful adherence to the plan is the primary way to keep the process secure and compliant. The main responsibilities of participants are to share files only with the proper individual, permanently delete files when the project ends, and make no attempt to identify patients based on what data is available to them.
 
 ## Getting started
 
@@ -48,7 +48,7 @@ It's also possible to download this code and install it ("Source install"). A so
 
 #### Installation
 
-1. Install uv using one of the methods on its [installation page](https://docs.astral.sh/uv/getting-started/installation/). This tool will be used install the proper Python version and any required packages. Open a new terminal after installation.
+1. Install uv using one of the methods on its [installation page](https://docs.astral.sh/uv/getting-started/installation/). This tool will be used to install the proper Python version and any required packages. Open a new terminal after installation.
 2. Copy this code to your machine (you can also use the green "Code" button above to download it):
    ```bash
    git clone https://github.com/TuftsCTSI/pprl.git
@@ -93,14 +93,13 @@ To run the tests:
 
 | Task | Command |
 | --- | --- |
-| Run the basic test suite | `uv run pytest` |
-| Run the full test suites | `uv run pytest -m "extended or not extended"` |
+| Run the test suite | `uv run pytest` |
 
 ### Installing the wheel without uv
 
 If you can't install uv, you can install the wheel with pip instead (you will need to install Python 3.14 first).
 
-In the commands below, replace `WHEEL` with the wheel's address from your guide's `uv tool install` command, such as `https://github.com/TuftsCTSI/pprl/releases/download/v3.0.0/pprl-3.0.0-py3-none-any.whl`, or with the path of a wheel you downloaded.
+In the commands below, replace `WHEEL` with the wheel's address from your guide's `uv tool install` command, such as `https://github.com/TuftsCTSI/pprl/releases/download/v3.0.0/pprl-3.0.0-py3-none-macosx_11_0_arm64.manylinux_2_27_aarch64.manylinux_2_27_x86_64.win_amd64.whl`, or with the path of a wheel you downloaded.
 
 macOS or Linux:
 

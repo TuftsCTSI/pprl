@@ -364,11 +364,11 @@ Write to Jo Example (#link("mailto:jo@example.org")[jo\@example.org]) if anythin
 
 == #step[A.] Install uv
 
-uv is used to to install Python and any required packages. Use one of methods on the installation page, #link("https://docs.astral.sh/uv/getting-started/installation/").  If you encounter any issue, write to Jo Example (#link("mailto:jo@example.org")[jo\@example.org]).
+uv is used to install Python and any required packages. Use one of the methods on the installation page, #link("https://docs.astral.sh/uv/getting-started/installation/"). If you encounter any issue, write to Jo Example (#link("mailto:jo@example.org")[jo\@example.org]).
 
 == #step[B.] Install pprl 3.0.0
 
-#cmd("uv tool install --compile-bytecode https://github.com/TuftsCTSI/pprl/releases/download/v3.0.0/pprl-3.0.0-py3-none-any.whl")
+#cmd("uv tool install --compile-bytecode https://github.com/TuftsCTSI/pprl/releases/download/v3.0.0/pprl-3.0.0-py3-none-macosx_11_0_arm64.manylinux_2_27_aarch64.manylinux_2_27_x86_64.win_amd64.whl")
 
 In a new terminal, run #ic("uv tool update-shell").
 
