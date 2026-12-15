@@ -118,11 +118,6 @@ class TableFacts:
             bad = found.strategy.bad(rows[compared], found.settings)
             found.count += int(bad.sum())
             _note_sites(found.sites, rows.loc[bad, SITE_COLUMN])
-            zones = found.strategy.zoned(rows[compared])
-            if zones is not None:
-                read = has_value(rows[compared]) & ~bad
-                _note_sites(found.zoned, rows.loc[read & zones, SITE_COLUMN])
-                _note_sites(found.plain, rows.loc[read & ~zones, SITE_COLUMN])
 
     def whole(self) -> _PartFacts:
         """Return the facts of the whole table."""
@@ -149,18 +144,13 @@ def _note_sites(sites: list[str], found: pd.Series) -> None:
 class _Uncompared:
     """The values that one comparison in a table's rules cannot compare.
 
-    It holds how many there are, and their sites in the order found. For a
-    strategy that compares dates, it also lists the sites with dates that
-    have a time zone (``zoned``) and the sites with dates that have none
-    (``plain``).
+    It holds how many there are, and their sites in the order found.
     """
 
     strategy: Strategy
     settings: dict
     count: int = 0
     sites: list = field(default_factory=list)
-    zoned: list = field(default_factory=list)
-    plain: list = field(default_factory=list)
 
 
 class _PartFacts:
@@ -176,17 +166,6 @@ class _PartFacts:
         """
         found = self.facts.bad[_compared(self.scope, strategy, settings)]
         return found.count, found.sites
-
-    def mixed_zones(self, strategy: Strategy, settings: dict) -> list[str]:
-        """List the sites if the dates mix values with and without a time zone.
-
-        Return an empty list if they do not. The sites with a time zone come
-        first, each in the order found.
-        """
-        found = self.facts.bad[_compared(self.scope, strategy, settings)]
-        if not (found.zoned and found.plain):
-            return []
-        return found.zoned + [s for s in found.plain if s not in found.zoned]
 
 
 def _compared(scope: str | None, strategy: Strategy, settings: dict) -> tuple:
@@ -536,15 +515,6 @@ def _check_rank_by(
             strategy=strategy.name,
             column=settings["column"],
         )
-        if mixed := part.mixed_zones(strategy, settings):
-            ctx.fail(
-                label,
-                msg.VALUES_MIXED_ZONES(
-                    strategy=strategy.name,
-                    column=settings["column"],
-                    where=_where(mixed, table_name),
-                ),
-            )
 
 
 def _has_rank_by(spec: object) -> bool:

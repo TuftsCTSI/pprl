@@ -2,7 +2,7 @@
 
 This is the reference that the faster merge in pprl must match, row for
 row (the merge tests compare them). It is copied unchanged, except for this
-docstring.
+docstring and ``_as_dates``, which reads only dates without a time.
 """
 
 import pandas as pd
@@ -14,8 +14,8 @@ def _filled(series: pd.Series) -> pd.Series:
 
 
 def _as_dates(series: pd.Series) -> pd.Series:
-    """ISO 8601 dates or datetimes (yyyy-mm-dd, or yyyy-mm-dd HH:MM:SS)."""
-    return pd.to_datetime(series, format="ISO8601")
+    """Dates written yyyy-mm-dd."""
+    return pd.to_datetime(series, format="%Y-%m-%d")
 
 
 def _criteria(rank_by: list[dict]) -> list[tuple[str, dict]]:

@@ -16,7 +16,7 @@ import pandas as pd
 
 from . import _messages as msg
 from . import _wording
-from ._dates import are_iso_8601, as_iso_8601, zoned
+from ._dates import are_dates, as_dates
 
 if TYPE_CHECKING:
     from ._wording import Message
@@ -150,14 +150,6 @@ class Strategy:
         filled = has_value(values)
         return filled & ~self.comparable(values.where(filled), settings)
 
-    def zoned(self, values: pd.Series) -> pd.Series | None:  # noqa: ARG002 (take_latest uses it)
-        """Return which ``values`` have a time zone, or None if zones do not matter.
-
-        A strategy that returns a Series cannot compare values with a time
-        zone against values without one.
-        """
-        return None
-
 
 class _TakeHighest(Strategy):
     """``take_highest: {column: <column>}``: keep the largest number."""
@@ -175,26 +167,22 @@ class _TakeHighest(Strategy):
 
 
 class _TakeLatest(Strategy):
-    """``take_latest: {column: <column>}``: keep the latest ISO 8601 date."""
+    """``take_latest: {column: <column>}``: keep the latest date."""
 
     name = "take_latest"
     unreadable = msg.VALUES_NOT_DATES
 
     @override
     def ranked(self, values: pd.Series, settings: dict) -> pd.Series:
-        return as_iso_8601(values)
+        return as_dates(values)
 
     @override
     def comparable(self, values: pd.Series, settings: dict) -> pd.Series:
-        return are_iso_8601(values)
-
-    @override
-    def zoned(self, values: pd.Series) -> pd.Series:
-        return zoned(values)
+        return are_dates(values)
 
 
 class _TakeEarliest(_TakeLatest):
-    """``take_earliest: {column: <column>}``: keep the earliest ISO 8601 date.
+    """``take_earliest: {column: <column>}``: keep the earliest date.
 
     A row without a date still ranks below every dated row.
     """
@@ -203,7 +191,7 @@ class _TakeEarliest(_TakeLatest):
 
     @override
     def ranked(self, values: pd.Series, settings: dict) -> pd.Series:
-        dates = as_iso_8601(values)
+        dates = as_dates(values)
         return -(dates - dates.min())
 
 

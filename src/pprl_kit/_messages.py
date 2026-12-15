@@ -1424,14 +1424,7 @@ VALUES_NOT_NUMBERS = Message(
 VALUES_NOT_DATES = Message(
     "{strategy} needs dates, but {column} has {count:value(s)} other than "
     "dates written yyyy-mm-dd, in {where}.",
-    "Write dates as yyyy-mm-dd (optionally with a time, HH:MM:SS) in the site files.",
-    kind=SETTINGS,
-)
-VALUES_MIXED_ZONES = Message(
-    "{strategy} cannot compare the dates in {column}, because some have a time "
-    "zone and some do not, in {where}.",
-    "Give every date in {column} a time zone, or give none of them one, in the "
-    "site files.",
+    "Write each date as yyyy-mm-dd, without a time, in the site files.",
     kind=SETTINGS,
 )
 SCALE_MISSING = Message(

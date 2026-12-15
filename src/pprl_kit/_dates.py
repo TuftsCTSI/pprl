@@ -1,12 +1,8 @@
 """Keep every check that pprl makes on a date in one place.
 
-- A date that a project hashes must be a real date written yyyy-mm-dd
-  (``is_date``).
-- Merge's ``take_latest`` and ``take_earliest`` rules compare ISO 8601 dates
-  or datetimes. pandas reads them one column at a time (``as_iso_8601`` and
-  ``are_iso_8601``), and converts those with a time zone to UTC. A column
-  that mixes dates with and without a time zone cannot be compared
-  (``zoned``).
+A date must be a real date written yyyy-mm-dd, with no time. This holds for
+the dates that a project hashes, and for those that merge's ``take_latest``
+and ``take_earliest`` rules compare.
 
 This module imports nothing from pprl, so any module can use it.
 """
@@ -35,36 +31,21 @@ def is_date(value: object) -> bool:
     return True
 
 
-# A regular expression for the time zone at the end of an ISO 8601 datetime:
-# Z, or an offset from UTC such as +05:30, +0530 or -05, after a time.
-_ZONE = r"[T ][0-9:.,]+(?:Z|[+-][0-9]{2}(?::?[0-9]{2})?)"
+def are_dates(values: pd.Series) -> pd.Series:
+    """Tell which values are dates, as ``is_date`` does.
 
+    A column has far fewer distinct dates than rows, so each distinct value
+    is checked once.
 
-def as_iso_8601(series: pd.Series) -> pd.Series:
-    """Convert ISO 8601 dates or datetimes to pandas timestamps in UTC.
-
-    Values must be yyyy-mm-dd or yyyy-mm-dd HH:MM:SS, optionally with a time
-    zone. A value with a time zone is converted to UTC, and a value without
-    one is read as UTC. Raise ValueError if any value is not a date.
+    >>> are_dates(pd.Series(["2024-03-01", "2024-03-01 09:30", None])).tolist()
+    [True, False, False]
     """
-    return pd.to_datetime(series, format="ISO8601", utc=True)
+    return values.isin([value for value in values.unique() if is_date(value)])
 
 
-def are_iso_8601(values: pd.Series) -> pd.Series:
-    """Tell which values are ISO 8601 dates or datetimes.
+def as_dates(values: pd.Series) -> pd.Series:
+    """Convert dates to pandas timestamps, and missing values to NaT.
 
-    An empty value does not count. The values are read together, the same
-    way as ``as_iso_8601``, so values in different time zones count.
+    Every other value must be a date (see ``are_dates``).
     """
-    parsed = pd.to_datetime(values, format="ISO8601", utc=True, errors="coerce")
-    return parsed.notna() if len(values) else values.astype(bool)
-
-
-def zoned(values: pd.Series) -> pd.Series:
-    """Tell which values are datetimes with a time zone.
-
-    >>> zoned(pd.Series(["2024-03-01", "2024-03-01 09:30:00", "2024-03-01T09:30Z",
-    ...                  "2024-03-01 09:30:00-05:00", None])).tolist()
-    [False, False, True, True, False]
-    """
-    return values.str.fullmatch(DATE + _ZONE, na=False).astype(bool)
+    return pd.to_datetime(values, format="%Y-%m-%d")

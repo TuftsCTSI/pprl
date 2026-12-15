@@ -268,31 +268,20 @@ class TestMergeStrategies:
         assert result["location"].iloc[0] == "clinic_b"
         assert result["visit_date"].iloc[0] == "2024-06-15"
 
-    def test_take_latest_across_time_zones(self, tmp_path: Path) -> None:
-        """take_latest compares datetimes with different time zones in UTC."""
+    def test_datetime_carried_along(self, tmp_path: Path) -> None:
+        """A column of times can't be compared, but a tether carries it unchanged."""
         case = MergeCase(tmp_path).link(*ONE_PERSON)
-        case.table(
-            "visits",
-            "site_a",
-            study_id="p1",
-            location="clinic_a",
-            visit_date="2024-01-01 10:00:00+00:00",
-        )
-        case.table(
-            "visits",
-            "site_b",
-            study_id="p2",
-            location="clinic_b",
-            visit_date="2024-01-01 09:00:00-05:00",
-        )
+        times = {"site_a": "2023-01-01 10:00:00Z", "site_b": "2024-06-15T09:30-05:00"}
+        for (_, site, study_id), time in zip(ONE_PERSON, times.values(), strict=True):
+            case.table(
+                "visits", site, study_id=study_id, visit_date=time[:10], visit_time=time
+            )
         rules = {
-            "location": ranked("take_latest", column="visit_date"),
-            "visit_date": {"tether": "location"},
+            "visit_date": ranked("take_latest", column="visit_date"),
+            "visit_time": {"tether": "visit_date"},
         }
         assert case.run({"visits": by_person(rules)}) == 0
-        assert case.output("visits")["location"].iloc[0] == "clinic_b", (
-            "09:00 at -05:00 is 14:00 UTC, which is later than 10:00 UTC"
-        )
+        assert case.output("visits")["visit_time"].iloc[0] == times["site_b"]
 
     def test_take_earliest(self, tmp_path: Path) -> None:
         """take_earliest selects the value from the row with the oldest date.
@@ -748,22 +737,34 @@ class TestValidationErrors:
         assert _said(capsys, message), f"should say {message.text}"
         assert not (tmp_path / "output").exists(), "nothing should be written"
 
-    def test_dates_with_and_without_time_zones(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    @pytest.mark.parametrize("strategy", ["take_latest", "take_earliest"])
+    def test_only_plain_dates_compared(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], strategy: str
     ) -> None:
-        """take_latest refuses dates that mix values with and without a time zone.
-
-        Each site's file is read in its own chunks, so the check holds across
-        chunks.
-        """
-        case = MergeCase(tmp_path).link(*ONE_PERSON)
-        case.table("visits", "site_a", study_id="p1", visit_date="2024-01-01")
-        case.table("visits", "site_b", study_id="p2", visit_date="2024-01-01 09:00:00Z")
-        rules = {"visit_date": ranked("take_latest", column="visit_date")}
-        assert case.run({"visits": by_person(rules)}) == 1, (
-            "merge should refuse the dates"
+        """take_latest and take_earliest refuse all but real dates and empty values."""
+        refused = [
+            "2024-03-01 00:00:00",
+            "2024-03-01T09:30:00Z",
+            "2024-03-01 09:30:00-05:00",
+            "2024",
+            "2024-03",
+            "20240301",
+            "2024/03/01",
+            "2024-3-1",
+            " 2024-03-01",
+            "2024-02-30",
+        ]
+        dates = ["2024-03-01", "", *refused]
+        people = [f"p{i}" for i in range(len(dates))]
+        case = MergeCase(tmp_path, ["site_a"]).link(
+            *((str(i), "site_a", person) for i, person in enumerate(people))
         )
-        assert _said(capsys, msg.VALUES_MIXED_ZONES), "should say why"
+        case.table("visits", "site_a", study_id=people, visit_date=dates)
+        rules = {"visit_date": ranked(strategy, column="visit_date")}
+        assert case.run({"visits": by_person(rules)}) == 1
+        error = capsys.readouterr().err
+        assert shows(msg.VALUES_NOT_DATES, error), error
+        assert f"has {len(refused)} values other than dates" in error, error
         assert not (tmp_path / "output").exists(), "nothing should be written"
 
     @pytest.mark.parametrize(
@@ -1390,11 +1391,7 @@ def _random_table(rng: np.random.Generator, sites: list[str]) -> pd.DataFrame:
     def sometimes_empty(values: Iterable[str]) -> list[str]:
         return [v if rng.random() > 0.2 else "" for v in values]
 
-    dates = [
-        f"2024-0{rng.integers(1, 4)}-0{rng.integers(1, 4)}"
-        + (" 10:00:00" if rng.random() < 0.2 else "")
-        for _ in range(n)
-    ]
+    dates = [f"2024-0{rng.integers(1, 4)}-0{rng.integers(1, 4)}" for _ in range(n)]
     return pd.DataFrame(
         {
             GROUP_COLUMN: [f"p{i}" for i in rng.integers(0, 15, n)],
