@@ -419,7 +419,7 @@ INPUTS = {
         Input(
             "bad-format",
             "File contents",
-            "Value not in its format (date, ZIP, state)",
+            "Value not in its format (date, ZIP, state, site's id)",
             "contents",
         ),
         Input("valid", "Valid input", "Typical valid input", "any"),
@@ -538,12 +538,12 @@ NOT_APPLICABLE = {
     ),
     **_na(
         "bad-format",
-        "reads no dates, ZIP codes or states",
+        "reads no file that a site exported",
         "link",
         "inspect",
     ),
     **_na("duplicate-id", "reads no patient or hash files", "merge"),
-    **_na("bad-format", "reads no dates, ZIP codes or states", "select", "pack"),
+    **_na("bad-format", "reads no file that a site exported", "pack"),
     **_na("extra-columns", "reads only the columns it describes", "inspect"),
 }
 

@@ -1266,47 +1266,71 @@ class TestSelection:
             ],
         }
 
-    def test_ids_with_spaces(self, tmp_path: Path) -> None:
-        """Ids with spaces around them in a table still match their patients.
+    def test_ids_compared_as_written(self, tmp_path: Path) -> None:
+        """A site's ids are compared exactly as written, and never repaired.
 
-        Select removes the spaces and logs which rows it repaired, as clean
-        does in the patient file. So every patient is cleaned and hashed, and
-        pack keeps every row.
+        Select refuses a table with a blank or spaced id, even in a row that
+        its rules leave out, and clean refuses such a patient file. Clean
+        also refuses a patient file with none of the study's patients. Each
+        writes nothing, and names rows, never ids.
         """
-        make_workspace(tmp_path)
-        visits = {
-            "columns": ["person_id", "year"],
-            "primary_key": ["person_id", "year"],
-            "keep": [],
-            "censor": [],
-        }
-        write_bundle(tmp_path, tables={"visits": visits})
+        self._site(tmp_path)
+        residence = tmp_path / "tables" / "residence.csv"
+        patients = tmp_path / "patients.csv"
+        tables_text, patients_text = read_text(residence), read_text(patients)
+        for bad in ("", " ", " 2", "2 "):
+            write_text(
+                residence,
+                tables_text.replace("\n2,2024,", f"\n{bad},2024,"),
+                replace=True,
+            )
+            rc, output = run_in(tmp_path, ["select"])
+            assert rc == 1, repr(bad)
+            assert shows(msg.EXPORT_IDS_INVALID, output), output
+            assert "row 4" in output, output
+            assert not (tmp_path / "site_a.selected.pprl").exists(), (
+                "Nothing is written"
+            )
+        write_text(residence, tables_text, replace=True)
+        assert run_in(tmp_path, ["select"])[0] == 0
+        for bad in ("", " ", " 2", "2 "):
+            write_text(
+                patients, patients_text.replace("\n2,", f"\n{bad},"), replace=True
+            )
+            rc, output = run_in(tmp_path, ["clean"])
+            assert rc == 1, repr(bad)
+            assert shows(msg.EXPORT_IDS_INVALID, output), output
+            assert "row 3" in output, output
+            assert not (tmp_path / "site_a.clean.pprl").exists(), "Nothing is written"
+        padded = patients_text.replace("\n", "\n0").removesuffix("0")
+        write_text(patients, padded, replace=True)
+        rc, output = run_in(tmp_path, ["clean"])
+        assert rc == 1, "01 is not 1"
+        assert shows(msg.CLEAN_NO_MATCH, output), output
+        assert not (tmp_path / "site_a.clean.pprl").exists(), "Nothing is written"
+
+    def test_missing_patients_listed(self, tmp_path: Path) -> None:
+        """Clean lists the study's patients with no row in the patient file.
+
+        Only the set-aside file gives their ids. The screen and the log give
+        a count.
+        """
+        self._site(tmp_path)
+        residence = tmp_path / "tables" / "residence.csv"
         write_text(
-            tmp_path / "tables" / "visits.csv",
-            "person_id,year\n 1,2023\n2,2024\n3 ,2025\n",
+            residence, read_text(residence).replace("\n9,", "\nMRN-0451,"), replace=True
         )
-        write_text(
-            tmp_path / "patients.csv",
-            "person_id,name,city,state,zip,dob\n"
-            + "".join(
-                f"{i},Pat {i},Boston,MA,02101,1990-01-0{i}\n" for i in range(1, 4)
-            ),
-        )
-        rc, output = run_in(tmp_path, ["select"])
+        assert run_in(tmp_path, ["select"])[0] == 0
+        rc, output = run_in(tmp_path, ["clean"])
         assert rc == 0, output
-        assert shows(
-            "Removed spaces around the person_id in 2 rows: rows 2, 4",
-            read_text(log_of(tmp_path)),
-        ), output
-        for command in ("clean", "hash"):
-            rc, output = run_in(tmp_path, [command])
-            assert rc == 0, output
-            assert not shows(msg.CLEAN_NO_PATIENT, output), output
-        write_linkage(tmp_path)
-        rc, output = run_in(tmp_path, ["pack"])
-        assert rc == 0, output
-        packed = packed_tables(tmp_path / "outbox" / "merge" / "site_a.tables.pprl")
-        assert sorted(packed["visits"]["year"]) == ["2023", "2024", "2025"]
+        assert shows(msg.CLEAN_NO_PATIENT, output), output
+        assert "MRN-0451" not in output + read_text(log_of(tmp_path))
+        facts = log_facts(tmp_path)[-1]
+        assert facts is not None
+        assert facts["without_patient"] == 1
+        listed = read_csv_frame(tmp_path / "site_a.set_aside.csv")
+        reason = msg.REASON_NO_PATIENT(name="patients.csv")
+        assert listed.to_numpy().tolist() == [["", "MRN-0451", reason]]
 
     def test_pack_checks_again(self, tmp_path: Path) -> None:
         """Pack refuses rows that the rules would not have let select write.

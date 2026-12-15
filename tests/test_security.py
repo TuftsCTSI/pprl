@@ -367,8 +367,7 @@ class TestSecurity:
             "person_id,name,city,state,zip,dob\n"
             "1,Al Last-Name,Boston,MA,02101,1990-01-01\n"
             f"2,{details[0]},{details[1]},MA,02101,{details[2]}\n"
-            f"3,{details[0]},{details[1]},MA,{details[3]},1990-01-01\n"
-            f",{details[0]},{details[1]},MA,02101,1990-01-01\n",
+            f"3,{details[0]},{details[1]},MA,{details[3]},1990-01-01\n",
         )
         rc = _clean.clean(
             patients="patients.csv",
@@ -386,7 +385,6 @@ class TestSecurity:
         assert [row.split(",")[:2] for row in rows] == [
             ["3", "2"],
             ["4", "3"],
-            ["5", ""],
         ]
         for detail in (*details, "MA"):
             assert detail not in text, detail

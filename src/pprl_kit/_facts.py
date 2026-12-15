@@ -61,8 +61,7 @@ DEFINED = {
     # pprl select
     "select": (
         "for each table: its rows in the export (rows), the rows kept (kept), "
-        "the rows each keep rule left out, by the rule's position (left_out), "
-        "and the rows whose id had spaces around it (ids_stripped)"
+        "and the rows each keep rule left out, by the rule's position (left_out)"
     ),
     "cohort": "the patients in the selected tables",
     # pprl clean
@@ -273,10 +272,7 @@ def _site_relations(role: str, known: Mapping) -> list[Relation]:
     for table, counted in known.get("select", {}).items():
         name = (role, "select", table)
         rules = [(*name, "left_out", n) for n in range(len(counted["left_out"]))]
-        found += [
-            adds_up((*name, "rows"), [(*name, "kept"), *rules]),
-            at_most((*name, "ids_stripped"), (*name, "rows")),
-        ]
+        found.append(adds_up((*name, "rows"), [(*name, "kept"), *rules]))
     if "patients" in known:
         found.append(adds_up((role, "patients"), [(role, "kept"), (role, "set_aside")]))
         # A row set aside for several reasons counts under each.

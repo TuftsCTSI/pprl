@@ -24,7 +24,6 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | {table}: kept {kept:,} of {rows:row(s)}. |  |
 | Left out {count:row(s)}: {rule}. |  |
 | Emptied {columns} in every row kept. |  |
-| Removed spaces around the {id} in {count:row(s)}: {rows:row(s)} (the header is row 1). |  |
 | {table}: {column} had {values} that its rule does not list, and no row of {absent}, which it does: a value may have been renamed. pprl select wrote the rows it kept, without these. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
 | Wrote the selected tables to {output}. |  |
 | Left out {count:row(s)} of {name}, whose {id} is in none of the selected tables. |  |
@@ -223,6 +222,7 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | The site name "{site}" cannot be used: a site name may contain only letters, digits and underscores. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Use the site name your guide gives.) |
 | The {column} column of {name} has {count:value(s)} not {format}: {rows:row(s)}. | Run pprl clean on the original patient file: it repairs what it can and sets the rest aside. {how} |
 | {name} has {count:row(s)} whose {column} is empty, or has spaces around it: {rows:row(s)} (the header is row 1). | Use the file pprl wrote, unchanged. |
+| {name} has {count:row(s)} whose {column} is empty, or has spaces around it: {rows:row(s)} (the header is row 1). | Correct the export, then run pprl {command} again. |
 | {name} has {count:row(s)} with no identifying value at all (every field is empty): {rows:row(s)}. | Run pprl clean on the original patient file: it repairs what it can and sets the rest aside. |
 
 ## Hashing: secret, fields and hashing settings
@@ -283,9 +283,11 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | --- | --- |
 | {name} was not saved as UTF-8 text, so it was read as Windows text (Windows-1252). |  |
 | In the {column} column, {what} in {count:row(s)} of {name}: {rows:row(s)} (the header is row 1). |  |
-| Found no row in {name} for {count:patient(s)} in the selected tables, so pprl pack will leave out their rows. | Check that {name} and the tables were exported together. |
+| Found no row in {name} for {count:patient(s)} in the selected tables, so pprl pack will leave out their rows. {flagged} lists each {id}. | Check that {name} and the tables were exported together, with each {id} written exactly the same. |
+| No {id} in {name} is also in the selected tables, so there is no patient to hash. | Export {name} and the tables together, with each {id} written exactly the same, then run pprl select and pprl clean again. |
 | Set aside {count:row(s)} of {name}, because {reason}: {rows:row(s)} (the header is row 1). |  |
 | {flagged} lists each row set aside, and why. | Correct them in your own records and export {name} again, or leave them out. |
+| in the selected tables, but not in {name} |  |
 
 ## Selecting a site's rows
 
@@ -469,7 +471,6 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | what clean repaired | removed a time after the date |
 | what clean repaired | shortened a ZIP+4 code to its first 5 digits |
 | what clean repaired | wrote the state code in capitals |
-| why clean set a row aside | its {column} is empty |
 | why clean set a row aside | its {column} is also used on another row |
 | why clean set a row aside | every identifying value is empty |
 | why clean set a row aside | its {column} is not a date written yyyy-mm-dd |

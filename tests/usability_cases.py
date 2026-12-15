@@ -1056,6 +1056,13 @@ SELECT = [
     ),
     Case(
         "select",
+        "bad-format",
+        "gave an empty person_id, and one with a space after it",
+        (msg.EXPORT_IDS_INVALID, "rows 2, 4", "run pprl select again"),
+        **exported("person_id,score\n,5\n2,7\n3 ,3\n"),
+    ),
+    Case(
+        "select",
         "duplicate-id",
         "gave two rows with the same primary key",
         (msg.SELECT_KEY_REPEATED, "rows 2, 3"),
@@ -1183,6 +1190,20 @@ CLEAN = [
     ),
     Case(
         "clean",
+        "selection",
+        "wrote each person_id with a leading zero that the tables do not have",
+        (msg.CLEAN_NO_MATCH, "person_id"),
+        **raw("0" + JOHN, "0" + JANE),
+    ),
+    Case(
+        "clean",
+        "bad-format",
+        "gave an empty person_id, and one with a space before it",
+        (msg.EXPORT_IDS_INVALID, "rows 2, 3", "run pprl clean again"),
+        **raw(JOHN.replace("1,", ",", 1), " " + JANE),
+    ),
+    Case(
+        "clean",
         "input-missing",
         "has no patients.csv",
         (msg.FILE_NOT_FOUND, "patients.csv"),
@@ -1275,9 +1296,9 @@ CLEAN = [
                 JOHN.replace(",MA,", ",ma,"),
             ),
             (
-                "put spaces around a state and a person_id (removed)",
+                "put spaces around a state (removed)",
                 (msg.CLEAN_REPAIRED, "removed spaces around the value"),
-                " " + JOHN.replace(",MA,", ", MA ,"),
+                JOHN.replace(",MA,", ", MA ,"),
             ),
             (
                 "gave a date of birth with a time, as Excel writes it (removed)",
@@ -1293,11 +1314,6 @@ CLEAN = [
                 "wrote a state in full (set aside, not guessed)",
                 (msg.CLEAN_SET_ASIDE, "is not a 2-letter state code"),
                 JOHN.replace(",MA,", ",Massachusetts,"),
-            ),
-            (
-                "gave a row without a person_id (left out: not in the study)",
-                (msg.CLEAN_NOT_SELECTED, "Left out 1 row of patients.csv"),
-                JOHN.replace("1,", ",", 1),
             ),
             (
                 "gave a row with no identifying value (set aside)",

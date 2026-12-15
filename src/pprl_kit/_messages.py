@@ -95,10 +95,6 @@ LINK_SECRET_UNCONFIRMED = Message(
 SELECT_TABLE_REPORT = Message("{table}: kept {kept:,} of {rows:row(s)}.")
 SELECT_RULE_REPORT = Message("Left out {count:row(s)}: {rule}.")
 SELECT_CENSORED = Message("Emptied {columns} in every row kept.")
-SELECT_IDS_STRIPPED = Message(
-    "Removed spaces around the {id} in {count:row(s)}: {rows:row(s)} (the header "
-    "is row 1)."
-)
 # A one_of rule that left out unlisted values, and kept no rows for a value it
 # does list. This can mean a value was renamed at the site. The message never
 # names one of the site's values.
@@ -467,7 +463,6 @@ REPORT_RARE_COMBINATIONS = Message(
     "{combinations}, holding {groups} patients."
 )
 REPORT_REASONS = {
-    "id_empty": "Id empty",
     "id_repeated": "Same id on another row",
     "no_identifiers": "No identifying value",
     "date": "Date not valid",
@@ -870,6 +865,12 @@ IDS_INVALID = Message(
     "it: {rows:row(s)} (the header is row 1).",
     _USE_AS_WRITTEN,
 )
+# The same problem, in a file that the site exported.
+EXPORT_IDS_INVALID = Message(
+    "{name} has {count:row(s)} whose {column} is empty, or has spaces around "
+    "it: {rows:row(s)} (the header is row 1).",
+    "Correct the export, then run pprl {command} again.",
+)
 NO_IDENTIFIERS = Message(
     "{name} has {count:row(s)} with no identifying value at all (every field "
     "is empty): {rows:row(s)}.",
@@ -1097,8 +1098,14 @@ CLEAN_REPAIRED = Message(
 )
 CLEAN_NO_PATIENT = Message(
     "Found no row in {name} for {count:patient(s)} in the selected tables, so pprl "
-    "pack will leave out their rows.",
-    "Check that {name} and the tables were exported together.",
+    "pack will leave out their rows. {flagged} lists each {id}.",
+    "Check that {name} and the tables were exported together, with each {id} "
+    "written exactly the same.",
+)
+CLEAN_NO_MATCH = Message(
+    "No {id} in {name} is also in the selected tables, so there is no patient to hash.",
+    "Export {name} and the tables together, with each {id} written exactly the "
+    "same, then run pprl select and pprl clean again.",
 )
 CLEAN_SET_ASIDE = Message(
     "Set aside {count:row(s)} of {name}, because {reason}: {rows:row(s)} (the "
@@ -1118,7 +1125,6 @@ REPAIRS = {
 # Why clean set a row aside. Used in CLEAN_SET_ASIDE and in the flagged
 # file's `reason` column.
 REASONS = {
-    "id_empty": Message("its {column} is empty"),
     "id_repeated": Message("its {column} is also used on another row"),
     "no_identifiers": Message("every identifying value is empty"),
     "date": Message("its {column} is not a date written yyyy-mm-dd"),
@@ -1128,6 +1134,8 @@ REASONS = {
     "zip": Message("its {column} is not a 5-digit ZIP code"),
     "state": Message("its {column} is not a 2-letter state code"),
 }
+# The reason the set-aside file gives for a patient with no row to set aside.
+REASON_NO_PATIENT = Message("in the selected tables, but not in {name}")
 # The columns of the set-aside file, besides the site's id column.
 ROW_COLUMN = "row"
 REASON_COLUMN = "reason"

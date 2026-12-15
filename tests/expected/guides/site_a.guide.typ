@@ -420,7 +420,7 @@ Prepare a script that writes #file("patients.csv"); from your records to your wo
 #table(
   columns: 2,
   table.header([Column], [What it holds]),
-  [#code("person_id");], [Your own id for the patient. Never empty, and on one row only.],
+  [#code("person_id");], [Your own id for the patient, written exactly as in your tables. Never empty, and on one row only.],
   [#code("name");], [As your records have it. Empty if unknown.],
   [#code("city");], [As your records have it. Empty if unknown.],
   [#code("state");], [2 capital letters, such as MA. Empty if unknown.],

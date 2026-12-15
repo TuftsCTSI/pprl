@@ -356,7 +356,10 @@ def _patient_columns(id_column: str, fields: dict) -> str:
     rows = [
         (
             code(id_column),
-            "Your own id for the patient. Never empty, and on one row only.",
+            (
+                "Your own id for the patient, written exactly as in your tables. "
+                "Never empty, and on one row only."
+            ),
         )
     ]
     rows += [

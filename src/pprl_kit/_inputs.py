@@ -331,6 +331,18 @@ def _missing_columns(
     )
 
 
+def badly_written(ids: pd.Series) -> pd.Series:
+    """Find the ids that are blank or have spaces around them.
+
+    pprl compares ids exactly as they are written and never repairs one.
+
+    >>> list(badly_written(pd.Series(["1", "", " ", "2 ", "A 3"])))
+    [False, True, True, True, False]
+    """
+    stripped = ids.str.strip()
+    return (stripped == "") | (ids != stripped)
+
+
 def check_ids(
     ctx: ValidationContext,
     label: str,
@@ -344,19 +356,19 @@ def check_ids(
     """
     ok = True
     ids = df[column]
-    badly_written = (ids.str.strip() == "") | (ids != ids.str.strip())
-    if badly_written.any():
+    bad = badly_written(ids)
+    if bad.any():
         ctx.fail(
             label,
             msg.IDS_INVALID(
                 column=column,
                 name=_file_name(path),
-                count=int(badly_written.sum()),
-                rows=spreadsheet_rows(df.index[badly_written]),
+                count=int(bad.sum()),
+                rows=spreadsheet_rows(df.index[bad]),
             ),
         )
         ok = False
-    counts = ids[~badly_written].value_counts()
+    counts = ids[~bad].value_counts()
     repeated = counts[counts > 1].index
     if len(repeated):
         ctx.fail(
@@ -365,7 +377,7 @@ def check_ids(
                 column=column,
                 name=_file_name(path),
                 count=len(repeated),
-                rows=spreadsheet_rows(df.index[ids.isin(repeated) & ~badly_written]),
+                rows=spreadsheet_rows(df.index[ids.isin(repeated) & ~bad]),
             ),
         )
         ok = False

@@ -9,8 +9,9 @@ is hashed. pprl pack later packs the rows that select kept.
 
 * If a table is missing, is not a well-formed table, or does not have
   exactly its expected columns, select stops and writes nothing.
-* select removes spaces around each id, as pprl clean does in the patient
-  file, so that the two files' ids match. It reports the rows it repaired.
+* select also stops if any row's id is blank or has spaces around it. Ids
+  are compared exactly as they are written, here and in pprl clean, so
+  select never repairs one. The message names the row numbers.
 * select also stops if two kept rows share a primary key. The message names
   their row numbers.
 * Each table's rules are applied in order, and select reports how many rows
@@ -46,7 +47,13 @@ import pandas as pd
 
 from . import _messages as msg
 from . import _pprl_file, _wording
-from ._inputs import check_exact_columns, check_id_column, check_output, log_csv
+from ._inputs import (
+    badly_written,
+    check_exact_columns,
+    check_id_column,
+    check_output,
+    log_csv,
+)
 from ._io import FIRST_DATA_ROW, Buckets, csv_chunks, display_name, scratch
 from ._messages import Label
 from ._rules import bucket_keys, check_site_tables, described, in_order, kept, parts
@@ -82,11 +89,10 @@ _ROW = "__row__"
 UNLISTED_COUNTED = 1000
 
 
-def _report(exported: dict[str, _Table], id_column: str) -> None:
+def _report(exported: dict[str, _Table]) -> None:
     """Log, for each table, the rows kept and what each rule left out.
 
-    Also log the ids whose spaces were removed and the censored columns. Warn
-    of values that the rules do not list.
+    Also log the censored columns. Warn of values that the rules do not list.
     """
     for name, table in exported.items():
         info_log(
@@ -94,12 +100,6 @@ def _report(exported: dict[str, _Table], id_column: str) -> None:
                 table=name, kept=table.kept_buckets.rows, rows=table.rows
             )
         )
-        if len(table.spaced):
-            info_log(
-                msg.SELECT_IDS_STRIPPED(
-                    id=id_column, count=len(table.spaced), rows=table.spaced
-                )
-            )
         for rule, left_out in zip(table.settings["keep"], table.left_out, strict=True):
             info_log(msg.SELECT_RULE_REPORT(count=left_out, rule=described(rule)))
         if table.settings["censor"]:
@@ -244,7 +244,7 @@ def select(
             provenance=provenance,
         )
     finish_progress()
-    _report(exported, id_column)
+    _report(exported)
     _record(exported, len(cohort))
     ok_user(msg.WROTE_SELECTED(output=display_name(out_path)))
     return 0
@@ -259,7 +259,6 @@ def _record(exported: dict[str, _Table], cohort: int) -> None:
                 "rows": table.rows,
                 "kept": table.kept_buckets.rows,
                 "left_out": list(table.left_out),
-                "ids_stripped": len(table.spaced),
             }
             for name, table in exported.items()
         },
@@ -277,7 +276,6 @@ class _Table:
     - its rows in buckets on disk, each with its row number in the export
     - the kept rows once selected, in buckets of their own
     - how many rows the export has, and how many each rule left out
-    - the rows whose id had spaces around it, which select removed
     - the rows that repeat a primary key
     - for each one_of rule (keyed by its position in ``keep``), the listed
       values it found and the unlisted values it left out. At most
@@ -290,7 +288,6 @@ class _Table:
     kept_buckets: Buckets
     rows: int = 0
     left_out: list = field(default_factory=list)
-    spaced: _wording.Some = field(default_factory=_wording.Some)
     repeated: _wording.Some = field(default_factory=_wording.Some)
     listed_seen: dict = field(default_factory=dict)
     unlisted: dict = field(default_factory=dict)
@@ -339,9 +336,9 @@ def _read_table(
 ) -> _Table | None:
     """Read a site's table ``name`` one chunk at a time, and return a _Table or None.
 
-    The table must have exactly its expected columns. As rows are read, they
-    are written into buckets in ``working``, each with its row number. Spaces
-    around each id are removed first (see _Table's ``spaced``).
+    The table must have exactly its expected columns, and every id must be
+    written as badly_written requires. As rows are read, they are written
+    into buckets in ``working``, each with its row number.
     """
     label = Label.TABLE(table=name)
     path = Path(data_folder) / exports / f"{name}.csv"
@@ -359,6 +356,7 @@ def _read_table(
         Buckets(working, f"{name}.kept", count, columns),
     )
     header, columns_ok = None, False
+    bad_ids = _wording.Some()
     with ctx.attempt(label, ValueError) as attempt:
         chunks, _ = csv_chunks(path, on_read=advance)
         for chunk in chunks:
@@ -378,15 +376,25 @@ def _read_table(
                     .set_axis(chunk.index + FIRST_DATA_ROW)
                     .reset_index(names=_ROW)
                 )
-                ids = rows[id_column].str.strip()
-                spaced = rows[id_column] != ids
-                table.spaced.extend(map(int, rows.loc[spaced, _ROW]))
-                rows[id_column] = ids
+                bad = badly_written(rows[id_column])
+                bad_ids.extend(map(int, rows.loc[bad, _ROW]))
                 table.buckets.append(rows, bucket_of(rows[id_column], count))
         if header is None:  # Never: csv_chunks yields at least one chunk.
             raise AssertionError
         log_csv(path, table.rows, len(header))
     if attempt.failed or not columns_ok:
+        return None
+    if len(bad_ids):
+        ctx.fail(
+            label,
+            msg.EXPORT_IDS_INVALID(
+                name=display_name(path),
+                column=id_column,
+                count=len(bad_ids),
+                rows=bad_ids,
+                command="select",
+            ),
+        )
         return None
     return table
 
@@ -427,7 +435,7 @@ def _select(
             rows[column] = ""
         repeated = rows.duplicated(settings["primary_key"], keep=False)
         table.repeated.extend(sorted(rows.loc[repeated, _ROW].astype(int)))
-        cohort.update(rows.loc[rows[id_column] != "", id_column])
+        cohort.update(rows[id_column])
         table.kept_buckets.append(rows, b)
         advance()
 
