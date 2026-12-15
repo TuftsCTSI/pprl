@@ -1251,7 +1251,7 @@ class TestSelection:
         """Select applies each table's rules in order, and clean and pack follow it.
 
         Each table is selected after the tables its rules look in. Select
-        logs what each rule left out and empties the censored column.
+        shows what each rule left out and empties the censored column.
         Clean and pack keep only the study's patients and rows. They keep the
         rows of patient 9, who has no row in the patient file.
         """
@@ -1261,7 +1261,6 @@ class TestSelection:
         for line in (
             "demographics: kept 2 of 4 rows.",
             "Left out 2 rows: residence has no row with the same person_id.",
-            "Emptied sex in every row kept.",
             "residence: kept 3 of 5 rows.",
             "Left out 1 row: neighborhood is empty.",
             "Left out 1 row: year is not one of 3 listed values.",
@@ -1269,7 +1268,8 @@ class TestSelection:
             "Left out 2 rows: residence has no row with the same person_id, year.",
             "Left out 1 row: measure_id is not one of 2 listed values.",
         ):
-            assert line in read_text(log_of(tmp_path)), line
+            assert line in output, line
+        assert "Emptied sex in every row kept." in read_text(log_of(tmp_path))
         facts = log_facts(tmp_path)[-1]
         assert facts is not None
         assert facts["cohort"] == 3

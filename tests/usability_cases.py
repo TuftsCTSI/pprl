@@ -1102,23 +1102,6 @@ SELECT = [
     Case(
         "select",
         "selection",
-        "has a value its one_of rule does not list, and none of one it does: "
-        "a renamed value, warned of by count",
-        (
-            "Left out 2 rows: score is not one of 2 listed values.",
-            msg.SELECT_VALUES_UNLISTED,
-            "had 1 value",
-            "no row of 7",
-            _wording.ESCALATE,
-            SELECTED,
-        ),
-        **_scores_selection(keep=[{"one_of": {"score": ["5", "7"]}}]),
-        **exported("person_id,score\n1,5\n2,8\n3,8\n4,5\n"),
-        accepted=True,
-    ),
-    Case(
-        "select",
-        "selection",
         "has a censored column, emptied",
         ("Emptied score in every row kept.", SELECTED),
         **_scores_selection(censor=["score"]),

@@ -284,19 +284,6 @@ def counted(value: object, noun: str) -> str:
     return f"{one if len(items) == 1 else many} {listed_some(items)}"
 
 
-def counted_up_to(count: int, most: int, noun: str) -> str:
-    """Write a count that stopped once it passed ``most``.
-
-    Below the limit, this is the same as ``counted``. Past it, it says "more
-    than ``most``".
-    >>> counted_up_to(3, 1000, "value(s)"), counted_up_to(1001, 1000, "value(s)")
-    ('3 values', 'more than 1,000 values')
-    """
-    if count > most:
-        return f"more than {counted(most, noun)}"
-    return counted(count, noun)
-
-
 # The units for a size: bytes up to 1 KB, then KB, MB and GB.
 SIZE_UNITS = ("bytes", "KB", "MB", "GB")
 _KILO = 1024  # Bytes in a KB, KB in an MB, and so on

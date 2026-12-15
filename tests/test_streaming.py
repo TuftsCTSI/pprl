@@ -292,28 +292,6 @@ class TestSelectInBuckets:
             years["person_id"]
         )
 
-    @pytest.mark.parametrize(("values", "says"), [(5, "5"), (6, "more than 5")])
-    def test_unlisted_values_capped(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, values: int, says: str
-    ) -> None:
-        """A one_of rule's left-out values are counted up to UNLISTED_COUNTED.
-
-        The count spans buckets. Past the limit, the message says "more than".
-        """
-        make_workspace(tmp_path)
-        keep = [{"one_of": {"score": ["5", "7"]}}]
-        write_bundle(
-            tmp_path, tables={"scores": SITE_TABLES["scores"] | {"keep": keep}}
-        )
-        rows = "".join(f"p{i},{100 + i % values}\n" for i in range(200))
-        write_text(tmp_path / "tables" / "scores.csv", "person_id,score\n" + rows)
-        monkeypatch.setattr(_select, "BUCKET_BYTES", 200)
-        monkeypatch.setattr(_select, "UNLISTED_COUNTED", 5)
-        rc, output = run_in(tmp_path, ["select"])
-        assert rc == 0, output
-        assert shows(msg.SELECT_VALUES_UNLISTED, output), output
-        assert shows(f"score had {says} values that its rule does not list", output)
-
     def test_problem_writes_nothing(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:

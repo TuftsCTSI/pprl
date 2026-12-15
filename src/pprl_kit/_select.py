@@ -16,12 +16,6 @@ is hashed. pprl pack later packs the rows that select kept.
   their row numbers.
 * Each table's rules are applied in order, and select reports how many rows
   each rule left out. Rows that are left out are not written anywhere.
-* select warns about a one_of rule that left out values it does not list
-  and kept no rows for some value it does list. This usually means a value
-  was renamed at the site, which would otherwise drop rows from the study
-  unnoticed. The warning counts the unlisted values (up to
-  UNLISTED_COUNTED, then "more than"). It names only the listed values,
-  which come from the project's rules, not the site's data.
 * A censored column is emptied in every kept row.
 
 A table can be far larger than memory (tens of millions of rows), so select
@@ -37,7 +31,6 @@ The file's first member lists, by id, the patients of every kept row
 bundle's order.
 """
 
-import itertools
 import math
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -63,7 +56,7 @@ from ._io import (
     spreadsheet_rows,
 )
 from ._messages import Label
-from ._rules import bucket_keys, check_site_tables, described, in_order, kept, parts
+from ._rules import bucket_keys, check_site_tables, described, in_order, kept
 from ._shared import Member, present
 from ._ui import (
     ValidationContext,
@@ -72,15 +65,14 @@ from ._ui import (
     fact,
     finish_progress,
     info_log,
+    note_user,
     ok_user,
+    show,
     step,
     stoppable,
-    warn_user,
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
-
     import numpy as np
 
     from ._pprl_file import Spooled
@@ -90,37 +82,24 @@ if TYPE_CHECKING:
 BUCKET_BYTES = 64 * 1024**2
 # The bucket column that holds each row's row number in the export.
 _ROW = "__row__"
-# The most unlisted values that select counts for a one_of rule. A free-text
-# column may have as many values as rows, so past this the warning says
-# "more than".
-UNLISTED_COUNTED = 1000
 
 
 def _report(exported: dict[str, _Table]) -> None:
-    """Log, for each table, the rows kept and what each rule left out.
+    """Show, for each table, the rows kept and what each rule left out.
 
-    Also log the censored columns. Warn of values that the rules do not list.
+    Log the censored columns.
     """
     for name, table in exported.items():
-        info_log(
+        note_user(
             msg.SELECT_TABLE_REPORT(
                 table=name, kept=table.kept_buckets.rows, rows=table.rows
             )
         )
         for rule, left_out in zip(table.settings["keep"], table.left_out, strict=True):
-            info_log(msg.SELECT_RULE_REPORT(count=left_out, rule=described(rule)))
+            show(msg.SELECT_RULE_REPORT(count=left_out, rule=described(rule)))
         if table.settings["censor"]:
             info_log(
                 msg.SELECT_CENSORED(columns=_wording.listed(table.settings["censor"]))
-            )
-        for column, count, absent in _unexpected(table):
-            warn_user(
-                msg.SELECT_VALUES_UNLISTED(
-                    table=name,
-                    column=column,
-                    values=_wording.counted_up_to(count, UNLISTED_COUNTED, "value(s)"),
-                    absent=_wording.listed(absent),
-                )
             )
 
 
@@ -284,9 +263,6 @@ class _Table:
     - the kept rows once selected, in buckets of their own
     - how many rows the export has, and how many each rule left out
     - the rows that repeat a primary key
-    - for each one_of rule (keyed by its position in ``keep``), the listed
-      values it found and the unlisted values it left out. At most
-      UNLISTED_COUNTED + 1 unlisted values are kept.
     """
 
     path: Path
@@ -296,8 +272,6 @@ class _Table:
     rows: int = 0
     left_out: list = field(default_factory=list)
     repeated: _wording.Some = field(default_factory=_wording.Some)
-    listed_seen: dict = field(default_factory=dict)
-    unlisted: dict = field(default_factory=dict)
 
 
 def _export_sizes(tables: dict, exports: str, data_folder: Path | str) -> list:
@@ -423,17 +397,6 @@ def _select(
         for n, rule in enumerate(settings["keep"]):
             meets = kept(rule, rows, keys)
             table.left_out[n] += int((~meets).sum())
-            if parts(rule)[0] == "one_of":
-                ((column, _),) = parts(rule)[1].items()
-                table.listed_seen.setdefault(n, set()).update(rows.loc[meets, column])
-                unlisted = table.unlisted.setdefault(n, set())
-                if len(unlisted) <= UNLISTED_COUNTED:
-                    left = rows.loc[~meets, column]
-                    unlisted.update(left[left != ""])
-                    if len(unlisted) > UNLISTED_COUNTED:  # enough for "more than"
-                        table.unlisted[n] = set(
-                            itertools.islice(unlisted, UNLISTED_COUNTED + 1)
-                        )
             rows = rows[meets]
         for column in settings["censor"]:
             rows[column] = ""
@@ -442,24 +405,6 @@ def _select(
         cohort.update(rows[id_column])
         table.kept_buckets.append(rows, b)
         advance()
-
-
-def _unexpected(table: _Table) -> Iterator[tuple[str, int, list[str]]]:
-    """List each one_of rule that left out unlisted values and missed a listed one.
-
-    These are the one_of rules of a selected table that left out values they
-    do not list, and kept no rows for some value they do list. For each, give
-    its column, how many values it left out (capped just past
-    UNLISTED_COUNTED), and the listed values it never found. The listed
-    values come from the project's rules, never from the site's data.
-    """
-    for n, rule in enumerate(table.settings["keep"]):
-        if parts(rule)[0] != "one_of" or not table.unlisted.get(n):
-            continue
-        ((column, values),) = parts(rule)[1].items()
-        absent = [v for v in values if v not in table.listed_seen.get(n, set())]
-        if absent:
-            yield column, len(table.unlisted[n]), absent
 
 
 def _check_keys(ctx: ValidationContext, name: str, table: _Table) -> None:

@@ -95,15 +95,6 @@ LINK_SECRET_UNCONFIRMED = Message(
 SELECT_TABLE_REPORT = Message("{table}: kept {kept:,} of {rows:row(s)}.")
 SELECT_RULE_REPORT = Message("Left out {count:row(s)}: {rule}.")
 SELECT_CENSORED = Message("Emptied {columns} in every row kept.")
-# A one_of rule that left out unlisted values, and kept no rows for a value it
-# does list. This can mean a value was renamed at the site. The message never
-# names one of the site's values.
-SELECT_VALUES_UNLISTED = Message(
-    "{table}: {column} had {values} that its rule does not list, and "
-    "no row of {absent}, which it does: a value may have been renamed. pprl "
-    "select wrote the rows it kept, without these.",
-    kind=ESCALATES,
-)
 WROTE_SELECTED = Message("Wrote the selected tables to {output}.")
 CLEAN_NOT_SELECTED = Message(
     "Left out {count:row(s)} of {name}, whose {id} is in none of the selected tables.",

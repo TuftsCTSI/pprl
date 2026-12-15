@@ -24,7 +24,6 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | {table}: kept {kept:,} of {rows:row(s)}. |  |
 | Left out {count:row(s)}: {rule}. |  |
 | Emptied {columns} in every row kept. |  |
-| {table}: {column} had {values} that its rule does not list, and no row of {absent}, which it does: a value may have been renamed. pprl select wrote the rows it kept, without these. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
 | Wrote the selected tables to {output}. |  |
 | Left out {count:row(s)} of {name}, whose {id} is in none of the selected tables. |  |
 | Wrote {output}, with a new study_id in place of each {id}. |  |
