@@ -1125,7 +1125,9 @@ class TestMergedFile:
         for site in self.SITES:
             private = tmp_path / "keys" / file_name("private_key", site)
             public = tmp_path / "keys" / file_name("public_key", site)
-            _locking.write_key_pair(private, public, key_provenance(site))
+            _locking.write_key_pair(
+                private, public, key_provenance(site), coordinator="00" * 32
+            )
             with pytest.raises(PprlFileError) as problem:
                 _locking.unlock_merged(
                     _pprl_file.read(merged),

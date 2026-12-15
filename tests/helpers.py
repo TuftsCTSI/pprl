@@ -271,8 +271,9 @@ def write_bundle_file(
     The bundle holds the role's test settings, for ``site`` if a site's,
     with ``settings`` replacing any of them, and ``key`` as its ``key``
     member: by default, the role's test keys (see _default_key). It is
-    locked to the public key file ``owner_key``, by default the owner's
-    test key (see owner_key_files), and belongs to the test project and
+    signed with the coordinator's test key (see coordinator_key_file), and
+    locked to the public key file ``owner_key``, by default the owner's test
+    key (see owner_key_files). It belongs to the test project and
     bundle set, unless ``settings`` give another. Return its contents.
     """
     contents = {
@@ -287,7 +288,9 @@ def write_bundle_file(
     if owner_key is None:
         owner_key = owner_key_files(owner)[1]
     key = _default_key(role, contents.get("sites")) if key is None else key
-    _bundle.write(Path(path), contents, key, owner_key)
+    _bundle.write(
+        Path(path), contents, key, owner_key, signing_file=coordinator_key_file()
+    )
     return contents
 
 
@@ -380,6 +383,8 @@ _AGENT_PRIVATE = {"link": bytes([1]) * 96, "merge": bytes([2]) * 96}
 _ROLES = ("link", "merge", "recipient")
 # The bytes of the merge agent's signing key in a test.
 _MERGE_SIGNING = bytes([3]) * 32
+# The bytes of the coordinator's signing key in a test.
+_COORDINATOR_SIGNING = bytes([4]) * 32
 
 
 def public_key_of(private: bytes) -> str:
@@ -423,8 +428,36 @@ def merge_signing_key() -> str:
     It verifies what the merge agent's test private key signs (see
     agent_private_key).
     """
-    signing = Ed25519PrivateKey.from_private_bytes(_MERGE_SIGNING)
+    return _public_signing(_MERGE_SIGNING)
+
+
+def coordinator_signing_key() -> str:
+    """Return the coordinator's public signing key in a test, in hexadecimal.
+
+    It verifies every bundle a test writes (see coordinator_key_file).
+    """
+    return _public_signing(_COORDINATOR_SIGNING)
+
+
+def _public_signing(private: bytes) -> str:
+    """Return the public half of the signing key ``private``, in hexadecimal."""
+    signing = Ed25519PrivateKey.from_private_bytes(private)
     return signing.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw).hex()
+
+
+def coordinator_key_file(signing: bytes = _COORDINATOR_SIGNING) -> PprlFile:
+    """Return the coordinator's private key file of a test, though unwritten.
+
+    It holds the signing key ``signing``: by default, the one whose public
+    half every test role's private key file keeps (see owner_key_files).
+    """
+    header = key_provenance() | {
+        "kind": "private_key",
+        "id": str(uuid.uuid5(uuid.NAMESPACE_URL, "pprl:coordinator:private_key")),
+        "inputs": [],
+    }
+    path = Path(file_name("private_key", "coordinator"))
+    return PprlFile(header, path, {Member.KEY: {"signing": signing.hex()}})
 
 
 def _owner_private(owner: str) -> bytes:
@@ -446,11 +479,14 @@ def owner_public_key(owner: str) -> str:
 def owner_key_files(owner: str) -> tuple[PprlFile, PprlFile]:
     """Return ``owner``'s test key pair, as read, though unwritten: (private, public).
 
-    The merge agent's also holds the test signing key (see
-    merge_signing_key).
+    The private key keeps the test coordinator's public signing key. The
+    merge agent's also holds the test signing key (see merge_signing_key).
     """
     site = None if owner in _ROLES else owner
-    private = {"private": _owner_private(owner).hex()}
+    private = {
+        "private": _owner_private(owner).hex(),
+        "coordinator": coordinator_signing_key(),
+    }
     public = {"public": owner_public_key(owner)}
     if owner == "merge":
         private["signing"] = _MERGE_SIGNING.hex()
@@ -856,7 +892,15 @@ def make_workspace(
         write_agent_key_pair(folder, role)
     if role == "recipient":
         write_owner_key_pair(folder, role)
-    if role != "coordinator":
+    if role == "coordinator":
+        key_file = coordinator_key_file()
+        _pprl_file.write(
+            folder / key_file.path,
+            "private_key",
+            key_file.members,
+            provenance=key_provenance(),
+        )
+    else:
         write_bundle(folder, **settings)
     return read_workspace(folder)
 

@@ -27,6 +27,7 @@ from tests.helpers import (
     SITE_TABLES,
     SOURCE_ROOT,
     SYNTH_FIELDS,
+    coordinator_key_file,
     coordinator_workspace,
     files_in,
     log_sections,
@@ -220,9 +221,9 @@ class TestBundleContents:
         path = _bundle_path(tmp_path, "site_a.bundle.pprl")
         header = _pprl_file.read_header(path)
         assert not [key for key in header if "sum" in key or "hash" in key], header
-        assert _pprl_file.read(path).members == {
-            "key": {"locked": _pprl_file.read(path).members["key"]["locked"]}
-        }
+        on_disk = _pprl_file.read(path).members
+        assert set(on_disk) == {"key"}
+        assert set(on_disk["key"]) == {"locked", "signature"}
         opened = open_test_bundle(path, "site_a").members
         assert set(opened["key"]) == {"secret", "link", "merge"}
         study = tmp_path / "study"
@@ -322,7 +323,9 @@ class TestReadingBundles:
 
         def written(contents: dict) -> bytes:
             path.unlink(missing_ok=True)
-            _bundle.write(path, contents, key, site_a_key)
+            _bundle.write(
+                path, contents, key, site_a_key, signing_file=coordinator_key_file()
+            )
             return path.read_bytes()
 
         of_site_a = {
@@ -351,7 +354,10 @@ class TestReadingBundles:
             keyed = {} if own_key is None else {"key": own_key}
             of = of_site_a | {"site": site}
             sealed = _locking.lock_bundle(
-                {"settings": settings, **keyed}, site_a_key, of
+                {"settings": settings, **keyed},
+                site_a_key,
+                of,
+                coordinator_key_file(),
             )
             return lambda: _pprl_file.write(
                 path, "bundle", {"key": sealed}, provenance=of

@@ -111,7 +111,8 @@ def known_names(marker: Marker | None, settings: dict | None) -> set:
     the role's inputs and outputs, and the files the role receives. An
     upload is listed under its own name and also under the name the role
     that receives it gives it.
-    The coordinator's are its settings and the guides (see ``_guides``).
+    The coordinator's are its private key, its settings and the guides (see
+    ``_guides``).
     Each table's CSV file in a folder of tables is listed too. If the marker
     cannot be read, no role-specific names are included.
     """
@@ -120,7 +121,9 @@ def known_names(marker: Marker | None, settings: dict | None) -> set:
         return known
     known.add(marker.log_name)
     if marker.role == Role.COORDINATOR:
-        return known | {PROJECT_FILE, "deployment.yml", *_guides(settings or {})}
+        private_key = FILES["private_key"].named(marker.role)
+        settings_files = {PROJECT_FILE, "deployment.yml"}
+        return known | {private_key} | settings_files | {*_guides(settings or {})}
     known.add(marker.bundle_name)
     known.add(invitation_name(marker.role, marker.site))
     settings = settings or {}
@@ -300,7 +303,7 @@ def _facts(folder: Path, marker: Marker | None, settings: dict | None) -> dict:
 def _fingerprint(folder: Path, marker: Marker) -> str | None:
     """Return the fingerprint of the workspace's public key, or None.
 
-    It is None for the coordinator's workspace, which has no key pair, or
+    It is None for the coordinator's workspace, which has no public key, or
     if the private key file cannot be read.
     """
     if marker.role not in KEY_ROLES:

@@ -101,9 +101,10 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | {name} already exists, and pprl never replaces a file or folder. | To write new invitations, first delete every earlier one. |
 | Wrote {names}. |  |
 | {name} already exists, and pprl never replaces a file or folder. | To write new bundles, first delete every earlier one. |
-| Wrote {names}, each locked to its owner's public key, with one new secret in each site's. |  |
+| Wrote {names}, each signed, and locked to its owner's public key, with one new secret in each site's. |  |
 | {name} holds no signing key, so it is not the merge agent's public key. | Save the public key that the merge agent sent you as {name}, in place of this file. |
 | The bundle {name} is not in this workspace. | Save the bundle that the coordinator sent you in this folder, unchanged. |
+| {name} was not signed by the coordinator who sent this workspace's invitation, or has changed since it was signed. | Ask the coordinator whether they sent it, and to send it again. If they have sent you a new invitation, make a new workspace from it. |
 | {name} was not locked to this workspace's public key. | Send outbox/coordinator/{owner}.public_key.pprl to the coordinator by encrypted email, and ask for a new bundle. |
 | The private key {name} is not in this workspace, so the bundle cannot be opened. | Put the private key back if it was moved. If it was deleted, make a new workspace from your invitation, and send its public key to the coordinator for a new bundle. |
 | The bundle {name} cannot be used: {reason}. | Put the copy you received back in this folder, unchanged, or ask the coordinator to send it again. |

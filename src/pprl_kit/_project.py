@@ -15,15 +15,17 @@ there to make the folder their workspace:
                                      # site's records that link
     tables: {...}                    # each table's selection and merge rules
 
-``pprl invite`` then writes one invitation for each site, each agent
-and the recipient into the workspace's outbox, in the folder of the role it
-is for: outbox/site_a/site_a.invitation.pprl, outbox/link/link.invitation.pprl
-and so on. It needs only the project's name and sites, so the coordinator
-can send the invitations while still choosing the other settings. Each
-role's ``pprl init`` makes a workspace and a key pair from its invitation,
-and the role sends its public key to the coordinator, who saves the public
-keys in this workspace, as site_a.public_key.pprl, link.public_key.pprl,
-merge.public_key.pprl, recipient.public_key.pprl and so on.
+``pprl invite`` then writes one invitation for each site, each agent and the
+recipient into the workspace's outbox, in the folder of the role it is for:
+outbox/site_a/site_a.invitation.pprl, outbox/link/link.invitation.pprl and
+so on. Each carries the public half of the coordinator's signing key, which
+``pprl init`` made. Otherwise ``pprl invite`` needs only the project's name
+and sites, so the coordinator can send the invitations while still choosing
+the other settings. Each role's ``pprl init`` makes a workspace and a key
+pair from its invitation, and the role sends its public key to the
+coordinator, who saves the public keys in this workspace, as
+site_a.public_key.pprl, link.public_key.pprl, merge.public_key.pprl,
+recipient.public_key.pprl and so on.
 
 Once every public key is saved and the settings are final, ``pprl bundles``
 writes one bundle for each role into the outbox in the same way:
@@ -43,7 +45,8 @@ new secret, and puts it in each site's bundle, with both agents' public
 keys; it keeps no copy. The link agent's bundle holds each site's public
 key, the merge agent's the recipient's public key, and the recipient's the
 merge agent's public signing key. Each bundle is locked, whole, to its
-owner's public key, so a bundle sent to the wrong person cannot be opened.
+owner's public key, so a bundle sent to the wrong person cannot be opened,
+and signed with the coordinator's signing key, so nobody else can make one.
 
 The project's id is the workspace's. The bundle set is a new id on each
 run, and each run makes a new secret. The keys belong to no bundle set, so
@@ -69,6 +72,7 @@ from ._inputs import (
     check_record_salt,
     check_sites,
     check_xor_folds,
+    checked_key_file,
     new_secret,
 )
 from ._io import display_name, for_writing_together
@@ -85,6 +89,7 @@ from ._shared import (
     is_number,
     is_text,
     outbox,
+    present,
 )
 from ._ui import ValidationContext, add_work, advance, fact, finish_progress, ok_user
 
@@ -268,12 +273,33 @@ def _refuse_existing(
             ctx.fail(label(who=owner), message(name=path))
 
 
+def _signing_file(
+    ctx: ValidationContext, folder: Path, project: str
+) -> PprlFile | None:
+    """Read the coordinator's private key file, which signs the bundles.
+
+    It is in the coordinator's workspace ``folder``, and must belong to the
+    project with id ``project``. Return None if it cannot be used; ``ctx``
+    records the problem.
+    """
+    return checked_key_file(
+        ctx,
+        Label.PRIVATE_KEY,
+        file_name("private_key", Role.COORDINATOR),
+        folder,
+        "private_key",
+        check=_locking.check_signer,
+        provenance={"project": project},
+    )
+
+
 def write_invitations(marker: Marker, folder: Path) -> int:
     """Run ``pprl invite``: write every role's invitation to the outbox.
 
     Check the project's name and sites in project.yml, in the workspace
-    ``folder``, whose marker is ``marker``. Then write an invitation for each
-    site, both agents and the recipient. Return the exit code.
+    ``folder``, whose marker is ``marker``, and the coordinator's signing
+    key there. Then write an invitation for each site, both agents and the
+    recipient, with the key's public half. Return the exit code.
     """
     project = load_config(PROJECT_FILE, PROJECT_KEYS)
     if isinstance(project, int):
@@ -286,9 +312,12 @@ def write_invitations(marker: Marker, folder: Path) -> int:
         sites = cast("list[str]", sites)
         paths = _outbox_paths(sites, invitation_name)
         _refuse_existing(ctx, folder, paths, (Label.INVITATION, msg.INVITATION_EXISTS))
+    signing_file = _signing_file(ctx, folder, marker.project)
     if ctx.conclude():
         return 1
 
+    # This is None only after a failure, which conclude has reported.
+    signing = _locking.public_signing_key(present(signing_file))
     sites = cast("list[str]", sites)
     paths = {owner: folder / path for owner, path in paths.items()}
     add_work(len(paths))
@@ -302,6 +331,7 @@ def write_invitations(marker: Marker, folder: Path) -> int:
                     "project": {"id": marker.project, "name": project["name"]},
                     "role": role,
                     "site": site,
+                    "signing": signing,
                 },
             )
             advance()
@@ -378,10 +408,11 @@ def write_bundles(marker: Marker, folder: Path) -> int:
     """Run ``pprl bundles``: write every role's bundle to the outbox.
 
     Check project.yml in the workspace ``folder``, whose marker is
-    ``marker``, and the public key of every role saved there. Then write the
-    bundles for the workspace's project, each locked to its owner's public
-    key, with one new secret in each site's. The secret is kept nowhere
-    else, so each run makes a different secret. Return the exit code.
+    ``marker``, the coordinator's signing key there, and the public key of
+    every role saved there. Then write the bundles for the workspace's
+    project, each signed, and locked to its owner's public key, with one new
+    secret in each site's. The secret is kept nowhere else, so each run makes
+    a different secret. Return the exit code.
     """
     project = load_config(PROJECT_FILE, PROJECT_KEYS)
     if isinstance(project, int):
@@ -393,9 +424,12 @@ def write_bundles(marker: Marker, folder: Path) -> int:
         paths = _outbox_paths(project["sites"], bundle_name)
         _refuse_existing(ctx, folder, paths, (Label.BUNDLE, msg.BUNDLE_EXISTS))
         found = _public_keys(ctx, project["sites"], folder, marker.project)
+    signing_file = _signing_file(ctx, folder, marker.project)
     if ctx.conclude():
         return 1
 
+    # This is None only after a failure, which conclude has reported.
+    signing_file = present(signing_file)
     sites = project["sites"]
     bundles = _bundles(project, sites, marker.project)
     keys = _key_members(sites, found)
@@ -404,7 +438,14 @@ def write_bundles(marker: Marker, folder: Path) -> int:
     with for_writing_together(*paths.values()):
         for owner, path in paths.items():
             key, inputs = keys[owner]
-            _bundle.write(path, bundles[owner], key, found[owner], inputs)
+            _bundle.write(
+                path,
+                bundles[owner],
+                key,
+                found[owner],
+                signing_file=signing_file,
+                inputs=inputs,
+            )
             advance()
     fact("bundle_set", bundles[sites[0]]["bundle_set"])
     finish_progress()

@@ -31,6 +31,7 @@ from tests.helpers import (
     SYNTH_ID,
     TEST_PROJECT,
     TEST_SET,
+    coordinator_key_file,
     other_public_key,
     owner_key_files,
     packed_tables,
@@ -595,7 +596,7 @@ BUNDLES = [
             (
                 "outbox/merge/merge.bundle.pprl, "
                 "outbox/recipient/recipient.bundle.pprl, "
-                "each locked to its owner's public key"
+                "each signed, and locked to its owner's public key"
             ),
         ),
         accepted=True,
@@ -828,7 +829,29 @@ def _replaced(path: Path) -> bytes:
     contents = read_test_bundle(path, site)
     contents["bundle_set"] = OTHER_SET
     public = path.parent / "outbox" / "coordinator" / f"{site}.public_key.pprl"
-    _bundle.write(staged, contents, site_key(), _pprl_file.read(public))
+    _bundle.write(
+        staged,
+        contents,
+        site_key(),
+        _pprl_file.read(public),
+        signing_file=coordinator_key_file(),
+    )
+    data = staged.read_bytes()
+    staged.unlink()
+    return data
+
+
+def _forged(path: Path) -> bytes:
+    """Rewrite a site's bundle's bytes, as anyone with its public key could."""
+    contents = read_test_bundle(path, "site_a")
+    staged = path.with_name("forged.tmp")
+    _bundle.write(
+        staged,
+        contents,
+        site_key("0" * 64),
+        owner_key_files("site_a")[1],
+        signing_file=coordinator_key_file(bytes([9]) * 32),
+    )
     data = staged.read_bytes()
     staged.unlink()
     return data
@@ -861,6 +884,13 @@ def bundle_cases() -> list[Case]:
             "put in a bundle from a later set, but kept the files of the earlier",
             (msg.FILE_OTHER_SET, CLEANED_FILE),
             bundle_text=_replaced,
+        ),
+        Case(
+            command,
+            "bundle-other",
+            "put in a bundle that someone other than the coordinator made",
+            (msg.BUNDLE_NOT_SIGNED, name),
+            bundle_text=_forged,
         ),
         Case(
             command,
@@ -915,6 +945,7 @@ def _bundle_bytes(folder: Path) -> bytes:
         },
         {"public": other_public_key()},
         owner_key_files("merge")[1],
+        signing_file=coordinator_key_file(),
     )
     data = staged.read_bytes()
     staged.unlink()

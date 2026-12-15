@@ -351,8 +351,8 @@ BUNDLE_EXISTS = Message(
     "To write new bundles, first delete every earlier one.",
 )
 WROTE_BUNDLES = Message(
-    "Wrote {names}, each locked to its owner's public key, with one new "
-    "secret in each site's."
+    "Wrote {names}, each signed, and locked to its owner's public key, with "
+    "one new secret in each site's."
 )
 KEY_NOT_SIGNING = Message(
     "{name} holds no signing key, so it is not the merge agent's public key.",
@@ -377,6 +377,12 @@ _PUT_BUNDLE_BACK = (
 BUNDLE_MISSING = Message(
     "The bundle {name} is not in this workspace.",
     "Save the bundle that the coordinator sent you in this folder, unchanged.",
+)
+BUNDLE_NOT_SIGNED = Message(
+    "{name} was not signed by the coordinator who sent this workspace's "
+    "invitation, or has changed since it was signed.",
+    "Ask the coordinator whether they sent it, and to send it again. If they "
+    "have sent you a new invitation, make a new workspace from it.",
 )
 BUNDLE_OTHER_KEY = Message(
     "{name} was not locked to this workspace's public key.",

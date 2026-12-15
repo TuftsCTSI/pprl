@@ -64,7 +64,7 @@ ROLE_KEYS = {
 # The agents, who link and merge the sites' data.
 AGENTS = (Role.LINK, Role.MERGE)
 # The roles whose ``pprl init`` makes a key pair: every role but the
-# coordinator.
+# coordinator, whose private key only signs.
 KEY_ROLES = (Role.SITE, *AGENTS, Role.RECIPIENT)
 # The role whose key pair also holds a signing key.
 SIGNING_ROLE = Role.MERGE

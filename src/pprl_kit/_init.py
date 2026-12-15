@@ -14,8 +14,9 @@ init`` does the following:
    release. If not, create nothing.
 3. Make the role's key pair, which belongs to the project and the role,
    and to no bundle set. The merge agent's also holds a signing key. The
-   private key stays in the workspace. The public key goes to
-   outbox/coordinator/, to be sent to the coordinator.
+   private key stays in the workspace, with the coordinator's public signing
+   key from the invitation, which checks every bundle's signature. The public
+   key goes to outbox/coordinator/, to be sent to the coordinator.
 4. Rename the invitation to its role's name if it has a different name.
    Write the workspace marker last.
 
@@ -31,7 +32,9 @@ command but init and destroy needs it.
 
 The coordinator works differently. They write project.yml in a new folder,
 and ``pprl init`` there makes the folder the coordinator's workspace for a
-new project, with no invitation and no bundle.
+new project, with no invitation and no bundle. It makes the private key that
+signs every bundle. The invitations carry its public half, so there is no
+public key to send.
 
 Running ``pprl init`` in an existing workspace lists the same files, each
 with its status.
@@ -85,13 +88,10 @@ def _files(role: str, site: str | None, statuses: dict) -> None:
         "marker": _workspace.MARKER_NAME,
         "log": log_name(role, site),
     }
+    owner = owner_name(role, site)
     if role in KEY_ROLES:
-        owner = owner_name(role, site)
-        names = {
-            "private_key": FILES["private_key"].named(owner),
-            "public_key": FILES["public_key"].written(owner),
-            **names,
-        }
+        names = {"public_key": FILES["public_key"].written(owner), **names}
+    names = {"private_key": FILES["private_key"].named(owner), **names}
     if role != Role.COORDINATOR:
         names = {"invitation": _bundle.invitation_name(role, site), **names}
     info_block(
@@ -147,24 +147,30 @@ def _any_exist(paths: list[Path]) -> bool:
 
 
 def _write_keys(
-    keys: tuple[Path, Path], invitation: dict | None, role: str, undo: ExitStack
+    keys: list[Path], project: str, invitation: dict | None, undo: ExitStack
 ) -> None:
-    """Write the role's key pair: the private key, then the public key, ``keys``.
+    """Write the role's ``keys``: the private key, then any public key.
 
-    The keys belong to the project and site of ``invitation``, and to no
-    bundle set. Add to ``undo`` the removal of the keys and of each folder
-    made for them.
+    The keys belong to the project with id ``project``, the site of
+    ``invitation``, if any, and no bundle set. With no invitation, the one
+    key is the coordinator's. Add to ``undo`` the removal of the keys and of
+    each folder made for them.
     """
-    if invitation is None:  # Only the coordinator's workspace has none.
-        raise AssertionError
-    of = {
-        "project": invitation["project"]["id"],
-        "bundle_set": None,
-        "site": invitation.get("site"),
-    }
-    made = [p for p in keys[1].parents if not p.exists()]  # deepest first
-    undo.callback(_remove_folders, made)
-    _locking.write_key_pair(*keys, of, signing=role == SIGNING_ROLE)
+    of = {"project": project, "bundle_set": None, "site": None}
+    if invitation is None:
+        [private] = keys
+        _locking.write_signing_key(private, of)
+    else:
+        private, public = keys
+        made = [p for p in public.parents if not p.exists()]  # deepest first
+        undo.callback(_remove_folders, made)
+        _locking.write_key_pair(
+            private,
+            public,
+            of | {"site": invitation.get("site")},
+            coordinator=invitation["signing"],
+            signing=invitation["role"] == SIGNING_ROLE,
+        )
     undo.callback(_remove_files, keys)
 
 
@@ -208,13 +214,10 @@ def _create(
     owner = msg.owner(role, site)
     name = invitation["project"]["name"] if invitation else None
     statuses = dict.fromkeys(_STATUS_KEYS, msg.INIT_STATUS["created"]())
-    keys: tuple[Path, Path] | None = None
+    own = owner_name(role, site)
+    keys = [folder / FILES["private_key"].named(own)]
     if role in KEY_ROLES:
-        own = owner_name(role, site)
-        keys = (
-            folder / FILES["private_key"].named(own),
-            folder / FILES["public_key"].written(own),
-        )
+        keys.append(folder / FILES["public_key"].written(own))
     move = None
     if invitation:
         if path is None:  # An invitation always comes with the path it was read from.
@@ -223,13 +226,12 @@ def _create(
             path, _bundle.invitation_name(role, site)
         )
     marker = folder / _workspace.MARKER_NAME
-    if _any_exist([*(keys or ()), *(move[1:] if move else ()), marker]):
+    if _any_exist([*keys, *(move[1:] if move else ()), marker]):
         return 1
 
     try:
         with contextlib.ExitStack() as undo:
-            if keys:
-                _write_keys(keys, invitation, role, undo)
+            _write_keys(keys, project, invitation, undo)
             if move:
                 rename_new(*move)
                 undo.callback(_rename_back, *move)

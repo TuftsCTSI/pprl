@@ -28,6 +28,7 @@ from tests.helpers import (
     rewrite_header,
     run_in,
     shows,
+    write_again,
 )
 from tests.test_usability import style_problems
 
@@ -261,16 +262,24 @@ class TestRefusing:
     def test_invitation_problems(self, downloads: Path) -> None:
         """A bad invitation stops init before anything is created.
 
-        A bad invitation is one that is not an invitation, is damaged, or is
-        for another release.
+        A bad invitation is one that is not an invitation, is damaged, has no
+        usable signing key, or is for another release.
         """
         path = downloads / INVITATION
         valid = path.read_bytes()
         rewrite_header(path, release="0.0.1")
         other_release = path.read_bytes()
+        path.write_bytes(valid)
+        invitation = _pprl_file.read(path)
+        unusable = []
+        for signing in ("00", None):
+            settings = invitation.members[Member.SETTINGS] | {"signing": signing}
+            write_again(path, {Member.SETTINGS: settings}, invitation.header)
+            unusable.append(path.read_bytes())
         for data, says in (
             (b"role: [\n", msg.BUNDLE_REASONS["not an invitation"]()),
             (valid[:-20], msg.BUNDLE_REASONS["not an invitation"]()),
+            *((data, msg.BUNDLE_REASONS["not an invitation"]()) for data in unusable),
             (other_release, "it is for pprl-kit 0.0.1"),
         ):
             path.write_bytes(data)

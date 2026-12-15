@@ -1,24 +1,27 @@
 """Lock the bundles, hashes, linkage files, tables and merged dataset to their readers.
 
-``pprl init`` makes a key pair for every role but the coordinator, from the
-role's invitation, before any bundle is written. The merge agent's also
-holds an Ed25519 signing key. ``pprl bundles`` holds no key: it locks each
-whole bundle, settings and keys alike, to its owner's public key (see
-``lock_bundle``), and keeps no copy of the secret that the sites' bundles
-hold. Every role's command opens its own bundle with its private key (see
-``open_bundle``). ``pprl hash`` locks the hash file to the link agent's
-public key from the site's bundle, and ``pprl pack`` the tables file to the
-merge agent's. ``pprl link`` unlocks the hash files with the link agent's
-private key, and locks each site's linkage file to that site's public key,
-from the link agent's bundle. ``pprl pack`` unlocks the linkage file with
-the site's private key. ``pprl merge`` unlocks the tables files with the
-merge agent's private key, locks the merged dataset file to the
-recipient's public key, from the merge agent's bundle, and signs it with
-the merge agent's signing key. ``pprl unpack`` checks the signature with
-the merge agent's public signing key, from the recipient's bundle, and
-only then unlocks the file with the recipient's private key. So every file
-that anyone sends after the invitations opens only for the one role it is
-meant for.
+The coordinator's ``pprl init`` makes an Ed25519 signing key, and ``pprl
+invite`` puts its public half in every invitation. Every other role's ``pprl
+init`` makes a key pair, from the role's invitation, before any bundle is
+written, and keeps the coordinator's public signing key beside its private
+key. The merge agent's key pair also holds a signing key of its own.
+``pprl bundles`` locks each whole bundle, settings and keys alike, to its
+owner's public key, and signs it with the coordinator's signing key (see
+``lock_bundle``). It keeps no copy of the secret that the sites' bundles
+hold. Every role's command checks the signature of its own bundle, and only
+then opens it with its private key (see ``open_bundle``). ``pprl hash``
+locks the hash file to the link agent's public key from the site's bundle,
+and ``pprl pack`` the tables file to the merge agent's. ``pprl link``
+unlocks the hash files with the link agent's private key, and locks each
+site's linkage file to that site's public key, from the link agent's bundle.
+``pprl pack`` unlocks the linkage file with the site's private key. ``pprl
+merge`` unlocks the tables files with the merge agent's private key, locks
+the merged dataset file to the recipient's public key, from the merge
+agent's bundle, and signs it with the merge agent's signing key. ``pprl
+unpack`` checks the signature with the merge agent's public signing key,
+from the recipient's bundle, and only then unlocks the file with the
+recipient's private key. So every file that anyone sends after the
+invitations opens only for the one role it is meant for.
 
 Locking uses HPKE (RFC 9180) in its base mode, with the hybrid KEM
 ML-KEM-768 + X25519 (X-Wing), HKDF-SHA256 and AES-256-GCM. A file locked
@@ -32,11 +35,19 @@ Each of these files is a pprl file with a JSON member, ``key``, which holds
 bytes written in hexadecimal. A key pair belongs to no bundle set, so a
 later set of bundles can use the same keys:
 
-    private_key   site_a.private_key.pprl   {"private": "..."}
-                  merge.private_key.pprl    {"private": "...", "signing": "..."}
+    private_key   coordinator.private_key.pprl
+                                            {"signing": "..."}
+                  site_a.private_key.pprl   {"private": "...",
+                                             "coordinator": "..."}
+                  merge.private_key.pprl    {"private": "...",
+                                             "coordinator": "...",
+                                             "signing": "..."}
     public_key    site_a.public_key.pprl    {"public": "..."}
                   merge.public_key.pprl     {"public": "...", "signing": "..."}
-    bundle        site_a.bundle.pprl        {"locked": "..."}
+    bundle        site_a.bundle.pprl        {"locked": "...", "signature": "..."}
+
+``coordinator`` is the coordinator's public signing key, as the role's
+invitation gave it.
 
 A bundle's ``locked`` is an HPKE seal of its contents, as JSON: the
 ``settings`` (see _bundle) and, once opened, a ``key`` member of its own:
@@ -51,7 +62,10 @@ agent's holds each site's public key, the merge agent's the recipient's
 public key, and the recipient's the merge agent's public signing key. The
 seal's ``info`` binds it to the project, bundle set and site in the
 bundle's header, so it cannot be passed off as another project's, bundle
-set's or site's bundle.
+set's or site's bundle. Anyone with a role's public key could lock a bundle
+to it, with a secret and agents' keys of their own, and the link agent holds
+every site's. The ``signature``, described below, shows that the coordinator
+made the bundle.
 
 A hash file that ``pprl hash`` writes, ``site_a.hashes.pprl``, is locked to
 the link agent's public key, a linkage file, ``site_a.linkage.pprl``, to its
@@ -73,13 +87,15 @@ to it, so a table that decompresses to far more than its encrypted size
 could fill the disk. Unlocking stops once a table grows past a ceiling (see
 ``_MAX_RATIO``).
 
-A merged dataset file's ``key`` member also holds a ``signature``: an
-Ed25519 signature, by the merge agent, of pprl's own label, the seal's
-``info`` and the seal. The lock shows that only the recipient can open the
-file, but anyone with the recipient's public key could lock a file to it.
-The signature shows that the merge agent made the file. Since the seal
-holds the file key, under which every chunk is encrypted, no table can be
-changed without making a new seal, which the signature does not cover.
+The ``key`` member of a bundle or a merged dataset file also holds a
+``signature``: an Ed25519 signature of pprl's own label, the seal's ``info``
+and the seal (see ``_signed``). The coordinator signs the bundles, and the
+merge agent the merged dataset file. For that file, the lock shows that only
+the recipient can open it, but anyone with the recipient's public key could
+lock a file to it. The signature shows that the merge agent made the file.
+Since the seal holds the file key, under which every chunk is encrypted, no
+table can be changed without making a new seal, which the signature does not
+cover.
 
 ``pprl link`` gives each group of linked records a random group id, and
 each record it leaves unlinked one of its own (see ``group_ids``).
@@ -169,8 +185,9 @@ _LOCKED_INFO = {
     "tables": b"pprl tables 1 ",
     "merged": b"pprl merged 1 ",
 }
-# The label of what the merge agent signs in a merged dataset file.
-_SIGNED_INFO = b"pprl merged signature 1 "
+# The label of what is signed. The seal's ``info`` that follows it begins with
+# the label of the kind of file.
+_SIGNED_INFO = b"pprl signature 1 "
 _REKEY_INFO = b"pprl rekey 1 "
 # The length of a group id, in bytes: 128 random bits.
 _GROUP_ID_BYTES = 16
@@ -188,23 +205,40 @@ _MAX_RATIO = 100
 _HEADROOM = 1 << 30
 
 
+def write_signing_key(path: Path | str, provenance: dict) -> None:
+    """Write the coordinator's new private key file at ``path``.
+
+    It holds an Ed25519 signing key, and no key to unlock with: nothing is
+    locked to the coordinator. ``provenance`` is as ``write_key_pair`` takes
+    it.
+    """
+    signing = Ed25519PrivateKey.generate().private_bytes_raw().hex()
+    _pprl_file.write(
+        path, "private_key", {Member.KEY: {"signing": signing}}, provenance=provenance
+    )
+
+
 def write_key_pair(
     private_path: Path | str,
     public_path: Path | str,
     provenance: dict,
     *,
+    coordinator: str,
     signing: bool = False,
 ) -> None:
     """Write a new key pair. Either both files are written, or neither is.
 
     The private key goes to ``private_path`` and the public key to
     ``public_path``. ``provenance`` gives the project, bundle set and site,
-    under the keys project, bundle_set and site. With ``signing``, the pair also
-    holds an Ed25519 signing key, as the merge agent's does.
+    under the keys project, bundle_set and site. ``coordinator`` is the
+    coordinator's public signing key, in hexadecimal, from the role's
+    invitation. The private key file keeps it, to check the bundle's
+    signature with. With ``signing``, the pair also holds an Ed25519 signing
+    key, as the merge agent's does.
     """
     mlkem_key, x25519_key = MLKEM768PrivateKey.generate(), X25519PrivateKey.generate()
     raw = mlkem_key.private_bytes_raw() + x25519_key.private_bytes_raw()
-    private = {"private": raw.hex()}
+    private = {"private": raw.hex(), "coordinator": coordinator}
     public = {"public": _public_bytes(mlkem_key, x25519_key).hex()}
     if signing:
         signing_key = Ed25519PrivateKey.generate()
@@ -325,44 +359,68 @@ def signing_key(public_file: PprlFile) -> str:
         ) from None
     except TypeError, ValueError, AttributeError:
         raise _damaged(public_file) from None
-    try:
-        Ed25519PublicKey.from_public_bytes(value)
-    except ValueError:
-        raise _damaged(public_file) from None
+    if not is_signing_key(value.hex()):
+        raise _damaged(public_file)
     return value.hex()
 
 
-def lock_bundle(contents: dict, key_file: PprlFile, provenance: dict) -> dict:
-    """Lock a bundle's ``contents`` to the public key in ``key_file``.
+def is_signing_key(value: object) -> bool:
+    """Tell whether ``value`` is a public signing key, in hexadecimal."""
+    if not isinstance(value, str):
+        return False
+    try:
+        Ed25519PublicKey.from_public_bytes(bytes.fromhex(value))
+    except ValueError:
+        return False
+    return True
+
+
+def public_signing_key(private_file: PprlFile) -> str:
+    """Return the public half of the signing key in ``private_file``, in hexadecimal.
+
+    Raise PprlFileError if the file holds no usable signing key.
+    """
+    return _raw(_signer(private_file).public_key()).hex()
+
+
+def lock_bundle(
+    contents: dict, key_file: PprlFile, provenance: dict, signing_file: PprlFile
+) -> dict:
+    """Lock a bundle's ``contents`` to the public key in ``key_file``, and sign it.
 
     ``contents`` are the bundle's members, as ``open_bundle`` gives them:
     its ``settings``, and any ``key``. ``provenance`` is the project, bundle
-    set and site of the bundle. Return the bundle's ``key`` member, as it is
-    written. Raise PprlFileError if ``key_file`` does not hold a usable
-    public key.
+    set and site of the bundle. ``signing_file`` is the coordinator's private
+    key file, whose signing key signs the bundle. Return the bundle's ``key``
+    member, as it is written. Raise PprlFileError if ``key_file`` holds no
+    usable public key, or ``signing_file`` no usable signing key.
     """
+    signer = _signer(signing_file)
     # The members keep their order: a project's fields are listed in order.
     data = json.dumps(contents).encode("utf-8")
-    return {"locked": _sealed(key_file, data, _bundle_info(provenance)).hex()}
+    info = _bundle_info(provenance)
+    return _with_signature(signer, info, _sealed(key_file, data, info))
 
 
 def open_bundle(bundle_file: PprlFile, private_file: PprlFile, owner: str) -> PprlFile:
     """Open ``bundle_file``, the bundle of ``owner``, with the owner's ``private_file``.
 
-    Return the bundle with its members as they were locked: its ``settings``
-    and any ``key``. Raise PprlFileError if either file is unusable, or if
-    the bundle was locked to a different key, or for another project,
-    bundle set or site.
+    First check the coordinator's signature, with the public signing key that
+    the private key file keeps. Return the bundle with its members as they
+    were locked: its ``settings`` and any ``key``. Raise PprlFileError if
+    either file is unusable, or if the bundle was not signed by the
+    coordinator, or was changed, or was locked to a different key.
     """
     try:
         private_key = _private_key(_value(private_file, "private"))
     except ValueError:
         raise _damaged(private_file) from None
+    info = _bundle_info(bundle_file.header)
+    if not _is_signed(bundle_file, info, _verifier(private_file, "coordinator")):
+        raise PprlFileError(msg.BUNDLE_NOT_SIGNED(name=display_name(bundle_file.path)))
     locked = _value(bundle_file, "locked")
     try:
-        opened = _SUITE.decrypt(
-            locked, private_key, info=_bundle_info(bundle_file.header)
-        )
+        opened = _SUITE.decrypt(locked, private_key, info=info)
     except InvalidTag, ValueError:
         raise PprlFileError(
             msg.BUNDLE_OTHER_KEY(name=display_name(bundle_file.path), owner=owner)
@@ -608,9 +666,7 @@ def _write_locked(
     info = _locked_info(kind, bound, list(tables))
     locked = _sealed(key_file, json.dumps(sealed).encode("utf-8"), info, key_name)
     aead = AESGCM(file_key)
-    members: dict = {Member.KEY: {"locked": locked.hex()}}
-    if signer is not None:
-        members[Member.KEY]["signature"] = signer.sign(_signed(info, locked)).hex()
+    members: dict = {Member.KEY: _with_signature(signer, info, locked)}
     # The key member comes first, so the tables' places count from 1.
     for place, (name, table) in enumerate(tables.items(), start=1):
         size = table.path.stat().st_size
@@ -674,7 +730,9 @@ def unlock_merged(
 
 
 def check_signer(private_file: PprlFile) -> None:
-    """Check that the merge agent's ``private_file`` holds a usable signing key.
+    """Check that ``private_file`` holds a usable signing key.
+
+    It is the private key file of the coordinator or the merge agent.
 
     Raise PprlFileError if it does not.
     """
@@ -690,7 +748,7 @@ def check_verifier(key_file: PprlFile) -> None:
 
 
 def _signer(private_file: PprlFile) -> Ed25519PrivateKey:
-    """Return the signing key in the merge agent's ``private_file``.
+    """Return the signing key in ``private_file``.
 
     Raise PprlFileError if there is none, or it is unusable.
     """
@@ -700,19 +758,21 @@ def _signer(private_file: PprlFile) -> Ed25519PrivateKey:
         raise _damaged(private_file) from None
 
 
-def _verifier(key_file: PprlFile) -> Ed25519PublicKey:
-    """Return the merge agent's public signing key, from the recipient's ``key_file``.
+def _verifier(key_file: PprlFile, name: str = "signing") -> Ed25519PublicKey:
+    """Return the public signing key under ``name`` in ``key_file``'s ``key`` member.
 
+    The recipient's bundle holds the merge agent's under ``signing``, and
+    every role's private key file the coordinator's under ``coordinator``.
     Raise PprlFileError if there is none, or it is unusable.
     """
     try:
-        return Ed25519PublicKey.from_public_bytes(_value(key_file, "signing"))
+        return Ed25519PublicKey.from_public_bytes(_value(key_file, name))
     except ValueError:
         raise _damaged(key_file) from None
 
 
 def _signed(info: bytes, locked: bytes) -> bytes:
-    """Return what the merge agent signs: pprl's label, then ``info`` and the seal.
+    """Return what is signed: pprl's label, then ``info`` and the seal.
 
     ``info`` is the seal's HPKE ``info``, and ``locked`` the seal. The
     length of ``info`` comes before it, so that no two pairs sign the same.
@@ -723,6 +783,37 @@ def _signed(info: bytes, locked: bytes) -> bytes:
     return _SIGNED_INFO + len(info).to_bytes(8, "big") + info + locked
 
 
+def _with_signature(
+    signer: Ed25519PrivateKey | None, info: bytes, locked: bytes
+) -> dict:
+    """Return the ``key`` member that holds the seal ``locked``.
+
+    With ``signer``, it also holds a signature of the seal and its ``info``
+    (see ``_signed``).
+    """
+    member = {"locked": locked.hex()}
+    if signer is not None:
+        member["signature"] = signer.sign(_signed(info, locked)).hex()
+    return member
+
+
+def _is_signed(pprl_file: PprlFile, info: bytes, verifier: Ed25519PublicKey) -> bool:
+    """Tell whether ``verifier`` verifies the signature of ``pprl_file``'s seal.
+
+    ``info`` is the seal's HPKE ``info``. A file with no signature is not
+    signed. Raise PprlFileError if the file is signed but holds no seal.
+    """
+    try:
+        signature = bytes.fromhex(pprl_file.members[Member.KEY]["signature"])
+    except KeyError, TypeError, ValueError, AttributeError:
+        return False
+    try:
+        verifier.verify(signature, _signed(info, _value(pprl_file, "locked")))
+    except InvalidSignature:
+        return False
+    return True
+
+
 def _check_signature(merged_file: PprlFile, key_file: PprlFile) -> None:
     """Check the merge agent's signature of ``merged_file``.
 
@@ -731,20 +822,11 @@ def _check_signature(merged_file: PprlFile, key_file: PprlFile) -> None:
     verify, or if the bundle is unusable.
     """
     verifier = _verifier(key_file)
-    not_signed = PprlFileError(
-        msg.MERGED_NOT_SIGNED(name=display_name(merged_file.path))
-    )
-    try:
-        signature = bytes.fromhex(merged_file.members[Member.KEY]["signature"])
-    except KeyError, TypeError, ValueError, AttributeError:
-        raise not_signed from None
     header = merged_file.header
     names = [m["name"] for m in header["members"] if m["type"] == "locked"]
     info = _locked_info(header["kind"], header, names)
-    try:
-        verifier.verify(signature, _signed(info, _value(merged_file, "locked")))
-    except InvalidSignature:
-        raise not_signed from None
+    if not _is_signed(merged_file, info, verifier):
+        raise PprlFileError(msg.MERGED_NOT_SIGNED(name=display_name(merged_file.path)))
 
 
 def unlock_for_agent(
