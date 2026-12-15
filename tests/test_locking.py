@@ -17,7 +17,6 @@ import shutil
 import struct
 import tracemalloc
 import zlib
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pandas as pd
@@ -57,6 +56,7 @@ from tests.helpers import (
     coordinator_signing_key,
     coordinator_workspace,
     hash_both_sites,
+    hash_rows,
     invitations_workspace,
     key_provenance,
     linkage_rows,
@@ -95,6 +95,7 @@ from tests.test_usability import style_problems
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from pathlib import Path
 
     from pprl_kit._wording import Message
 
@@ -1862,31 +1863,42 @@ class TestLockedContents:
         assert shows(msg.FILE_TOO_LARGE, str(problem.value)), str(problem.value)
         assert peak < expanded / 8, peak
 
-    def test_never_on_disk(self, tmp_path: Path) -> None:
-        """Hashes are unlocked without writing any file, even a temporary one."""
-        locked = _locked_hashes(tmp_path)
-        with written() as found:
-            hashes = _locking.unlock_hashes(locked, agent_private_key("link"))
-        assert hashes["hash"].tolist() == ["abc"]
-        assert found == []
 
-    def test_link_has_no_working_files(self, tmp_path: Path) -> None:
-        """Pprl link writes only its log and the locked linkage files.
+class TestUnlockedInMemory:
+    """What a command locks or unlocks is never readable in a file it writes.
 
-        The hashes it unlocks, and the linkage before it is locked, are only
-        ever in memory.
-        """
-        _ready_to_link(tmp_path)
+    This holds for its working files too, even those it deletes again.
+    """
+
+    def test_hash(self, tmp_path: Path) -> None:
+        """Pprl hash writes no hash that can be read."""
+        make_workspace(tmp_path)
+        _ready_to_hash(tmp_path)
         with written() as found:
-            rc, output = run_in(tmp_path, ["link"])
+            rc, output = run_in(tmp_path, ["hash"])
         assert rc == 0, output
-        outputs = [tmp_path / "outbox" / site for site in SITES]
-        files = {path for kind, path in found if kind == "file"}
-        in_outbox = [path for path in files if path.parent in outputs]
-        assert len(in_outbox) == len(SITES), "One file being written for each site"
-        assert files - {*in_outbox, Path(os.devnull)} == {log_of(tmp_path)}, files
-        folders = {path for kind, path in found if kind == "folder"}
-        assert folders <= {tmp_path / "outbox", *outputs}, folders
+        assert not found.holding(hash_rows(sent_hashes(tmp_path))["hash"])
+
+    def test_link(self, tmp_path: Path) -> None:
+        """Pprl link writes no hash, nor any group id, that can be read."""
+        staging = _ready_to_link(tmp_path / "link")
+        hash_files = [_pprl_file.read(staging / file_name("hashes", s)) for s in SITES]
+        with written() as found:
+            rc, output = run_in(tmp_path / "link", ["link"])
+        assert rc == 0, output
+        for site, hash_file in zip(SITES, hash_files, strict=True):
+            path = tmp_path / "link" / "outbox" / site / file_name("linkage", site)
+            assert not found.holding(hash_rows(hash_file)["hash"]), site
+            assert not found.holding(linkage_rows(_pprl_file.read(path))[GROUP_ID])
+
+    def test_pack(self, tmp_path: Path) -> None:
+        """Pprl pack writes no group id that can be read."""
+        _ready_to_pack(tmp_path)
+        linkage_file = _pprl_file.read(tmp_path / file_name("linkage", "site_a"))
+        with written() as found:
+            rc, output = run_in(tmp_path, ["pack"])
+        assert rc == 0, output
+        assert not found.holding(linkage_rows(linkage_file)[GROUP_ID])
 
 
 # The tables of a test's merged dataset file, in order. Each is long enough to

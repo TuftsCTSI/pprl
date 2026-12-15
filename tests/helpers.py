@@ -16,6 +16,7 @@ import struct
 import sys
 import uuid
 import zlib
+from dataclasses import dataclass, field
 from importlib.metadata import version
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -66,7 +67,7 @@ from pprl_kit.synth import synthesize
 _LENGTH = struct.Struct(">Q")
 
 if TYPE_CHECKING:
-    from collections.abc import Generator, Sequence
+    from collections.abc import Generator, Iterable, Sequence
 
     from pprl_kit._wording import Message
     from pprl_kit._workspace import Marker
@@ -539,37 +540,87 @@ def agent_private_key(role: str) -> PprlFile:
     return owner_key_files(role)[0]
 
 
-# The list that the written() block in progress adds to, if any.
-_written: list[list[tuple[str, Path]]] = []
+@dataclass
+class Written:
+    """The files that a ``written`` block has written, with what they held.
+
+    ``opened`` holds the path of each file opened to write, and ``contents``
+    each (path, contents), read just before the file was deleted or renamed,
+    or else once the block ended.
+    """
+
+    opened: set[Path] = field(default_factory=set)
+    contents: list[tuple[Path, bytes]] = field(default_factory=list)
+
+    def keep(self, path: Path) -> None:
+        """Read what the file at ``path`` holds, if the block wrote it."""
+        if path in self.opened and path.is_file():
+            self.contents.append((path, path.read_bytes()))
+
+    def holding(self, values: Iterable[str]) -> dict[str, str]:
+        """Find which of ``values`` can be read in each file, by its name.
+
+        Compressed files are decompressed first, as is the inside of a pprl
+        file. Only one value is given for each file.
+        """
+        sought = [value.encode("utf-8") for value in values]
+        assert sought, "There is something to look for"
+        return {
+            path.name: value.decode("utf-8")
+            for path, held in self.contents
+            for value in sought
+            if any(value in form for form in _readable(held))
+        }
+
+
+def _readable(held: bytes) -> list[bytes]:
+    """Return a file's bytes, and what they decompress to, if they do."""
+    forms = [held]
+    for start in (held, held.partition(b"\n")[2]):  # A pprl file has a first line.
+        with contextlib.suppress(zlib.error):
+            forms.append(zlib.decompressobj().decompress(start))
+    return forms
+
+
+# What the written() block in progress has written, if there is one.
+_writing: list[Written] = []
 
 
 def _note_written(event: str, args: tuple) -> None:
-    """Note each file opened to write, and each folder made, for ``written``."""
-    if not _written:
+    """Note each file written, and what it holds before it goes, for ``written``."""
+    if not _writing or not args or not isinstance(args[0], str | os.PathLike):
         return
-    if event == "open" and isinstance(args[0], str | os.PathLike):
-        if (args[2] or 0) & (os.O_WRONLY | os.O_RDWR):
-            _written[-1].append(("file", Path(args[0])))
-    elif event == "os.mkdir":
-        _written[-1].append(("folder", Path(args[0])))
+    found, path = _writing[-1], Path(args[0]).absolute()
+    if event == "open" and (args[2] or 0) & (os.O_WRONLY | os.O_RDWR):
+        if path != Path(os.devnull).absolute():
+            found.opened.add(path)
+    elif event in ("os.remove", "os.rename", "os.link"):
+        found.keep(path)
+    elif event == "shutil.rmtree":  # It deletes the files by name alone.
+        for inside in [p for p in found.opened if p.is_relative_to(path)]:
+            found.keep(inside)
 
 
 sys.addaudithook(_note_written)
 
 
 @contextlib.contextmanager
-def written() -> Generator[list[tuple[str, Path]]]:
-    """List every file opened to write, and every folder made, inside the block.
+def written() -> Generator[Written]:
+    """Collect every file written inside the block, even one deleted again.
 
-    Each is ("file" or "folder", path), in order, even if it is deleted
-    again. Only this process's are listed, and not its worker processes'.
+    Only this process's files are collected, and not its worker processes'.
+    Fail if what a file held could not be read.
     """
-    found: list[tuple[str, Path]] = []
-    _written.append(found)
+    found = Written()
+    _writing.append(found)
     try:
         yield found
     finally:
-        _written.pop()
+        _writing.pop()
+    for path in found.opened:
+        found.keep(path)
+    missed = found.opened - {path for path, _held in found.contents}
+    assert not missed, f"Written, but not read: {missed}"
 
 
 def write_for_agent(

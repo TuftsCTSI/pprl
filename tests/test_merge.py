@@ -42,6 +42,7 @@ from tests.helpers import (
     write_agent_key_pair,
     write_bundle_file,
     write_locked_tables,
+    written,
 )
 
 if TYPE_CHECKING:
@@ -1256,6 +1257,22 @@ class TestLockedTables:
         assert case.run(self.RULES) == 0
         assert not list(tmp_path.glob(".tmp.*"))
         assert case.output("scores")["score"].tolist() == ["5"]
+
+    def test_person_keys_never_readable(self, tmp_path: Path) -> None:
+        """No file that merge writes, even a working file, has a readable person key.
+
+        The sites' tables are keyed by them, so none is on disk unlocked.
+        """
+        case = self._case(tmp_path)
+        assert case.run(self.RULES, output="first") == 0
+        with written() as found:
+            assert case.run(self.RULES) == 0
+        keys = [
+            key
+            for site, tables in case.tables.items()
+            for key in case.keyed(site, tables["scores"])[PERSON_KEY]
+        ]
+        assert not found.holding(keys)
 
     @pytest.mark.parametrize("reading", ["_scanned_tables", "_merged_tables"])
     def test_changed_while_running(
