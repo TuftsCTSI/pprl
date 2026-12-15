@@ -13,6 +13,7 @@ import re
 import shutil
 from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING
+from unittest import mock
 
 import pandas as pd
 import pytest
@@ -439,6 +440,14 @@ def _report_source(coordinator: Path) -> str:
     )
 
 
+def _written_report(project: Project, coordinator: Path) -> str:
+    """Run pprl report in ``coordinator``, and return the Typst of the PDF it writes."""
+    with mock.patch.object(_report, "pdf", wraps=_report.pdf) as compiled:
+        project.run(coordinator, ["report"])
+    assert (coordinator / REPORT).read_bytes().startswith(b"%PDF-"), "A PDF"
+    return compiled.call_args.args[0]
+
+
 # When a run started, at the start of its header in a log or receipt
 _RUN_STARTED = re.compile(
     r"^(===== )\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} [+-]\d{4}", re.MULTILINE
@@ -454,15 +463,16 @@ def _timeline(source: str) -> str:
     return source.split("\n== Timeline\n", 1)[1].split("\n== ", 1)[0]
 
 
-def _in_other_zones(coordinator: Path) -> None:
+def _in_other_zones(coordinator: Path, source: str) -> None:
     """Check that the report reads times from the data lines, in any zone.
 
+    ``source`` is the report that the receipts make as they were received.
     Two receipts are rewritten as if logged in zones far apart, at the same
     moments, with the times and exit codes in the runs' headers and footers
     blanked. The timeline is unchanged, and names the coordinator's offset
     from UTC.
     """
-    before = _timeline(_report_source(coordinator))
+    before = _timeline(source)
     zones = {"site_a": 13, "link": -11}
     for who, hours in zones.items():
         [path] = coordinator.glob(f"{who}.receipt*.txt")
@@ -525,9 +535,7 @@ def _reported(project: Project, coordinator: Path) -> None:
     # A receipt from a workspace that is not one of the project's roles.
     other = coordinator / "other.receipt.txt"
     shutil.copy(next(coordinator.glob("link.receipt*.txt")), other)
-    project.run(coordinator, ["report"])
-    assert (coordinator / REPORT).read_bytes().startswith(b"%PDF-"), "A PDF"
-    source = _report_source(coordinator)
+    source = _written_report(project, coordinator)
     assert f'flag("{held_back}")' in source, "The report names the receipt missing"
     assert "[Not used], flag(" in source, "The report names the receipt not used"
     other.unlink()
@@ -543,14 +551,13 @@ def _reported(project: Project, coordinator: Path) -> None:
         p.name for p in (project.sent / "coordinator").glob(f"{held_back}.receipt*")
     ]
     project.download("coordinator", name, coordinator)
-    project.run(coordinator, ["report"])
-    source = _report_source(coordinator)
+    source = _written_report(project, coordinator)
     assert f'flag("{held_back}")' not in source, "Every receipt was received"
     assert 'via("' not in source, "No count is taken from another role's receipt"
     for text in (SITE_ID, _wording.WITHHELD):
         assert text not in source, text
     _from_other_workspace(coordinator)
-    _in_other_zones(coordinator)
+    _in_other_zones(coordinator, source)
 
 
 class TestProjects:

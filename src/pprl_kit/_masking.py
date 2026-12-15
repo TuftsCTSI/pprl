@@ -248,13 +248,19 @@ def _possible(
     return _search(held, bounds, steps)
 
 
-def _search(relations: list[Relation], bounds: dict, steps: list[int]) -> bool:
+def _search(
+    relations: list[Relation],
+    bounds: dict,
+    steps: list[int],
+    changed: Name | None = None,
+) -> bool:
     """Whether values within ``bounds`` meet every relation.
 
-    The ranges are first narrowed to the values the relations allow. Then
-    the count with the narrowest range left is tried with each half of it.
+    The ranges are first narrowed to the values the relations allow (see
+    _narrowed for ``changed``). Then the count with the narrowest range left
+    is tried with each half of it.
     """
-    narrowed = _narrowed(relations, bounds, steps)
+    narrowed = _narrowed(relations, bounds, steps, changed)
     if narrowed is None:
         return False
     open_ = [name for name, (low, high) in narrowed.items() if low < high]
@@ -263,17 +269,27 @@ def _search(relations: list[Relation], bounds: dict, steps: list[int]) -> bool:
     name = min(open_, key=lambda n: (narrowed[n][1] - narrowed[n][0], repr(n)))
     low, high = narrowed[name]
     middle = (low + high) // 2
-    return _search(relations, narrowed | {name: (low, middle)}, steps) or _search(
-        relations, narrowed | {name: (middle + 1, high)}, steps
+    return any(
+        _search(relations, narrowed | {name: half}, steps, name)
+        for half in ((low, middle), (middle + 1, high))
     )
 
 
-def _narrowed(relations: list[Relation], bounds: dict, steps: list[int]) -> dict | None:
+def _narrowed(
+    relations: list[Relation],
+    bounds: dict,
+    steps: list[int],
+    changed: Name | None = None,
+) -> dict | None:
     """Narrow each count's range to the values every relation still allows.
 
     Repeat until no range changes, and return the ranges, or None if some
     relation can't hold. A count whose range is one value is set to it, so
     when every range is one value, those values meet every relation.
+
+    A relation is looked at again only once the range of one of its counts
+    has changed. With ``changed``, ``bounds`` were already narrowed, and only
+    that count's range has changed since.
 
     Raise _OutOfStepsError if the ranges are narrowed more than ``steps`` allows
     in all.
@@ -283,42 +299,64 @@ def _narrowed(relations: list[Relation], bounds: dict, steps: list[int]) -> dict
     {'total': (20, 20), 'a': (5, 5), 'b': (15, 15)}
     """
     bounds = dict(bounds)
-    changed = True
-    while changed:
-        changed = False
+    holding: dict[Name, list[int]] = {}
+    for i, relation in enumerate(relations):
+        for name in relation.terms:
+            holding.setdefault(name, []).append(i)
+    # The relations to look at, by their place in ``relations``.
+    due = set(range(len(relations)) if changed is None else holding[changed])
+    while due:
         steps[0] -= 1
         if steps[0] < 0:
             raise _OutOfStepsError
-        for relation in relations:
-            ends = {
-                name: sorted((weight * bounds[name][0], weight * bounds[name][1]))
-                for name, weight in relation.terms.items()
-            }
-            low = sum(end[0] for end in ends.values())
-            high = sum(end[1] for end in ends.values())
-            if high < 0 or (not relation.at_least and low > 0):
+        for i, relation in enumerate(relations):
+            if i not in due:
+                continue
+            due.remove(i)
+            narrower = _allowed(relation, bounds)
+            if narrower is None:
                 return None
-            for name, weight in relation.terms.items():
-                # weight * count is at least ``least``, and at most ``most``.
-                least = ends[name][1] - high
-                most = None if relation.at_least else ends[name][0] - low
-                old_low, old_high = bounds[name]
-                if weight > 0:
-                    new_low = max(old_low, -(-least // weight))
-                    new_high = (
-                        old_high if most is None else min(old_high, most // weight)
-                    )
-                else:
-                    new_high = min(old_high, least // weight)
-                    new_low = (
-                        old_low if most is None else max(old_low, -(-most // weight))
-                    )
-                if new_low > new_high:
-                    return None
-                if (new_low, new_high) != (old_low, old_high):
-                    bounds[name] = (new_low, new_high)
-                    changed = True
+            bounds |= narrower
+            due.update(*(holding[name] for name in narrower))
     return bounds
+
+
+def _allowed(relation: Relation, bounds: dict) -> dict | None:
+    """Return the ranges in ``bounds`` that ``relation`` narrows, narrowed.
+
+    Return None if the relation can't hold within ``bounds``.
+
+    >>> _allowed(at_most("weak", "linked"), {"weak": (0, 30), "linked": (5, 9)})
+    {'weak': (0, 9)}
+    """
+    ends = {}
+    low = high = 0
+    for name, weight in relation.terms.items():
+        first, last = bounds[name]
+        if weight < 0:
+            first, last = last, first
+        ends[name] = (weight * first, weight * last)
+        low += ends[name][0]
+        high += ends[name][1]
+    if high < 0 or (not relation.at_least and low > 0):
+        return None
+    narrower = {}
+    for name, weight in relation.terms.items():
+        # weight * count is at least ``least``, and at most ``most``.
+        least = ends[name][1] - high
+        most = None if relation.at_least else ends[name][0] - low
+        old_low, old_high = bounds[name]
+        if weight > 0:
+            new_low = max(old_low, -(-least // weight))
+            new_high = old_high if most is None else min(old_high, most // weight)
+        else:
+            new_high = min(old_high, least // weight)
+            new_low = old_low if most is None else max(old_low, -(-most // weight))
+        if new_low > new_high:
+            return None
+        if (new_low, new_high) != (old_low, old_high):
+            narrower[name] = (new_low, new_high)
+    return narrower
 
 
 def _next_hidden(
