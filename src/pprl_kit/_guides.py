@@ -62,7 +62,7 @@ from ._project import (
     roles_sent_to,
 )
 from ._rules import rendered
-from ._schema import field_types
+from ._schema import field_types, required_fields
 from ._shared import (
     AGENTS,
     DISTRIBUTION,
@@ -353,6 +353,7 @@ def _cells(*cells: str) -> str:
 
 
 def _patient_columns(id_column: str, fields: dict) -> str:
+    required = required_fields(fields)
     rows = [
         (
             code(id_column),
@@ -363,7 +364,12 @@ def _patient_columns(id_column: str, fields: dict) -> str:
         )
     ]
     rows += [
-        (code(name), _e(_FIELD_FORMATS[kind]) + " Empty if unknown.")
+        (
+            code(name),
+            _e(_FIELD_FORMATS[kind])
+            + (" Needed to link the patient." if name in required else "")
+            + " Empty if unknown.",
+        )
         for name, kind in field_types(fields).items()
     ]
     return "\n".join(_cells(c, d) for c, d in rows)

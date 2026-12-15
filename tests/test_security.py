@@ -321,7 +321,6 @@ class TestSecurity:
                 "id_column": SYNTH_ID,
                 "fields": SYNTH_FIELDS,
                 "output": "new.clean.pprl",
-                "flagged": "flagged.csv",
             } | paths
             return _clean.clean(
                 **config, provenance=provenance("site_a"), **call_kwargs(tmp_path)
@@ -335,7 +334,6 @@ class TestSecurity:
             assert hash_with(output=path) == 1, f"hash: output {path}"
             assert clean_with(patients=path) == 1, f"clean: patients {path}"
             assert clean_with(output=path) == 1, f"clean: output {path}"
-            assert clean_with(flagged=path) == 1, f"clean: flagged {path}"
         assert not (tmp_path.parent / "b.csv").exists(), "Nothing written outside"
         assert (
             synthesize(str(tmp_path / "scenario.yml"), **call_kwargs(tmp_path)) == 1
@@ -350,43 +348,6 @@ class TestSecurity:
         with pytest.raises(ValueError) as raised:  # noqa: PT011 (the message is checked below)
             validated_name(name, key="patients")
         assert str(raised.value) == msg.NAME_OUTSIDE(what="`patients`", name=name)
-
-    # =========================================================================
-    # GUARANTEE: The rows set aside are listed without a patient's details
-    # =========================================================================
-
-    def test_set_aside_holds_no_details(self, tmp_path: Path) -> None:
-        """The file of rows that clean sets aside holds no identifying details.
-
-        This is the only file a site opens. For each row it holds the row
-        number, the id and the reason, and none of the identifying details.
-        """
-        write_text(
-            tmp_path / "patients.csv",
-            "person_id,name,city,state,zip,dob\n"
-            "1,Al Last-Name,Boston,MA,02101,1990-01-01\n"
-            "2,??? -,...,,,\n"
-            "3,,,,,\n",
-        )
-        rc = _clean.clean(
-            patients="patients.csv",
-            id_column=SYNTH_ID,
-            fields=SYNTH_FIELDS,
-            output="site_a.clean.pprl",
-            flagged="site_a.set_aside.csv",
-            provenance=provenance("site_a"),
-            **call_kwargs(tmp_path),
-        )
-        assert rc == 0
-        text = read_text(tmp_path / "site_a.set_aside.csv")
-        header, *rows = text.splitlines()
-        assert header == f"{msg.ROW_COLUMN},{SYNTH_ID},{msg.REASON_COLUMN}", header
-        assert [row.split(",")[:2] for row in rows] == [
-            ["3", "2"],
-            ["4", "3"],
-        ]
-        for detail in ("???", "..."):
-            assert detail not in text, detail
 
     # =========================================================================
     # GUARANTEE: Messages reveal no patient information and no secret
@@ -476,6 +437,7 @@ class TestSecurity:
                             {
                                 "patients": header + rows,
                                 "study_ids": "person_id,study_id\n1,1\n",
+                                "not_hashed": "person_id,group_id\n",
                             },
                             "site_a",
                         ),

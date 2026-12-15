@@ -17,14 +17,23 @@ from typing import TYPE_CHECKING
 import pandas as pd
 import pytest
 
-from pprl_kit import _bundle, _facts, _masking, _pprl_file, _report, _system, _wording
+from pprl_kit import (
+    _bundle,
+    _facts,
+    _locking,
+    _masking,
+    _pprl_file,
+    _report,
+    _system,
+    _wording,
+)
 from pprl_kit import _messages as msg
 from pprl_kit._commands import COMMANDS as ROLE_COMMANDS
 from pprl_kit._config import read_config
 from pprl_kit._destroy import REPORT
 from pprl_kit._io import read_csv_frame, read_text, write_text
 from pprl_kit._merge_rules import column_rules, merged_columns
-from pprl_kit._shared import PROJECT_FILE, RELEASE, Member
+from pprl_kit._shared import HASH_COLUMNS, PERSON_KEY, PROJECT_FILE, RELEASE, Member
 from pprl_kit._ui import logged_runs
 from pprl_kit._workspace import read as read_workspace
 from tests import project_flow as steps
@@ -32,6 +41,7 @@ from tests.commands import DESTROY_YES
 from tests.helpers import (
     MERGE_TABLES,
     RECEIPT_GLOB,
+    SYNTH_ID,
     files_in,
     linkage_rows,
     linked_records,
@@ -51,6 +61,12 @@ SITES = ["site_a", "site_b", "site_c"]
 # The test data: people at every site, and more at each site alone.
 AT_EVERY_SITE = 12
 AT_ONE_SITE = 4
+# Each site also has patients in its tables who can't be hashed, by the site's
+# own id: one with no identifying value, and one with no row in the patient
+# file. The ids are the same at every site, which must not link anyone.
+NO_IDENTIFIERS = f"{SITE_ID}unnamed"
+NO_ROW = f"{SITE_ID}unlisted"
+NOT_HASHED = {NO_IDENTIFIERS, NO_ROW}
 SCENARIO = {
     "seed": "project",
     "sites": SITES,
@@ -142,6 +158,64 @@ def _bundle_of(who: str) -> str:
     if who in OTHER_ROLES:
         return _bundle.bundle_name(who)
     return _bundle.bundle_name("site", who)
+
+
+def _with_unhashed(project: Project) -> None:
+    """Add the patients who can't be hashed to each site's exports."""
+    for site in SITES:
+        patients = project.folder / site / "patients.csv"
+        columns = list(read_csv_frame(patients).columns)
+        row = [NO_IDENTIFIERS if c == SYNTH_ID else "" for c in columns]
+        write_text(patients, read_text(patients) + ",".join(row) + "\n", replace=True)
+        scores = project.folder / site / "tables" / "scores.csv"
+        rows = "".join(f"{patient},0\n" for patient in sorted(NOT_HASHED))
+        write_text(scores, read_text(scores) + rows, replace=True)
+
+
+def _never_joined(project: Project) -> None:
+    """Check that the link and merge agents hold nothing they could join.
+
+    No group id or study_id reaches the merge agent, and no person key
+    reaches the link agent, for patients who were hashed or not. The merge
+    agent can't tell them apart, and the link agent never hears of those who
+    were not hashed.
+    """
+    link_key, merge_key = (
+        _pprl_file.read(project.folder / agent / f"{agent}.private_key.pprl")
+        for agent in ("link", "merge")
+    )
+    for site in SITES:
+        workspace = project.folder / site
+        clean = _pprl_file.read(workspace / f"{site}.clean.pprl")
+        not_hashed = clean.members[Member.NOT_HASHED]
+        assert set(not_hashed["person_id"]) == NOT_HASHED, site
+        linkage = linkage_rows(
+            _pprl_file.read(workspace / f"{site}.linkage.pprl"),
+            _pprl_file.read(workspace / f"{site}.private_key.pprl"),
+        )
+        hashed = len(clean.members[Member.PATIENTS])
+        assert len(linkage) == hashed, "The link agent has the hashed patients alone"
+        working = project.folder / f"opened_{site}"
+        _locking.unlock_for_agent(
+            _pprl_file.read(project.folder / "merge" / f"{site}.tables.pprl"),
+            merge_key,
+            working,
+        )
+        packed = read_csv_frame(working / "scores.csv")
+        shutil.rmtree(working)
+        assert list(packed.columns) == [PERSON_KEY, "score"], packed.columns
+        keys = set(packed[PERSON_KEY])
+        assert len(keys) == hashed + len(NOT_HASHED), "Every patient has a key"
+        assert all(re.fullmatch("[0-9a-f]{64}", key) for key in keys)
+        groups = {*linkage["group_id"], *not_hashed["group_id"]}
+        assert not keys & groups, "No group id reaches the merge agent"
+        hashes = _locking.unlock_hashes(
+            _pprl_file.read(project.sent / "link" / f"{site}.hashes.pprl"), link_key
+        )
+        assert list(hashes.columns) == list(HASH_COLUMNS), hashes.columns
+        assert set(hashes["study_id"]) == set(linkage["study_id"]), (
+            "No person key reaches the link agent, nor any patient not hashed"
+        )
 
 
 def _linked_truly(project: Project, agent: Path) -> None:
@@ -274,14 +348,20 @@ def _counted_in_receipts(folder: Path, people: int) -> None:
         assert {"select", "clean", "hash", "pack"} <= set(facts), facts
         assert set(facts["select"]["select"]) == set(MERGE_TABLES), facts["select"]
         clean = facts["clean"]
-        assert clean["kept"] + clean["set_aside"] == clean["patients"], clean
+        cohort = facts["select"]["cohort"]
+        assert clean["not_hashed"] == {
+            "no_row": 1,
+            "no_identifiers": 1,
+            "missing_required": 0,
+        }, clean
+        assert clean["kept"] + len(NOT_HASHED) == cohort, clean
         assert facts["hash"]["records"] == clean["kept"], "Every kept row is hashed"
         assert facts["hash"]["steps"], "Each step's time"
         hashed += facts["hash"]["records"]
         packed = facts["pack"]["packed"]
         assert set(packed) == set(MERGE_TABLES), packed
         for counts in packed.values():
-            assert counts["with_rows"] + counts["without_rows"] == clean["kept"]
+            assert counts["with_rows"] + counts["without_rows"] == cohort
         with_rows[site] = packed["scores"]["with_rows"]
     linkage = _receipt_facts(folder, "link")["link"]["linkage"]
     assert len(linkage["pairs"]) == len(SITES) * (len(SITES) - 1) // 2, linkage
@@ -334,7 +414,13 @@ def _related_in_receipts(folder: Path) -> None:
         for role in (*SITES, "link", "merge", "recipient")
     }
     counted = _facts.counts(known)
-    relations = _facts.relations(known)
+    by_patient = [
+        table
+        for table, rules in MERGE_TABLES.items()
+        if rules["primary_key"] == [SYNTH_ID]
+    ]
+    assert by_patient, "A table with one row for each patient"
+    relations = _facts.relations(known, by_patient)
     for relation in relations:
         assert set(relation.terms) <= set(counted), relation
         assert relation.holds(counted), relation
@@ -500,6 +586,7 @@ class TestProjects:
         steps.workspaces(flow)
         secret = steps.key_exchange(flow)
         names = steps.site_exports(flow, id_prefix=SITE_ID)
+        _with_unhashed(project)
         steps.site_commands(flow)
 
         agent = steps.link(flow)
@@ -511,6 +598,7 @@ class TestProjects:
             assert f"{site}.hashes.pprl" in output, output
         _linked_truly(project, agent)
         steps.pack(flow)
+        _never_joined(project)
         assert [p.name for p in (agent / "outbox" / "coordinator").iterdir()] == [
             "link.public_key.pprl"
         ], "Nothing to send but the public key it sent before"
@@ -533,8 +621,10 @@ class TestProjects:
             assert list(merged.columns) == expected, (
                 f"The guides name {table}'s columns as merge writes them"
             )
-        assert len(scores) == AT_EVERY_SITE + len(SITES) * AT_ONE_SITE, (
-            "One row per person"
+        unlinked = len(SITES) * (AT_ONE_SITE + len(NOT_HASHED))
+        assert len(scores) == AT_EVERY_SITE + unlinked, "One row per person"
+        assert list(scores["score"]).count("0") == len(SITES) * len(NOT_HASHED), (
+            "Each patient who was not hashed is in the dataset, linked to nobody"
         )
         assert sorted(scores["person_id"], key=int) == [
             str(i) for i in range(1, len(scores) + 1)

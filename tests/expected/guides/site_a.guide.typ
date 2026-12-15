@@ -432,7 +432,7 @@ Prepare a script that writes #file("patients.csv"); from your records to your wo
 
 #cmd("pprl clean")
 
-Open #file("site_a.set_aside.csv");. If it reports any issues, fix them in your script and rerun your script and #ic("pprl clean") until all are resolved.
+If it reports any critical issues, fix them in your script, delete #file("site_a.clean.pprl"); (if it was written), then rerun your script and #ic("pprl clean") until all are resolved.
 
 == #step[I.] Hash your patients #pprl-step[(PPRL step 13)]
 

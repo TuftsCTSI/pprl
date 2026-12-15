@@ -428,6 +428,12 @@ BUNDLES = [
             ),
             (
                 "wrong-type",
+                "made a field required with a word other than true",
+                (msg.FIELD_BAD_REQUIRED, "the field dob"),
+                {"fields": FIELDS | {"dob": {"weight": 0.25, "required": "always"}}},
+            ),
+            (
+                "wrong-type",
                 "gave the id as a list of columns",
                 msg.ID_COLUMN_INVALID,
                 {"id": ["person_id", "visit_id"]},
@@ -1139,6 +1145,7 @@ SELECT = [
 # clean
 # ---------------------------------------------------------------------------
 
+DOB_REQUIRED = FIELDS | {"dob": {"weight": 0.25, "type": "date", "required": True}}
 ALL_CLEAR = "Wrote site_a.clean.pprl, with a new study_id"
 
 
@@ -1184,7 +1191,7 @@ CLEAN = [
         "clean",
         "selection",
         "has no row for some of the study's patients",
-        (msg.CLEAN_NO_PATIENT, "for 8 patients"),
+        (msg.CLEAN_NO_ROW, "8 patients in the selected tables"),
         **raw(JOHN, JANE),
         accepted=True,
     ),
@@ -1192,7 +1199,7 @@ CLEAN = [
         "clean",
         "selection",
         "wrote each person_id with a leading zero that the tables do not have",
-        (msg.CLEAN_NO_MATCH, "person_id"),
+        (msg.CLEAN_NOBODY, "person_id"),
         **raw("0" + JOHN, "0" + JANE),
     ),
     Case(
@@ -1236,13 +1243,6 @@ CLEAN = [
         "already has the cleaned file",
         (msg.OUTPUT_EXISTS, "site_a.clean.pprl"),
         files={"site_a.clean.pprl": "earlier output\n"},
-    ),
-    Case(
-        "clean",
-        "output-exists",
-        "already has the set-aside file",
-        (msg.OUTPUT_EXISTS, "site_a.set_aside.csv"),
-        files={"site_a.set_aside.csv": "earlier output\n"},
     ),
     Case(
         "clean",
@@ -1311,8 +1311,8 @@ CLEAN = [
         Case("clean", "kept-values", did, says, **raw(row, JANE), accepted=True)
         for did, says, row in (
             (
-                "gave a row with no identifying value (set aside)",
-                (msg.CLEAN_SET_ASIDE, "every identifying value is empty"),
+                "gave a row with no identifying value (not hashed)",
+                (msg.CLEAN_NO_IDENTIFIERS, "1 patient in patients.csv", "row 2"),
                 "1,,,,,",
             ),
             (
@@ -1326,6 +1326,23 @@ CLEAN = [
                 JOHN.replace("John Example", "NULL"),
             ),
         )
+    ),
+    Case(
+        "clean",
+        "kept-values",
+        "gave a row with no value in a required field (not hashed)",
+        (msg.CLEAN_NO_REQUIRED, "in the dob column", "row 2"),
+        bundle={"fields": DOB_REQUIRED},
+        **raw(JOHN.replace("1990-01-01", ""), JANE),
+        accepted=True,
+    ),
+    Case(
+        "clean",
+        "kept-values",
+        "gave no row with a value in a required field",
+        (msg.CLEAN_NOBODY, "8 have no row in patients.csv, 1 have no identifying"),
+        bundle={"fields": DOB_REQUIRED},
+        **raw(JOHN.replace("1990-01-01", ""), "2,,,,,"),
     ),
     Case(
         "clean",
@@ -1696,10 +1713,9 @@ PACK = [
     Case(
         "pack",
         "unknown-ids",
-        "gave rows whose person_id has no study_id (left out, as clean reported)",
-        msg.WROTE_TABLES,
+        "gave rows of patients whom the cleaned file does not list",
+        (msg.PACK_UNKNOWN_PATIENTS, "2 rows of the tables"),
         **selected("person_id,score\n1,5\n999,7\n,3\n"),
-        accepted=True,
     ),
     Case(
         "pack",

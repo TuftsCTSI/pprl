@@ -329,10 +329,10 @@ pprl clean
 `clean` checks the patient file:
 
 - It reports any issue it detects (invalid encoding, repeated id, or misformatted column).
-- It leaves out patients who aren't included the study.
+- It leaves out patients who aren't included in the study.
+- It warns of each patient in the study who can't be linked: one with no row in the file, no identifying values, or no value in a field that `project.yml` marks `required: true` (here, none). Their rows in the tables are still kept. Where the records hold what's missing, the site corrects its export, deletes `site_a.clean.pprl`, and runs `pprl clean` again.
 - It replaces each `person_id` with a `study_id`.
-- It writes `site_a.clean.pprl` (or site_b's), holding the rows ready to hash and the table pairing each `person_id` with its `study_id`.
-- It also writes `site_a.set_aside.csv`, listing patients with no identifying values or no row (here, none). It's the one file in the workspace to open.
+- It writes `site_a.clean.pprl` (or site_b's), holding the rows ready to hash, the table pairing each `person_id` with its `study_id`, and the patients who can't be linked.
 
 ## Step 13. Site participants: hash
 

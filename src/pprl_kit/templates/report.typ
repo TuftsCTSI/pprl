@@ -71,8 +71,6 @@ $select
 
 == Preparing identifiers #pprl-step[pprl clean]
 
-Patients in the kept rows whose identifiers were kept or set aside.
-
 $clean
 
 == Hashing #pprl-step[pprl hash]

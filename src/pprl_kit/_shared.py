@@ -92,6 +92,9 @@ class Member(StrEnum):
     # pack reads each patient's site id and study_id.
     PATIENTS = "patients"
     STUDY_IDS = "study_ids"
+    # The study's other patients in a cleaned patient file: those who are not
+    # hashed, by site id, each with a random group id for pprl pack to use.
+    NOT_HASHED = "not_hashed"
     # The hashes in a hash file.
     HASHES = "hashes"
     # A site's linkage file's rows: each of its study_ids, with its group id.

@@ -354,7 +354,7 @@ class TestPackInBuckets:
             assert not [n for n in files_in(tmp_path) if ".tmp." in n]
         pd.testing.assert_frame_equal(packed["one"], packed["many"])
         assert packed["many"]["person_key"].is_monotonic_increasing
-        assert len(packed["many"]) == 1200
+        assert len(packed["many"]) == 1202, "With the patients not in the file"
         scores = packed["many"].groupby("person_key", sort=False)["score"]
         assert all(s.is_monotonic_increasing for _, s in scores), (
             "Each person's rows in order of their values as text"

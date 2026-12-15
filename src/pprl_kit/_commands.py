@@ -22,7 +22,7 @@ folder itself. For site_a, and the other roles:
                            outbox/coordinator/site_a.public_key.pprl
              select tables/<table>.csv -> site_a.selected.pprl
              clean  patients.csv, site_a.selected.pprl
-                        -> site_a.clean.pprl, site_a.set_aside.csv
+                        -> site_a.clean.pprl
              hash   site_a.clean.pprl, site_a.private_key.pprl
                         -> outbox/link/site_a.hashes.pprl
              pack   site_a.selected.pprl, site_a.clean.pprl,
@@ -166,7 +166,6 @@ FILES = {
     "tables_folder": File(TABLES, folder=True),
     "selected": File(file_name("selected", SITE)),
     "cleaned": File(file_name("clean", SITE)),
-    "set_aside": File(f"{SITE}.set_aside.csv"),
     "hashes": File(file_name("hashes", SITE), Role.LINK),
     "linkage": File(file_name("linkage", SITE), SITE),
     "tables": File(file_name("tables", SITE), Role.MERGE),
@@ -327,14 +326,13 @@ COMMANDS = {
         "_clean",
         "clean",
         ("patients", "selected"),
-        ("cleaned", "set_aside"),
+        ("cleaned",),
         lambda bundle: {
             "patients": PATIENTS,
             "id_column": bundle["id"],
             "fields": bundle["fields"],
             "selected": _files(bundle)["selected"],
             "output": _files(bundle)["cleaned"],
-            "flagged": _files(bundle)["set_aside"],
         },
         (
             (msg.STEP_READING_PATIENTS, 35),

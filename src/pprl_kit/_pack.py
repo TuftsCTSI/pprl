@@ -4,7 +4,8 @@ pack reads the rows that pprl select kept from each table the project
 merges. It writes them all into one pprl file. Each row's site id is
 replaced with a person key, so no site id leaves the site. pack gives each
 patient the study_id that pprl clean gave them, and the group id that the
-site's linkage file gives that study_id. The person key is a keyed hash of
+site's linkage file gives that study_id. A patient who was not hashed has a
+random group id from pprl clean instead. The person key is a keyed hash of
 the group id, under a key made from the project's secret (see
 ``_locking.person_key``). Linked patients at different sites share a group
 id, so their rows get the same person key, which only a holder of the
@@ -21,11 +22,13 @@ which the site's bundle holds beside the secret.
   its outbox, and from the cleaned patient file that pack reads. It must
   give each of the cleaned file's study_ids exactly one group id.
 - pack also stops if a row breaks one of the project's rules, which means
-  select should not have written it. pack checks
-  every rule again.
-- A row whose id has no study_id is left out. This happens for a patient
-  that clean set aside, or one that is not in the patient file at all.
-  Clean has already reported both.
+  select should not have written it. pack checks every rule again.
+- pack keeps every row that select kept, whether or not its patient could be
+  linked. The rows of a patient who was not hashed get person keys like any
+  others, the same in every table, and the same if pack runs again. So the
+  merge agent can't tell them from a hashed patient whom link left unlinked.
+- pack stops if a row is of a patient whom the cleaned patient file does not
+  list, because clean lists every patient of the selected tables.
 - Rows are written in person key order, and rows with the same person key
   are ordered by their values, so their order reveals nothing about the
   order of the site's export, or of its study_ids.
@@ -94,29 +97,40 @@ BUCKET_ROWS = 1_000_000
 _BUCKET_DIGITS = 8
 
 
-def _study_ids(
+def _patients(
     ctx: ValidationContext,
     clean_file: PprlFile | None,
     cleaned: str | None,
     id_column: str | None,
-) -> pd.DataFrame | None:
-    """Return the cleaned patient file's study_ids member.
+) -> tuple[pd.DataFrame | None, pd.DataFrame | None]:
+    """Return the cleaned patient file's study_ids and not_hashed members.
 
-    Check its columns against ``id_column``, unless that is None. Return None
-    if the member is missing; the failure is recorded.
+    Check their columns against ``id_column``, unless that is None, and that
+    they list each patient once. Return None for both if a member is missing
+    or a patient is listed twice; the failure is recorded.
     """
     if clean_file is None:
-        return None
+        return None, None
     mapping = clean_file.members.get(Member.STUDY_IDS)
-    if mapping is None:
+    not_hashed = clean_file.members.get(Member.NOT_HASHED)
+    damaged = mapping is None or not_hashed is None
+    if not damaged and id_column is not None:
+        columns_ok = [
+            check_exact_columns(ctx, label, member, [id_column, other], cleaned)
+            for label, member, other in (
+                (Label.STUDY_IDS_COLUMNS, mapping, STUDY_ID),
+                (Label.NOT_HASHED_COLUMNS, not_hashed, GROUP_ID),
+            )
+        ]
+        if all(columns_ok):
+            ids = pd.concat([mapping[id_column], not_hashed[id_column]])
+            damaged = bool(ids.duplicated().any())
+    if damaged:
         ctx.fail(
             Label.PATIENTS_FILE, msg.FILE_DAMAGED(name=display_name(clean_file.path))
         )
-    elif id_column is not None:
-        check_exact_columns(
-            ctx, Label.STUDY_IDS_COLUMNS, mapping, [id_column, STUDY_ID], cleaned
-        )
-    return mapping
+        return None, None
+    return mapping, not_hashed
 
 
 def pack(
@@ -146,7 +160,8 @@ def pack(
         Filename of the selected tables file pprl select wrote.
     cleaned : str
         Filename of the cleaned patient file pprl clean wrote. Its
-        ``study_ids`` member gives the study_id for each site id.
+        ``study_ids`` member gives the study_id for each site id that was
+        hashed, and its ``not_hashed`` member the group id of every other.
     linkage : str
         Filename of the site's linkage file, which pprl link wrote. It gives
         each study_id its group id.
@@ -168,7 +183,7 @@ def pack(
     Returns
     -------
     int
-        0 on success (even with rows left out), 1 on validation failure.
+        0 on success, 1 on validation failure.
     """
     ctx = ValidationContext()
     site = provenance["site"]
@@ -212,30 +227,45 @@ def pack(
             msg.PACK_OTHER_SELECTION(cleaned=cleaned, selected=selected),
         )
         selected_file = None
-    mapping = _study_ids(ctx, clean_file, cleaned, id_column if id_ok else None)
+    mapping, not_hashed = _patients(
+        ctx, clean_file, cleaned, id_column if id_ok else None
+    )
     group_of = _group_ids(ctx, linkage_rows, mapping, (linkage, cleaned))
     with scratch(output_folder) as working:
         packed = {}
         if tables_ok and selected_file and not ctx.has_failures:
             # These are None only after a failure.
             tables, mapping = present(tables), present(mapping)
+            not_hashed = present(not_hashed)
             id_column, group_of = present(id_column), present(group_of)
             secret = present(secret)
             described = selected_file.header["members"]
             size = sum(m["rows"] for m in described if m["name"] in tables)
             stoppable("pack", size)
             step(msg.STEP_REPLACING_IDS, size)
-            key_of = _person_keys(mapping, id_column, group_of, secret, provenance)
-            patients = key_of.nunique()
+            groups = mapping[STUDY_ID].map(group_of)
+            group_of_id = pd.Series(
+                [*groups, *not_hashed[GROUP_ID]],
+                index=[*mapping[id_column], *not_hashed[id_column]],
+                dtype=object,
+            )
+            key_of = _person_keys(group_of_id, secret, provenance)
             packed = _bucketed(
                 ctx, tables, selected_file, key_of, id_column, working=working
             )
+            if unknown := sum(table.unknown for table in packed.values()):
+                ctx.fail(
+                    Label.SELECTED_FILE,
+                    msg.PACK_UNKNOWN_PATIENTS(
+                        count=unknown, selected=selected, cleaned=cleaned
+                    ),
+                )
             step(msg.STEP_CHECKING_TABLES, sum(len(t.buckets) for t in packed.values()))
             with_rows = _check_rules(ctx, packed, selected_file, id_column)
             fact(
                 "packed",
                 {
-                    name: {"with_rows": found, "without_rows": patients - found}
+                    name: {"with_rows": found, "without_rows": len(key_of) - found}
                     for name, found in with_rows.items()
                 },
             )
@@ -374,24 +404,16 @@ def _group_ids(
     return pd.Series(rows[GROUP_ID].to_numpy(), index=study_ids.to_numpy())
 
 
-def _person_keys(
-    mapping: pd.DataFrame,
-    id_column: str,
-    group_of: pd.Series,
-    secret: str,
-    provenance: dict,
-) -> pd.Series:
+def _person_keys(group_of: pd.Series, secret: str, provenance: dict) -> pd.Series:
     """Map each of the site's ids to its person key.
 
-    ``mapping`` gives each id its study_id, and ``group_of`` each study_id
-    its group id. The key comes from ``secret``, for the project and bundle
-    set in ``provenance``.
+    ``group_of`` gives each id its group id. The key comes from ``secret``,
+    for the project and bundle set in ``provenance``.
     """
     key = _locking.rekeying_key(secret, provenance)
-    groups = mapping[STUDY_ID].map(group_of)
     return pd.Series(
-        [_locking.person_key(key, group) for group in groups],
-        index=mapping[id_column].to_numpy(),
+        [_locking.person_key(key, group) for group in group_of],
+        index=group_of.index,
         dtype=object,
     )
 
@@ -401,10 +423,13 @@ class _Table:
     """A selected table's settings, and its rows in buckets on disk.
 
     Each row has its person key in place of its id (see ``_bucketed``).
+    ``unknown`` counts the rows whose id has no person key, which are not in
+    the buckets.
     """
 
     settings: dict
     buckets: Buckets
+    unknown: int = 0
 
 
 def _bucketed(
@@ -418,11 +443,12 @@ def _bucketed(
 ) -> dict[str, _Table]:
     """Write each table of the selected file into buckets in ``working``.
 
-    Read one chunk at a time, and keep only rows whose id has a person key
-    in ``key_of``. Rows go into buckets by person key range, using the same
-    ranges for every table. Return the _Tables by name. If the file does not
-    hold the tables in ``tables`` the way select writes them, or cannot be
-    read, record the failure in ``ctx`` and return an empty dict.
+    Read one chunk at a time, and count the rows whose id has no person key
+    in ``key_of``, which pack refuses. The others go into buckets by person
+    key range, using the same ranges for every table. Return the _Tables by
+    name. If the file does not hold the tables in ``tables`` the way select
+    writes them, or cannot be read, record the failure in ``ctx`` and return
+    an empty dict.
     """
     found = {name: selected_file.member(name) for name in tables}
     described = {name: member for name, member in found.items() if member is not None}
@@ -444,6 +470,7 @@ def _bucketed(
             for chunk in selected_file.chunks(name, CHUNK_ROWS):
                 keys = chunk[id_column].map(key_of)
                 known = keys.notna()
+                table.unknown += int((~known).sum())
                 rows = chunk[known].copy()
                 rows[id_column] = keys[known]
                 table.buckets.append(rows, _bucket_of(rows[id_column], count))

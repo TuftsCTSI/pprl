@@ -14,9 +14,10 @@ scenario says.
 """
 
 import dataclasses
+import re
 import shutil
 import signal
-from typing import TYPE_CHECKING, Never
+from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 import pytest
@@ -62,6 +63,7 @@ from tests.helpers import (
     EXPECTED_DIR,
     HASH_SIZES,
     PROJECT_SETTINGS,
+    SITE_TABLES,
     SITES,
     SYNTH_FIELDS,
     SYNTH_ID,
@@ -73,6 +75,7 @@ from tests.helpers import (
     files_in,
     groups_of,
     hash_both_sites,
+    hash_rows,
     linkage_names,
     linked_records,
     log_facts,
@@ -85,6 +88,7 @@ from tests.helpers import (
     run_in,
     run_scenario,
     save_public_keys,
+    sent_hashes,
     shows,
     strip_ansi,
     synthesize_patients,
@@ -604,7 +608,6 @@ class TestReliability:
                 id_column=SYNTH_ID,
                 fields=SYNTH_FIELDS,
                 output="new.clean.pprl",
-                flagged="set_aside.csv",
                 provenance=provenance("site_a"),
                 **call_kwargs(tmp_path),
             )
@@ -714,48 +717,47 @@ class TestReliability:
     ) -> None:
         """A command writes all of its outputs or none.
 
-        Clean, if stopped between its two files, leaves neither, so running it
-        again works.
+        Link, if stopped between two sites' linkage files, leaves neither, so
+        running it again works.
         """
-        make_workspace(tmp_path)
-        write_text(
-            tmp_path / "patients.csv",
-            "person_id,name,city,state,zip,dob\n1,Jo Last,Boston,MA,02101,1990-01-01\n",
-        )
-        scores = pd.DataFrame({SYNTH_ID: ["1"], "score": ["5"]})
-        write_selected(tmp_path / "site_a.selected.pprl", "site_a", {"scores": scores})
+        synthesize_sites(tmp_path, two_site_scenario(shared=5))
+        assert hash_both_sites(tmp_path) == [0, 0]
+        written = _pprl_file.write
+        calls = []
 
-        def broken(*_args: object, **_kwargs: object) -> Never:
-            reason = "the drive went away"
-            raise OSError(reason)
+        def broken(*args: Any, **kwargs: Any) -> dict:  # noqa: ANN401 (passed on)
+            calls.append(args)
+            if len(calls) > 1:
+                reason = "the drive went away"
+                raise OSError(reason)
+            return written(*args, **kwargs)
 
+        def link() -> int:
+            return _link.link(
+                hashes=[f"{site}.hashes.pprl" for site in SITES],
+                threshold=0.9,
+                outputs=linkage_names(),
+                workers=1,
+                **call_kwargs(tmp_path),
+            )
+
+        before = files_in(tmp_path)
         with monkeypatch.context() as patched:
-            patched.setattr("pprl_kit._clean.write_csv_frame", broken)
-            rc, output = run_in(tmp_path, ["clean"])
-        assert rc == 1, output
-        assert shows(msg.UNEXPECTED, output), output
-        assert files_in(tmp_path) == [
-            "outbox",
-            "outbox/coordinator",
-            "outbox/coordinator/site_a.public_key.pprl",
-            "patients.csv",
-            "pprl-workspace.yml",
-            "site_a.bundle.pprl",
-            "site_a.log",
-            "site_a.private_key.pprl",
-            "site_a.selected.pprl",
-        ], "Neither output, nor any part of one, is left"
-        rc, output = run_in(tmp_path, ["clean"])
-        assert rc == 0, output
+            patched.setattr(_pprl_file, "write", broken)
+            with pytest.raises(OSError, match="the drive went away"):
+                link()
+        assert files_in(tmp_path) == before, (
+            "Neither output, nor any part of one, is left"
+        )
+        assert link() == 0
 
     def test_output_that_appears(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """A file that appears while a command writes it is never overwritten.
 
-        Here, something else writes clean's set-aside file after clean has
-        checked for it. Clean leaves that file as it is, keeps neither of its
-        own outputs, and says the file exists.
+        Here, something else writes clean's output after clean has checked
+        for it. Clean leaves that file as it is, and says the file exists.
         """
         make_workspace(tmp_path)
         write_text(
@@ -764,18 +766,19 @@ class TestReliability:
         )
         scores = pd.DataFrame({SYNTH_ID: ["1"], "score": ["5"]})
         write_selected(tmp_path / "site_a.selected.pprl", "site_a", {"scores": scores})
-        set_aside = tmp_path / "site_a.set_aside.csv"
+        output_path = tmp_path / "site_a.clean.pprl"
+        written = _pprl_file.write
 
-        def written_meanwhile(frame: pd.DataFrame, path: Path) -> None:
-            write_csv_frame(frame, path)
-            set_aside.write_bytes(b"left here")
+        def written_meanwhile(*args: Any, **kwargs: Any) -> dict:  # noqa: ANN401 (passed on)
+            output_path.write_bytes(b"left here")
+            return written(*args, **kwargs)
 
         with monkeypatch.context() as patched:
-            patched.setattr("pprl_kit._clean.write_csv_frame", written_meanwhile)
+            patched.setattr(_pprl_file, "write", written_meanwhile)
             rc, output = run_in(tmp_path, ["clean"])
         assert rc == 1, output
         assert shows(msg.OUTPUT_EXISTS, output), output
-        assert set_aside.read_bytes() == b"left here", "The file is left as it is"
+        assert output_path.read_bytes() == b"left here", "The file is left as it is"
         assert files_in(tmp_path) == [
             "outbox",
             "outbox/coordinator",
@@ -783,11 +786,11 @@ class TestReliability:
             "patients.csv",
             "pprl-workspace.yml",
             "site_a.bundle.pprl",
+            "site_a.clean.pprl",
             "site_a.log",
             "site_a.private_key.pprl",
             "site_a.selected.pprl",
-            "site_a.set_aside.csv",
-        ], "Neither of clean's outputs, nor any part of one, is left"
+        ], "No part of clean's own output is left"
 
     @pytest.mark.parametrize("command", ["invite", "bundles", "guides"])
     def test_files_that_appear(
@@ -872,6 +875,39 @@ class TestReliability:
             "Identical records of one person should all be found, and nothing else"
         )
         assert list(assessed["weight_name"]) == ["500", "500"], "The weights as given"
+
+    def test_sweep_required_field(self, tmp_path: Path) -> None:
+        """A grid sweep shows what a required field costs.
+
+        Records without a value in it are not hashed, as clean leaves them,
+        so their matches count as missed.
+        """
+        rc = run_scenario(tmp_path, two_site_scenario(shared=20), "sites")
+        assert rc == 0, "synth failed"
+        path = tmp_path / "sites" / "site_a" / "patients.csv"
+        patients = read_csv_frame(path)
+        patients.loc[patients.index[:5], "dob"] = ""
+        path.unlink()
+        write_csv_frame(patients, path)
+        required = {"weight": 300, "type": "date", "required": True}
+        write_yaml(
+            tmp_path / "sweep.yml",
+            {
+                "patients": [f"sites/{site}/patients.csv" for site in SITES],
+                "id": SYNTH_ID,
+                "fields": SYNTH_FIELDS | {"dob": required},
+                **HASH_SIZES,
+                "thresholds": [0.95],
+                "output": "assessed.csv",
+                "assessment": True,
+            },
+        )
+        make_workspace(tmp_path, role="coordinator")
+        rc, output = run_in(tmp_path, ["sweep"])
+        assert rc == 0, output
+        [found] = read_csv_frame(tmp_path / "assessed.csv").to_dict("records")
+        assert float(found["recall"]) == 0.75, "15 of 20 patients can be linked"
+        assert float(found["precision"]) == 1.0
 
     def test_sweep_links_as_link_does(self, tmp_path: Path) -> None:
         """At each threshold, a sweep groups the records exactly as link does.
@@ -1216,7 +1252,8 @@ class TestSelection:
 
         Each table is selected after the tables its rules look in. Select
         logs what each rule left out and empties the censored column.
-        Clean and pack keep only the study's patients and rows.
+        Clean and pack keep only the study's patients and rows. They keep the
+        rows of patient 9, who has no row in the patient file.
         """
         self._site(tmp_path)
         rc, output = run_in(tmp_path, ["select"])
@@ -1240,26 +1277,30 @@ class TestSelection:
         assert rc == 0, output
         assert shows(msg.CLEAN_NOT_SELECTED, read_text(log_of(tmp_path)))
         assert "Left out 3 rows" in read_text(log_of(tmp_path))
-        assert shows(msg.CLEAN_NO_PATIENT, output)
-        assert "for 1 patient " in output
+        assert shows(msg.CLEAN_NO_ROW, output)
+        assert "1 patient in the selected tables" in output
         study_ids = members(tmp_path / "site_a.clean.pprl", "study_ids")
         assert sorted(study_ids["person_id"]) == ["1", "3"], "Only the study's"
         assert run_in(tmp_path, ["hash"])[0] == 0
         keyed = person_keyed(study_ids, write_linkage(tmp_path))
         rc, output = run_in(tmp_path, ["pack"])
         assert rc == 0, output
-        assert "Left out" not in output, "Clean has already reported patient 9"
         packed = packed_tables(tmp_path / "outbox" / "merge" / "site_a.tables.pprl")
         person = dict(zip(keyed[PERSON_KEY], keyed["person_id"], strict=True))
         rows = {
             name: sorted(
-                (person[r[PERSON_KEY]], *r.drop(PERSON_KEY)) for _, r in df.iterrows()
+                (person.get(r[PERSON_KEY], "9"), *r.drop(PERSON_KEY))
+                for _, r in df.iterrows()
             )
             for name, df in packed.items()
         }
         assert rows == {
             "demographics": [("1", ""), ("3", "")],
-            "residence": [("1", "2023", "Back Bay"), ("3", "2025", "Roxbury")],
+            "residence": [
+                ("1", "2023", "Back Bay"),
+                ("3", "2025", "Roxbury"),
+                ("9", "2024", "Fenway"),
+            ],
             "measures": [
                 ("1", "2023", "M01", "Housing", "1"),
                 ("3", "2025", "M03", "Mood", "1"),
@@ -1306,7 +1347,7 @@ class TestSelection:
         write_text(patients, padded, replace=True)
         rc, output = run_in(tmp_path, ["clean"])
         assert rc == 1, "01 is not 1"
-        assert shows(msg.CLEAN_NO_MATCH, output), output
+        assert shows(msg.CLEAN_NOBODY, output), output
         assert not (tmp_path / "site_a.clean.pprl").exists(), "Nothing is written"
 
     def test_values_never_changed(self, tmp_path: Path) -> None:
@@ -1389,30 +1430,75 @@ class TestSelection:
         for column in ("dob", "zip", "state"):
             assert f"The {column} column" in output, column
         assert not (tmp_path / "site_a.clean.pprl").exists(), "Nothing is written"
-        assert not (tmp_path / "site_a.set_aside.csv").exists(), "Nothing is written"
 
-    def test_missing_patients_listed(self, tmp_path: Path) -> None:
-        """Clean lists the study's patients with no row in the patient file.
+    def test_unlinked_patients_kept(self, tmp_path: Path) -> None:
+        """Pack keeps the rows of every patient who can't be linked, for any reason.
 
-        Only the set-aside file gives their ids. The screen and the log give
-        a count.
+        Clean hashes none of them, and warns with a count for each reason,
+        with row numbers but never ids. Each gets a person key of their own,
+        of the same form as the others and the same in every table, and the
+        same again if pack runs again.
         """
-        self._site(tmp_path)
-        residence = tmp_path / "tables" / "residence.csv"
+        tables = {
+            "demographics": SITE_TABLES["scores"] | {"columns": ["person_id", "sex"]},
+            "scores": SITE_TABLES["scores"],
+        }
+        fields = SYNTH_FIELDS | {
+            "name": {"weight": 0.45, "required": True},
+            "dob": {"weight": 0.25, "type": "date", "required": True},
+        }
+        make_workspace(tmp_path, tables=tables, fields=fields)
+        ids = ["1", "2", "3", "4", "MRN-0451"]
+        for name, column in (("demographics", "sex"), ("scores", "score")):
+            frame = pd.DataFrame({"person_id": ids, column: [f"of {i}" for i in ids]})
+            write_csv_frame(frame, tmp_path / "tables" / f"{name}.csv")
         write_text(
-            residence, read_text(residence).replace("\n9,", "\nMRN-0451,"), replace=True
+            tmp_path / "patients.csv",
+            "person_id,name,city,state,zip,dob\n"
+            "1,Pat,Boston,MA,02101,1990-01-01\n"
+            "2, ,...,,,\n"
+            "3,Pat,Boston,MA,02101,\n"
+            "4,-,Boston,MA,02101,\n",
         )
         assert run_in(tmp_path, ["select"])[0] == 0
         rc, output = run_in(tmp_path, ["clean"])
         assert rc == 0, output
-        assert shows(msg.CLEAN_NO_PATIENT, output), output
+        for message, count, rows in (
+            (msg.CLEAN_NO_ROW, "1 patient in the selected tables", ""),
+            (msg.CLEAN_NO_IDENTIFIERS, "1 patient in patients.csv", "row 3"),
+            (msg.CLEAN_NO_REQUIRED, "2 patients in patients.csv", "rows 4, 5"),
+            (msg.CLEAN_NO_REQUIRED, "in the name column", "row 5"),
+        ):
+            assert shows(message, output), message.text
+            assert count in output, output
+            assert rows in output, output
         assert "MRN-0451" not in output + read_text(log_of(tmp_path))
         facts = log_facts(tmp_path)[-1]
         assert facts is not None
-        assert facts["without_patient"] == 1
-        listed = read_csv_frame(tmp_path / "site_a.set_aside.csv")
-        reason = msg.REASON_NO_PATIENT(name="patients.csv")
-        assert listed.to_numpy().tolist() == [["", "MRN-0451", reason]]
+        assert facts["kept"] == 1
+        assert facts["not_hashed"] == {
+            "no_row": 1,
+            "no_identifiers": 1,
+            "missing_required": 2,
+        }
+        assert run_in(tmp_path, ["hash"])[0] == 0
+        assert len(hash_rows(sent_hashes(tmp_path))) == 1, "Only patient 1 is hashed"
+        write_linkage(tmp_path)
+        packed = tmp_path / "outbox" / "merge" / "site_a.tables.pprl"
+        keys_of = []
+        for _ in range(2):
+            rc, output = run_in(tmp_path, ["pack"])
+            assert rc == 0, output
+            found = packed_tables(packed)
+            keys_of += [
+                {v.removeprefix("of "): k for k, v in table.to_numpy().tolist()}
+                for table in found.values()
+            ]
+            packed.unlink()
+        assert all(keys == keys_of[0] for keys in keys_of), "The same in every table"
+        assert sorted(keys_of[0]) == ids, "Every patient's rows are kept"
+        assert len(set(keys_of[0].values())) == len(ids), "Each has their own key"
+        assert all(re.fullmatch("[0-9a-f]{64}", key) for key in keys_of[0].values())
 
     def test_pack_checks_again(self, tmp_path: Path) -> None:
         """Pack refuses rows that the rules would not have let select write.

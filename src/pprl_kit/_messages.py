@@ -462,6 +462,12 @@ REPORT_RARE_COMBINATIONS = Message(
     "Combinations of sites shared by {limit} or fewer linked patients: "
     "{combinations}, holding {groups} patients."
 )
+# Why patients are not hashed, by the keys of clean's count of them.
+REPORT_NOT_HASHED = {
+    "no_row": "No row in the patient file",
+    "no_identifiers": "No identifying value",
+    "missing_required": "No value in a required field",
+}
 REPORT_TIMES = {
     "guides": "Guides written",
     "bundles": "Bundles written",
@@ -869,8 +875,8 @@ EXPORT_IDS_INVALID = Message(
     "Correct the export, then run pprl {command} again.",
 )
 NO_IDENTIFIERS = Message(
-    "{name} has {count:row(s)} with no identifying value at all (every field "
-    "is empty): {rows:row(s)}.",
+    "{name} has {count:row(s)} with no identifying value at all, or none in a "
+    "required field: {rows:row(s)}.",
     _USE_AS_WRITTEN,
 )
 
@@ -922,13 +928,20 @@ FIELD_NO_WEIGHT = Message(
 )
 FIELD_UNKNOWN_KEYS = Message(
     "The field {field} in `fields` has the {keys:setting(s)}, which pprl does "
-    "not read. A field may have weight and type.",
+    "not read. A field may have weight, type and required.",
     "Remove them, or correct their spelling.",
     kind=SETTINGS,
 )
 FIELD_BAD_TYPE = Message(
     "The field {field} in `fields` has the type {value}, but the types are {types}.",
     "Give it one of those types, or leave `type` out for a field that is text.",
+    kind=SETTINGS,
+)
+FIELD_BAD_REQUIRED = Message(
+    "`required` of the field {field} in `fields` should be true or false, but is "
+    "{value}.",
+    "Write `required: true` to link only patients with a value in the field, or "
+    "leave `required` out.",
     kind=SETTINGS,
 )
 FIELD_BAD_WEIGHT = Message(
@@ -1085,33 +1098,35 @@ SWEEP_TABLE_HEADINGS = ("Threshold", "Matches", "Precision", "Recall")
 begin_section("Cleaning")
 # ---------------------------------------------------------------------------
 
-CLEAN_NO_PATIENT = Message(
-    "Found no row in {name} for {count:patient(s)} in the selected tables, so pprl "
-    "pack will leave out their rows. {flagged} lists each {id}.",
-    "Check that {name} and the tables were exported together, with each {id} "
-    "written exactly the same.",
+# The patients who are not hashed, by reason, and what to do about them.
+_NOT_LINKED = (
+    "If your records have what is missing, correct the export, delete {output}, "
+    "and run pprl clean again. Otherwise, carry on: their rows in the tables are "
+    "kept."
 )
-CLEAN_NO_MATCH = Message(
-    "No {id} in {name} is also in the selected tables, so there is no patient to hash.",
+CLEAN_NO_ROW = Message(
+    "{count:patient(s)} in the selected tables can't be linked, having no row in "
+    "{name}.",
+    "Check that {name} and the tables were exported together, with each {id} "
+    "written exactly the same. " + _NOT_LINKED,
+)
+CLEAN_NO_IDENTIFIERS = Message(
+    "{count:patient(s)} in {name} can't be linked, having no identifying value at "
+    "all: {rows:row(s)} (the header is row 1).",
+    _NOT_LINKED,
+)
+CLEAN_NO_REQUIRED = Message(
+    "{count:patient(s)} in {name} can't be linked, having no value in the {column} "
+    "column, which this project requires: {rows:row(s)} (the header is row 1).",
+    _NOT_LINKED,
+)
+CLEAN_NOBODY = Message(
+    "No patient can be hashed. Of the {count:patient(s)} in the selected tables, "
+    "{no_row:,} have no row in {name}, {no_identifiers:,} have no identifying value, "
+    "and {missing_required:,} have no value in a column that this project requires.",
     "Export {name} and the tables together, with each {id} written exactly the "
     "same, then run pprl select and pprl clean again.",
 )
-CLEAN_SET_ASIDE = Message(
-    "Set aside {count:row(s)} of {name}, because {reason}: {rows:row(s)} (the "
-    "header is row 1).",
-)
-CLEAN_SET_ASIDE_FILE = Message(
-    "{flagged} lists each row set aside, and why.",
-    "If your records have their identifying values, add them to the export of "
-    "{name}. Otherwise, leave them out.",
-)
-# Why clean set a row aside, in CLEAN_SET_ASIDE and in the set-aside file.
-REASON_NO_IDENTIFIERS = Message("every identifying value is empty")
-# Why the set-aside file lists a patient who has no row.
-REASON_NO_PATIENT = Message("in the selected tables, but not in {name}")
-# The columns of the set-aside file, besides the site's id column.
-ROW_COLUMN = "row"
-REASON_COLUMN = "reason"
 
 # ---------------------------------------------------------------------------
 begin_section("Selecting a site's rows")
@@ -1204,6 +1219,11 @@ PACK_OTHER_HASHES = Message(
 PACK_LINKAGE_STUDY_IDS = Message(
     "{linkage} does not give each study_id in {cleaned} exactly one group id, as "
     "pprl link writes it.",
+    kind=ESCALATES,
+)
+PACK_UNKNOWN_PATIENTS = Message(
+    "{count:row(s)} of the tables in {selected} are of patients whom {cleaned} does "
+    "not list, though pprl clean lists every one.",
     kind=ESCALATES,
 )
 PACK_NOT_SELECTED = Message(
@@ -1678,8 +1698,8 @@ class Label:
     SCENARIO_CONTENT = "scenario content"
     OUTPUT_FILE = "output file"
     OUTPUT_FOLDER = "output folder"
-    FLAGGED_FILE = "flagged file"
     STUDY_IDS_COLUMNS = "study_ids columns"
+    NOT_HASHED_COLUMNS = "not hashed columns"
     SELECTED_FILE = "selected tables"
     TABLE_KEY = Message("{table} primary key")
     SELECTION = "selection rules"

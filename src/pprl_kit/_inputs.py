@@ -9,7 +9,7 @@ check failed. The wording comes from the message catalog.
 import secrets
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, TypeGuard
+from typing import TYPE_CHECKING, TypeGuard, cast
 
 import pandas as pd
 
@@ -32,6 +32,7 @@ from ._schema import (
     PREPARERS,
     field_types,
     hash_from_text,
+    required_fields,
 )
 from ._shared import (
     STUDY_ID,
@@ -637,12 +638,7 @@ def check_formats(
             )
 
 
-def unidentifiable(df: pd.DataFrame, types: dict) -> pd.Series:
-    """Find the rows that have no identifying value (see _without_values)."""
-    return _without_values(_prepared(df, types))
-
-
-def _prepared(df: pd.DataFrame, types: dict) -> pd.DataFrame:
+def prepared_fields(df: pd.DataFrame, types: dict) -> pd.DataFrame:
     """Prepare each field of ``df`` for hashing, as its type in ``types`` says."""
     return pd.DataFrame(
         {column: df[column].map(PREPARERS[kind]) for column, kind in types.items()},
@@ -650,13 +646,43 @@ def _prepared(df: pd.DataFrame, types: dict) -> pd.DataFrame:
     )
 
 
-def _without_values(prepared: pd.DataFrame) -> pd.Series:
-    """Find the rows that have no identifying value, from their ``prepared`` fields.
+@dataclass
+class Unhashed:
+    """The rows of a patient file that are not hashed, and why.
 
-    Such a row has every field empty once prepared for hashing. So a field
-    containing only spaces or punctuation counts as empty.
+    A value counts as empty if it is empty once prepared for hashing, such as
+    a value of only spaces or punctuation.
+
+    - ``no_identifiers`` marks the rows with every field empty. Hashed, such
+      rows would all match each other.
+    - ``no_value`` marks, for each field that the project requires, the other
+      rows where it is empty.
     """
-    return (prepared == "").all(axis="columns")
+
+    no_identifiers: pd.Series
+    no_value: dict[str, pd.Series]
+
+    @property
+    def missing_required(self) -> pd.Series:
+        """Mark the rows with a value, but with none in some required field."""
+        found = pd.Series(data=False, index=self.no_identifiers.index)
+        for rows in self.no_value.values():
+            found |= rows
+        return found
+
+    @property
+    def rows(self) -> pd.Series:
+        """Mark every row that is not hashed."""
+        return self.no_identifiers | self.missing_required
+
+
+def find_unhashed(prepared: pd.DataFrame, fields: dict) -> Unhashed:
+    """Find the rows that are not hashed, from their ``prepared_fields``."""
+    empty = prepared == ""
+    nothing = empty.all(axis="columns")
+    return Unhashed(
+        nothing, {name: empty[name] & ~nothing for name in required_fields(fields)}
+    )
 
 
 def check_exact_columns(
@@ -708,6 +734,7 @@ def check_patients(
     *,
     ignore_other_columns: bool = False,
     id_column: str = STUDY_ID,
+    allow_unhashed: bool = False,
 ) -> pd.DataFrame | None:
     """Check a cleaned patient file's rows and the fields to hash, as hash does.
 
@@ -718,7 +745,9 @@ def check_patients(
     the run. ``ignore_other_columns`` allows other columns, and
     ``id_column`` allows an id column other than study_id. These are for
     callers that never write the rows anywhere, such as a grid sweep on
-    synthetic patient files.
+    synthetic patient files. So is ``allow_unhashed``: rows that pprl clean
+    would not pass on to be hashed (see Unhashed) are an error, unless it is
+    set and other rows remain.
 
     Return the rows ready to hash, or None if anything failed.
     """
@@ -739,15 +768,15 @@ def check_patients(
     check_formats(ctx, df, types, name)
     if not columns_ok:
         return None
-    prepared = _prepared(df, types)
-    empty = _without_values(prepared)
-    if empty.any():
+    prepared = prepared_fields(df, types)
+    unhashed = find_unhashed(prepared, cast("dict", fields)).rows
+    if unhashed.all() if allow_unhashed else unhashed.any():
         ctx.fail(
             Label.IDENTIFIERS,
             msg.NO_IDENTIFIERS(
                 name=name,
-                count=int(empty.sum()),
-                rows=spreadsheet_rows(df.index[empty]),
+                count=int(unhashed.sum()),
+                rows=spreadsheet_rows(df.index[unhashed]),
             ),
         )
     if ctx.has_failures:

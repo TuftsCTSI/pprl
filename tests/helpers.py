@@ -1136,10 +1136,15 @@ def write_cleaned(
     as its input.
     """
     study_ids = df[[SYNTH_ID]].assign(**{STUDY_ID: df[SYNTH_ID]})
+    not_hashed = pd.DataFrame(columns=[SYNTH_ID, GROUP_ID], dtype=str)
     return _pprl_file.write(
         path,
         "clean",
-        {"patients": as_cleaned(df), "study_ids": study_ids},
+        {
+            "patients": as_cleaned(df),
+            "study_ids": study_ids,
+            "not_hashed": not_hashed,
+        },
         provenance=provenance(site),
         inputs=[selected] if selected else [],
     )

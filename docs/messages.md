@@ -225,7 +225,7 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | The {column} column of {name} has {count:value(s)} not {format}: {rows:row(s)} (the header is row 1). | {how} Leave an unknown value empty. Correct the export, then run pprl clean again. |
 | {name} has {count:row(s)} whose {column} is empty, or has spaces around it: {rows:row(s)} (the header is row 1). | Use the file pprl wrote, unchanged. |
 | {name} has {count:row(s)} whose {column} is empty, or has spaces around it: {rows:row(s)} (the header is row 1). | Correct the export, then run pprl {command} again. |
-| {name} has {count:row(s)} with no identifying value at all (every field is empty): {rows:row(s)}. | Use the file pprl wrote, unchanged. |
+| {name} has {count:row(s)} with no identifying value at all, or none in a required field: {rows:row(s)}. | Use the file pprl wrote, unchanged. |
 
 ## Hashing: secret, fields and hashing settings
 
@@ -238,8 +238,9 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | `id` is {value}, which is also one of `fields`. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Remove it from `fields`, since the id is never hashed, or set `id` to another column.) |
 | `fields` should be a block of fields to hash, each with its weight, such as `name: 0.5` or `dob: {{weight: 0.25, type: date}}`, but is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Write each field to hash on a line of its own under `fields`, with its weight, such as `name: 0.45`, or with its weight and type, such as `dob: {{weight: 0.25, type: date}}`.) |
 | The field {field} in `fields` has no `weight`. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Give it a weight above 0, such as `{field}: 0.45`, or `{field}: {{weight: 0.25, type: date}}` for a field that is not text.) |
-| The field {field} in `fields` has the {keys:setting(s)}, which pprl does not read. A field may have weight and type. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Remove them, or correct their spelling.) |
+| The field {field} in `fields` has the {keys:setting(s)}, which pprl does not read. A field may have weight, type and required. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Remove them, or correct their spelling.) |
 | The field {field} in `fields` has the type {value}, but the types are {types}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Give it one of those types, or leave `type` out for a field that is text.) |
+| `required` of the field {field} in `fields` should be true or false, but is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Write `required: true` to link only patients with a value in the field, or leave `required` out.) |
 | The weight of the field {field} should be a number above 0, but is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Give it a weight above 0, such as `{field}: 0.45`.) |
 
 ## Linkage
@@ -283,12 +284,10 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 
 | Message | [IDEA] |
 | --- | --- |
-| Found no row in {name} for {count:patient(s)} in the selected tables, so pprl pack will leave out their rows. {flagged} lists each {id}. | Check that {name} and the tables were exported together, with each {id} written exactly the same. |
-| No {id} in {name} is also in the selected tables, so there is no patient to hash. | Export {name} and the tables together, with each {id} written exactly the same, then run pprl select and pprl clean again. |
-| Set aside {count:row(s)} of {name}, because {reason}: {rows:row(s)} (the header is row 1). |  |
-| {flagged} lists each row set aside, and why. | If your records have their identifying values, add them to the export of {name}. Otherwise, leave them out. |
-| every identifying value is empty |  |
-| in the selected tables, but not in {name} |  |
+| {count:patient(s)} in the selected tables can't be linked, having no row in {name}. | Check that {name} and the tables were exported together, with each {id} written exactly the same. If your records have what is missing, correct the export, delete {output}, and run pprl clean again. Otherwise, carry on: their rows in the tables are kept. |
+| {count:patient(s)} in {name} can't be linked, having no identifying value at all: {rows:row(s)} (the header is row 1). | If your records have what is missing, correct the export, delete {output}, and run pprl clean again. Otherwise, carry on: their rows in the tables are kept. |
+| {count:patient(s)} in {name} can't be linked, having no value in the {column} column, which this project requires: {rows:row(s)} (the header is row 1). | If your records have what is missing, correct the export, delete {output}, and run pprl clean again. Otherwise, carry on: their rows in the tables are kept. |
+| No patient can be hashed. Of the {count:patient(s)} in the selected tables, {no_row:,} have no row in {name}, {no_identifiers:,} have no identifying value, and {missing_required:,} have no value in a column that this project requires. | Export {name} and the tables together, with each {id} written exactly the same, then run pprl select and pprl clean again. |
 
 ## Selecting a site's rows
 
@@ -310,6 +309,7 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | {cleaned} was not made from {selected}: pprl select ran again after pprl clean. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
 | {linkage} was not linked from {hashes}, the hashes this site sent: it is from another run of pprl link, or pprl hash ran again after the hashes were sent. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
 | {linkage} does not give each study_id in {cleaned} exactly one group id, as pprl link writes it. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
+| {count:row(s)} of the tables in {selected} are of patients whom {cleaned} does not list, though pprl clean lists every one. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
 | {count:row(s)} of the table {table} in {name} do not meet the project's rules for it, so pprl select did not write them. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
 | Wrote the selected tables to {output}, with person keys in place of {id}. |  |
 
@@ -468,8 +468,6 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | a value not in its format, a date field | dates written yyyy-mm-dd. Dates are written yyyy-mm-dd, such as 1990-03-15; a spreadsheet may have changed their format when the file was saved. |
 | a value not in its format, a zip field | 5-digit ZIP codes. ZIP codes are 5 digits; a spreadsheet may have dropped a leading zero (2101 for 02101). |
 | a value not in its format, a state field | 2-letter state codes in capitals. States are 2 capital letters, such as MA. |
-| why clean lists a patient | every identifying value is empty |
-| why clean lists a patient | in the selected tables, but not in {name} |
 | a kind of pprl file | invitation |
 | a kind of pprl file | bundle |
 | a kind of pprl file | private key file |

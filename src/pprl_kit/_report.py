@@ -390,27 +390,25 @@ def _markup_code(text: object) -> str:
 
 
 def _clean(data: _Data, cells: _Cells) -> str:
-    rows = [
-        [
-            _literal(site),
-            cells.count((site, "patients")),
-            cells.count((site, "kept")),
-            cells.count((site, "set_aside")),
-            cells.share((site, "set_aside"), (site, "patients")),
-            cells.count((site, "without_patient")),
-        ]
-        for site in data.sites
-    ]
+    reasons = msg.REPORT_NOT_HASHED
+    rows = []
+    for site in data.sites:
+        names = [(site, "not_hashed", reason) for reason in reasons]
+        not_hashed = (_OWN, "not_hashed", site)
+        rows.append(
+            [
+                _literal(site),
+                cells.count((site, "cohort")),
+                cells.count((site, "kept")),
+                cells.total(not_hashed, names),
+                cells.share(not_hashed, (site, "cohort")),
+                *(cells.count(name) for name in names),
+            ]
+        )
+    header = ["[Site]", "[Patients]", "[To hash]", "[Not hashed]", "[Share]"]
     return _table(
-        "(auto, 1fr, 1fr, 1fr, auto, 1fr)",
-        [
-            "[Site]",
-            "[Patients]",
-            "[Kept]",
-            "[Set aside]",
-            "[Share]",
-            "[Not in the patient file]",
-        ],
+        "(auto, 1fr, 1fr, 1fr, auto, 1fr, 1fr, 1fr)",
+        [*header, *(f"[{reason}]" for reason in reasons.values())],
         rows,
     )
 
@@ -587,7 +585,7 @@ def _pack(data: _Data, cells: _Cells) -> str:
             )
     return "\n\n".join(
         [
-            "Each site's kept patients, with and without rows in each table.",
+            "Each site's patients, hashed or not, with and without rows in each table.",
             _table(
                 "(auto, auto, 1fr, 1fr)",
                 [
@@ -699,6 +697,12 @@ def _merged(data: _Data, cells: _Cells) -> str:
         rows.append([_literal(msg.REPORT_TOTAL), cells.total(people, names), "[]"])
         parts.append(
             _table("(auto, 1fr, 1fr)", ["[Rows from]", "[Patients]", "[Share]"], rows)
+        )
+        parts.append(
+            _fine(
+                "Each patient who was not hashed counts as a patient of their own at "
+                "one site, so there can be more patients here than linking found."
+            )
         )
     else:
         parts.append(_not_received("merge"))
@@ -884,7 +888,18 @@ def _overview(data: _Data, cells: _Cells) -> str:
             cells.total((_OWN, "records"), [(s, "records") for s in data.sites]),
         ],
         [
-            "[Patients found]",
+            "[Patients not hashed, so not linked]",
+            cells.total(
+                (_OWN, "not_hashed"),
+                [
+                    (s, "not_hashed", reason)
+                    for s in data.sites
+                    for reason in msg.REPORT_NOT_HASHED
+                ],
+            ),
+        ],
+        [
+            "[Patients found by linking]",
             cells.total((_OWN, "found"), groups) if groups else "missing",
         ],
         [
@@ -993,7 +1008,12 @@ def build(
     data = _Data(project, sites, _known(received.used), received, coordinator)
 
     counts = _facts.counts(data.known)
-    relations = _facts.relations(data.known)
+    by_patient = [
+        table
+        for table, settings in (project.get("tables") or {}).items()
+        if (settings or {}).get("primary_key") == [project.get("id")]
+    ]
+    relations = _facts.relations(data.known, by_patient)
     via = _filled(counts, relations, received.not_received)
     totals: dict = {}
     noted = _Cells(counts, via, totals)

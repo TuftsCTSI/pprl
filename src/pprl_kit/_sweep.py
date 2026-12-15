@@ -31,7 +31,9 @@ from ._inputs import (
     check_workers,
     check_xor_folds,
     checked_hash_files,
+    find_unhashed,
     new_secret,
+    prepared_fields,
 )
 from ._io import (
     display_name,
@@ -47,7 +49,7 @@ from ._metrics import (
     precision_recall,
 )
 from ._pprl_file import file_name
-from ._schema import field_weights
+from ._schema import field_types, field_weights
 from ._shared import STUDY_ID, Member, is_share
 from ._ui import (
     ValidationContext,
@@ -432,6 +434,7 @@ def _check_grid_config(ctx: ValidationContext, config: dict, folder: Path) -> tu
                     fields,
                     ignore_other_columns=True,
                     id_column=config["id"],
+                    allow_unhashed=True,
                 )
     return frames, grid, assessment, workers, out_path
 
@@ -507,9 +510,13 @@ def _write_clean_files(
 
     ``patients`` holds each file's rows, as the checks read them. Keep only
     the schema's fields, and use the file's ids as study_ids so the
-    assessment can compare them.
+    assessment can compare them. Leave out the rows that clean would not pass
+    on to be hashed. The assessment counts their matches as missed, so it
+    shows what a required field costs.
     """
-    for i, rows in enumerate(patients):
+    for i, patient_rows in enumerate(patients):
+        prepared = prepared_fields(patient_rows, field_types(fields))
+        rows = patient_rows[~find_unhashed(prepared, fields).rows]
         df = rows[[id_column, *fields]].rename(columns={id_column: STUDY_ID})
         _pprl_file.write(
             tmp / file_name("clean", _site(i)),

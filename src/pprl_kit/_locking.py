@@ -88,8 +88,9 @@ an HMAC-SHA256 of the group id, under a key derived from the secret with
 HKDF-SHA256 (see ``rekeying_key``). The key's label is pprl's own, distinct
 from every other use of the secret, and the key is bound to the project and
 bundle set. Linked records at different sites share a group id, so they get
-the same person key. A role without the secret can't make a person key from
-a group id.
+the same person key. A patient who was not hashed gets a random group id
+from ``pprl clean``, which never leaves the site. A role without the secret
+can't make a person key from a group id.
 """
 
 import contextlib

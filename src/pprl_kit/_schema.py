@@ -145,7 +145,7 @@ HASH_LENGTH_MIN = 64
 HASH_LENGTH_MAX = 65_536
 FILL_RATIO_MAX = 4.0
 
-_FIELD_KEYS = frozenset({"weight", "type"})
+_FIELD_KEYS = frozenset({"weight", "type", "required"})
 # HKDF's info: a fixed label that ties the keys to this use. It is not a
 # secret, and every project uses the same one; each project's own secret (and
 # its project_salt, if any) makes its keys its own.
@@ -159,7 +159,8 @@ def field_types(fields: object) -> dict:
 
     Each field is written as ``name: weight``, or as
     ``name: {weight: ..., type: ...}`` for a field that is not text. Every
-    weight must be a number above 0.
+    weight must be a number above 0. A field may also be ``required: true``
+    (see ``required_fields``).
 
     Raise ValueError, with a message for the user, if ``fields`` does not
     have this form.
@@ -191,6 +192,13 @@ def field_types(fields: object) -> dict:
                         types=_wording.listed(FIELD_TYPES),
                     )
                 )
+            if not isinstance(config.get("required", False), bool):
+                raise ValueError(  # noqa: TRY004 (a bad setting)
+                    msg.FIELD_BAD_REQUIRED(
+                        field=_wording.supplied(name),
+                        value=_wording.supplied(_wording.shown(config["required"])),
+                    )
+                )
         weight = _weight(config)
         if not is_number(weight) or weight <= 0:
             raise ValueError(
@@ -203,6 +211,22 @@ def field_types(fields: object) -> dict:
         name: config.get("type", "text") if isinstance(config, dict) else "text"
         for name, config in fields.items()
     }
+
+
+def required_fields(fields: dict) -> list[str]:
+    """List the fields that a record must have a value in to be hashed.
+
+    ``fields`` has the form ``field_types`` accepts. No field is required
+    unless it says so.
+
+    >>> required_fields({"name": 0.5, "dob": {"weight": 0.25, "required": True}})
+    ['dob']
+    """
+    return [
+        name
+        for name, config in fields.items()
+        if isinstance(config, dict) and config.get("required", False)
+    ]
 
 
 def _weight(config: dict) -> object:

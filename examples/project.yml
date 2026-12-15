@@ -6,6 +6,9 @@
 name: Example project
 id: person_id  # the column of each site's patient file and tables that holds its id
 sites: [site_a, site_b]  # also merge's tie-breaking order: the definitive site first
+# Each field to hash, with its weight. Add `required: true` to a field, as in
+# {weight: 0.25, type: date, required: true}, to link only patients with a
+# value in it. The others' rows in the tables are still merged, unlinked.
 fields:
   name: 0.45
   city: 0.10

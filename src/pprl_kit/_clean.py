@@ -22,18 +22,18 @@ types of the fields, so every site prepares its data the same way:
 * It never changes a value. Names and other text fields may hold anything:
   they are expected to be messy, and hashing already ignores their case,
   accents, punctuation and spaces.
-* It warns, with a count, of study patients who have no row in the file,
-  because pack will leave their rows out. It lists their ids in the file of
-  set-aside rows.
-* It sets aside, with a warning, each row with no identifying value. The
-  file of set-aside rows is the only file a site opens. For each row it
-  holds the row number, id and reason, and none of the row's identifying
-  details.
-* It replaces the site's id in every kept row with a study_id. The
+* It warns of each study patient who can't be hashed, and so can't be linked,
+  with a count for each reason: no row in the file, no identifying value at
+  all, or no value in a field that the project requires. pack still keeps
+  their rows in the tables. If that leaves nobody to hash, clean stops.
+* It gives each of those patients a random group id, as pprl link gives each
+  record that it leaves unlinked. pack treats both alike, so the merge agent
+  can't tell who was never hashed. The link agent never hears of them.
+* It replaces the site's id in every other row with a study_id. The
   study_ids are a random shuffle of 1 to N, so nothing about the site's ids
   or the order of its export leaves the site. It writes one pprl file,
   which stays in the workspace. The file holds the rows in study_id order,
-  and the study_id for each site id, for pack to use.
+  and, for pack to use, the study_id or random group id for each site id.
 
 Messages identify rows by row number, never by the site's id.
 """
@@ -43,8 +43,8 @@ from typing import TYPE_CHECKING
 
 import pandas as pd
 
+from . import _locking, _pprl_file, _wording
 from . import _messages as msg
-from . import _pprl_file
 from ._inputs import (
     badly_written,
     check_csv,
@@ -55,21 +55,19 @@ from ._inputs import (
     check_output,
     check_patient_columns,
     check_pprl_input,
-    unidentifiable,
+    find_unhashed,
+    prepared_fields,
 )
 from ._io import (
     CHUNK_ROWS,
     display_name,
-    for_writing_together,
     spreadsheet_rows,
-    write_csv_frame,
 )
 from ._messages import Kind, Label
-from ._shared import STUDY_ID, Member, present
+from ._schema import field_types
+from ._shared import GROUP_ID, STUDY_ID, Member, present
 from ._ui import (
     ValidationContext,
-    add_work,
-    advance,
     fact,
     finish_progress,
     info_log,
@@ -80,9 +78,9 @@ from ._ui import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
     from pathlib import Path
 
+    from ._inputs import Unhashed
     from ._pprl_file import PprlFile
 
 
@@ -98,7 +96,6 @@ def clean(
     selected: str | None = None,
     output: str | None = None,
     *,
-    flagged: str | None = None,
     provenance: dict,
     data_folder: Path | str,
     output_folder: Path | str,
@@ -119,18 +116,16 @@ def clean(
     output : str
         Output filename for the cleaned patient file, a pprl file. Its
         ``patients`` member holds the rows ready to hash, with their
-        study_ids. Its ``study_ids`` member holds each kept row's site id
-        and study_id.
-    flagged : str
-        Output filename for the rows set aside, and the study's patients
-        with no row in the patient file, each with the reason (CSV).
+        study_ids. Its ``study_ids`` member holds each of those rows' site
+        id and study_id. Its ``not_hashed`` member holds the site id of every
+        other patient of the study, each with a random group id.
     provenance : dict
         The ``project``, bundle ``set`` and ``site`` the file is written for.
 
     Returns
     -------
     int
-        0 on success (even with rows set aside), 1 on validation failure.
+        0 on success (even if some patients can't be hashed), 1 on validation failure.
     """
     ctx = ValidationContext()
     path = check_input(
@@ -144,10 +139,7 @@ def clean(
     id_ok = check_id_column(ctx, id_column, fields)
     types = check_fields(ctx, fields)
     output_path = check_output(ctx, Label.OUTPUT_FILE, "output", output, output_folder)
-    flagged_path = check_output(
-        ctx, Label.FLAGGED_FILE, "flagged", flagged, output_folder
-    )
-    selected_file, study = None, None
+    selected_file, study, unhashed = None, None, None
     if selected is not None:
         selected_file = check_pprl_input(
             ctx,
@@ -162,115 +154,91 @@ def clean(
         if selected_file and id_ok and isinstance(id_column, str):
             study = _study(ctx, selected_file, id_column)
     df, whole = check_csv(ctx, Label.PATIENTS_CONTENT, path, need_rows=True)
-    if df is not None and id_ok and types and id_column is not None:
+    if df is not None and id_ok and types and fields and id_column is not None:
+        stoppable("clean", len(df))
+        step(msg.STEP_CLEANING)
         check_patient_columns(ctx, df, id_column, types, path)
         _check_ids(ctx, df, id_column, path)
         # A selected file that can't be used says nothing of who is in the study.
         if selected is None or study is not None:
-            _check_rows(ctx, df, id_column, types, path, study=study, whole=whole)
+            unhashed = _check_rows(
+                ctx, df, id_column, fields, path, study=study, whole=whole
+            )
     if ctx.conclude():
         return 1
     # These are None only after a failure, which conclude has reported.
-    df, id_column, types = present(df), present(id_column), present(types)
+    df, id_column, unhashed = present(df), present(id_column), present(unhashed)
     path, output_path = present(path), present(output_path)
-    flagged_path = present(flagged_path)
 
-    not_selected, without = 0, []
+    not_selected, no_row = 0, []
     if study is not None:
         in_study = df[id_column].isin(study)
         not_selected = int((~in_study).sum())
         df = df[in_study]
-        without = sorted(study.difference(df[id_column]))
-
-    stoppable("clean", len(df))
-    step(msg.STEP_CLEANING)
-    add_work(len(df))
-    empty = unidentifiable(df, types)
-    advance(len(df))
-    name = display_name(path)
-    flagged_df = pd.concat(
-        [
-            _listed(
-                spreadsheet_rows(df.index[empty]),
-                df.loc[empty, id_column],
-                id_column,
-                msg.REASON_NO_IDENTIFIERS(),
-            ),
-            _listed(
-                [""] * len(without),
-                without,
-                id_column,
-                msg.REASON_NO_PATIENT(name=name),
-            ),
-        ]
+        no_row = sorted(study.difference(df[id_column]))
+    kept, mapping = _with_study_ids(df[~unhashed.rows], id_column)
+    others = [*df.loc[unhashed.rows, id_column], *no_row]
+    not_hashed = pd.DataFrame(
+        {id_column: others, GROUP_ID: _locking.group_ids(len(others))}, dtype=str
     )
-    kept, mapping = _with_study_ids(df[~empty], id_column)
     step(msg.STEP_WRITING_CLEANED)
-    with for_writing_together(output_path, flagged_path):
-        _pprl_file.write(
-            output_path,
-            "clean",
-            {Member.PATIENTS: kept, Member.STUDY_IDS: mapping},
-            provenance=provenance,
-            inputs=[selected_file] if selected_file else [],
-        )
-        write_csv_frame(flagged_df, flagged_path)
+    _pprl_file.write(
+        output_path,
+        "clean",
+        {
+            Member.PATIENTS: kept,
+            Member.STUDY_IDS: mapping,
+            Member.NOT_HASHED: not_hashed,
+        },
+        provenance=provenance,
+        inputs=[selected_file] if selected_file else [],
+    )
 
     finish_progress()
-    _report(
-        {"name": name, "flagged": display_name(flagged_path), "id": id_column},
-        not_selected=not_selected,
-        without=len(without),
-        set_aside=spreadsheet_rows(df.index[empty]),
-    )
-    ok_user(msg.WROTE_CLEANED(output=display_name(output_path), id=id_column))
-    fact("patients", len(df))
+    names = {
+        "name": display_name(path),
+        "output": display_name(output_path),
+        "id": id_column,
+    }
+    if not_selected:
+        info_log(msg.CLEAN_NOT_SELECTED(count=not_selected, **names))
+    _report(names, len(no_row), unhashed)
+    ok_user(msg.WROTE_CLEANED(**names))
     fact("not_selected", not_selected)
-    fact("without_patient", len(without))
     fact("kept", len(kept))
-    fact("set_aside", int(empty.sum()))
+    fact("not_hashed", _reasons(len(no_row), unhashed))
     return 0
 
 
-def _report(
-    names: dict, *, not_selected: int, without: int, set_aside: list[int]
-) -> None:
-    """Log what clean left out, and warn of the patients who need attention."""
-    if not_selected:
-        info_log(
-            msg.CLEAN_NOT_SELECTED(
-                count=not_selected, name=names["name"], id=names["id"]
-            )
-        )
-    if without:
-        warn_user(msg.CLEAN_NO_PATIENT(count=without, **names))
-    if set_aside:
-        info_log(
-            msg.CLEAN_SET_ASIDE(
-                count=len(set_aside),
-                name=names["name"],
-                reason=msg.REASON_NO_IDENTIFIERS(),
-                rows=set_aside,
-            )
-        )
-        warn_user(
-            msg.CLEAN_SET_ASIDE_FILE(flagged=names["flagged"], name=names["name"])
-        )
+def _reasons(no_row: int, unhashed: Unhashed) -> dict[str, int]:
+    """Count the patients who are not hashed, each under one reason.
 
-
-def _listed(
-    rows: Iterable[object], ids: Iterable[str], id_column: str, reason: str
-) -> pd.DataFrame:
-    """List patients in the form of the set-aside file, all for one ``reason``.
-
-    The site participant uses the file to find them in the site's records.
-    Each has a row number in the patient file, empty for a patient with no
-    row, and an id. No identifying detail is included.
+    ``no_row`` is how many have no row in the patient file.
     """
-    return pd.DataFrame(
-        {msg.ROW_COLUMN: list(rows), id_column: list(ids), msg.REASON_COLUMN: reason},
-        dtype=str,
-    )
+    return {
+        "no_row": no_row,
+        "no_identifiers": int(unhashed.no_identifiers.sum()),
+        "missing_required": int(unhashed.missing_required.sum()),
+    }
+
+
+def _report(names: dict, no_row: int, unhashed: Unhashed) -> None:
+    """Warn of the patients who are not hashed, for each reason.
+
+    A patient without a value in several required fields is counted under each.
+    """
+
+    def found(rows: pd.Series) -> dict:
+        return {"count": int(rows.sum()), "rows": spreadsheet_rows(rows.index[rows])}
+
+    if no_row:
+        warn_user(msg.CLEAN_NO_ROW(count=no_row, **names))
+    if unhashed.no_identifiers.any():
+        warn_user(msg.CLEAN_NO_IDENTIFIERS(**found(unhashed.no_identifiers), **names))
+    for column, rows in unhashed.no_value.items():
+        if rows.any():
+            column = _wording.supplied(column)  # noqa: PLW2901
+            warn_user(msg.CLEAN_NO_REQUIRED(column=column, **found(rows), **names))
 
 
 def _check_ids(
@@ -319,24 +287,26 @@ def _check_rows(
     ctx: ValidationContext,
     df: pd.DataFrame,
     id_column: str,
-    types: dict,
+    fields: dict,
     path: Path | str | None,
     *,
     study: set[str] | None,
     whole: bool,
-) -> None:
+) -> Unhashed | None:
     """Check that the rows of the study's patients can be hashed (see _study_rows).
 
-    There must be at least one. Each patient must have one row, and each
-    value the format its type in ``types`` requires. Columns that the file
-    lacks are skipped. ``whole`` says whether ``df`` holds every row of the
-    file: if not, the study's rows may be among those that could not be read.
+    Each patient must have one row, and each value the format its type in
+    ``fields`` requires. Columns that the file lacks are skipped. There must
+    be at least one patient to hash. ``whole`` says whether ``df`` holds
+    every row of the file: if not, the study's rows may be among those that
+    could not be read.
+
+    Return which of the study's rows are not hashed, or None if the file
+    lacks a column.
     """
     name = display_name(present(path))
+    types = field_types(fields)
     rows = _study_rows(df, id_column, study)
-    matchable = whole and study is not None and id_column in df.columns
-    if matchable and len(rows) == 0:
-        ctx.fail(Label.IDS, msg.CLEAN_NO_MATCH(id=id_column, name=name))
     if id_column in rows.columns:
         ids = rows[id_column]
         repeated = (ids != "") & ids.duplicated(keep=False)
@@ -351,6 +321,22 @@ def _check_rows(
                 ),
             )
     check_formats(ctx, rows, types, name, msg.EXPORT_BAD_FORMAT)
+    if not {id_column, *types} <= set(rows.columns):
+        return None
+    unhashed = find_unhashed(prepared_fields(rows, types), fields)
+    if whole and unhashed.rows.all():
+        patients = set(rows[id_column])
+        everyone = patients if study is None else study
+        ctx.fail(
+            Label.IDENTIFIERS,
+            msg.CLEAN_NOBODY(
+                count=len(everyone),
+                name=name,
+                id=id_column,
+                **_reasons(len(everyone - patients), unhashed),
+            ),
+        )
+    return unhashed
 
 
 def _study(
@@ -375,7 +361,7 @@ def _study(
 
 
 def _with_study_ids(kept: pd.DataFrame, id_column: str) -> tuple[pd.DataFrame, ...]:
-    """Replace the site's id in the kept rows with a study_id.
+    """Replace the site's id in the rows to hash with a study_id.
 
     Return two DataFrames, both in study_id order: the rows, and each site
     id with its study_id.

@@ -152,7 +152,6 @@ def _known_files(project: dict, role: str, site: str) -> set[str]:
             *(f"{TABLES}/{t}.csv" for t in tables),
             files["selected"],
             files["cleaned"],
-            files["set_aside"],
             files["linkage"],
             outbox("link", files["hashes"]),
             outbox("merge", files["tables"]),
@@ -339,6 +338,22 @@ class TestGuides:
                 if command in process_commands and command not in shown
             ]
         assert not problems, "\n".join(problems)
+
+    def test_required_field(self) -> None:
+        """The site guide says which fields a patient needs to be linked."""
+        project = read_config(EXAMPLES / PROJECT_FILE)
+        project["fields"]["dob"] = project["fields"]["dob"] | {"required": True}
+        deployment = read_config(EXAMPLES / DEPLOYMENT_FILE)
+        guide = render(
+            project,
+            deployment,
+            RELEASE,
+            "site",
+            "site_a",
+            generated=EXAMPLE_GENERATED,
+        )
+        [line] = [line for line in guide.splitlines() if "Needed to link" in line]
+        assert "dob" in line, line
 
     def test_generated_at(self) -> None:
         """Every guide from one run shows the same time, in its footer only."""

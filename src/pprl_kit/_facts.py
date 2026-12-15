@@ -30,7 +30,7 @@ from . import _messages as msg
 from ._masking import Relation, adds_up, at_most
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Collection, Iterable
 
 # The start of the data line, after its [INFO] tag.
 LEAD = msg.INFO_FACTS.text[: msg.INFO_FACTS.text.index("{")]
@@ -65,14 +65,13 @@ DEFINED = {
     ),
     "cohort": "the patients in the selected tables",
     # pprl clean
-    "patients": (
-        "the rows of the patient file whose id is in a selected table, or "
-        "every row without a selected tables file"
-    ),
     "not_selected": "the rows of the patient file whose id is in no selected table",
-    "without_patient": "the selected patients with no row in the patient file",
-    "kept": "the rows of the patient file kept, each with a new study_id",
-    "set_aside": "the rows of the patient file set aside, with no identifying value",
+    "kept": "the selected patients to hash, each given a study_id",
+    "not_hashed": (
+        "the other selected patients, each under one reason: no row in the "
+        "patient file (no_row), no identifying value (no_identifiers), or no "
+        "value in a field that the project requires (missing_required)"
+    ),
     # pprl hash
     "records": "the records hashed",
     # pprl link
@@ -84,7 +83,8 @@ DEFINED = {
     # pprl pack
     "packed": (
         "for each table, the site's patients with rows (with_rows) and with "
-        "none (without_rows); together they are clean's kept rows"
+        "none (without_rows); together they are the patients in the selected "
+        "tables, whether hashed or not"
     ),
     # pprl merge
     "merge": (
@@ -185,11 +185,9 @@ def read(lines: Iterable[str]) -> dict | None:
 COUNTED = (
     "select",
     "cohort",
-    "patients",
     "not_selected",
-    "without_patient",
     "kept",
-    "set_aside",
+    "not_hashed",
     "records",
     "linkage",
     "packed",
@@ -231,11 +229,15 @@ def _walk(name: tuple, value: object, found: dict[tuple, int]) -> None:
             _walk((*name, position), item, found)
 
 
-def relations(facts: Mapping[str, Mapping]) -> list[Relation]:
+def relations(
+    facts: Mapping[str, Mapping], by_patient: Collection[str] = ()
+) -> list[Relation]:
     """Declare how the counts in every role's data lines are related.
 
     The counts are named as ``counts`` names them. A relation can name a
     count that a role whose data lines are missing would have held.
+    ``by_patient`` names the tables whose primary key is the patient's id
+    alone, which have one row for each patient.
     """
     found = []
     for role, known in facts.items():
@@ -244,6 +246,8 @@ def relations(facts: Mapping[str, Mapping]) -> list[Relation]:
             found += _link_relations(role, known["linkage"])
         if "merge" in known:
             found += _merge_relations(role, known["merge"])
+            if "people_by_sites" in known:
+                found += _people_relations(role, known, facts)
             for other, theirs in facts.items():
                 if "tables" in theirs:
                     found += [
@@ -256,6 +260,13 @@ def relations(facts: Mapping[str, Mapping]) -> list[Relation]:
                         )
                         for table, parts in known["merge"].items()
                     ]
+        for table in by_patient:
+            if table in known.get("packed", {}):
+                kept = (role, "select", table, "kept")
+                found.append(adds_up(kept, [(role, "packed", table, "with_rows")]))
+            for n in range(len(known.get("merge", {}).get(table, ()))):
+                name = (role, "merge", table, n)
+                found.append(adds_up((*name, "rows_out"), [(*name, "people")]))
     return found
 
 
@@ -266,14 +277,15 @@ def _site_relations(role: str, known: Mapping) -> list[Relation]:
         name = (role, "select", table)
         rules = [(*name, "left_out", n) for n in range(len(counted["left_out"]))]
         found.append(adds_up((*name, "rows"), [(*name, "kept"), *rules]))
-    if "patients" in known:
-        found.append(adds_up((role, "patients"), [(role, "kept"), (role, "set_aside")]))
+    if "not_hashed" in known:
+        reasons = [(role, "not_hashed", reason) for reason in known["not_hashed"]]
+        found.append(adds_up((role, "cohort"), [(role, "kept"), *reasons]))
     if "records" in known:
         found.append(adds_up((role, "records"), [(role, "kept")]))
     for table in known.get("packed", {}):
         name = (role, "packed", table)
         found.append(
-            adds_up((role, "kept"), [(*name, "with_rows"), (*name, "without_rows")])
+            adds_up((role, "cohort"), [(*name, "with_rows"), (*name, "without_rows")])
         )
     return found
 
@@ -316,6 +328,47 @@ def _link_relations(role: str, linkage: Mapping) -> list[Relation]:
         at_most((*rare, "combinations"), (*rare, "groups")),
         at_most((*rare, "groups"), several),
     ]
+    return found
+
+
+def _people_relations(
+    role: str, known: Mapping, facts: Mapping[str, Mapping]
+) -> list[Relation]:
+    """Relate the people in the merged dataset to the sites' and link's patients.
+
+    Every patient in a site's selected tables has rows in the merged dataset,
+    whether hashed or not. So a person with rows from k sites is a patient of
+    each. They are also a patient whom link found at k sites, or else, at one
+    site, a patient who was not hashed.
+    """
+    sites = {
+        site
+        for parts in known["merge"].values()
+        for part in parts
+        for site in part["rows_by_site"]
+    }
+    people = {
+        (role, "people_by_sites", count): int(count)
+        for count in known["people_by_sites"]
+    }
+    found = [Relation(people | {(site, "cohort"): -1 for site in sites})]
+    not_hashed = [
+        (site, "not_hashed", reason)
+        for site in sorted(sites)
+        for reason in msg.REPORT_NOT_HASHED
+    ]
+    for other, theirs in facts.items():
+        if "linkage" in theirs:
+            found += [
+                adds_up(
+                    name,
+                    [
+                        (other, "linkage", "groups_by_sites", name[-1]),
+                        *(not_hashed if count == 1 else []),
+                    ],
+                )
+                for name, count in people.items()
+            ]
     return found
 
 

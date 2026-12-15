@@ -270,8 +270,8 @@ def counted(value: object, noun: str) -> str:
 
     >>> counted(1, "row(s)"), counted(1200, "hash(es)")
     ('1 row', '1,200 hashes')
-    >>> counted([7], "row(s)"), counted([7, 9], "set-aside row(s)")
-    ('row 7', 'set-aside rows 7, 9')
+    >>> counted([7], "row(s)"), counted([7, 9], "blank row(s)")
+    ('row 7', 'blank rows 7, 9')
     """
     if isinstance(value, bool | str):
         msg = f"{noun} counts a number or a list, not {value!r}"
