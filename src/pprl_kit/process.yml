@@ -48,7 +48,7 @@ steps:
     from: [site]
     to: [link]
     method: channel
-    text: Hashes
+    text: Hash file
   - {name: link, kind: command, roles: [link], text: pprl link}
   - name: linkage
     kind: transfer
@@ -62,14 +62,14 @@ steps:
     from: [site]
     to: [merge]
     method: channel
-    text: Tables
+    text: Tables file
   - {name: merge, kind: command, roles: [merge], text: pprl merge}
   - name: merged
     kind: transfer
     from: [merge]
     to: [recipient]
     method: channel
-    text: Merged dataset
+    text: Merge file
   - {name: unpack, kind: command, roles: [recipient], text: pprl unpack}
   - {name: store, kind: action, roles: [recipient], text: Move to approved storage}
   - name: confirmation

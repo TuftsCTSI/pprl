@@ -54,8 +54,11 @@
   inset: (left: 0.9em, y: 0.25em),
   body,
 )
-// The process diagram, drawn as SVG.
-#let diagram(svg) = image(bytes(svg), format: "svg", width: 100%)
+// The process diagram, drawn as SVG, as large as fits in the rest of the page.
+#let diagram(svg) = block(
+  height: 1fr,
+  image(bytes(svg), format: "svg", width: 100%, height: 100%, fit: "contain"),
+)
 // The closing lines of the guide.
 #let generated-by(body) = {
   v(1.5em)
