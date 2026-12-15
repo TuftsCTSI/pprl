@@ -41,9 +41,7 @@ from pprl_kit import (
 from pprl_kit import _messages as msg
 from pprl_kit._io import (
     read_csv_frame,
-    read_strings_csv,
     read_text,
-    scratch,
     write_csv_frame,
     write_text,
 )
@@ -541,6 +539,39 @@ def agent_private_key(role: str) -> PprlFile:
     return owner_key_files(role)[0]
 
 
+# The list that the written() block in progress adds to, if any.
+_written: list[list[tuple[str, Path]]] = []
+
+
+def _note_written(event: str, args: tuple) -> None:
+    """Note each file opened to write, and each folder made, for ``written``."""
+    if not _written:
+        return
+    if event == "open" and isinstance(args[0], str | os.PathLike):
+        if (args[2] or 0) & (os.O_WRONLY | os.O_RDWR):
+            _written[-1].append(("file", Path(args[0])))
+    elif event == "os.mkdir":
+        _written[-1].append(("folder", Path(args[0])))
+
+
+sys.addaudithook(_note_written)
+
+
+@contextlib.contextmanager
+def written() -> Generator[list[tuple[str, Path]]]:
+    """List every file opened to write, and every folder made, inside the block.
+
+    Each is ("file" or "folder", path), in order, even if it is deleted
+    again. Only this process's are listed, and not its worker processes'.
+    """
+    found: list[tuple[str, Path]] = []
+    _written.append(found)
+    try:
+        yield found
+    finally:
+        _written.pop()
+
+
 def write_for_agent(
     path: Path,
     kind: str,
@@ -560,19 +591,14 @@ def write_for_agent(
     path = Path(path)
     role = _locking.AGENT_OF[kind]
     secret_file = PprlFile({}, path, {Member.KEY: {role: key or agent_keys()[role]}})
-    with scratch(path.parent) as working:
-        compressed = {
-            name: _locking.compress_frame(rows, working, name)
-            for name, rows in tables.items()
-        }
-        _locking.write_for_agent(
-            path,
-            kind,
-            compressed,
-            secret_file,
-            provenance=provenance,
-            inputs=list(inputs),
-        )
+    _locking.write_for_agent(
+        path,
+        kind,
+        {name: _locking.compress_frame(rows) for name, rows in tables.items()},
+        secret_file,
+        provenance=provenance,
+        inputs=list(inputs),
+    )
 
 
 def write_locked_hashes(
@@ -654,14 +680,10 @@ def packed_tables(path: Path) -> dict[str, pd.DataFrame]:
     The file is unlocked as the merge agent of a test unlocks it (see
     agent_private_key).
     """
-    path = Path(path)
-    with scratch(path.parent) as working:
-        found = _locking.unlock_for_agent(
-            _pprl_file.read(path), agent_private_key("merge"), working / "tables"
-        )
-        return {
-            name: read_strings_csv(working / "tables" / f"{name}.csv") for name in found
-        }
+    unlocked = _locking.unlock_for_agent(
+        _pprl_file.read(path), agent_private_key("merge")
+    )
+    return {name: unlocked.frame(name) for name in unlocked.tables}
 
 
 def recipient_key_pair(folder: Path) -> Path:
@@ -825,11 +847,13 @@ def write_locked_linkage(
     link_bundle = PprlFile(
         {}, path, {Member.KEY: {site: site_key or owner_public_key(site)}}
     )
-    with scratch(path.parent) as working:
-        compressed = _locking.compress_frame(rows, working, Member.LINKAGE)
-        _locking.write_linkage(
-            path, compressed, link_bundle, provenance=provenance, inputs=list(inputs)
-        )
+    _locking.write_linkage(
+        path,
+        _locking.compress_frame(rows),
+        link_bundle,
+        provenance=provenance,
+        inputs=list(inputs),
+    )
 
 
 def person_keyed(

@@ -10,12 +10,13 @@ import codecs
 import contextlib
 import contextvars
 import csv
+import io
 import os
 import re
 import stat
 import tempfile
 from pathlib import Path
-from typing import TYPE_CHECKING, cast, overload
+from typing import TYPE_CHECKING, cast, overload, override
 
 import yaml
 
@@ -25,10 +26,11 @@ from ._shared import repeated
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Iterable, Iterator, Sequence
-    from typing import IO, TextIO
+    from typing import IO, BinaryIO, TextIO
 
     import numpy as np
     import pandas as pd
+    from _typeshed import WriteableBuffer
 
 # ---------------------------------------------------------------------------
 # The workspace
@@ -905,6 +907,40 @@ def read_strings_csv(
         names=names,
         chunksize=chunksize,
     )
+
+
+class _Blocks(io.RawIOBase):
+    """Blocks of bytes, joined end to end, as a readable file."""
+
+    def __init__(self, blocks: Iterator[bytes]) -> None:
+        self.blocks, self.block = blocks, memoryview(b"")
+
+    def readable(self) -> bool:
+        return True
+
+    @override
+    def readinto(self, buffer: WriteableBuffer, /) -> int:
+        while not self.block:
+            following = next(self.blocks, None)
+            if following is None:
+                return 0
+            self.block = memoryview(following)
+        view = memoryview(buffer)
+        size = min(len(view), len(self.block))
+        view[:size] = self.block[:size]
+        self.block = self.block[size:]
+        return size
+
+
+def as_file(blocks: Iterator[bytes]) -> BinaryIO:
+    """Open ``blocks`` of bytes as one file to read, taking each as it is needed.
+
+    An error that ``blocks`` raises reaches whoever reads the file.
+
+    >>> as_file(iter([b"ab", b"", b"c"])).read()
+    b'abc'
+    """
+    return io.BufferedReader(_Blocks(blocks), BLOCK)
 
 
 def write_linkages(

@@ -17,7 +17,7 @@ from ._inputs import (
     check_site,
     unlocked_secret,
 )
-from ._io import display_name, scratch
+from ._io import display_name
 from ._messages import Label
 from ._shared import HASH_COLUMNS, RECORD_COLUMNS, Member, Role, present
 from ._ui import (
@@ -223,15 +223,14 @@ def hash_records(
             inputs=inputs,
         )
     else:
-        with scratch(output_folder) as working:
-            _locking.write_for_agent(
-                output_file_path,
-                "hashes",
-                {Member.HASHES: _locking.compress_frame(output_df, working, "hashes")},
-                link_key,
-                provenance=provenance,
-                inputs=inputs,
-            )
+        _locking.write_for_agent(
+            output_file_path,
+            "hashes",
+            {Member.HASHES: _locking.compress_frame(output_df)},
+            link_key,
+            provenance=provenance,
+            inputs=inputs,
+        )
 
     finish_progress()
     fact("records", len(output_df))

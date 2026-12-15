@@ -33,7 +33,7 @@ from ._inputs import (
     checked_hash_files,
     opened_bundle,
 )
-from ._io import display_name, for_writing_together, remove, scratch
+from ._io import display_name, for_writing_together, remove
 from ._messages import Label
 from ._shared import GROUP_ID, LINKAGE_COLUMNS, STUDY_ID, Member, Role, present
 from ._ui import (
@@ -440,17 +440,7 @@ def link(
         )
     step(msg.STEP_WRITING_LINKAGE)
     with for_writing_together(*linkage_paths):
-        if link_bundle is None:
-            _write_linkages(linkage_paths, hash_files, groups, provenance, None)
-        else:
-            with scratch(output_folder) as working:
-                _write_linkages(
-                    linkage_paths,
-                    hash_files,
-                    groups,
-                    provenance,
-                    (link_bundle, working),
-                )
+        _write_linkages(linkage_paths, hash_files, groups, provenance, link_bundle)
     finish_progress()
     ok_user(
         msg.WROTE_LINKAGES(
@@ -624,22 +614,22 @@ def _write_linkages(
     hash_files: list[HashFile],
     groups: list,
     provenance: dict,
-    locking: tuple[_pprl_file.PprlFile, Path] | None,
+    link_bundle: _pprl_file.PprlFile | None,
 ) -> None:
     """Write each site's linkage file, at its place in ``paths``.
 
     Each file is for its hash file's site. Its ``linkage`` member gives each
     of the site's study_ids its group id (see _group_ids), in study_id
-    order. With ``locking``, the opened link agent's bundle and a working
-    folder, it is locked to the site's public key in the bundle. Every file
-    names every hash file as an input.
+    order. With ``link_bundle``, the opened link agent's bundle, it is locked
+    to the site's public key in the bundle. Every file names every hash file
+    as an input.
     """
     files = [hash_file.file for hash_file in hash_files]
     for path, hash_file, rows in zip(
         paths, hash_files, _linkage_rows(hash_files, groups), strict=True
     ):
         of_site = {**provenance, "site": hash_file.site}
-        if locking is None:
+        if link_bundle is None:
             _pprl_file.write(
                 path,
                 "linkage",
@@ -648,10 +638,12 @@ def _write_linkages(
                 inputs=files,
             )
             continue
-        link_bundle, working = locking
-        compressed = _locking.compress_frame(rows, working, hash_file.site)
         _locking.write_linkage(
-            path, compressed, link_bundle, provenance=of_site, inputs=files
+            path,
+            _locking.compress_frame(rows),
+            link_bundle,
+            provenance=of_site,
+            inputs=files,
         )
 
 

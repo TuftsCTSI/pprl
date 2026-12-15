@@ -198,14 +198,10 @@ def _never_joined(project: Project, secret: str) -> tuple[set, set]:
         )
         hashed = len(clean.members[Member.PATIENTS])
         assert len(linkage) == hashed, "The link agent has the hashed patients alone"
-        working = project.folder / f"opened_{site}"
-        _locking.unlock_for_agent(
+        packed = _locking.unlock_for_agent(
             _pprl_file.read(project.folder / "merge" / f"{site}.tables.pprl"),
             merge_key,
-            working,
-        )
-        packed = read_csv_frame(working / "scores.csv")
-        shutil.rmtree(working)
+        ).frame("scores")
         assert list(packed.columns) == [PERSON_KEY, "score"], packed.columns
         keys = set(packed[PERSON_KEY])
         assert len(keys) == hashed + len(NOT_HASHED), "Every patient has a key"

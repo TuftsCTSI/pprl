@@ -122,6 +122,7 @@ _quality). The values in the tables could narrow it further.
 import contextlib
 import hashlib
 import hmac
+import io
 import json
 import secrets
 import zlib
@@ -161,19 +162,19 @@ from ._io import (
     BLOCK,
     CHUNK_ROWS,
     PLAIN_NAME,
+    as_file,
     display_name,
     for_writing_folder,
     for_writing_together,
     read_strings_csv,
-    scratch,
-    write_csv_frame,
 )
 from ._pprl_file import PprlFileError, Spooled, Streamed
 from ._shared import Member, Role
 from ._ui import add_work, advance
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Iterator
+    from collections.abc import Generator, Iterable, Iterator
+    from typing import BinaryIO
 
     import pandas as pd
 
@@ -512,15 +513,28 @@ def person_key(key: bytes, group_id: str) -> str:
 
 @dataclass
 class Compressed:
-    """A table's CSV, compressed with zlib into a file of its own.
+    """A table's CSV, compressed with zlib into a file of its own or in memory.
 
-    It records the file, and the table's rows and columns. One compressed
-    table can be encrypted for any number of sites.
+    It records the file or the bytes, and the table's rows and columns. One
+    compressed table can be encrypted for any number of sites.
     """
 
-    path: Path
+    source: Path | bytes
     rows: int
     columns: list
+
+    @property
+    def size(self) -> int:
+        """Return how many bytes the compressed table takes."""
+        if isinstance(self.source, bytes):
+            return len(self.source)
+        return self.source.stat().st_size
+
+    def reader(self) -> BinaryIO:
+        """Open the compressed table to read its bytes."""
+        if isinstance(self.source, bytes):
+            return io.BytesIO(self.source)
+        return self.source.open("rb")
 
 
 def compress(table: Spooled, path: Path | str) -> Compressed:
@@ -537,19 +551,19 @@ def compress(table: Spooled, path: Path | str) -> Compressed:
     return Compressed(path, table.rows, list(table.columns))
 
 
-def compress_frame(frame: pd.DataFrame, folder: Path, name: str) -> Compressed:
-    """Compress ``frame``'s CSV into ``name``.csv.z in the working ``folder``.
+def compress_frame(frame: pd.DataFrame) -> Compressed:
+    """Compress ``frame``'s CSV in memory, so that it is never on disk unlocked.
 
-    The CSV is written to ``name``.csv in the folder first, and removed once
-    it is compressed.
+    The CSV is made a chunk of rows at a time.
     """
-    spooled = folder / f"{name}.csv"
-    write_csv_frame(frame, spooled)
-    compressed = compress(
-        Spooled(spooled, len(frame), list(frame.columns)), folder / f"{name}.csv.z"
-    )
-    spooled.unlink()
-    return compressed
+    compressor = zlib.compressobj(6)
+    parts = []
+    for start in range(0, max(1, len(frame)), CHUNK_ROWS):
+        rows = frame.iloc[start : start + CHUNK_ROWS]
+        text = rows.to_csv(index=False, header=start == 0, lineterminator="\n")
+        parts.append(compressor.compress(text.encode("utf-8")))
+    parts.append(compressor.flush())
+    return Compressed(b"".join(parts), len(frame), list(frame.columns))
 
 
 def write_merged(
@@ -568,7 +582,7 @@ def write_merged(
     ``private_file`` the merge agent's private key file, whose signing key
     signs the file. ``provenance`` is the project and bundle set the file
     is for, as ``_pprl_file.write`` takes it, and ``inputs`` are the files
-    it was made from. Each table is encrypted from its compressed file a
+    it was made from. Each table is encrypted from its compressed CSV a
     chunk at a time. Return the file's header. Raise PprlFileError if
     ``key_file`` holds no usable public key, or ``private_file`` no usable
     signing key.
@@ -679,10 +693,10 @@ def _write_locked(
     members: dict = {Member.KEY: _with_signature(signer, info, locked)}
     # The key member comes first, so the tables' places count from 1.
     for place, (name, table) in enumerate(tables.items(), start=1):
-        size = table.path.stat().st_size
+        size = table.size
         chunks = max(1, -(-size // CHUNK))
         members[name] = Streamed(
-            size + _TAG * chunks, _encrypted(aead, table.path, place), table.rows
+            size + _TAG * chunks, _encrypted(aead, table, place), table.rows
         )
     return _pprl_file.write(path, kind, members, provenance=provenance, inputs=lineage)
 
@@ -735,7 +749,17 @@ def unlock_merged(
     """
     _check_signature(merged_file, key_file)
     other_key = msg.MERGED_OTHER_KEY(name=display_name(merged_file.path))
-    tables = _unlock_locked(merged_file, private_file, folder, other_key)
+    unlocked = _unlocked(merged_file, private_file, other_key)
+    tables = unlocked.tables
+    add_work(sum(rows for rows, _columns in tables.values()))
+    with for_writing_folder(Path(folder)) as staged:
+        staged.mkdir()
+        for name in tables:
+            path = staged / f"{name}.csv"
+            with path.open("xb") as out:
+                out.writelines(unlocked.blocks(name))
+            for frame in unlocked.checked(name, path, CHUNK_ROWS):
+                advance(len(frame))
     return {name: rows for name, (rows, _columns) in tables.items()}
 
 
@@ -839,19 +863,118 @@ def _check_signature(merged_file: PprlFile, key_file: PprlFile) -> None:
         raise PprlFileError(msg.MERGED_NOT_SIGNED(name=display_name(merged_file.path)))
 
 
-def unlock_for_agent(
-    locked_file: PprlFile, private_file: PprlFile, folder: Path | str
-) -> dict[str, tuple[int, list]]:
-    """Decrypt a site's ``locked_file`` with its agent's ``private_file``.
+@dataclass(frozen=True)
+class Unlocked:
+    """A locked file's tables, decrypted in memory each time they are read.
 
-    The file is a hash file or a tables file (see AGENT_OF). Write each
-    table as a CSV file in the new folder ``folder``, as ``unlock_merged``
-    does, a chunk at a time, so that no table is ever held whole. Return
-    each table's rows and columns, by name, in order: the header of a locked
-    file does not give them.
+    ``tables`` gives each table's rows and columns, by name, in order, as
+    the file sealed them: its header does not give them. ``places`` gives
+    each table's place in the file, and ``aead`` decrypts them.
+    """
 
-    Raise PprlFileError if the file was locked to another key, or was
-    changed, or if either file is unusable.
+    file: PprlFile
+    aead: AESGCM
+    places: dict[str, int]
+    tables: dict[str, tuple[int, list]]
+
+    def blocks(self, name: str) -> Generator[bytes]:
+        """Decrypt and decompress the table ``name``, a block of its CSV at a time.
+
+        A chunk is known to be the last only once the member ends after it.
+        Raise PprlFileError if any chunk fails, or the compressed table is
+        not whole, or if the table grows past _MAX_RATIO times the encrypted
+        bytes read, plus _HEADROOM. So the table is whole only once every
+        block has been read.
+        """
+        damaged = _damaged(self.file)
+        decompressor = zlib.decompressobj()
+        read, grown = 0, 0
+
+        def checked(block: bytes) -> bytes:
+            nonlocal grown
+            grown += len(block)
+            if grown > _MAX_RATIO * read + _HEADROOM:
+                name = display_name(self.file.path)
+                raise PprlFileError(msg.FILE_TOO_LARGE(name=name))
+            return block
+
+        with contextlib.closing(self.file.blocks(name, CHUNK + _TAG)) as pieces:
+            piece, counter = next(pieces, None), 0
+            if piece is None:
+                raise damaged
+            try:
+                while piece is not None:
+                    following = next(pieces, None)
+                    nonce = _nonce(self.places[name], counter, last=following is None)
+                    data = self.aead.decrypt(nonce, piece, None)
+                    read += len(piece)
+                    while data:
+                        yield checked(decompressor.decompress(data, BLOCK))
+                        data = decompressor.unconsumed_tail
+                    piece, counter = following, counter + 1
+                yield checked(decompressor.flush())
+            except InvalidTag, zlib.error:
+                raise damaged from None
+        if not decompressor.eof or decompressor.unused_data:
+            raise damaged
+
+    def chunks(self, name: str, chunk_rows: int) -> Generator[pd.DataFrame]:
+        """Read the table ``name``, up to ``chunk_rows`` rows at a time, as strings.
+
+        A table with no rows yields one empty DataFrame. The table is whole,
+        and as it was sealed, only once every chunk has been read. Raise
+        PprlFileError if it is not (see ``blocks`` and ``checked``).
+        """
+        with contextlib.closing(self.blocks(name)) as blocks:
+            yield from self.checked(name, as_file(blocks), chunk_rows)
+
+    def checked(
+        self, name: str, source: Path | BinaryIO, chunk_rows: int
+    ) -> Generator[pd.DataFrame]:
+        """Read the table ``name`` from its CSV, ``source``, as ``chunks`` does.
+
+        Raise PprlFileError if its rows or columns are not those sealed.
+        """
+        damaged = _damaged(self.file)
+        rows, columns = self.tables[name]
+        found = 0
+        try:
+            # A table with only a header row still reads as one empty chunk,
+            # and an empty one fails to read.
+            for frame in read_strings_csv(source, chunksize=chunk_rows):
+                if list(frame.columns) != columns:
+                    raise damaged
+                found += len(frame)
+                yield frame
+        except ValueError, UnicodeDecodeError:  # pandas' ParserError is a ValueError
+            raise damaged from None
+        if found != rows:
+            raise damaged
+
+    def frame(self, name: str) -> pd.DataFrame:
+        """Read the whole table ``name``, as a DataFrame of strings.
+
+        The progress bar's current step counts its rows as they are read.
+        Raise PprlFileError as ``chunks`` does.
+        """
+        import pandas as pd  # noqa: PLC0415 (slow to load)
+
+        add_work(self.tables[name][0])
+        frames = []
+        for frame in self.chunks(name, CHUNK_ROWS):
+            frames.append(frame)
+            advance(len(frame))
+        return pd.concat(frames, ignore_index=True)
+
+
+def unlock_for_agent(locked_file: PprlFile, private_file: PprlFile) -> Unlocked:
+    """Open a site's ``locked_file`` with its agent's ``private_file``.
+
+    The file is a hash file or a tables file (see AGENT_OF). Its tables are
+    decrypted only as they are read, and never written to disk.
+
+    Raise PprlFileError if the file was locked to another key, or its seal
+    was changed, or if either file is unusable.
     """
     header = locked_file.header
     other_key = msg.AGENT_OTHER_KEY(
@@ -859,46 +982,38 @@ def unlock_for_agent(
         site=header["site"],
         file=msg.FILE_KINDS[header["kind"]],
     )
-    return _unlock_locked(locked_file, private_file, folder, other_key)
+    return _unlocked(locked_file, private_file, other_key)
 
 
 def unlock_hashes(hash_file: PprlFile, private_file: PprlFile) -> pd.DataFrame:
     """Decrypt the locked ``hash_file`` with the link agent's ``private_file``.
 
-    Return its hashes, as a DataFrame of strings. They are decrypted into a
-    working folder beside the hash file, which is removed again (see
-    ``unlock_for_agent``).
+    Return its hashes, as a DataFrame of strings. Raise PprlFileError if the
+    file was locked to another key, or was changed, or if either file is
+    unusable.
     """
-    with scratch(Path(hash_file.path).parent) as working:
-        folder = working / "hashes"
-        unlock_for_agent(hash_file, private_file, folder)
-        return read_strings_csv(folder / f"{Member.HASHES}.csv")
+    return unlock_for_agent(hash_file, private_file).frame(Member.HASHES)
 
 
 def unlock_linkage(linkage_file: PprlFile, private_file: PprlFile) -> pd.DataFrame:
     """Decrypt the locked ``linkage_file`` with its site's ``private_file``.
 
-    Return its linkage rows, as a DataFrame of strings. They are decrypted
-    into a working folder beside the linkage file, which is removed again.
-    Raise PprlFileError if the file was locked to another key, or was
-    changed, or if either file is unusable.
+    Return its linkage rows, as a DataFrame of strings. Raise PprlFileError
+    if the file was locked to another key, or was changed, or if either file
+    is unusable.
     """
     other_key = msg.LINKAGE_OTHER_KEY(
         name=display_name(linkage_file.path), site=linkage_file.header["site"]
     )
-    with scratch(Path(linkage_file.path).parent) as working:
-        folder = working / "linkage"
-        _unlock_locked(linkage_file, private_file, folder, other_key)
-        return read_strings_csv(folder / f"{Member.LINKAGE}.csv")
+    return _unlocked(linkage_file, private_file, other_key).frame(Member.LINKAGE)
 
 
-def _unlock_locked(
-    locked_file: PprlFile, private_file: PprlFile, folder: Path | str, other_key: str
-) -> dict[str, tuple[int, list]]:
-    """Decrypt ``locked_file`` into the new folder ``folder``, as unlock_merged does.
+def _unlocked(
+    locked_file: PprlFile, private_file: PprlFile, other_key: str
+) -> Unlocked:
+    """Open the seal of ``locked_file`` with the private key in ``private_file``.
 
-    ``other_key`` is the message for a file locked to another key. Return
-    each table's rows and columns, by name.
+    ``other_key`` is the message for a file locked to another key.
     """
     try:
         private_key = _private_key(_value(private_file, "private"))
@@ -920,15 +1035,7 @@ def _unlock_locked(
     except InvalidTag, ValueError:
         raise PprlFileError(other_key) from None
     file_key, tables = _opened(opened, list(places), locked_file)
-    add_work(sum(rows for rows, _columns in tables.values()))
-    aead = AESGCM(file_key)
-    with for_writing_folder(Path(folder)) as staged:
-        staged.mkdir()
-        for name, (rows, columns) in tables.items():
-            csv_path = staged / f"{name}.csv"
-            _decrypt(locked_file, aead, name, places[name], csv_path)
-            _check_counts(locked_file, csv_path, rows, columns)
-    return tables
+    return Unlocked(locked_file, AESGCM(file_key), places, tables)
 
 
 def _locked_info(kind: str, header: dict, tables: list[str]) -> bytes:
@@ -953,12 +1060,12 @@ def _nonce(place: int, counter: int, *, last: bool) -> bytes:
     return place.to_bytes(4, "big") + counter.to_bytes(7, "big") + bytes([last])
 
 
-def _encrypted(aead: AESGCM, path: Path, place: int) -> Iterator[bytes]:
-    """Encrypt the file at ``path`` as the member at ``place``, a chunk at a time.
+def _encrypted(aead: AESGCM, table: Compressed, place: int) -> Iterator[bytes]:
+    """Encrypt ``table`` as the member at ``place``, a chunk at a time.
 
-    An empty file is one empty chunk, so every member has a last chunk.
+    An empty table is one empty chunk, so every member has a last chunk.
     """
-    with path.open("rb") as fh:
+    with table.reader() as fh:
         block, counter = fh.read(CHUNK), 0
         while True:
             following = fh.read(CHUNK)
@@ -1000,71 +1107,3 @@ def _opened(
         ):
             raise damaged
     return file_key, tables
-
-
-def _decrypt(
-    locked_file: PprlFile, aead: AESGCM, name: str, place: int, path: Path
-) -> None:
-    """Decrypt and decompress the locked member ``name`` into a new file at ``path``.
-
-    ``place`` is the member's place in the file. A chunk is known to be the
-    last only once the member ends after it. Raise PprlFileError if any
-    chunk fails, or the compressed table is not whole, or if the table grows
-    past _MAX_RATIO times the encrypted bytes read, plus _HEADROOM.
-    """
-    damaged = _damaged(locked_file)
-    too_large = PprlFileError(msg.FILE_TOO_LARGE(name=display_name(locked_file.path)))
-    decompressor = zlib.decompressobj()
-    read, written = 0, 0
-
-    def write(block: bytes) -> None:
-        nonlocal written
-        written += len(block)
-        if written > _MAX_RATIO * read + _HEADROOM:
-            raise too_large
-        out.write(block)
-
-    with (
-        contextlib.closing(locked_file.blocks(name, CHUNK + _TAG)) as pieces,
-        path.open("xb") as out,
-    ):
-        piece, counter = next(pieces, None), 0
-        if piece is None:
-            raise damaged
-        try:
-            while piece is not None:
-                following = next(pieces, None)
-                nonce = _nonce(place, counter, last=following is None)
-                data = aead.decrypt(nonce, piece, None)
-                read += len(piece)
-                while data:
-                    write(decompressor.decompress(data, BLOCK))
-                    data = decompressor.unconsumed_tail
-                piece, counter = following, counter + 1
-            write(decompressor.flush())
-        except InvalidTag, zlib.error:
-            raise damaged from None
-    if not decompressor.eof or decompressor.unused_data:
-        raise damaged
-
-
-def _check_counts(locked_file: PprlFile, path: Path, rows: int, columns: list) -> None:
-    """Check that the CSV file at ``path`` has the ``rows`` and ``columns`` sealed.
-
-    The file is read a chunk of rows at a time. Raise PprlFileError if it
-    differs.
-    """
-    damaged = _damaged(locked_file)
-    found = 0
-    try:
-        # A file with only a header row still reads as one empty chunk, and an
-        # empty file fails to read.
-        for frame in read_strings_csv(path, chunksize=CHUNK_ROWS):
-            if list(frame.columns) != columns:
-                raise damaged
-            found += len(frame)
-            advance(len(frame))
-    except ValueError, UnicodeDecodeError:  # pandas' ParserError is a ValueError
-        raise damaged from None
-    if found != rows:
-        raise damaged

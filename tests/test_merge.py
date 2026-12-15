@@ -1257,6 +1257,36 @@ class TestLockedTables:
         assert not list(tmp_path.glob(".tmp.*"))
         assert case.output("scores")["score"].tolist() == ["5"]
 
+    @pytest.mark.parametrize("reading", ["_scanned_tables", "_merged_tables"])
+    def test_changed_while_running(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+        reading: str,
+    ) -> None:
+        """A tables file that changes before either time it is read is refused.
+
+        Here, another file of the same tables, locked with a file key of its
+        own, replaces it once its seal is open.
+        """
+        case = self._case(tmp_path)
+        assert case.run(self.RULES, output="first") == 0
+        site_file = tmp_path / file_name("tables", "site_a")
+        scores = case.keyed("site_a", case.tables["site_a"]["scores"])
+        real = getattr(_merge, reading)
+
+        def replaced(*args: object) -> object:
+            site_file.unlink()
+            write_locked_tables(
+                site_file, {"scores": scores}, provenance=provenance("site_a")
+            )
+            return real(*args)
+
+        monkeypatch.setattr(_merge, reading, replaced)
+        output = self._refused(case, capsys, msg.FILE_DAMAGED)
+        assert site_file.name in output, output
+
     def test_other_key(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:

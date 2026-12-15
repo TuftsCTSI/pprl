@@ -5,8 +5,9 @@ table. Each row carries the person key that pprl pack gave it, and rows
 with the same person key, at any site, belong to the same person. Every
 site's tables must have been packed with linkage files from the same run
 of pprl link. Each site's tables file is locked to the merge agent's
-public key, and merge unlocks it with the merge agent's private key, a
-chunk at a time, into a working folder that it removes again. merge writes
+public key. merge unlocks it with the merge agent's private key, and
+decrypts its tables in memory, a chunk at a time, each time it reads them:
+once to check them, and once to merge them. merge writes
 the merged tables into one merged dataset file for the recipient, locked
 to the recipient's public key, which is in the merge agent's bundle, and
 signed with the merge agent's signing key.
@@ -38,7 +39,7 @@ from ._inputs import (
     checked_key_file,
     opened_bundle,
 )
-from ._io import CHUNK_ROWS, Buckets, read_strings_csv, scratch
+from ._io import CHUNK_ROWS, Buckets, scratch
 from ._merge_checks import TableFacts, check_table, check_tables
 from ._merge_rules import (
     GROUP_COLUMN,
@@ -68,7 +69,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
     from pathlib import Path
 
-    from ._locking import Compressed
+    from ._locking import Compressed, Unlocked
     from ._pprl_file import PprlFile
 
 
@@ -151,7 +152,7 @@ def merge(
     )
 
     with scratch(output_folder) as working:
-        unlocked = _unlocked_sites(ctx, site_files, private_file, working / "sites")
+        unlocked = _unlocked_sites(ctx, site_files, private_file)
         if ctx.conclude():
             return 1
         # These are None only after a failure, which conclude has reported.
@@ -182,6 +183,8 @@ def merge(
             return fail(
                 msg.MERGE_INCONSISTENT(table=problem.table, check=problem.check)
             )
+        except PprlFileError as problem:  # A file changed after it was checked.
+            return fail(str(problem))
         step(msg.STEP_WRITING_MERGED)
         _locking.write_merged(
             out_path,
@@ -247,25 +250,22 @@ def _unlocked_sites(
     ctx: ValidationContext,
     site_files: dict[str, PprlFile | None],
     private_file: PprlFile | None,
-    folder: Path,
-) -> dict[str, _SiteTables]:
-    """Unlock each site's tables file into a folder of its own in ``folder``.
+) -> dict[str, Unlocked]:
+    """Unlock each site's tables file with the merge agent's ``private_file``.
 
-    Each file is unlocked with the merge agent's ``private_file``. A file
-    that failed its own checks is not unlocked, and none is if the private
-    key file failed its own. Return each site's unlocked tables, by site;
-    ``ctx`` records each failure.
+    A file that failed its own checks is not unlocked, and none is if the
+    private key file failed its own. Return each site's unlocked tables, by
+    site; ``ctx`` records each failure. The tables themselves are decrypted,
+    and checked, only as they are read (see _scan).
     """
-    unlocked: dict[str, _SiteTables] = {}
+    unlocked: dict[str, Unlocked] = {}
     if private_file is None:  # Its own check failed, and ctx has the problem.
         return unlocked
     for site, site_file in site_files.items():
         if site_file is None:
             continue
-        site_folder = folder / site
         with ctx.attempt(Label.SITE_FILE(site=site), PprlFileError):
-            found = _locking.unlock_for_agent(site_file, private_file, site_folder)
-            unlocked[site] = _SiteTables(site_folder, found)
+            unlocked[site] = _locking.unlock_for_agent(site_file, private_file)
     return unlocked
 
 
@@ -277,7 +277,7 @@ def _present(site_files: dict[str, PprlFile | None]) -> dict[str, PprlFile]:
     return present
 
 
-def _rows_to_merge(site_files: dict[str, _SiteTables], tables: dict) -> int:
+def _rows_to_merge(site_files: dict[str, Unlocked], tables: dict) -> int:
     """Count the table rows that merge reads, across every site."""
     return sum(
         rows
@@ -409,41 +409,15 @@ class _Scanned:
 
 
 @dataclass
-class _SiteTables:
-    """A site's tables, unlocked into CSV files in ``folder``, one per table.
-
-    ``tables`` gives each table's rows and columns, by name, as the site's
-    tables file sealed them (see _locking.unlock_for_agent).
-    """
-
-    folder: Path
-    tables: dict[str, tuple[int, list]]
-
-    def member(self, name: str) -> dict | None:
-        """Describe the table ``name`` as a pprl file's header does, or return None."""
-        if name not in self.tables:
-            return None
-        rows, columns = self.tables[name]
-        return {"name": name, "rows": rows, "columns": columns}
-
-    def chunks(self, name: str, chunk_rows: int) -> Iterator[pd.DataFrame]:
-        """Read the table ``name``, up to ``chunk_rows`` rows at a time, as strings.
-
-        A table with no rows yields one empty DataFrame.
-        """
-        yield from read_strings_csv(self.folder / f"{name}.csv", chunksize=chunk_rows)
-
-
-@dataclass
 class _Sources:
     """Where merge reads every site's rows, and which person each row belongs to.
 
-    ``site_files`` holds each site's unlocked tables (see _SiteTables). Each
+    ``site_files`` holds each site's unlocked tables (see _locking). Each
     row belongs to the person its person key names. Once every table is
     scanned, it also holds each person's new id (see _merged_person_ids).
     """
 
-    site_files: dict
+    site_files: dict[str, Unlocked]
     id_column: str
     person_ids: dict = field(default_factory=dict)
 
@@ -475,15 +449,15 @@ def _site_columns(
     columns, ok = [], True
     for site, site_file in sources.site_files.items():
         names = {"table": table_name, "site": site}
-        described = site_file.member(table_name)
-        if described is None:
+        if table_name not in site_file.tables:
             ctx.fail(
                 Label.TABLE_SITE(**names),
                 msg.SITE_TABLE_MISSING(name=file_name("tables", site), **names),
             )
             ok = False
             continue
-        header = pd.DataFrame(columns=described["columns"])
+        _rows, described = site_file.tables[table_name]
+        header = pd.DataFrame(columns=described)
         if not check_columns(
             ctx,
             Label.TABLE_SITE_COLUMNS(**names),

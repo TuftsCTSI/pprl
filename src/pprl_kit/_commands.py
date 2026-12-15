@@ -422,13 +422,13 @@ COMMANDS = {
             "private_key": _own("private_key", bundle),
             "output": FILES["merged"].written(),
         },
-        # Reading unlocks every site's tables, which takes a pass over them
-        # as long as scanning's.
+        # Reading checks that every site's file is complete. Scanning and
+        # merging each decrypt and read every table.
         (
-            (msg.STEP_READING_SITES, 20),
-            (msg.STEP_SCANNING, 25),
-            (msg.STEP_MERGING, 47),
-            (msg.STEP_WRITING_MERGED, 8),
+            (msg.STEP_READING_SITES, 3),
+            (msg.STEP_SCANNING, 32),
+            (msg.STEP_MERGING, 56),
+            (msg.STEP_WRITING_MERGED, 9),
         ),
     ),
     # unpack takes the bundle's role, and runs only in the recipient's

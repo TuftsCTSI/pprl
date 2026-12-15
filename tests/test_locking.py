@@ -17,6 +17,7 @@ import shutil
 import struct
 import tracemalloc
 import zlib
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pandas as pd
@@ -88,12 +89,12 @@ from tests.helpers import (
     write_linkage,
     write_locked_linkage,
     write_yaml,
+    written,
 )
 from tests.test_usability import style_problems
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from pathlib import Path
 
     from pprl_kit._wording import Message
 
@@ -1155,9 +1156,8 @@ class TestPack:
             assert key.encode("ascii") not in stored
         site_private = _pprl_file.read(tmp_path / "site_a.private_key.pprl")
         with pytest.raises(PprlFileError) as problem:
-            _locking.unlock_for_agent(tables_file, site_private, tmp_path / "unlocked")
+            _locking.unlock_for_agent(tables_file, site_private)
         assert shows(msg.AGENT_OTHER_KEY, str(problem.value))
-        assert not (tmp_path / "unlocked").exists()
 
     def test_lost_private_key(self, tmp_path: Path) -> None:
         """Without the private key, pack stops and names the missing file."""
@@ -1645,16 +1645,20 @@ def _locked_hashes(
     return _pprl_file.read(path)
 
 
+def _csv(locked: PprlFile) -> bytes:
+    """Unlock the hash file ``locked``, and return its hashes' CSV."""
+    unlocked = _locking.unlock_for_agent(locked, agent_private_key("link"))
+    return b"".join(unlocked.blocks(Member.HASHES))
+
+
 def _unlock_refused(locked: PprlFile, private: PprlFile | None = None) -> None:
-    """Check that the hash file ``locked`` counts as damaged, and unlocks nothing.
+    """Check that the hash file ``locked`` counts as damaged.
 
     It is unlocked with ``private``, by default the link agent's private key.
     """
-    output = locked.path.parent / "unlocked"
     with pytest.raises(PprlFileError) as problem:
-        _locking.unlock_for_agent(locked, private or agent_private_key("link"), output)
+        _locking.unlock_hashes(locked, private or agent_private_key("link"))
     assert shows(msg.FILE_DAMAGED, str(problem.value)), str(problem.value)
-    assert not output.exists()
 
 
 def _resealed(monkeypatch: pytest.MonkeyPatch, change: Callable[[dict], bytes]) -> None:
@@ -1723,12 +1727,11 @@ class TestLockedContents:
 
     def test_unlocks(self, tmp_path: Path) -> None:
         """A hash file written as these tests write one unlocks."""
-        output = tmp_path / "unlocked"
-        tables = _locking.unlock_for_agent(
-            _locked_hashes(tmp_path), agent_private_key("link"), output
-        )
-        assert tables == {Member.HASHES: (1, ["hash"])}
-        assert (output / f"{Member.HASHES}.csv").read_bytes() == HASHES_CSV
+        locked = _locked_hashes(tmp_path)
+        unlocked = _locking.unlock_for_agent(locked, agent_private_key("link"))
+        assert unlocked.tables == {Member.HASHES: (1, ["hash"])}
+        assert unlocked.frame(Member.HASHES)["hash"].tolist() == ["abc"]
+        assert _csv(locked) == HASHES_CSV
 
     @pytest.mark.parametrize("change", SEAL_CHANGES.values(), ids=SEAL_CHANGES)
     def test_seal_changed(
@@ -1774,9 +1777,7 @@ class TestLockedContents:
         """
         with pytest.raises(PprlFileError) as problem:
             _locking.unlock_for_agent(
-                _locked_hashes(tmp_path),
-                agent_private_key("merge"),
-                tmp_path / "unlocked",
+                _locked_hashes(tmp_path), agent_private_key("merge")
             )
         text = str(problem.value)
         assert shows(msg.AGENT_OTHER_KEY, text), text
@@ -1793,13 +1794,12 @@ class TestLockedContents:
         """
         monkeypatch.setattr(_locking, "CHUNK_ROWS", 2)
         table = b"hash\n" + b"".join(b"%d\n" % i for i in range(5))
-        output = tmp_path / "unlocked"
-        tables = _locking.unlock_for_agent(
+        hashes = _locking.unlock_hashes(
             _locked_hashes(tmp_path, zlib.compress(table), rows=5),
             agent_private_key("link"),
-            output,
         )
-        assert tables == {Member.HASHES: (5, ["hash"])}
+        assert hashes["hash"].tolist() == [str(i) for i in range(5)]
+        assert hashes.index.tolist() == list(range(5))
         fewer = tmp_path / "fewer"
         fewer.mkdir()
         _unlock_refused(_locked_hashes(fewer, zlib.compress(table), rows=4))
@@ -1821,16 +1821,13 @@ class TestLockedContents:
         encrypted = sum(len(block) for block in locked.blocks(Member.HASHES))
         assert encrypted > 4 * SEALED_CHUNK, "The table takes several chunks"
         monkeypatch.setattr(_locking, "_HEADROOM", len(table) - encrypted - over)
-        output = tmp_path / "unlocked"
         if not over:
-            _locking.unlock_for_agent(locked, agent_private_key("link"), output)
-            assert (output / f"{Member.HASHES}.csv").read_bytes() == table
+            assert _csv(locked) == table
             return
         with pytest.raises(PprlFileError) as problem:
-            _locking.unlock_for_agent(locked, agent_private_key("link"), output)
+            _locking.unlock_hashes(locked, agent_private_key("link"))
         assert shows(msg.FILE_TOO_LARGE, str(problem.value)), str(problem.value)
         assert locked.path.name in str(problem.value), "The message names the file"
-        assert not output.exists()
 
     def test_decompressed_a_block_at_a_time(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -1839,13 +1836,8 @@ class TestLockedContents:
         monkeypatch.setattr(_locking, "BLOCK", 16)
         rows = 50
         table = b"hash\n" + b"abcdefgh\n" * rows
-        output = tmp_path / "unlocked"
-        _locking.unlock_for_agent(
-            _locked_hashes(tmp_path, zlib.compress(table), rows=rows),
-            agent_private_key("link"),
-            output,
-        )
-        assert (output / f"{Member.HASHES}.csv").read_bytes() == table
+        locked = _locked_hashes(tmp_path, zlib.compress(table), rows=rows)
+        assert _csv(locked) == table
 
     def test_expansion_stopped_early(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -1858,38 +1850,43 @@ class TestLockedContents:
         expanded = 32 << 20
         locked = _locked_hashes(tmp_path, zlib.compress(bytes(expanded)), rows=1)
         monkeypatch.setattr(_locking, "_HEADROOM", 0)
-        output = tmp_path / "unlocked"
+        unlocked = _locking.unlock_for_agent(locked, agent_private_key("link"))
         tracemalloc.start()
         try:
             with pytest.raises(PprlFileError) as problem:
-                _locking.unlock_for_agent(locked, agent_private_key("link"), output)
+                for _block in unlocked.blocks(Member.HASHES):
+                    pass
             _current, peak = tracemalloc.get_traced_memory()
         finally:
             tracemalloc.stop()
         assert shows(msg.FILE_TOO_LARGE, str(problem.value)), str(problem.value)
         assert peak < expanded / 8, peak
 
-    def test_hashes_unlocked_in_place(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Hashes are decrypted only inside the hash file's folder, and removed after.
-
-        So they never reach a shared folder, such as the system's temp folder.
-        """
+    def test_never_on_disk(self, tmp_path: Path) -> None:
+        """Hashes are unlocked without writing any file, even a temporary one."""
         locked = _locked_hashes(tmp_path)
-        folders = []
-        real = _locking.unlock_for_agent
-
-        def unlock(locked_file: PprlFile, private: PprlFile, folder: Path) -> dict:
-            folders.append(folder)
-            return real(locked_file, private, folder)
-
-        monkeypatch.setattr(_locking, "unlock_for_agent", unlock)
-        hashes = _locking.unlock_hashes(locked, agent_private_key("link"))
+        with written() as found:
+            hashes = _locking.unlock_hashes(locked, agent_private_key("link"))
         assert hashes["hash"].tolist() == ["abc"]
-        [folder] = folders
-        assert folder.is_relative_to(tmp_path), folder
-        assert not list(tmp_path.glob(".tmp.*")), "The working folder is removed"
+        assert found == []
+
+    def test_link_has_no_working_files(self, tmp_path: Path) -> None:
+        """Pprl link writes only its log and the locked linkage files.
+
+        The hashes it unlocks, and the linkage before it is locked, are only
+        ever in memory.
+        """
+        _ready_to_link(tmp_path)
+        with written() as found:
+            rc, output = run_in(tmp_path, ["link"])
+        assert rc == 0, output
+        outputs = [tmp_path / "outbox" / site for site in SITES]
+        files = {path for kind, path in found if kind == "file"}
+        in_outbox = [path for path in files if path.parent in outputs]
+        assert len(in_outbox) == len(SITES), "One file being written for each site"
+        assert files - {*in_outbox, Path(os.devnull)} == {log_of(tmp_path)}, files
+        folders = {path for kind, path in found if kind == "folder"}
+        assert folders <= {tmp_path / "outbox", *outputs}, folders
 
 
 # The tables of a test's merged dataset file, in order. Each is long enough to
