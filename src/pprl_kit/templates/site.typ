@@ -28,13 +28,17 @@ Prepare a script that writes a CSV for each table below to $tables_folder in you
 
 $site_tables
 
+Leave an unknown value empty, except in a column that identifies a row.
+
 == #step[$step_select.] Select the study's rows$pprl_select
 
 #cmd("pprl select")
 
+If it reports any critical issues, fix them in your script, then rerun your script and #ic("pprl select") until all are resolved.
+
 == #step[$step_export_patients.] Export your patient file$pprl_export_patients
 
-Prepare a script that writes $patients from your records to your workspace. This file is permanently deleted at the end of the project (step $step_end). It should contain the following columns:
+Prepare a script that writes $patients to your workspace, from the same records as your tables. This file is permanently deleted at the end of the project (step $step_end). It should contain the following columns:
 
 #table(
   columns: 2,

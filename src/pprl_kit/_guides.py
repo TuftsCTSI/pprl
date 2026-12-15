@@ -53,15 +53,15 @@ from ._destroy import RECEIPTS, REPORT, receipt_name
 from ._diagram import before, draw
 from ._diagram import steps as process_steps
 from ._io import display_name, for_writing, for_writing_together, read_text
-from ._merge_rules import table_columns
 from ._messages import Label
 from ._project import (
     BUNDLE_ROLES,
     PROJECT_KEYS,
     check_project,
     roles_sent_to,
+    site_tables,
 )
-from ._rules import rendered
+from ._rules import rendered, rendered_requirements
 from ._schema import field_types, required_fields
 from ._shared import (
     AGENTS,
@@ -378,19 +378,21 @@ def _patient_columns(id_column: str, fields: dict) -> str:
 def _site_tables(tables: dict) -> str:
     folder = FILES["tables_folder"].named()
     items = []
-    for name, rules in tables.items():
-        listed = _listed(code(c) for c in table_columns(rules))
-        key = _listed(code(c) for c in rules["primary_key"])
+    for name, settings in site_tables(tables).items():
+        listed = _listed(code(c) for c in settings["columns"])
+        key = _listed(code(c) for c in settings["primary_key"])
         text = (
             f"- {code(f'{folder}{name}.csv', 'file')}: exactly the columns "
             f"{listed}; one row for each {key}."
         )
-        if rules.get("keep"):
-            kept = _listed(rendered(rule, code, _listed) for rule in rules["keep"])
+        if settings["keep"]:
+            kept = _listed(rendered(rule, code, _listed) for rule in settings["keep"])
             text += f" Only rows where {kept} are kept."
-        if rules.get("censor"):
-            censored = _listed(code(c) for c in rules["censor"])
+        if settings["censor"]:
+            censored = _listed(code(c) for c in settings["censor"])
             text += f" pprl empties {censored} in every row."
+        for requirement in rendered_requirements(settings, code, _listed):
+            text += f" {requirement}."
         items.append(text)
     return "\n".join(items)
 

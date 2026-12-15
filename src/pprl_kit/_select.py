@@ -12,8 +12,17 @@ is hashed. pprl pack later packs the rows that select kept.
 * select also stops if any row's id is blank or has spaces around it. Ids
   are compared exactly as they are written, here and in pprl clean, so
   select never repairs one. The message names the row numbers.
-* select also stops if two kept rows share a primary key. The message names
-  their row numbers.
+* select also stops if two kept rows share a primary key, or if a kept row
+  lacks what merge will need (see _rules.requirements): a value in every
+  primary key column, and a number, a date or a listed value where merge
+  compares them. Merge would otherwise find this only after the sites have
+  hashed, linked and sent their tables. The messages name the row numbers.
+* select also stops if no table has a row to keep.
+* One problem hides no other. select checks every row it can read of every
+  table with the expected columns, even if the table has another problem.
+  The rows it can't read can only make found_in keep fewer rows, so each
+  problem it reports is real. A table is skipped only if it, or a table its
+  rules look in, can't be read or lacks a column.
 * Each table's rules are applied in order, and select reports how many rows
   each rule left out. Rows that are left out are not written anywhere.
 * A censored column is emptied in every kept row.
@@ -56,7 +65,16 @@ from ._io import (
     spreadsheet_rows,
 )
 from ._messages import Label
-from ._rules import bucket_keys, check_site_tables, described, in_order, kept
+from ._rules import (
+    bucket_keys,
+    check_site_tables,
+    described,
+    in_order,
+    kept,
+    looked_in,
+    repeats_key,
+    requirements,
+)
 from ._shared import Member, present
 from ._ui import (
     ValidationContext,
@@ -76,12 +94,16 @@ if TYPE_CHECKING:
     import numpy as np
 
     from ._pprl_file import Spooled
+    from ._rules import Requirement
 
 # A bucket holds the rows from about this many bytes of the largest table's
 # export. That is roughly a million rows, or a few hundred MB once read.
 BUCKET_BYTES = 64 * 1024**2
 # The bucket column that holds each row's row number in the export.
 _ROW = "__row__"
+# Matches a byte that could not be read as UTF-8, as csv_chunks writes it. A
+# value that holds one can't be compared with a list.
+_ESCAPE = r"\\x[0-9a-f]{2}"
 
 
 def _report(exported: dict[str, _Table]) -> None:
@@ -146,13 +168,21 @@ def _selected(
     id_column: str,
     count: int,
 ) -> set[str]:
-    """Apply every table's rules in order and check its keys. Return the cohort."""
+    """Apply every table's rules in order and check its kept rows. Return the cohort.
+
+    Skip a table that is not in ``exported``, and any whose rules look in a
+    skipped table.
+    """
     cohort: set[str] = set()
+    selected = set()
     step(msg.STEP_SELECTING, count * len(tables))
     for name in in_order(tables):
-        _select(exported, name, id_column, cohort)
+        if name in exported and looked_in({name: tables[name]}) <= selected:
+            _select(exported, name, id_column, cohort)
+            selected.add(name)
     for name, table in exported.items():
-        _check_keys(ctx, name, table)
+        if name in selected:
+            _check_kept(ctx, name, table)
     return cohort
 
 
@@ -202,10 +232,11 @@ def select(
             exported, count = _read_tables(
                 ctx, tables, exports, data_folder, id_column=id_column, working=working
             )
-            if exported and not ctx.has_failures:
-                cohort = _selected(
-                    ctx, tables, exported, id_column=id_column, count=count
-                )
+            cohort = _selected(ctx, tables, exported, id_column=id_column, count=count)
+            if not cohort and not ctx.has_failures:
+                finish_progress()
+                _report(exported)
+                ctx.fail(Label.TABLES, msg.SELECT_NOTHING_KEPT())
         if ctx.conclude():
             return 1
         # These are None only after a failure, which conclude has reported.
@@ -263,6 +294,8 @@ class _Table:
     - the kept rows once selected, in buckets of their own
     - how many rows the export has, and how many each rule left out
     - the rows that repeat a primary key
+    - what merge needs of the kept rows, each with the rows that lack it
+    - whether every row of the export could be read
     """
 
     path: Path
@@ -272,6 +305,8 @@ class _Table:
     rows: int = 0
     left_out: list = field(default_factory=list)
     repeated: _wording.Some = field(default_factory=_wording.Some)
+    unmet: list[tuple[Requirement, _wording.Some]] = field(default_factory=list)
+    whole: bool = True
 
 
 def _export_sizes(tables: dict, exports: str, data_folder: Path | str) -> list:
@@ -320,6 +355,9 @@ def _read_table(
     The table must have exactly its expected columns, and every id must be
     written as badly_written requires. As rows are read, they are written
     into buckets in ``working``, each with its row number.
+
+    Record every problem in ``ctx``. Return None only if the rows can't be
+    checked further: if the table can't be read, or lacks a column.
     """
     label = Label.TABLE(table=name)
     path = Path(data_folder) / exports / f"{name}.csv"
@@ -336,13 +374,14 @@ def _read_table(
         Buckets(working, name, count, [_ROW, *columns]),
         Buckets(working, f"{name}.kept", count, columns),
     )
-    header, columns_ok = None, False
+    header, has_columns = None, False
     bad_ids = _wording.Some()
     with ctx.attempt(label, ValueError) as attempt:
         for chunk in csv_chunks(path, on_read=advance):
             if header is None:
                 header = chunk.columns
-                columns_ok = check_exact_columns(
+                has_columns = set(columns) <= set(header)
+                check_exact_columns(
                     ctx,
                     Label.TABLE_COLUMNS(table=name),
                     chunk,
@@ -353,7 +392,7 @@ def _read_table(
             if id_column in chunk.columns:
                 bad = badly_written(chunk[id_column])
                 bad_ids.extend(spreadsheet_rows(chunk.index[bad]))
-            if columns_ok:
+            if has_columns:
                 rows = (
                     chunk[columns]
                     .set_axis(chunk.index + FIRST_DATA_ROW)
@@ -374,7 +413,8 @@ def _read_table(
                 command="select",
             ),
         )
-    return None if attempt.failed or not columns_ok or len(bad_ids) else table
+    table.whole = not attempt.failed
+    return table if has_columns else None
 
 
 def _select(
@@ -383,13 +423,18 @@ def _select(
     """Apply the rules of the table ``name`` to its rows, one bucket at a time.
 
     Every table that these rules look in must already be selected. Write the
-    kept rows to buckets of their own. Count what each rule left out and the
-    rows that repeat a primary key. Add the kept rows' patients to
-    ``cohort``.
+    kept rows to buckets of their own. Count what each rule left out, and note
+    the rows that repeat a primary key or lack what merge needs. Add the
+    kept rows' patients to ``cohort``.
     """
     table = exported[name]
     settings = table.settings
     table.left_out = [0] * len(settings["keep"])
+    table.unmet = [
+        (requirement, _wording.Some())
+        for requirement in requirements(settings)
+        if requirement.column != id_column  # Already checked in every row
+    ]
     kept_buckets = {other: t.kept_buckets for other, t in exported.items()}
     for b, bucket in enumerate(table.buckets):
         rows = bucket
@@ -400,15 +445,27 @@ def _select(
             rows = rows[meets]
         for column in settings["censor"]:
             rows[column] = ""
-        repeated = rows.duplicated(settings["primary_key"], keep=False)
-        table.repeated.extend(sorted(rows.loc[repeated, _ROW].astype(int)))
+        _note_rows(table.repeated, rows, repeats_key(settings, rows))
+        for requirement, found in table.unmet:
+            bad = requirement.bad(rows)
+            if requirement.listed and not table.whole:
+                bad &= ~rows[requirement.column].str.contains(_ESCAPE)
+            _note_rows(found, rows, bad)
         cohort.update(rows[id_column])
         table.kept_buckets.append(rows, b)
         advance()
 
 
-def _check_keys(ctx: ValidationContext, name: str, table: _Table) -> None:
-    """Check that every row select kept from a table has a unique primary key."""
+def _note_rows(found: _wording.Some, rows: pd.DataFrame, bad: pd.Series) -> None:
+    """Add to ``found`` the numbers, in the export, of the ``rows`` that are ``bad``."""
+    found.extend(sorted(rows.loc[bad, _ROW].astype(int)))
+
+
+def _check_kept(ctx: ValidationContext, name: str, table: _Table) -> None:
+    """Check the rows select kept from a table.
+
+    Each must have a primary key of its own, and what merge needs of it.
+    """
     label = Label.TABLE_KEY(table=name)
     columns = _wording.listed(table.settings["primary_key"])
     if len(table.repeated):
@@ -421,6 +478,12 @@ def _check_keys(ctx: ValidationContext, name: str, table: _Table) -> None:
                 rows=table.repeated,
             ),
         )
+    for requirement, found in table.unmet:
+        if len(found):
+            ctx.fail(
+                Label.TABLE(table=name),
+                requirement.problem(display_name(table.path), found),
+            )
 
 
 def _spooled(table: _Table, spool: Path) -> Spooled:

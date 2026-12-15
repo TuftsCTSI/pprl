@@ -291,6 +291,7 @@ pprl select
 `select` decides who is in the study, so it comes first.
 
 - It checks that each table has exactly the columns the bundle names, and that no two rows share a primary key.
+- It checks that `merge` will be able to compare the values it needs to. Here, the start and end dates must be dates written yyyy-mm-dd, or empty.
 - It keeps only the rows the project's `keep` rules allow, and reports how many rows each rule left out. Here, it keeps all 1,000 rows at each site: every synthetic period has both dates.
 - It empties the censored column, `observation_period_id`.
 - It writes the kept rows to `site_a.selected.pprl` (or site_b's).

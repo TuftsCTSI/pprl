@@ -31,8 +31,8 @@ outbox/site_a/site_a.bundle.pprl, outbox/link/link.bundle.pprl,
 outbox/merge/merge.bundle.pprl, outbox/recipient/recipient.bundle.pprl and
 so on. Each bundle holds only its role's settings:
 
-- A site's bundle gives each table's columns, its primary key, and the rules that
-  ``pprl select`` applies.
+- A site's bundle gives each table's columns, its primary key, the rules that
+  ``pprl select`` applies, and the columns that merge will compare.
 - The link agent's bundle gives the linkage settings, and no tables.
 - The merge agent's bundle gives the merge rules, without the selection
   rules.
@@ -72,7 +72,7 @@ from ._inputs import (
     new_secret,
 )
 from ._io import display_name, for_writing_together
-from ._merge_checks import check_table, check_tables
+from ._merge_checks import check_table, check_tables, site_comparisons
 from ._merge_rules import table_columns
 from ._messages import Label
 from ._pprl_file import PprlFileError, file_name
@@ -164,11 +164,11 @@ def _outbox_paths(sites: list[str], name: Callable[[str, str | None], str]) -> d
     }
 
 
-def _site_tables(tables: dict) -> dict:
+def site_tables(tables: dict) -> dict:
     """Return each table's settings for a site's bundle.
 
-    These are the table's columns, its primary key, and the rules that pprl
-    select applies to it.
+    These are the table's columns, its primary key, the rules that pprl
+    select applies to it, and what merge will compare in it (see _rules).
     """
     return {
         name: {
@@ -176,6 +176,7 @@ def _site_tables(tables: dict) -> dict:
             "primary_key": rules["primary_key"],
             "keep": rules.get("keep", []),
             "censor": rules.get("censor", []),
+            **site_comparisons(rules, rules.get("censor")),
         }
         for name, rules in tables.items()
     }
@@ -202,7 +203,7 @@ def _bundles(project: dict, sites: list[str], project_id: str) -> dict[str, dict
         "release": RELEASE,
     }
     tables = {
-        Role.SITE: _site_tables(project["tables"]),
+        Role.SITE: site_tables(project["tables"]),
         Role.MERGE: _merge_tables(project["tables"]),
     }
     bundles = {}
@@ -243,7 +244,7 @@ def check_project(ctx: ValidationContext, project: dict) -> bool:
     id_column = project["id"] if id_ok else None
     if check_tables(ctx, project.get("tables"), id_column):
         check_site_tables(
-            ctx, _site_tables(project["tables"]), id_column, Label.SELECTION
+            ctx, site_tables(project["tables"]), id_column, Label.SELECTION
         )
         if id_column is not None:
             for name, rules in _merge_tables(project["tables"]).items():

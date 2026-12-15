@@ -1130,7 +1130,8 @@ _SELECT_RULES = (
 )
 _CORRECT_TABLES = "Correct `tables` in project.yml, then run pprl bundles again."
 SITE_TABLES_INVALID = Message(
-    "`tables` in the bundle should give each table's columns, primary key and rules.",
+    "`tables` in the bundle should give each table's columns, primary key, "
+    "rules, and what merge compares.",
     _CORRECT_TABLES,
     kind=SETTINGS,
 )
@@ -1185,6 +1186,30 @@ SELECT_KEY_REPEATED = Message(
     "{count:row(s)} of {name} that the project's rules keep share their "
     "{columns} with another: {rows:row(s)} (the header is row 1).",
     "Correct the export, then run pprl select again.",
+)
+SELECT_KEY_EMPTY = Message(
+    "{name} has {count:row(s)} whose {column} is empty, though it helps to identify "
+    "the row: {rows:row(s)} (the header is row 1).",
+    "Give every row a value there in the export, then run pprl select again.",
+)
+SELECT_VALUES_BAD = Message(
+    "{name} has {count:row(s)} whose {column} is not {needs}{where}: {rows:row(s)} "
+    "(the header is row 1).",
+    "Correct the export, leaving any unknown value empty, then run pprl select again.",
+)
+SELECT_VALUES_NOT_LISTED = Message(
+    "{name} has {count:row(s)} whose {column} is not one of {values}{where}: "
+    "{rows:row(s)} (the header is row 1).",
+    "Correct the export, then run pprl select again. If its values are already "
+    "right, the project's rules need to list them.",
+    kind=ESCALATES,
+)
+# The partition whose rows SELECT_VALUES_BAD or SELECT_VALUES_NOT_LISTED is about.
+SELECT_WHERE = Message(" (where {column} is {value})")
+SELECT_NOTHING_KEPT = Message(
+    "No table has a row that the project's rules keep, so nobody is in the study.",
+    "Check that the exports hold the rows your guide describes, then run pprl "
+    "select again.",
 )
 # What select left out, by rule, for SELECT_RULE_REPORT.
 RULE_DESCRIPTIONS = {
@@ -1415,6 +1440,9 @@ TETHER_CIRCULAR = Message(
     "Tether columns to a column with `rank_by`.",
     kind=SETTINGS,
 )
+# The values a strategy needs, in "{column} must be ..." and "... is not ...".
+NEEDS_NUMBER = "a number"
+NEEDS_DATE = "a date written yyyy-mm-dd"
 VALUES_NOT_NUMBERS = Message(
     "take_highest needs numbers, but {column} has {count:value(s)} other than "
     "numbers, in {where}.",

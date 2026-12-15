@@ -120,6 +120,10 @@ SITE_TABLES = {
         "primary_key": ["person_id"],
         "keep": [],
         "censor": [],
+        "partitions": {},
+        "compared": [
+            {"partition": None, "compare": {"take_highest": {"column": "score"}}}
+        ],
     }
 }
 

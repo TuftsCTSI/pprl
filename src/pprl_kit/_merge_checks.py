@@ -211,6 +211,43 @@ def _comparisons(
                         yield scope, strategy, settings
 
 
+def site_comparisons(config: dict, censored: object = None) -> dict:
+    """Return what merge will compare in a table, for a site's bundle.
+
+    ``partitions`` maps the partition column to its values, or is empty.
+    ``compared`` lists each comparison as a ``rank_by`` item (``compare``),
+    with the partition whose rows it applies to, or None for every row (see
+    _rules). Comparisons that need the same values of the same rows are
+    listed once. Those of a column in the list ``censored``, if given, are
+    left out, since pprl select empties it.
+
+    >>> site_comparisons({"primary_key": ["id"], "column": {
+    ...     "a": {"rank_by": [{"take_latest": {"column": "day"}}]},
+    ...     "b": {"rank_by": [{"take_earliest": {"column": "day"}}]}, "day": {},
+    ... }})["compared"]
+    [{'partition': None, 'compare': {'take_latest': {'column': 'day'}}}]
+    """
+    columns = table_columns(config)
+    partition_by = config.get("partition_by")
+    if not isinstance(partition_by, str) or partition_by not in columns:
+        partition_by = None
+    compared = {}
+    for scope, strategy, settings in _comparisons(config, columns, partition_by):
+        if isinstance(censored, list) and settings["column"] in censored:
+            continue
+        scale = tuple(scale_of(settings)) if "scale" in settings else ()
+        compared.setdefault(
+            (scope, strategy.unreadable, settings["column"], scale),
+            {"partition": scope, "compare": {strategy.name: settings}},
+        )
+    return {
+        "partitions": (
+            {partition_by: list(table_partitions(config))} if partition_by else {}
+        ),
+        "compared": list(compared.values()),
+    }
+
+
 def _checked_key(
     ctx: ValidationContext,
     label: str,

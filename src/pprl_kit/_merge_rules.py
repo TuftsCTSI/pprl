@@ -103,13 +103,15 @@ class Strategy:
     """A ``rank_by`` strategy, identified by its name, with the settings it takes.
 
     It also has wording for values it cannot compare (``unreadable``, one of
-    the VALUES_NOT_* messages). Every strategy except take_first_site names
+    the VALUES_NOT_* messages) and, unless its settings list them, for the
+    values it needs (``needs``). Every strategy except take_first_site names
     the ``column`` it compares.
     """
 
     name: str
     settings: tuple[str, ...] = ("column",)
     unreadable: Message | None = None
+    needs: str | None = None
 
     def problem(
         self,
@@ -156,6 +158,7 @@ class _TakeHighest(Strategy):
 
     name = "take_highest"
     unreadable = msg.VALUES_NOT_NUMBERS
+    needs = msg.NEEDS_NUMBER
 
     @override
     def ranked(self, values: pd.Series, settings: dict) -> pd.Series:
@@ -171,6 +174,7 @@ class _TakeLatest(Strategy):
 
     name = "take_latest"
     unreadable = msg.VALUES_NOT_DATES
+    needs = msg.NEEDS_DATE
 
     @override
     def ranked(self, values: pd.Series, settings: dict) -> pd.Series:

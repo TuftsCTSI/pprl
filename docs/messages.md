@@ -292,7 +292,7 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 
 | Message | [IDEA] |
 | --- | --- |
-| `tables` in the bundle should give each table's columns, primary key and rules. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Correct `tables` in project.yml, then run pprl bundles again.) |
+| `tables` in the bundle should give each table's columns, primary key, rules, and what merge compares. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Correct `tables` in project.yml, then run pprl bundles again.) |
 | `tables` in the bundle has the {tables:table(s)} without the column {column} in its primary key. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Correct `tables` in project.yml, then run pprl bundles again.) |
 | `keep` of the table {table} should be a list of rules, but is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Write each rule on a line of its own under `keep`, as one of `- not_empty: score`, `- one_of: {{year: ["2023", "2024"]}}` or `- found_in: {{table: visits, on: [person_id]}}`.) |
 | Rule {n} of the table {table}'s `keep` {problem}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Write each rule on a line of its own under `keep`, as one of `- not_empty: score`, `- one_of: {{year: ["2023", "2024"]}}` or `- found_in: {{table: visits, on: [person_id]}}`.) |
@@ -300,6 +300,11 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | `censor` of the table {table} should list some of its columns, none in its `primary_key`, but is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: List the columns to empty, such as `censor: [notes, comments]`.) |
 | Cannot find {name} in this workspace. | Save each table your guide names in the folder {folder}, with that name. |
 | {count:row(s)} of {name} that the project's rules keep share their {columns} with another: {rows:row(s)} (the header is row 1). | Correct the export, then run pprl select again. |
+| {name} has {count:row(s)} whose {column} is empty, though it helps to identify the row: {rows:row(s)} (the header is row 1). | Give every row a value there in the export, then run pprl select again. |
+| {name} has {count:row(s)} whose {column} is not {needs}{where}: {rows:row(s)} (the header is row 1). | Correct the export, leaving any unknown value empty, then run pprl select again. |
+| {name} has {count:row(s)} whose {column} is not one of {values}{where}: {rows:row(s)} (the header is row 1). | Correct the export, then run pprl select again. If its values are already right, the project's rules need to list them. Send your log (the .log file in this folder) to the coordinator over a secure channel. |
+|  (where {column} is {value}) |  |
+| No table has a row that the project's rules keep, so nobody is in the study. | Check that the exports hold the rows your guide describes, then run pprl select again. |
 
 ## Packing a site's tables
 

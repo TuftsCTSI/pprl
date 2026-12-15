@@ -1034,10 +1034,16 @@ SELECT = [
     Case(
         "select",
         "header-only",
-        "gave a table with only a header (written as it is)",
-        ("scores: kept 0 of 0 rows.", SELECTED),
+        "gave a table with only a header, and no other table",
+        ("scores: kept 0 of 0 rows.", msg.SELECT_NOTHING_KEPT),
         **exported("person_id,score\n"),
-        accepted=True,
+    ),
+    Case(
+        "select",
+        "bad-format",
+        "gave a value other than a number, which take_highest needs",
+        (msg.SELECT_VALUES_BAD, "row 3", "run pprl select again"),
+        **exported("person_id,score\n1,5\n2,high\n3,\n"),
     ),
     Case(
         "select",

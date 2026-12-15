@@ -198,18 +198,24 @@ SITE_TABLES = {
         "primary_key": ["person_id"],
         "keep": [{"found_in": {"table": "residence", "on": ["person_id"]}}],
         "censor": [],
+        "partitions": {},
+        "compared": [],
     },
     "residence": {
         "columns": ["person_id", "year", "age_group", "zip5"],
         "primary_key": ["person_id", "year"],
         "keep": [{"not_empty": "zip5"}, {"one_of": {"year": list(YEARS)}}],
         "censor": [],
+        "partitions": {},
+        "compared": [],
     },
     "measures": {
         "columns": ["person_id", "measure", "year", "status", "value"],
         "primary_key": ["person_id", "measure", "year"],
         "keep": [_IN_RESIDENCE, {"one_of": {"measure": list(MEASURES)}}],
         "censor": [],
+        "partitions": {},
+        "compared": [],
     },
 }
 _FIRST_SITE = {"rank_by": [{"take_first_site": {}}]}

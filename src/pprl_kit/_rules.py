@@ -8,7 +8,10 @@ applies to it, as the coordinator wrote them in project.yml:
      "primary_key": ["person_id", "year"],
      "keep": [{"not_empty": "neighborhood"},
               {"one_of": {"year": ["2023", "2024", "2025"]}}],
-     "censor": []}
+     "censor": [],
+     "partitions": {},
+     "compared": [{"partition": None,
+                   "compare": {"take_latest": {"column": "year"}}}]}
 
 ``keep`` lists the rules a row must meet to be kept. They are applied in
 order, so select can report how many rows each rule left out. The kinds of
@@ -22,8 +25,17 @@ rule are:
   column must be one of them.
 
 ``censor`` lists columns whose values select empties in every row. Each
-table's primary key must be unique among the kept rows. pack checks every
-rule again on what select wrote (see ``violations``).
+table's primary key must be unique among the kept rows, with a value in
+each of its columns.
+
+``partitions`` and ``compared`` say what merge will compare, so that select
+can refuse a value that merge could not use (see ``requirements``).
+``partitions`` maps the column that splits the table, if one does, to the
+values it may have. ``compared`` lists each comparison, as the merge rules
+write it, with the partition whose rows it applies to, or None for every
+row. pprl bundles derives both from the merge rules.
+
+pack checks everything again on what select wrote (see ``violations``).
 
 Each kind of rule is a class, listed in ``KINDS``. The class says what can
 be wrong with the rule's settings, which rows it keeps, how to describe a
@@ -35,6 +47,7 @@ matches on the id. So a command can apply every rule to one subset of
 patients at a time, using the rows of those patients from each table.
 """
 
+from dataclasses import dataclass
 from graphlib import CycleError, TopologicalSorter
 from typing import TYPE_CHECKING, override
 
@@ -42,6 +55,7 @@ import pandas as pd
 
 from . import _messages as msg
 from . import _wording
+from ._merge_rules import has_value, ranking_problem, scale_of, strategy_of
 from ._messages import Label
 from ._shared import is_text
 
@@ -51,9 +65,17 @@ if TYPE_CHECKING:
 
     from ._io import Buckets
     from ._ui import ValidationContext
+    from ._wording import Some
 
 # The settings for each table in a site's bundle.
-SETTINGS_KEYS = ("columns", "primary_key", "keep", "censor")
+SETTINGS_KEYS = (
+    "columns",
+    "primary_key",
+    "keep",
+    "censor",
+    "partitions",
+    "compared",
+)
 
 
 def parts(rule: dict) -> tuple[str, Any]:  # rule: a rule's settings as YAML gives them
@@ -286,7 +308,7 @@ def check_site_tables(
 
 
 def _well_formed(tables: object) -> TypeIs[dict]:
-    """Tell whether each table has its columns and primary key as lists of names.
+    """Tell whether each table has its columns, its primary key and its comparisons.
 
     The rules are checked separately, by ``_table_problems``.
     """
@@ -305,8 +327,31 @@ def _well_formed(tables: object) -> TypeIs[dict]:
             and names(settings["columns"])
             and names(settings["primary_key"])
             and set(settings["primary_key"]) <= set(settings["columns"])
+            and _comparisons_well_formed(settings)
             for settings in tables.values()
         )
+    )
+
+
+def _comparisons_well_formed(settings: dict) -> bool:
+    """Tell whether a table's ``partitions`` and ``compared`` can be used."""
+    partitions, compared = settings["partitions"], settings["compared"]
+    if not (
+        isinstance(partitions, dict)
+        and len(partitions) <= 1
+        and set(partitions) <= set(settings["primary_key"])
+        and all(isinstance(values, list) for values in partitions.values())
+        and isinstance(compared, list)
+    ):
+        return False
+    scopes = next(iter(partitions.values()), [None])
+    return all(
+        isinstance(item, dict)
+        and set(item) == {"partition", "compare"}
+        and item["partition"] in scopes
+        and ranking_problem("", 1, item["compare"], settings["columns"]) is None
+        and strategy_of(item["compare"])[0].unreadable is not None
+        for item in compared
     )
 
 
@@ -459,18 +504,123 @@ def _key_index(rows: pd.DataFrame, on: list[str]) -> pd.MultiIndex:
     return pd.MultiIndex.from_frame(rows[on])
 
 
+# ---------------------------------------------------------------------------
+# What merge needs of the kept rows
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Requirement:
+    """Something that merge needs of every kept row of a table.
+
+    ``bad`` finds the rows that don't meet it, as a boolean Series, and
+    ``problem`` says so, given the table's file ``name`` and the ``rows``'
+    numbers. ``listed`` says whether a value must be one of a list.
+    """
+
+    column: str
+    bad: Callable[[pd.DataFrame], pd.Series]
+    problem: Callable[[str, Some], str]
+    listed: bool = False
+
+
+def requirements(settings: dict) -> list[Requirement]:
+    """List what merge needs of a table's kept rows, once they are censored.
+
+    Every primary key column has a value: rows whose key is incomplete could
+    be merged with rows they have nothing to do with. The partition column
+    has one of the partitions' values. Every value that merge compares is
+    one that its strategy can compare, or is empty.
+    """
+    return [
+        *(_key_filled(column) for column in settings["primary_key"]),
+        *(
+            _values_listed(column, values)
+            for column, values in settings["partitions"].items()
+        ),
+        *(_comparable(item, settings["partitions"]) for item in settings["compared"]),
+    ]
+
+
+def _key_filled(column: str) -> Requirement:
+    """Require a value in a primary key ``column``."""
+    return Requirement(
+        column,
+        lambda rows: ~has_value(rows[column]),
+        lambda name, rows: msg.SELECT_KEY_EMPTY(
+            name=name, count=len(rows), column=column, rows=rows
+        ),
+    )
+
+
+def _values_listed(column: str, values: list[str]) -> Requirement:
+    """Require the partition ``column`` to have one of ``values``, or be empty."""
+    return Requirement(
+        column,
+        lambda rows: has_value(rows[column]) & ~rows[column].isin(values),
+        lambda name, rows: msg.SELECT_VALUES_NOT_LISTED(
+            name=name,
+            count=len(rows),
+            column=column,
+            values=_wording.listed_some(values),
+            where="",
+            rows=rows,
+        ),
+        listed=True,
+    )
+
+
+def _comparable(item: dict, partitions: dict) -> Requirement:
+    """Require the values that an item of ``compared`` compares to be comparable."""
+    strategy, compare = strategy_of(item["compare"])
+    column, partition, where = compare["column"], item["partition"], ""
+    if partition is not None:
+        (partition_by,) = partitions
+        where = msg.SELECT_WHERE(column=partition_by, value=partition)
+
+    def bad(rows: pd.DataFrame) -> pd.Series:
+        found = strategy.bad(rows[column], compare)
+        return found if partition is None else found & (rows[partition_by] == partition)
+
+    def problem(name: str, rows: Some) -> str:
+        values = {
+            "name": name,
+            "count": len(rows),
+            "column": column,
+            "where": where,
+            "rows": rows,
+        }
+        if strategy.needs is not None:
+            return msg.SELECT_VALUES_BAD(needs=strategy.needs, **values)
+        scale = _wording.listed_some(scale_of(compare))
+        return msg.SELECT_VALUES_NOT_LISTED(values=scale, **values)
+
+    return Requirement(column, bad, problem, listed=strategy.needs is None)
+
+
+def repeats_key(settings: dict, rows: pd.DataFrame) -> pd.Series:
+    """Tell which ``rows`` share their primary key with another row.
+
+    A row whose key is incomplete doesn't count (see ``requirements``).
+    """
+    key = rows[settings["primary_key"]]
+    return key.duplicated(keep=False) & (key != "").all(axis="columns")
+
+
 def violations(settings: dict, rows: pd.DataFrame, keys: Callable) -> int:
     """Count the ``rows`` that a table's settings would not have let select write.
 
-    Such a row fails a rule, has a value in a censored column, or shares its
-    primary key with another row.
+    Such a row fails a rule, has a value in a censored column, shares its
+    primary key with another row, or lacks what merge needs.
     """
     bad = pd.Series(data=False, index=rows.index)
     for rule in settings["keep"]:
         bad |= ~kept(rule, rows, keys)
     for column in settings["censor"]:
         bad |= rows[column] != ""
-    bad |= rows.duplicated(settings["primary_key"], keep=False)
+    bad |= repeats_key(settings, rows)
+    for requirement in requirements(settings):
+        bad |= requirement.bad(rows)
     return int(bad.sum())
 
 
@@ -491,3 +641,35 @@ def rendered(rule: dict, code: Callable[..., str], listed: Callable[..., str]) -
     """
     kind, setting = parts(rule)
     return KINDS[kind].rendered(setting, code, listed)
+
+
+def rendered_requirements(
+    settings: dict, code: Callable[..., str], listed: Callable[..., str]
+) -> list[str]:
+    """Describe, for a guide, each requirement on a column's values.
+
+    ``code`` formats a column or value, and ``listed`` joins the formatted
+    values into a phrase.
+
+    >>> rendered_requirements({
+    ...     "partitions": {"kind": ["a", "b"]},
+    ...     "compared": [{"partition": "a",
+    ...                   "compare": {"take_highest": {"column": "score"}}}],
+    ... }, repr, " or ".join)
+    ["'kind' must be one of 'a' or 'b'", "'score' must be a number where 'kind' is 'a'"]
+    """
+    described = []
+    for column, values in settings["partitions"].items():
+        one_of = listed(code(value) for value in values)
+        described.append(f"{code(column)} must be one of {one_of}")
+    for item in settings["compared"]:
+        strategy, compare = strategy_of(item["compare"])
+        needs = strategy.needs
+        if needs is None:
+            needs = f"one of {listed(code(value) for value in scale_of(compare))}"
+        where = ""
+        if item["partition"] is not None:
+            (column,) = settings["partitions"]
+            where = f" where {code(column)} is {code(item['partition'])}"
+        described.append(f"{code(compare['column'])} must be {needs}{where}")
+    return described

@@ -43,6 +43,7 @@ from pprl_kit._io import (
 )
 from pprl_kit._link import _candidate_pairs, _comparing
 from pprl_kit._metrics import count_true_pairs, precision_recall
+from pprl_kit._project import site_tables
 from pprl_kit._rules import in_order
 from pprl_kit._schema import (
     HASH_LENGTH_MAX,
@@ -1196,6 +1197,8 @@ STUDY_TABLES = {
         "primary_key": ["person_id"],
         "keep": [{"found_in": {"table": "residence", "on": ["person_id"]}}],
         "censor": ["sex"],
+        "partitions": {},
+        "compared": [],
     },
     "residence": {
         "columns": ["person_id", "year", "neighborhood"],
@@ -1205,6 +1208,8 @@ STUDY_TABLES = {
             {"one_of": {"year": ["2023", "2024", "2025"]}},
         ],
         "censor": [],
+        "partitions": {},
+        "compared": [],
     },
     "measures": {
         "columns": ["person_id", "year", "measure_id", "measure_name", "value"],
@@ -1214,6 +1219,8 @@ STUDY_TABLES = {
             {"one_of": {"measure_id": ["M01", "M03"]}},
         ],
         "censor": [],
+        "partitions": {},
+        "compared": [],
     },
 }
 
@@ -1306,6 +1313,102 @@ class TestSelection:
                 ("3", "2025", "M03", "Mood", "1"),
             ],
         }
+
+    def test_values_for_merge(self, tmp_path: Path) -> None:
+        """Select refuses the kept values that merge could not use, naming rows.
+
+        A partition's rules apply only to its own rows. Rows that are left out
+        and empty values pass, but a primary key is never empty. One
+        problem hides no other, in the same table or another, not even a
+        malformed row, a bad id or an extra column.
+        """
+        make_workspace(tmp_path)
+        rules = {
+            "results": {
+                "primary_key": ["person_id", "kind", "visit"],
+                "partition_by": "kind",
+                "partitions": {
+                    "score": {
+                        "column": {
+                            "value": {
+                                "rank_by": [{"take_highest": {"column": "value"}}]
+                            },
+                            "day": {"tether": "value"},
+                        }
+                    },
+                    "level": {
+                        "column": {
+                            "value": {
+                                "rank_by": [
+                                    {"take_latest": {"column": "day"}},
+                                    {
+                                        "take_top_ordinal": {
+                                            "column": "value",
+                                            "scale": ["low", "high"],
+                                        }
+                                    },
+                                ]
+                            },
+                            "day": {"tether": "value"},
+                        }
+                    },
+                },
+                "keep": [{"found_in": {"table": "people", "on": ["person_id"]}}],
+            },
+            "people": {
+                "primary_key": ["person_id"],
+                "column": {
+                    "born": {"rank_by": [{"take_earliest": {"column": "born"}}]}
+                },
+            },
+        }
+        write_bundle(tmp_path, tables=site_tables(rules))
+        results = tmp_path / "tables" / "results.csv"
+        people = tmp_path / "tables" / "people.csv"
+        good = (
+            "person_id,kind,visit,value,day\n"
+            "1,score,a,7,yesterday\n"  # No rule compares a score's day
+            "1,level,a,high,2024-03-01\n"
+            "1,level,b,,\n"
+            "8,other,,x,x\n"  # Left out, since 8 is not in people
+        )
+        write_text(results, good)
+        write_text(people, "person_id,born\n1,1990-01-01\n2,\n")
+        rc, output = run_in(tmp_path, ["select"])
+        assert rc == 0, output
+        (tmp_path / "site_a.selected.pprl").unlink()
+
+        bad = (
+            good + "2,score,a,high,\n"  # Row 6: not a number
+            "2,level,a,7,2024-03-01 10:00:00\n"  # Row 7: not on the scale; a time
+            "2,other,a,,\n"  # Row 8: no such partition
+            "2,score,,1,\n"  # Rows 9 and 10: one incomplete key, twice
+            "2,score,,1,\n"
+            " 2,score,a,1,\n"  # Row 11
+            "2,score\n"  # Row 12
+        )
+        write_text(results, bad, replace=True)
+        write_text(people, "person_id,born,x\n1,1990,\n2,,\n", replace=True)
+        rc, output = run_in(tmp_path, ["select"])
+        assert rc == 1, output
+        for text in (
+            "1 row whose value is not a number (where kind is score): row 6 (",
+            "1 row whose value is not one of low, high (where kind is level): row 7 (",
+            "1 row whose day is not a date written yyyy-mm-dd (where kind is level)",
+            "1 row whose kind is not one of score, level: row 8 (",
+            "2 rows whose visit is empty",
+            "rows 9, 10 (",
+            "1 row whose born is not a date written yyyy-mm-dd: row 2 (",
+        ):
+            assert text in output, f"{text} in:\n{output}"
+        for message in (
+            msg.EXPORT_IDS_INVALID,
+            msg.RAGGED_ROWS,
+            msg.UNEXPECTED_COLUMNS,
+        ):
+            assert shows(message, output), message.text
+        assert not shows(msg.SELECT_KEY_REPEATED, output), output
+        assert not (tmp_path / "site_a.selected.pprl").exists()
 
     def test_ids_compared_as_written(self, tmp_path: Path) -> None:
         """A site's ids are compared exactly as written, and never repaired.
@@ -1439,9 +1542,10 @@ class TestSelection:
         of the same form as the others and the same in every table, and the
         same again if pack runs again.
         """
+        scores = SITE_TABLES["scores"] | {"compared": []}
         tables = {
-            "demographics": SITE_TABLES["scores"] | {"columns": ["person_id", "sex"]},
-            "scores": SITE_TABLES["scores"],
+            "demographics": scores | {"columns": ["person_id", "sex"]},
+            "scores": scores,
         }
         fields = SYNTH_FIELDS | {
             "name": {"weight": 0.45, "required": True},

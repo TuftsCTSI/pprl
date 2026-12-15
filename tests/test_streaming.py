@@ -258,12 +258,16 @@ class TestSelectInBuckets:
                     "primary_key": ["person_id"],
                     "keep": [{"found_in": {"table": "years", "on": ["person_id"]}}],
                     "censor": ["sex"],
+                    "partitions": {},
+                    "compared": [],
                 },
                 "years": {
                     "columns": ["person_id", "year"],
                     "primary_key": ["person_id", "year"],
                     "keep": [{"one_of": {"year": ["2023", "2024", "2025"]}}],
                     "censor": [],
+                    "partitions": {},
+                    "compared": [],
                 },
             },
         )
