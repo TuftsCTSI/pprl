@@ -8,8 +8,10 @@ the following:
    enough.
 2. List every file in the folder with its size, and ask the user to type
    "yes". The list includes hidden and system files, whoever made them.
-3. Delete every file it can. The marker is deleted last, once nothing else
-   is left. The receipt is the record of this run, ending with its data
+3. Delete every file it can. The private key is deleted first, so if the
+   run is cut short, the files locked to that key no longer open, unless
+   there is another copy of it. The marker is deleted last, once nothing
+   else is left. The receipt is the record of this run, ending with its data
    line (see _facts), followed by the workspace's log. Like everything a
    role sends, it is written to the outbox:
    outbox/coordinator/<owner>.receipt.txt, such as
@@ -330,9 +332,10 @@ def _delete(
 ) -> int:
     """Permanently delete every file in the workspace ``folder``.
 
-    Files never go to a recycle bin. The marker is deleted last, once nothing
-    else is left, including files that appeared after ``files`` was listed.
-    Those are reported as left. Return the exit code.
+    Files never go to a recycle bin. The private key is deleted first. The
+    marker is deleted last, once nothing else is left, including files that
+    appeared after ``files`` was listed. Those are reported as left. Return
+    the exit code.
 
     The receipt is written first, starting with the workspace's log,
     which is about to be deleted. It is completed at the end with this run's
@@ -397,11 +400,12 @@ def _delete(
 def _delete_files(folder: Path, files: list[tuple[str, int]]) -> list[tuple[str, int]]:
     """Delete each of ``files`` in ``folder`` except the marker, then empty folders.
 
-    Return the entries of the files that could not be deleted.
+    Delete any private key first. Return the entries of the files that could
+    not be deleted, sorted by name.
     """
     left = []
     add_work(len(files))
-    for name, size in files:
+    for name, size in sorted(files, key=lambda entry: not _is_private_key(entry[0])):
         if name != _workspace.MARKER_NAME:
             try:
                 remove(folder / name)
@@ -412,7 +416,15 @@ def _delete_files(folder: Path, files: list[tuple[str, int]]) -> list[tuple[str,
         for name in folders:
             with contextlib.suppress(OSError):  # still holds an undeleted file
                 Path(root, name).rmdir()
-    return left
+    return sorted(left)
+
+
+def _is_private_key(name: str) -> bool:
+    """Tell whether ``name``, a path in a workspace, is named as a private key.
+
+    Any owner's counts, since the marker that names the owner may be damaged.
+    """
+    return name.endswith(_pprl_file.file_name("private_key", ""))
 
 
 def _report(receipt: str) -> None:

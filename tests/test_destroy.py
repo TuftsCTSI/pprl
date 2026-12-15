@@ -465,20 +465,30 @@ class TestDeleting:
         expected = f"\n{msg.DESTROY_RECEIPT_LOG}\n{before}{replaced}"
         assert appendix == expected, appendix
 
-    def test_marker_last(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """The marker is the last file deleted."""
-        self._full(tmp_path)
+    @pytest.mark.parametrize("damaged", [False, True])
+    def test_order(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, damaged: bool
+    ) -> None:
+        """The private key is the first file deleted, and the marker the last.
+
+        This holds even if the marker, which names the key's owner, is damaged.
+        """
+        study, _ = self._full(tmp_path)
+        if damaged:
+            write_text(study / "pprl-workspace.yml", "workspace: [\n", replace=True)
         order = []
         real = Path.unlink
 
         def unlink(path: Path, *, missing_ok: bool = False) -> None:
-            order.append(path.name)
+            if not path.name.startswith(".tmp."):  # The receipt, being written
+                order.append(path.name)
             return real(path, missing_ok=missing_ok)
 
         monkeypatch.setattr(Path, "unlink", unlink)
         rc, output = _destroy_in(tmp_path / "study", DESTROY_YES)
         assert rc == 0, output
-        assert order[-1] == "pprl-workspace.yml"
+        assert order[0] == "site_a.private_key.pprl", order
+        assert order[-1] == "pprl-workspace.yml", order
         assert order.count(order[-1]) == 1
 
     def test_partly(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
