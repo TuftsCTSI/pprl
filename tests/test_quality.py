@@ -115,6 +115,26 @@ class TestQuality:
         first, second = _hash_rows(rows, SYNTH_SECRET, settled)
         assert first == second
 
+    def test_apostrophes_give_the_same_hash(self) -> None:
+        """A name hashes the same with any kind of apostrophe, or with none.
+
+        This includes the apostrophes that come from writing other scripts in
+        ASCII. A space in place of one gives another hash.
+        """
+        prepare = PREPARERS["text"]
+        # Curly (two), modifier, acute, okina and full-width.
+        marks = "'`\u2019\u2018\u02bc\u00b4\u02bb\uff07"
+        same = [prepare(f"Mary O{mark}Example") for mark in ("", *marks)]
+        names = [*same, prepare("Ольга"), prepare("Olga"), prepare("Mary O Example")]
+        ids = [str(i) for i in range(len(names))]
+        rows = pd.DataFrame({"study_id": ids, "name": names})
+        settled = encoding({"name": 1}, **HASH_SIZES)
+        hashes = [h.to01() for h in _hash_rows(rows, SYNTH_SECRET, settled)]
+        *marked, transliterated, plain, spaced = hashes
+        assert len(set(marked)) == 1
+        assert transliterated == plain
+        assert spaced != marked[0]
+
     @pytest.mark.parametrize("xor_folds", [1, 2, 3])
     def test_folding_folds(self, xor_folds: int) -> None:
         """xor_folds hashes into more bits and folds them.

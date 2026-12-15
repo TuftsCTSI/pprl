@@ -19,6 +19,9 @@ if TYPE_CHECKING:
 # Compiled once, because preprocessing calls it for every value.
 _RE_NON_ALNUM = re.compile(r"[^A-Z0-9]")
 
+# What anyascii writes for any kind of apostrophe
+_WITHOUT_APOSTROPHES = str.maketrans("", "", "'`")
+
 
 # The field types, which decide how a field's values are prepared for hashing:
 # - text ignores case, punctuation and word order.
@@ -35,20 +38,26 @@ def prepare_text(value: object) -> str:
 
     The steps are:
         1. anyascii  -- transliterate Unicode to ASCII
-        2. upper()   -- convert to uppercase
-        3. Replace each character that is not a letter or digit with a space
-        4. Sort the words, and join them with single spaces
+        2. Remove each apostrophe, which joins the parts of a word
+        3. upper()   -- convert to uppercase
+        4. Replace each character that is not a letter or digit with a space
+        5. Sort the words, and join them with single spaces
 
     After these steps, values that differ only in word order, punctuation,
     or case become the same, and so do their hashes. Hashing itself adds a
     space at each end of the value.
 
+    A name with an apostrophe matches the name without it (OExample), since
+    records are assumed to drop one more often than they put a space in its
+    place (O Example). A hyphen becomes a space, so that a double name
+    matches in either order.
+
     Examples
     --------
         >>> prepare_text("O'Example Last-Name")
-        'EXAMPLE LAST NAME O'
-        >>> prepare_text("Last-Name O'Example")
-        'EXAMPLE LAST NAME O'
+        'LAST NAME OEXAMPLE'
+        >>> prepare_text("Name-Last OExample")
+        'LAST NAME OEXAMPLE'
         >>> prepare_text("1990-03-15")
         '03 15 1990'
         >>> prepare_text("02101-1234")
@@ -64,9 +73,8 @@ def prepare_text(value: object) -> str:
     """
     if value is None:
         return ""
-    return " ".join(
-        sorted(_RE_NON_ALNUM.sub(" ", anyascii(str(value)).upper()).split())
-    )
+    text = anyascii(str(value)).translate(_WITHOUT_APOSTROPHES)
+    return " ".join(sorted(_RE_NON_ALNUM.sub(" ", text.upper()).split()))
 
 
 def prepare_date(value: str) -> str:
