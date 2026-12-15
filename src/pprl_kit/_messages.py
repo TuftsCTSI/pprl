@@ -1936,8 +1936,8 @@ HELP_FILES = {
         "every other role's guide, in outbox/<role>/, and coordinator.guide.pdf",
     ),
     "report": (
-        "project.yml, deployment.yml, this workspace's log and each receipt saved here",
-        "outbox/report.pdf, which pprl destroy keeps",
+        "project.yml, this workspace's log, and each receipt and public key saved here",
+        "report.pdf, which pprl destroy keeps",
     ),
     "destroy": (
         "this workspace, to list its files",

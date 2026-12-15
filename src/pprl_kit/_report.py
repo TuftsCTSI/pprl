@@ -6,9 +6,10 @@ coordinator's workspace, under the name it came with (such as
 site_a.receipt.txt). ``pprl report`` then reads the data line of
 each run in those receipts and in the coordinator's own log (see _facts),
 and only those lines,
-and writes the final report, outbox/report.pdf: a PDF/A file of counts and
-times, for readers inside and outside the organization. The coordinator's
-``pprl destroy`` keeps it.
+and writes the final report, report.pdf: a PDF/A file of counts and times,
+for readers inside and outside the organization. It is sent to no role: the
+coordinator moves it to the project's records. The coordinator's ``pprl
+destroy`` keeps it.
 
 Each count from 1 to _masking.SMALL is masked, and so is each count that
 would give one away (see _masking). The report names each count as _facts

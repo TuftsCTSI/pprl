@@ -54,6 +54,8 @@ When the recipient confirms that the merged dataset is stored, tell every role t
 
 #cmd($report)
 
+This writes the final report, $report_file. Copy it for your records.
+
 Delete any files you shared, then run:
 
 $part_destroy

@@ -443,6 +443,8 @@ When the recipient confirms that the merged dataset is stored, tell every role t
 
 #cmd("pprl report")
 
+This writes the final report, #file("report.pdf");. Copy it for your records.
+
 Delete any files you shared, then run:
 
 #cmd("pprl destroy")

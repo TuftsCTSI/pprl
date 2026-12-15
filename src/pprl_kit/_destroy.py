@@ -19,9 +19,10 @@ the following:
 
 The folder itself stays, because the user created it. It holds the receipt
 and any files that could not be deleted, which the receipt lists. Running
-``pprl destroy`` again deletes the rest and keeps the receipts. The
-coordinator's final report, outbox/report.pdf, is kept too, and the receipt
-says so (see _report).
+``pprl destroy`` again deletes the rest and keeps the receipts. In the
+coordinator's workspace, the final report, report.pdf, is kept too, and the
+receipt says so (see _report). In any other, a file of that name is deleted
+like the rest.
 
 The command writes no log, since it deletes the log. The receipt serves
 as its log. Its data line names the workspace's project, the bundle set of
@@ -185,14 +186,15 @@ def _written(file: File, site: str | None, settings: dict) -> list[str]:
     return [file.written(site)]
 
 
-def contents(folder: Path) -> list[tuple[str, int]]:
+def contents(folder: Path, marker: Marker | None) -> list[tuple[str, int]]:
     """List every file and symbolic link under ``folder``, with its size.
 
     Links are never followed, so nothing outside the folder is listed or
     deleted. Each entry is (path relative to ``folder``, size), and the list
-    is sorted. Receipts from earlier runs of pprl destroy, and the final
-    report, are left out.
+    is sorted. Receipts from earlier runs of pprl destroy are left out, and
+    so is the final report if ``marker`` is the coordinator's.
     """
+    kept = _kept_report(marker)
     found = []
     for root, folders, files in os.walk(folder, followlinks=False):
         for name in [*files, *(f for f in folders if Path(root, f).is_symlink())]:
@@ -200,7 +202,7 @@ def contents(folder: Path) -> list[tuple[str, int]]:
             size = path.lstat().st_size if not path.is_symlink() else 0
             found.append((path.relative_to(folder).as_posix(), size))
     return sorted(
-        entry for entry in found if not _is_receipt(entry[0]) and entry[0] != REPORT
+        entry for entry in found if not _is_receipt(entry[0]) and entry[0] != kept
     )
 
 
@@ -252,7 +254,7 @@ def destroy() -> int:
     except WorkspaceError:
         marker = None
     owner = marker.owner if marker else msg.DESTROY_UNKNOWN_OWNER
-    files = contents(folder)
+    files = contents(folder, marker)
     settings = _settings(folder, marker)
     known = known_names(marker, settings)
     with held() as shown:
@@ -362,7 +364,7 @@ def _delete(
     if not left:
         # A file that appeared after the listing is still there, so the
         # marker stays until it is deleted too.
-        left = [e for e in contents(folder) if e[0] != _workspace.MARKER_NAME]
+        left = [e for e in contents(folder, marker) if e[0] != _workspace.MARKER_NAME]
     if not left:
         try:
             (folder / _workspace.MARKER_NAME).unlink()
@@ -377,8 +379,9 @@ def _delete(
             show(_listing(left, known))
         else:
             _report(receipt.relative_to(folder).as_posix())
-            if (folder / REPORT).is_file():
-                ok_user(msg.DESTROY_KEPT_REPORT(name=REPORT))
+            kept = _kept_report(marker)
+            if kept and (folder / kept).is_file():
+                ok_user(msg.DESTROY_KEPT_REPORT(name=kept))
     code = 1 if left else 0
     write_text(
         receipt,
@@ -417,8 +420,9 @@ def _report(receipt: str) -> None:
 
 # Where receipts are written, in the workspace: they are sent to the coordinator.
 RECEIPTS = f"{OUTBOX}/coordinator"
-# Where pprl report writes the final report, in the coordinator's workspace.
-REPORT = f"{OUTBOX}/report.pdf"
+# Where pprl report writes the final report, in the coordinator's workspace. It
+# is the coordinator's to keep, and is sent to no role, so it isn't in the outbox.
+REPORT = "report.pdf"
 # A receipt's path in the workspace, whoever's it is (see receipt_name).
 _RECEIPT = re.compile(rf"{re.escape(RECEIPTS)}/[A-Za-z0-9_]+\.receipt(_\d+)?\.txt")
 
@@ -429,6 +433,15 @@ def receipt_name(owner: str, n: int) -> str:
     After the first, add _2, _3... to the name.
     """
     return msg.DESTROY_RECEIPT_NAME(owner=owner, suffix="" if n == 1 else f"_{n}")
+
+
+def _kept_report(marker: Marker | None) -> str | None:
+    """Return the final report's path in a workspace that keeps it, or None.
+
+    Only the coordinator's does. Another role's file of that name may hold
+    patient data.
+    """
+    return REPORT if marker and marker.role == Role.COORDINATOR else None
 
 
 def _is_receipt(name: str) -> bool:

@@ -83,6 +83,23 @@ def _study(tmp_path: Path, role: str = "site") -> Path:
     return study
 
 
+class TestFinalReport:
+    """What pprl destroy does with a file named as the final report."""
+
+    @pytest.mark.parametrize("role", ["coordinator", "site"])
+    def test_kept_for_coordinator_only(self, tmp_path: Path, role: str) -> None:
+        """The coordinator's report is kept. A site's file is listed and deleted."""
+        study = _study(tmp_path, role)
+        write_text(study / _destroy.REPORT, "a report\n")
+        rc, output = _destroy_in(study, DESTROY_YES)
+        assert rc == 0, output
+        kept = role == "coordinator"
+        assert (study / _destroy.REPORT).exists() == kept
+        assert shows(msg.DESTROY_KEPT_REPORT, output) == kept, output
+        listing = output.partition(msg.DESTROY_PROMPT)[0]
+        assert (_destroy.REPORT in listing) != kept, output
+
+
 class TestRefusing:
     """When pprl destroy refuses to run."""
 
@@ -198,7 +215,7 @@ class TestListing:
             (study / "link").symlink_to(outside, target_is_directory=True)
         except OSError:
             pytest.skip("This system does not allow symbolic links")
-        listed = dict(_destroy.contents(study))
+        listed = dict(_destroy.contents(study, None))
         assert "link" in listed
         assert listed["link"] == 0
         assert not any(name.startswith("link/") for name in listed)
