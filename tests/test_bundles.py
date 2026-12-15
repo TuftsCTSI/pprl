@@ -114,7 +114,6 @@ class TestBundleContents:
             assert "secret" not in data, f"{name} has no secret"
         link = bundles["link.bundle.pprl"]
         assert link["threshold"] == 0.95
-        assert link["secret_check"] is True
         assert link["expected_overlap"] == 0.20
         assert link["sites"] == ["site_a", "site_b", "site_c"]
         assert "tables" not in link, "The link agent sees no table"
@@ -179,23 +178,15 @@ class TestBundleContents:
                     assert bundle.get(key) == expected, (project, path.name, key)
 
     def test_expected_overlap_to_link_agent_only(self, tmp_path: Path) -> None:
-        """project.yml's expected_overlap reaches only the link agent."""
+        """project.yml's expected_overlap reaches only the link agent.
+
+        Neither agent's bundle says anything about how the sites hash.
+        """
         _coordinator(tmp_path, expected_overlap=0.35)
         for path in _outbox(tmp_path).glob("*/*.pprl"):
             bundle = _read(path)
             agent = bundle["role"] == "link"
             assert bundle.get("expected_overlap") == (0.35 if agent else None), path
-
-    def test_secret_check_to_link_agent_only(self, tmp_path: Path) -> None:
-        """project.yml's secret_check reaches only the link agent, which links.
-
-        It is set on its own, whatever the project's salts.
-        """
-        _coordinator(tmp_path, secret_check=False)
-        for path in _outbox(tmp_path).glob("*/*.pprl"):
-            bundle = _read(path)
-            agent = bundle["role"] == "link"
-            assert bundle.get("secret_check") == (False if agent else None), path
             if bundle["role"] != "site":
                 assert set(bundle) & set(_bundle.HASHING_KEYS) == set(), (
                     "Neither agent learns anything about hashing"

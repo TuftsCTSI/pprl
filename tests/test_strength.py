@@ -67,7 +67,6 @@ def _quality_found(threshold: float = THRESHOLD) -> dict:
     quality = {
         "threshold": threshold,
         "review_band": list(_quality.band(threshold)),
-        "secret_check": True,
         "expected_overlap": 0.2,
         "pairs": [pair],
         "rare_combinations": {"combinations": 1, "groups": 3},
@@ -176,6 +175,7 @@ class TestStrength:
     @pytest.mark.parametrize(
         ("change", "message"),
         [
+            ({"bit_correlation": 0.2}, msg.LINK_SECRET_UNCONFIRMED),
             ({"linked": 0}, msg.NOTHING_LINKED_PAIR),
             ({"linked": 97}, msg.LINK_MOST),
             ({"false": {"estimate": 11}}, msg.LINK_MANY_FALSE),
@@ -186,15 +186,16 @@ class TestStrength:
     def test_findings(self, change: dict, message: str) -> None:
         """Link finds what may be wrong with a linkage, for the coordinator.
 
-        A finding is a pair that links no records, nearly all of the smaller
-        site, many false pairs, or mostly weak pairs. It has no fix, since it
-        stops nothing.
+        A finding is a pair whose hashes do not look made with one secret, or
+        that links no records, nearly all of the smaller site, many false
+        pairs, or mostly weak pairs. It has no fix, since it stops nothing.
         """
         pair = {
             "sites": ["site_a", "site_b"],
             "linked": 50,
             "linked_pairs": 100,
             "weak": 10,
+            "bit_correlation": 0.99,
             "false": {"estimate": 10},
             "records": {"site_a": 100, "site_b": 200},
         }
@@ -695,96 +696,63 @@ class TestSameSecret:
         assert found[(1, 2)] is None, "hashes with no bit set: no share varies"
         assert _quality.same_secret(None)
 
-    def test_link_stops(
-        self, cleaned: Path, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        """Link stops before comparing a pair of sites with different secrets.
-
-        It says which pair, writes nothing, and deletes no hashes.
-        """
-        for site, secret in zip(
-            SITES, (SYNTH_SECRET, "fedcba9876543210" * 4), strict=True
-        ):
-            assert (
-                _hash.hash_records(
-                    patients=file_name("clean", site),
-                    secret=secret,
-                    fields=SYNTH_FIELDS,
-                    output=file_name("hashes", site),
-                    **HASH_SIZES,
-                    provenance=provenance(site),
-                    **call_kwargs(cleaned),
-                )
-                == 0
-            )
-        capsys.readouterr()
-        rc = _link.link(
-            hashes=[file_name("hashes", s) for s in SITES],
-            threshold=0.95,
-            outputs=linkage_names(),
-            sites=list(SITES),
-            summary=True,
-            provenance=provenance(),
-            delete_hashes=True,
-            **call_kwargs(cleaned),
-        )
-        captured = capsys.readouterr()
-        assert rc == 1
-        assert shows(msg.LINK_OTHER_SECRET, captured.err), captured.err
-        assert shows(msg.NOTHING_WRITTEN, captured.err), captured.err
-        assert not any((cleaned / name).exists() for name in linkage_names())
-        assert not shows(msg.DELETED_HASHES, captured.out), "Nothing is deleted"
-        for site in SITES:
-            (cleaned / file_name("hashes", site)).unlink()  # Each is still there
-
     @pytest.mark.slow
-    def test_turned_off(
+    def test_link_reports(
         self, cleaned: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """A bundle can turn the check off, for sites that salt each record.
+        """Link reports hashes that do not look made with one secret, and goes on.
 
-        With `record_salt`, the check fails even with one secret, so link
-        stops. Turned off, link compares the sites, keeps no correlation, and
-        the summary says the check did not run.
+        Different secrets and a `record_salt` with many values look alike to
+        the link agent, so either is only a finding for the coordinator. A
+        `record_salt` with few values leaves the check able to confirm the
+        secret.
         """
-        for site in SITES:
-            assert (
-                _hash.hash_records(
-                    patients=file_name("clean", site),
-                    secret=SYNTH_SECRET,
-                    fields=SYNTH_FIELDS,
-                    record_salt={"field": "zip", "length": 3},
-                    output=file_name("hashes", site),
-                    **HASH_SIZES,
-                    provenance=provenance(site),
-                    **call_kwargs(cleaned),
+        other_secret = "fedcba9876543210" * 4
+        for secret, record_salt, same in (
+            (other_secret, None, False),
+            (SYNTH_SECRET, {"field": "zip"}, False),
+            (SYNTH_SECRET, {"field": "state"}, True),
+        ):
+            for site, site_secret in zip(SITES, (SYNTH_SECRET, secret), strict=True):
+                assert (
+                    _hash.hash_records(
+                        patients=file_name("clean", site),
+                        secret=site_secret,
+                        fields=SYNTH_FIELDS,
+                        record_salt=record_salt,
+                        output=file_name("hashes", site),
+                        **HASH_SIZES,
+                        provenance=provenance(site),
+                        **call_kwargs(cleaned),
+                    )
+                    == 0
                 )
-                == 0
-            )
-        capsys.readouterr()
-        with _summaries() as found:
-            for secret_check in (True, False):
+            capsys.readouterr()
+            with _summaries() as found:
                 rc = _link.link(
                     hashes=[file_name("hashes", s) for s in SITES],
                     threshold=0.95,
                     outputs=linkage_names(),
                     sites=list(SITES),
                     summary=True,
-                    secret_check=secret_check,
                     provenance=provenance(),
                     **call_kwargs(cleaned),
                 )
-                captured = capsys.readouterr()
-                assert rc == (1 if secret_check else 0), captured.err
-                assert shows(msg.LINK_OTHER_SECRET, captured.err) == secret_check
-        [quality] = found
-        assert quality["secret_check"] is False
-        assert quality["pairs"][0]["bit_correlation"] is None
-        for name in (*linkage_names(), *(file_name("hashes", s) for s in SITES)):
-            (cleaned / name).unlink()
-        output = _checklist(quality, capsys)
-        assert shows(msg.REPORT_SECRET_OFF, output), output
-        assert not shows(msg.REPORT_SAME_SECRET, output), output
+            captured = capsys.readouterr()
+            assert rc == 0, captured.err
+            assert not shows(msg.LINK_SECRET_UNCONFIRMED, captured.out), (
+                "The link agent can't act on it"
+            )
+            [quality] = found
+            output = _checklist(quality, capsys)
+            for message, expected in (
+                (msg.REPORT_SAME_SECRET, same),
+                (msg.REPORT_SECRET_UNCONFIRMED, not same),
+                (msg.LINK_SECRET_UNCONFIRMED, not same),
+            ):
+                assert shows(message, output) == expected, (record_salt, output)
+            for name in (*linkage_names(), *(file_name("hashes", s) for s in SITES)):
+                (cleaned / name).unlink()
 
 
 class TestChecklist:

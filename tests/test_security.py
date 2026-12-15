@@ -261,7 +261,6 @@ class TestSecurity:
         )
 
         # --- Link links nothing, and its summary says so for that pair of sites ---
-        # Too few records for the same-secret check, so link runs.
         with held() as lines:
             rc = _link.link(
                 hashes=[hashes_x.name, hashes_y.name],

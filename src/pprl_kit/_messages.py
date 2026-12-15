@@ -68,7 +68,7 @@ HASHES_LEFT = Message(
     "Close any program that has them open, and delete them permanently.",
 )
 # Findings about a linkage, which link writes into the linkage summary for the
-# coordinator, who weighs them. They stop nothing, so they have no fix.
+# coordinator, who weighs them. They are informational only and have no fix.
 LINK_MOST = Message(
     "{first} and {second} linked {share:.0%} of the records of {smaller}, the "
     "smaller site. This can be right, if nearly every patient of one site is the "
@@ -87,11 +87,10 @@ LINK_MOSTLY_WEAK = Message(
     "threshold.",
 )
 NOTHING_LINKED_PAIR = Message("{first} and {second}: no records linked.")
-# Stops link before it compares anything.
-LINK_OTHER_SECRET = Message(
-    "{first} and {second} hashed with different secrets: how often each bit is set "
-    "does not agree (correlation {correlation:.2f}).",
-    kind=ESCALATES,
+LINK_SECRET_UNCONFIRMED = Message(
+    "{first} and {second}: how often each bit is set does not agree (correlation "
+    "{correlation:.2f}). The sites may have hashed with different secrets, or the "
+    "project's `record_salt` or `xor_folds` may have lowered the correlation.",
 )
 SELECT_TABLE_REPORT = Message("{table}: kept {kept:,} of {rows:row(s)}.")
 SELECT_RULE_REPORT = Message("Left out {count:row(s)}: {rule}.")
@@ -461,7 +460,7 @@ REPORT_WHOLE_TABLE = "all"
 REPORT_TOTAL = "Total"
 REPORT_AT_SITES = Message("{count:site(s)}")
 REPORT_RULE = Message("{table} {n}, {rule}")
-REPORT_SECRET = {"same": "yes", "other": "no", "unchecked": "not checked"}
+REPORT_SECRET = {"same": "yes", "other": "not confirmed", "unchecked": "not checked"}
 REPORT_MOSTLY_FALSE_PAIRS = "half or more"
 REPORT_RARE_COMBINATIONS = Message(
     "Combinations of sites shared by {limit} or fewer linked patients: "
@@ -997,12 +996,6 @@ PROJECT_SALT_INVALID = Message(
     "`project_salt` should be text, but is {value}.",
     "Remove the line to hash without one, or write it as text, in quotes if it "
     "holds only digits.",
-    kind=SETTINGS,
-)
-SECRET_CHECK_INVALID = Message(
-    "`secret_check` should be true or false, but is {value}.",
-    "Write `secret_check: true`, or `secret_check: false` if the project uses "
-    "`record_salt`.",
     kind=SETTINGS,
 )
 RECORD_SALT_INVALID = Message(
@@ -1737,8 +1730,6 @@ class Label:
     XOR_FOLDS = "xor_folds"
     PROJECT_SALT = "project_salt"
     RECORD_SALT = "record_salt"
-    SECRET_CHECK = "secret_check"  # noqa: S105 (a label, not a secret)
-    SAME_SECRET = "same secret"  # noqa: S105 (a label, not a secret)
     THRESHOLDS = "thresholds"
     WORKERS = "workers"
     HASH_FILES = "hash files"
@@ -1960,7 +1951,9 @@ LINKAGE_SUMMARY = "Linkage summary, for the coordinator:"
 REPORT_SAME_SECRET = Message(
     "Same secret: {first}-{second}, bit correlation {correlation:.2f}."
 )
-REPORT_SECRET_OFF = Message("Same secret: {first}-{second}, not checked (turned off).")
+REPORT_SECRET_UNCONFIRMED = Message(
+    "Same secret: {first}-{second}, not confirmed (bit correlation {correlation:.2f})."
+)
 REPORT_SECRET_UNCHECKED = Message(
     "Same secret: {first}-{second}, not checked (too few records)."
 )

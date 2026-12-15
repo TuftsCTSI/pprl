@@ -19,20 +19,20 @@ of sites, the summary holds what falls around the threshold:
 * A rough estimate of false pairs, based on the records with several
   candidates (see ``false_pairs``). Missed pairs are left for the
   coordinator to judge from the overlap the study expects.
-* Findings: a pair of sites that links no records, links nearly every
-  record of the smaller site, has many false pairs, or has mostly weak
-  pairs. They are for the coordinator to weigh, and stop nothing.
+* The same-secret check: whether the sites' hashes look made with one secret
+  (see ``bit_correlations``).
+* Findings: a pair of sites whose hashes do not look made with one secret,
+  or that links no records, links nearly every record of the smaller site,
+  has many false pairs, or has mostly weak pairs. They are for the
+  coordinator to review against the project settings.
 
 Across every site, the summary also counts the rare combinations of sites:
 those that SMALL or fewer linked groups have records at (see _masking and
 ``rare_combinations``). Whoever sees which sites each person key has rows
 from could tie a person key to a group at a rare combination, so the
-summary says how many there are. They are not findings, and stop nothing.
+summary says how many there are.
 It also counts the patients at each number of sites (see
 ``groups_by_sites``).
-
-Before comparing anything, link stops if two sites hashed with different
-secrets (see ``bit_correlations``).
 
 The sample's best scores are kept as a single histogram with bins of
 width BIN, combining all sites, which link also draws (see _histogram).
@@ -64,8 +64,8 @@ SAMPLE = 20_000  # How many records per site get their best score found
 MOST_LINKED = 0.95
 MANY_FALSE = 0.10
 MOSTLY_WEAK = 0.5
-# Below this correlation, two sites did not hash with the same secret.
-# (This may not apply to all hash configurations)
+# Below this correlation, two sites' hashes do not look made with one secret
+# (see bit_correlations).
 SAME_SECRET = 0.3
 # With fewer records than this at a site, its bits say too little to check.
 SAME_SECRET_RECORDS = 1000
@@ -125,6 +125,11 @@ def bit_correlations(hashes: list[list[bitarray]]) -> dict:
     different secrets, the sites' bits are unrelated. The link agent
     could compute this from the hashes it already holds, so the check
     reveals nothing new.
+
+    A high correlation shows one secret, but a low one does not prove two. A
+    `record_salt` with many values spreads each bigram over different bits,
+    and folding a very full hash leaves every bit set about equally often.
+    Either can hide the agreement between sites that share a secret.
     """
     shares = [_bit_shares(h) if len(h) >= SAME_SECRET_RECORDS else None for h in hashes]
     found = {}
@@ -138,10 +143,10 @@ def bit_correlations(hashes: list[list[bitarray]]) -> dict:
 
 
 def same_secret(correlation: float | None) -> bool:
-    """Tell whether a pair of sites' correlation shows they share one secret.
+    """Tell whether a pair of sites' hashes look made with one secret.
 
-    See ``bit_correlations``. A correlation of None shows nothing, so it
-    counts as a pass.
+    See ``bit_correlations``. A correlation of None shows nothing, so it is
+    not held against them.
     """
     return correlation is None or correlation >= SAME_SECRET
 
@@ -325,8 +330,7 @@ def summary(
     *,
     linked: list[set[int]],
     best: dict,
-    correlations: dict | None,
-    secret_check: bool = True,
+    correlations: dict,
     expected_overlap: float | None = None,
 ) -> dict:
     """Summarize what link found, as the ``quality`` that the linkage summary shows.
@@ -339,8 +343,6 @@ def summary(
       linked to a record there.
     - ``correlations``: for each pair of datasets, the result of
       ``bit_correlations``.
-    - ``secret_check``: whether link ran the same-secret check. Without it,
-      there are no correlations.
     - ``expected_overlap``: the coordinator's guess at the share of the
       smaller site's records that link, for the coordinator to compare.
     """
@@ -358,7 +360,7 @@ def summary(
             "linked": int(together[i, j]),
             "linked_pairs": int(between.sum()),
             "weak": int((scores < high).sum()),
-            "bit_correlation": correlations[i, j] if correlations else None,
+            "bit_correlation": correlations[i, j],
             "records": {sites[i]: sizes[i], sites[j]: sizes[j]},
             "candidates": {},
             "ambiguous": {},
@@ -391,7 +393,6 @@ def summary(
     quality = {
         "threshold": threshold,
         "review_band": [low, high],
-        "secret_check": secret_check,
         "expected_overlap": expected_overlap,
         "pairs": found,
         "rare_combinations": rare_combinations(linked),
@@ -411,6 +412,13 @@ def findings(quality: dict) -> list:
         first, second = pair["sites"]
         sizes_by_site = pair["records"]
         smaller = min(pair["sites"], key=lambda s: sizes_by_site[s])
+        correlation = pair["bit_correlation"]
+        if not same_secret(correlation):
+            shown.append(
+                msg.LINK_SECRET_UNCONFIRMED(
+                    first=first, second=second, correlation=correlation
+                )
+            )
         if not pair["linked"]:
             shown.append(msg.NOTHING_LINKED_PAIR(first=first, second=second))
         if pair["linked"] and pair["linked"] > MOST_LINKED * sizes_by_site[smaller]:
@@ -446,7 +454,7 @@ def show_checklist(quality: dict) -> None:
     stops nothing.
     """
     for pair in quality["pairs"]:
-        _show_secret(quality, pair)
+        _show_secret(pair)
     expected = quality.get("expected_overlap")
     for pair in quality["pairs"]:
         first, second = pair["sites"]
@@ -483,14 +491,18 @@ def show_checklist(quality: dict) -> None:
     )
 
 
-def _show_secret(quality: dict, pair: dict) -> None:
+def _show_secret(pair: dict) -> None:
     """Show what the same-secret check found for a pair of sites."""
     first, second = pair["sites"]
     correlation = pair["bit_correlation"]
-    if not quality["secret_check"]:
-        note_user(msg.REPORT_SECRET_OFF(first=first, second=second))
-    elif correlation is None:
+    if correlation is None:
         note_user(msg.REPORT_SECRET_UNCHECKED(first=first, second=second))
+    elif not same_secret(correlation):
+        note_user(
+            msg.REPORT_SECRET_UNCONFIRMED(
+                first=first, second=second, correlation=float(correlation)
+            )
+        )
     else:
         ok_user(
             msg.REPORT_SAME_SECRET(

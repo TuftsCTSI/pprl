@@ -13,7 +13,6 @@ there to make the folder their workspace:
     threshold: 0.80
     expected_overlap: 0.20           # a guess at the share of the smaller
                                      # site's records that link
-    secret_check: true               # whether link runs the same-secret check
     tables: {...}                    # each table's selection and merge rules
 
 ``pprl invite`` then writes one invitation for each site, each agent
@@ -109,7 +108,6 @@ PROJECT_KEYS = (
     "record_salt",
     "threshold",
     "expected_overlap",
-    "secret_check",
     "tables",
 )
 # The roles other than the sites that get a bundle.
@@ -138,19 +136,6 @@ def _check_expected_overlap(ctx: ValidationContext, value: object) -> None:
         ctx.fail(
             Label.EXPECTED_OVERLAP,
             msg.EXPECTED_OVERLAP_INVALID(value=_wording.shown(value)),
-        )
-
-
-def _check_secret_check(ctx: ValidationContext, value: object) -> None:
-    """Check `secret_check`, which says whether link runs the same-secret check.
-
-    The coordinator must give it, as true or false. A project that uses
-    `record_salt` turns the check off, since salting each record makes it fail.
-    """
-    if not isinstance(value, bool):
-        ctx.fail(
-            Label.SECRET_CHECK,
-            msg.SECRET_CHECK_INVALID(value=_wording.shown(value)),
         )
 
 
@@ -255,7 +240,6 @@ def check_project(ctx: ValidationContext, project: dict) -> bool:
         ctx, Label.THRESHOLD, msg.THRESHOLD_INVALID, project.get("threshold")
     )
     _check_expected_overlap(ctx, project.get("expected_overlap"))
-    _check_secret_check(ctx, project.get("secret_check"))
     id_column = project["id"] if id_ok else None
     if check_tables(ctx, project.get("tables"), id_column):
         check_site_tables(

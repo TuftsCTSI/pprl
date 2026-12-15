@@ -266,7 +266,6 @@ BUNDLES = [
                 "the expected overlap",
                 (msg.EXPECTED_OVERLAP_INVALID, "is missing"),
             ),
-            ("secret_check", "the same-secret check", msg.SECRET_CHECK_INVALID),
             ("tables", "the merge rules", msg.TABLES_NOT_SETTINGS),
         )
     ),
@@ -311,13 +310,6 @@ BUNDLES = [
         "gave the expected overlap as a percentage, in text",
         (msg.EXPECTED_OVERLAP_INVALID, "is 20%"),
         config={"expected_overlap": "20%"},
-    ),
-    Case(
-        "bundles",
-        "wrong-type",
-        "gave the same-secret check as text, instead of true or false",
-        (msg.SECRET_CHECK_INVALID, "but is no."),
-        config={"secret_check": "no"},
     ),
     Case(
         "bundles",

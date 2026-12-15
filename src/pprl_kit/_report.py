@@ -471,8 +471,8 @@ def _hash(data: _Data, cells: _Cells) -> str:
     return _table("(auto, 1fr)", ["[Site]", "[Records hashed]"], rows)
 
 
-def _same_secret(linkage: dict, pair: dict) -> str:
-    if not linkage.get("secret_check", True) or pair.get("bit_correlation") is None:
+def _same_secret(pair: dict) -> str:
+    if pair["bit_correlation"] is None:
         return _literal(msg.REPORT_SECRET["unchecked"])
     if _quality.same_secret(pair["bit_correlation"]):
         return _literal(msg.REPORT_SECRET["same"])
@@ -534,7 +534,7 @@ def _link(data: _Data, cells: _Cells) -> str:
                     [(*name, "near", site, "estimate") for site in sites],
                 ),
                 false_cell,
-                _same_secret(linkage, pair),
+                _same_secret(pair),
             ]
         )
     threshold = float(linkage["threshold"])
@@ -567,7 +567,10 @@ def _link(data: _Data, cells: _Cells) -> str:
             + "and their share of linked pairs; limit, above "
             + f"{_quality.MOSTLY_WEAK:.0%}. Near misses: records not linked that "
             + f"scored {low:.2f} to {threshold:.2f}, estimated from a sample. "
-            + f"False pairs: limit, above {_quality.MANY_FALSE:.0%} of linked pairs."
+            + f"False pairs: limit, above {_quality.MANY_FALSE:.0%} of linked pairs. "
+            + "Same secret: limit, a bit correlation below "
+            + f"{_quality.SAME_SECRET:.2f}, which salted or folded hashes can also "
+            + "cause."
         ),
     ]
     by_sites = list(linkage["groups_by_sites"])

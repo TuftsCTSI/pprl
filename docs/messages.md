@@ -20,7 +20,7 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | {first} and {second}: about half or more of the linked pairs may be false, from the records with two or more candidates. |  |
 | {first} and {second}: {share:.0%} of the linked pairs scored just above the threshold. |  |
 | {first} and {second}: no records linked. |  |
-| {first} and {second} hashed with different secrets: how often each bit is set does not agree (correlation {correlation:.2f}). | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
+| {first} and {second}: how often each bit is set does not agree (correlation {correlation:.2f}). The sites may have hashed with different secrets, or the project's `record_salt` or `xor_folds` may have lowered the correlation. |  |
 | {table}: kept {kept:,} of {rows:row(s)}. |  |
 | Left out {count:row(s)}: {rule}. |  |
 | Emptied {columns} in every row kept. |  |
@@ -253,7 +253,6 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | `xor_folds` should be a whole number of 0 or more, but is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Remove the line to leave hashes unfolded, or give a number such as `xor_folds: 1`.) |
 | `xor_folds` can be at most {most} with `hash_length: {length}`, but is {value}. Hashes are made {hi} bits long at most before folding, and each fold halves them. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Give the number of folds the project chose with pprl sweep, or remove the line to leave hashes unfolded.) |
 | `project_salt` should be text, but is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Remove the line to hash without one, or write it as text, in quotes if it holds only digits.) |
-| `secret_check` should be true or false, but is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Write `secret_check: true`, or `secret_check: false` if the project uses `record_salt`.) |
 | `record_salt` should be a block with a `field`, and perhaps a `length`, a whole number of 1 or more, but is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Remove the lines to hash without one, or write it as `record_salt: {{field: zip, length: 3}}`.) |
 | The `field` of `record_salt` is {value}, which is not one of `fields`. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Name one of the fields to hash.) |
 | `workers` should be a whole number of 1 or more, but is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Remove the line to use every processor, or give a number such as `workers: 4`.) |
@@ -441,7 +440,7 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | pprl-kit {version} · Privacy-Preserving Record Linkage and Merging |  |
 | {command} · {description} |  |
 | Same secret: {first}-{second}, bit correlation {correlation:.2f}. |  |
-| Same secret: {first}-{second}, not checked (turned off). |  |
+| Same secret: {first}-{second}, not confirmed (bit correlation {correlation:.2f}). |  |
 | Same secret: {first}-{second}, not checked (too few records). |  |
 | Linked pairs: {first}-{second} {linked:,} ({first} {first_share:.1%}, {second} {second_share:.1%}). |  |
 | Linked pairs: {first}-{second} {linked:,} ({first} {first_share:.1%}, {second} {second_share:.1%}; expected {expected:.0%} of the smaller site). |  |

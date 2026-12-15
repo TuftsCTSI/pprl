@@ -406,7 +406,6 @@ def link(
     sites: list[str] | None = None,
     *,
     summary: bool = False,
-    secret_check: bool = True,
     expected_overlap: float | None = None,
     provenance: dict | None = None,
     delete_hashes: bool = False,
@@ -443,10 +442,6 @@ def link(
         of best scores (see ``_log_quality``). It is logged only, and the
         receipt carries it to the coordinator. It holds only counts, never a
         record. A sweep writes none.
-    secret_check : bool, optional
-        Whether a link with a summary runs the same-secret check first. The
-        link agent's bundle says; a project that uses ``record_salt``
-        turns it off, since salting each record makes the check fail.
     expected_overlap : float, optional
         The coordinator's guess at the share of the smaller site's records
         that link. A link with a summary writes it into the summary.
@@ -538,12 +533,7 @@ def link(
     }
 
     sizes = [len(h) for h in valid_hashes]
-    correlations = None
-    if summary and secret_check:
-        correlations = _quality.bit_correlations(valid_hashes)
-        _check_secrets(ctx, correlations, site_values)
-        if ctx.conclude():
-            return 1
+    correlations = _quality.bit_correlations(valid_hashes) if summary else {}
     plan_steps(work(sizes, summary=summary))
     stoppable("link", comparisons(sizes))
     [(candidate_pairs, groups, best)] = _grouped(
@@ -561,7 +551,6 @@ def link(
             linked=linked,
             best=best,
             correlations=correlations,
-            secret_check=secret_check,
             expected_overlap=expected_overlap,
         )
     step(msg.STEP_WRITING_LINKAGE)
@@ -632,20 +621,6 @@ def _linkage_outputs(
     ]
     found = [path for path in paths if path is not None]
     return found if len(found) == len(paths) else None
-
-
-def _check_secrets(
-    ctx: ValidationContext, correlations: dict, sites: list[str]
-) -> None:
-    """Check whether every pair of sites hashed with the same secret."""
-    for (i, j), correlation in correlations.items():
-        if not _quality.same_secret(correlation):
-            ctx.fail(
-                Label.SAME_SECRET,
-                msg.LINK_OTHER_SECRET(
-                    first=sites[i], second=sites[j], correlation=correlation
-                ),
-            )
 
 
 def _grouped(

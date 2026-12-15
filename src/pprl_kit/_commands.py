@@ -402,7 +402,6 @@ COMMANDS = {
             "private_key": _own("private_key", bundle),
             "bundle": _bundle_file(bundle),
             "threshold": bundle["threshold"],
-            "secret_check": bundle["secret_check"],
             "expected_overlap": bundle["expected_overlap"],
             "outputs": [FILES["linkage"].written(site) for site in bundle["sites"]],
             "summary": True,

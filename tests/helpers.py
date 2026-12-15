@@ -140,7 +140,6 @@ PROJECT_SETTINGS = {
     **HASH_SIZES,
     "threshold": THRESHOLD,
     "expected_overlap": EXPECTED_OVERLAP,
-    "secret_check": True,
     "tables": MERGE_TABLES,
 }
 
@@ -196,7 +195,6 @@ def role_settings(role: str, site: str | None = None) -> dict:
             "sites": list(SITES),
             "threshold": THRESHOLD,
             "expected_overlap": EXPECTED_OVERLAP,
-            "secret_check": True,
         },
         "merge": {
             "id": SYNTH_ID,
