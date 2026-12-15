@@ -512,8 +512,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     rest run in a workspace whose bundle has not arrived yet.
     """
     prepare_terminal()
+    words = sys.argv[1:] if argv is None else list(argv)
+    return guarded(lambda: _main(words))
+
+
+def _main(argv: list[str]) -> int:
+    """Run the pprl command line ``argv`` (see ``main``)."""
     parser = _build_parser()
-    argv = sys.argv[1:] if argv is None else list(argv)
     argcomplete.autocomplete(parser)
     logged = command_line(parser.prog, argv, _COMMANDS)
 
@@ -526,7 +531,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         or any(a in _OPTIONS for a in argv)
         or _unknown_outside(argv[0])
     ):
-        return guarded(lambda: parsed(None, None))
+        return parsed(None, None)
     return in_workspace(
         logged,
         parsed,

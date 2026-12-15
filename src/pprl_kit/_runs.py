@@ -2,7 +2,9 @@
 
 Every run in a workspace starts with ``in_workspace``. It finds the
 workspace marker, opens the log, and checks the marker and the bundle. Then
-it runs the command inside ``guarded``, which reports Ctrl+C and crashes.
+it runs the command inside ``guarded``, which reports Ctrl+C and crashes. The command
+line runs all of this inside ``guarded`` too, so a crash is also reported when
+no log is open.
 """
 
 import contextlib
@@ -14,12 +16,12 @@ from typing import TYPE_CHECKING, Never
 from colorama import just_fix_windows_console
 
 from . import _messages as msg
-from . import _system
 from ._commands import workspace_bundle
+from ._crashes import Cause, describe, incident_code
 from ._io import workspace
-from ._shared import RELEASE, error_place, is_disk_full, owner_name
+from ._shared import RELEASE, owner_name
 from ._starting import take_line
-from ._ui import LogFailedError, fail, info_log, run_log, show_warning
+from ._ui import LogFailedError, fail, info_log, is_logged, run_log, show_warning
 from ._workspace import WorkspaceError
 from ._workspace import read as read_workspace
 from ._workspace import verify as verify_workspace
@@ -29,18 +31,8 @@ if TYPE_CHECKING:
     from pathlib import Path
     from types import FrameType
 
+    from ._crashes import Crash
     from ._workspace import Marker
-
-
-def _unexpected(error: BaseException) -> str:
-    """Return the message for a crash: the kind of error and where it happened.
-
-    The message leaves out the exception's text, because that text can quote
-    data (such as a value from a patient file).
-    """
-    return msg.UNEXPECTED(
-        kind=type(error).__name__, place=error_place(error), version=RELEASE
-    )
 
 
 def stopped(_signum: int, _frame: FrameType | None) -> Never:
@@ -74,43 +66,65 @@ def prepare_terminal() -> None:
                 reconfigure(encoding="utf-8")
 
 
-def _crash(error: BaseException) -> str:
-    """Write the [INFO] line for a crash or for Ctrl+C.
-
-    The line lists every place in pprl's code the error passed through, and
-    the place in the library where it was raised. It then lists the kinds of
-    any errors that were being handled when it was raised. It never includes
-    an error's text or a variable's value.
-    """
-    chain = " → ".join(
-        msg.INFO_CRASH_FRAME(file=file, line=line, function=function)
-        for file, line, function in _system.crash_frames(error)
+def _trace(crash: Crash) -> str:
+    """Write out every error in ``crash``, with the places it passed through."""
+    return msg.CRASH_HANDLING.join(
+        msg.CRASH_ERROR(
+            kind=one.kind,
+            places=" → ".join(msg.CRASH_PLACE(**p._asdict()) for p in one.places),
+        )
+        for one in crash.raised
     )
-    causes = "".join(msg.INFO_CRASH_CAUSE(kind=k) for k in _system.causes(error))
-    return msg.INFO_CRASH(chain=f"{type(error).__name__} at {chain}{causes}")
+
+
+def _report(crash: Crash) -> int:
+    """Log ``crash``, tell the user, and return the exit code.
+
+    The log gets the whole trace. If no log is open, the message shows the
+    trace instead. Neither ever has an error's text or a variable's value.
+    """
+    code, trace = incident_code(crash), _trace(crash)
+    logged = is_logged()
+    info_log(msg.INFO_CRASH(code=code, trace=trace))
+    if crash.cause is not None:
+        return fail(_CAUSES[crash.cause]())
+    if not logged:
+        return fail(msg.UNEXPECTED_UNLOGGED(code=code, version=RELEASE, trace=trace))
+    place = crash.place
+    return fail(
+        msg.UNEXPECTED(
+            kind=crash.kind,
+            place=f"{place.module}, line {place.line}",
+            code=code,
+            version=RELEASE,
+        )
+    )
+
+
+# The message for each cause of a crash that is no fault in pprl.
+_CAUSES = {
+    Cause.DISK_FULL: msg.DISK_FULL,
+    Cause.OUT_OF_MEMORY: msg.OUT_OF_MEMORY,
+    Cause.WORKER_STOPPED: msg.WORKER_STOPPED,
+}
 
 
 def guarded(body: Callable[[], int]) -> int:
     """Run ``body()`` and return its exit code.
 
     Return 130 if the user stopped it with Ctrl+C. Return 1 after any
-    unexpected error. The error is reported by its kind and place, and the
-    log records where it happened (see ``_crash``).
+    unexpected error, which is reported without its text (see ``_report``).
     """
     try:
         return body()
     except KeyboardInterrupt as e:
-        info_log(_crash(e))
+        info_log(msg.INFO_INTERRUPTED(trace=_trace(describe(e))))
         fail(msg.INTERRUPTED())
         return 130
     except LogFailedError:  # in_workspace reports this without logging it
         raise
-    except OSError as e:
-        info_log(_crash(e))
-        return fail(msg.DISK_FULL() if is_disk_full(e) else _unexpected(e))
     except Exception as e:  # noqa: BLE001 (report anything at all, without its text)
-        info_log(_crash(e))
-        return fail(_unexpected(e))
+        return _report(describe(e))
 
 
 def in_workspace(

@@ -566,11 +566,11 @@ class TestReliability:
         The main process still receives it.
         """
         before = signal.getsignal(signal.SIGINT)
-        with worker_pool(1) as pool:
-            handler = pool.submit(signal.getsignal, signal.SIGINT).result()
+        with worker_pool(1) as run:
+            [handler] = run(signal.getsignal, [signal.SIGINT])
             if hasattr(signal, "pthread_sigmask"):  # Not available on Windows
-                blocked = pool.submit(signal.pthread_sigmask, signal.SIG_BLOCK, ())
-                assert signal.SIGINT in blocked.result(), (
+                [blocked] = run(signal.pthread_sigmask, [signal.SIG_BLOCK], [()])
+                assert signal.SIGINT in blocked, (
                     "Blocked from the start, before the worker imports pprl"
                 )
         assert handler == signal.SIG_IGN

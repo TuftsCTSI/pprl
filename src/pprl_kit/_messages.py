@@ -169,14 +169,31 @@ COMMAND_LINE_PROBLEM = Message(
     "pprl could not read the command line ({detail}).",
     "Run pprl on its own to see every command.",
 )
+OUT_OF_MEMORY = Message(
+    "pprl stopped: the computer ran out of memory. Nothing it was writing was kept.",
+    "Close other programs, then run the command again.",
+)
+# The system stops a process without saying why, most often to free memory.
+WORKER_STOPPED = Message(
+    "pprl stopped: the system ended one of its processes, probably because the "
+    "computer ran out of memory. Nothing it was writing was kept.",
+    "Close other programs, then run the command again.",
+    kind=ESCALATES,
+)
 DISK_FULL = Message(
     "pprl stopped: the drive is full. Nothing it was writing was kept.",
     "Free some space, then run the command again.",
 )
 UNEXPECTED = Message(
     "pprl stopped because of an unexpected problem: {kind} in {place} "
-    "(pprl-kit {version}). Nothing it was writing was kept.",
+    "(incident {code}, pprl-kit {version}). Nothing it was writing was kept.",
     kind=ESCALATES,
+)
+# A crash while no log is open: the message itself says what the log would.
+UNEXPECTED_UNLOGGED = Message(
+    "pprl stopped because of an unexpected problem (incident {code}, pprl-kit "
+    "{version}): {trace}.",
+    "Send this message to the coordinator over a secure channel.",
 )
 
 # ---------------------------------------------------------------------------
@@ -579,9 +596,12 @@ INFO_INPUT_PPRL = Message(
 INFO_MEMBER = Message("{name} {rows:row(s)} × {columns:column(s)}")
 INFO_FROM = Message(" · made from {files}")
 INFO_FROM_FILE = Message("{kind} {id}")
-INFO_CRASH = Message("crash: {chain}")
-INFO_CRASH_FRAME = Message("{file}, line {line}, in {function}")
-INFO_CRASH_CAUSE = Message(" · raised while handling {kind}")
+INFO_CRASH = Message("crash {code}: {trace}")
+INFO_INTERRUPTED = Message("interrupted: {trace}")
+# A crash's trace: its error, then each error being handled when it was raised.
+CRASH_ERROR = Message("{kind} at {places}")
+CRASH_PLACE = Message("{module}, line {line}, in {function}")
+CRASH_HANDLING = " · raised while handling "
 INFO_OTHER_BUNDLES = Message("other bundles here: {names}")
 # The data line that ends every run's record: a JSON object (see _facts).
 INFO_FACTS = Message("facts: {data}")

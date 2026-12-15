@@ -26,11 +26,22 @@ from typing import TYPE_CHECKING, Never, override
 import pandas as pd
 import pytest
 
-from pprl_kit import _hash, _pprl_file, _runs, _starting, _system, _ui, _wording
+from pprl_kit import (
+    _crashes,
+    _hash,
+    _link,
+    _pprl_file,
+    _runs,
+    _starting,
+    _system,
+    _ui,
+    _wording,
+)
 from pprl_kit import _messages as msg
 from pprl_kit._io import for_appending, read_text, write_text
 from pprl_kit._shared import DISTRIBUTION
 from pprl_kit._ui import ANSI
+from pprl_kit._workers import worker_pool
 from tests.commands import run_text
 from tests.helpers import (
     PROJECT_SETTINGS,
@@ -50,7 +61,7 @@ from tests.helpers import (
 from tests.test_usability import style_problems
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
     from typing import TextIO
 
     from pprl_kit._workspace import Marker
@@ -965,30 +976,6 @@ class TestDiagnostics:
         assert "Surname" not in line
         assert "dob" not in line
 
-    def test_crash(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """A crash is logged with where it happened, never with its text.
-
-        The log gives the places in pprl's code it passed through, and the
-        place in the library where it was raised.
-        """
-        _hash_workspace(tmp_path)
-
-        def broken(*_args: object, **_kwargs: object) -> Never:
-            reason = f"{CANARY} was in the data"
-            raise ValueError(reason)
-
-        monkeypatch.setattr("pprl_kit._pprl_file.zlib.compressobj", broken)
-        rc, output = run_in(tmp_path, ["hash"])
-        assert rc == 1, output
-        assert shows(msg.UNEXPECTED, output), output
-        [crash] = [
-            line for line in log_info_lines(tmp_path)[-1] if line.startswith("crash:")
-        ]
-        assert crash.startswith("crash: ValueError at pprl_kit/"), crash
-        assert "pprl_kit/_locking.py, line " in crash, crash
-        assert CANARY not in crash
-        assert str(tmp_path) not in crash
-
     def test_never_stops_a_run(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -1187,6 +1174,179 @@ class TestInstallMethod:
         assert method["commit"] == "0123abc", method
         shown = msg.INSTALL_SOURCES[method["source"]](**method)
         assert "0123abc" in shown, shown
+
+
+def _crash_line(folder: Path) -> str:
+    """Return the last run's line about its crash, checking it holds no path."""
+    [line] = [line for line in log_info_lines(folder)[-1] if line.startswith("crash ")]
+    assert str(folder) not in line, line
+    return line
+
+
+def _fail_with_data(*_args: object, **_kwargs: object) -> None:
+    """Crash with an error that quotes data, raised while handling another."""
+    reason = f"{CANARY} was in the data"
+    try:
+        {}[reason]
+    except KeyError:
+        raise ValueError(reason) from None
+
+
+class TestCrashes:
+    """What pprl says of an error that it doesn't expect."""
+
+    def test_logged(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A crash is logged with where it happened, never with its text.
+
+        The log gives the places in pprl's code it passed through, the place
+        outside it where it was raised, and the same for the error that was
+        being handled. The message and the log share a code, which is the same
+        each time, and another for a crash elsewhere.
+        """
+        _hash_workspace(tmp_path)
+        codes = []
+        for broken in ("_pprl_file.zlib.compressobj",) * 2 + ("_hash._hash_rows",):
+            with monkeypatch.context() as patch:
+                patch.setattr(f"pprl_kit.{broken}", _fail_with_data)
+                rc, output = run_in(tmp_path, ["hash"])
+            assert rc == 1, output
+            assert shows(msg.UNEXPECTED, output), output
+            line = _crash_line(tmp_path)
+            assert CANARY not in output + read_text(log_of(tmp_path))
+            first, handling = line.split(msg.CRASH_HANDLING)
+            assert ": ValueError at pprl_kit._runs, line " in first, line
+            assert first.endswith(" in _fail_with_data"), line
+            assert handling.startswith("KeyError at tests.test_log, line "), line
+            codes.append(line.split()[1].rstrip(":"))
+            assert f"(incident {codes[-1]}, " in output, output
+        assert codes[0] == codes[1] != codes[2], codes
+
+    def test_in_worker(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capfd: pytest.CaptureFixture[str],
+    ) -> None:
+        """A crash in a worker process is logged with its place in the worker.
+
+        It has the same code as the same crash in pprl's own process, which
+        is where a small example of the problem would run.
+        """
+        _hash_workspace(tmp_path)
+        hash_rows = _hash._hash_rows
+        codes = []
+        for workers in (1, 2):
+
+            def broken(
+                rows: pd.DataFrame,
+                secret: str,
+                settled: _hash.Encoding,
+                _workers: int | None = None,
+                *,
+                workers: int = workers,
+                record_salt: dict | None = None,
+            ) -> list:
+                rows = rows.astype(object)
+                rows.iloc[-1] = [{CANARY: 1}] * rows.shape[1]  # Never text
+                return hash_rows(
+                    rows, secret, settled, workers, 2, record_salt=record_salt
+                )
+
+            with monkeypatch.context() as patch:
+                patch.setattr(_hash, "_hash_rows", broken)
+                rc, output = run_in(tmp_path, ["hash"])
+            assert rc == 1, output
+            assert shows(msg.UNEXPECTED, output), output
+            line = _crash_line(tmp_path)
+            assert "pprl_kit._hash, line " in line, line
+            assert ", in _hash_chunk" in line, line
+            assert ("pprl_kit._workers" in line) == (workers > 1), line
+            assert CANARY not in output + read_text(log_of(tmp_path))
+            codes.append(line.split()[1])
+        assert codes[0] == codes[1], codes
+        assert CANARY not in "".join(capfd.readouterr()), "Nor from the worker itself"
+
+    @pytest.mark.parametrize(
+        ("task", "argument", "attach", "message", "traced"),
+        [
+            # More memory than any computer has
+            (bytearray, sys.maxsize, None, msg.OUT_OF_MEMORY, "MemoryError at "),
+            # A worker that ends at once, as when the system stops it
+            (os._exit, 1, None, msg.WORKER_STOPPED, "BrokenProcessPool at "),
+            # A worker that can't attach to the hashes
+            (
+                len,
+                "",
+                (_link._attach_hashes, "pprl-none", [1], 8),
+                msg.UNEXPECTED,
+                ", in _attach_hashes",
+            ),
+        ],
+        ids=["memory", "stopped", "attach"],
+    )
+    def test_worker_fails(  # noqa: PLR0917 (what each case gives)
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        task: Callable,
+        argument: object,
+        attach: tuple | None,
+        message: _wording.Message,
+        traced: str,
+    ) -> None:
+        """A worker that runs out of memory, is stopped or can't start is reported."""
+        _hash_workspace(tmp_path)
+
+        def run(*_args: object) -> int:
+            with worker_pool(1, attach) as compare:
+                return len(list(compare(task, [argument])))
+
+        monkeypatch.setattr("pprl_kit._commands.run_command", run)
+        rc, output = run_in(tmp_path, ["hash"])
+        assert rc == 1, output
+        assert shows(message, output), output
+        assert traced in _crash_line(tmp_path)
+
+    @pytest.mark.parametrize(
+        ("broken", "argv"),
+        [
+            ("_init.init", ["init"]),  # There is no workspace yet
+            ("_runs.read_workspace", ["hash"]),  # The log is not open yet
+            ("_destroy.contents", ["destroy"]),  # destroy never opens the log
+        ],
+        ids=["init", "before the log", "destroy"],
+    )
+    def test_without_log(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        broken: str,
+        argv: list[str],
+    ) -> None:
+        """A crash while no log is open is shown in full, and still without its text."""
+        if argv != ["init"]:
+            make_workspace(tmp_path)
+        before = files_in(tmp_path)
+        monkeypatch.setattr(f"pprl_kit.{broken}", _fail_with_data)
+        rc, output = run_in(tmp_path, argv)
+        assert rc == 1, output
+        assert shows(msg.UNEXPECTED_UNLOGGED, output), output
+        assert "ValueError at pprl_kit._runs, line " in output, output
+        assert " in _fail_with_data" in output, output
+        assert CANARY not in output, output
+        assert not style_problems(output, rejected=True), output
+        assert files_in(tmp_path) == before
+
+    def test_endless_calls(self) -> None:
+        """A function that calls itself without end is traced in a few places."""
+
+        def again(value: int) -> int:
+            return again(value + 1) + 1
+
+        with pytest.raises(RecursionError) as caught:
+            again(0)
+        [raised] = _crashes.describe(caught.value).raised
+        assert len(raised.places) <= 2, raised
 
 
 class TestCodeFingerprint:

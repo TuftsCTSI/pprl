@@ -76,10 +76,9 @@ CHUNK_COMPARISONS = 25_000_000
 GROUPING_PAIRS_PER_RECORD = 2_800
 WRITING_PAIRS_PER_RECORD = 350
 
-# Each file's hashes in the form _dice takes: one row of bytes per record,
-# plus each row's count of set bits. In a worker process, _attach_hashes sets
-# this to (the shared memory, the datasets).
-_datasets: tuple[shared_memory.SharedMemory, list] | None = None
+# In a worker process, the shared memory that holds the hashes. Keeping it
+# here keeps the worker attached.
+_attached: shared_memory.SharedMemory | None = None
 
 
 def _layout(hashes: list[list[bitarray]]) -> tuple[list[int], int]:
@@ -116,7 +115,10 @@ def _fill_rows(hashes: list[list[bitarray]], rows: np.ndarray) -> None:
 def _datasets_of(
     rows: np.ndarray, sizes: list[int]
 ) -> list[tuple[np.ndarray, np.ndarray]]:
-    """Return each file's rows with each row's count of set bits: [(rows, counts)]."""
+    """Return each file's hashes in the form _dice takes: [(rows, counts)].
+
+    They are one row of bytes per record, and each row's count of set bits.
+    """
     datasets, start = [], 0
     for size in sizes:
         part = rows[start : start + size]
@@ -129,7 +131,7 @@ def _datasets_of(
 def _hashes_in_process(
     hashes: list[list[bitarray]],
 ) -> list[tuple[np.ndarray, np.ndarray]]:
-    """Pack each file's hashes in this process (see _datasets)."""
+    """Pack each file's hashes in this process (see _datasets_of)."""
     sizes, nbytes = _layout(hashes)
     rows = _rows(bytearray(sum(sizes) * nbytes), sizes, nbytes)
     _fill_rows(hashes, rows)
@@ -156,22 +158,16 @@ def _shared_hashes(
         memory.unlink()
 
 
-def _attach_hashes(name: str, sizes: list[int], nbytes: int) -> None:
+def _attach_hashes(name: str, sizes: list[int], nbytes: int) -> list:
     """Attach a worker process to the hashes that the main process shares.
 
-    See _shared_hashes. The worker stays attached until it stops.
+    See _shared_hashes. Return the hashes as _datasets_of does. The worker
+    stays attached until it stops.
     """
-    global _datasets  # noqa: PLW0603 (set once per worker process, as it starts)
+    global _attached  # noqa: PLW0603 (set once per worker process, as it starts)
     # track=False, because the main process frees the memory, not each worker.
-    memory = shared_memory.SharedMemory(name, track=False)
-    _datasets = (memory, _datasets_of(_rows(memory.buf, sizes, nbytes), sizes))
-
-
-def _in_worker(task: Callable, *arguments: object) -> object:
-    """Run ``task`` on the hashes this worker process is attached to."""
-    if _datasets is None:  # Never: the worker attached as it started.
-        raise AssertionError
-    return task(_datasets[1], *arguments)
+    _attached = shared_memory.SharedMemory(name, track=False)
+    return _datasets_of(_rows(_attached.buf, sizes, nbytes), sizes)
 
 
 def comparisons(sizes: list[int]) -> int:
@@ -228,9 +224,9 @@ def _comparing(
         return
     with (
         _shared_hashes(hashes) as shared,
-        worker_pool(workers, (_attach_hashes, *shared)) as pool,
+        worker_pool(workers, (_attach_hashes, *shared)) as compare,
     ):
-        yield lambda task, *arguments: pool.map(partial(_in_worker, task), *arguments)
+        yield compare
 
 
 # _dice compares tiles of rows: up to _TILE_ROWS rows of one file with as

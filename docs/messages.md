@@ -48,8 +48,11 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | {command} needs {missing} on the command line. | Write it as {example}. |
 | {command} was given more than it reads: {extra}. | Write it as {example}. |
 | pprl could not read the command line ({detail}). | Run pprl on its own to see every command. |
+| pprl stopped: the computer ran out of memory. Nothing it was writing was kept. | Close other programs, then run the command again. |
+| pprl stopped: the system ended one of its processes, probably because the computer ran out of memory. Nothing it was writing was kept. | Close other programs, then run the command again. Send your log (the .log file in this folder) to the coordinator over a secure channel. |
 | pprl stopped: the drive is full. Nothing it was writing was kept. | Free some space, then run the command again. |
-| pprl stopped because of an unexpected problem: {kind} in {place} (pprl-kit {version}). Nothing it was writing was kept. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
+| pprl stopped because of an unexpected problem: {kind} in {place} (incident {code}, pprl-kit {version}). Nothing it was writing was kept. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
+| pprl stopped because of an unexpected problem (incident {code}, pprl-kit {version}): {trace}. | Send this message to the coordinator over a secure channel. |
 
 ## Workspace
 
@@ -156,9 +159,10 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | {name} {rows:row(s)} × {columns:column(s)} |  |
 |  · made from {files} |  |
 | {kind} {id} |  |
-| crash: {chain} |  |
-| {file}, line {line}, in {function} |  |
-|  · raised while handling {kind} |  |
+| crash {code}: {trace} |  |
+| interrupted: {trace} |  |
+| {kind} at {places} |  |
+| {module}, line {line}, in {function} |  |
 | other bundles here: {names} |  |
 | facts: {data} |  |
 

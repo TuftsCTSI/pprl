@@ -142,8 +142,8 @@ def _hash_rows(
     if workers <= 1:
         hashed = _collected(map(_hash_chunk, chunks, keys, repeat(settled)))
     else:
-        with worker_pool(workers) as pool:
-            hashed = _collected(pool.map(_hash_chunk, chunks, keys, repeat(settled)))
+        with worker_pool(workers) as run:
+            hashed = _collected(run(_hash_chunk, chunks, keys, repeat(settled)))
     in_order = [None] * len(hashed)
     for place, clk in zip(order, hashed, strict=True):
         in_order[place] = clk

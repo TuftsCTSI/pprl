@@ -2,13 +2,12 @@
 
 The facts cover how pprl was installed, a fingerprint of its code, the
 versions of the packages that affect what it computes, the computer's
-processors and memory, the run's peak memory, and where a crash happened.
+processors and memory, and the run's peak memory.
 
 Every function returns facts only. None returns text from a data file or a
 path on the computer. The only names they return are the file names that
-pprl publishes (its wheels), host names, and places in code. A place in code
-is named relative to its package. Besides names, they return hashes of
-pprl's code and wheels, and git commits.
+pprl publishes (its wheels) and host names. Besides names, they return
+hashes of pprl's code and wheels, and git commits.
 
 This module imports only the standard library and pprl's _shared module,
 which imports nothing from pprl_kit.
@@ -19,13 +18,12 @@ import json
 import os
 import sys
 import tomllib
-import traceback
 from importlib.metadata import PackageNotFoundError, distribution, version
 from pathlib import Path
 from typing import Protocol
 from urllib.parse import urlsplit
 
-from ._shared import DISTRIBUTION, PACKAGE
+from ._shared import DISTRIBUTION
 
 # The packages whose versions affect what pprl computes or how it reads files.
 PACKAGES = ("bitarray", "numpy", "pandas", "PyYAML")
@@ -263,55 +261,3 @@ def _own_peak() -> int | None:
     except OSError, ValueError, IndexError:
         pass
     return None
-
-
-def _place(filename: str) -> str:
-    """Name a code file relative to its package, leaving out install folders.
-
-    For example, a pandas file is named from its pandas folder downward.
-    """
-    parts = Path(filename).parts
-    for marker in ("site-packages", "dist-packages", "src"):
-        if marker in parts:
-            return "/".join(parts[len(parts) - parts[::-1].index(marker) :])
-    if PACKAGE in parts:
-        return "/".join(parts[len(parts) - 1 - parts[::-1].index(PACKAGE) :])
-    return Path(filename).name
-
-
-def crash_frames(error: BaseException) -> list:
-    """Find where ``error`` happened, as a list of (file, line, function).
-
-    The list runs from the outermost call to the innermost. It includes every
-    place in pprl's code, and the innermost place outside it (in a library)
-    where the error was raised. It never includes the error's text or a
-    variable's value.
-
-    >>> try:
-    ...     {}["key"]
-    ... except KeyError as e:
-    ...     crash_frames(e)[-1][2]
-    '<module>'
-    """
-    frames = traceback.extract_tb(error.__traceback__)
-    places = [(_place(f.filename), f.lineno, f.name) for f in frames]
-    ours = [p for p in places if p[0].startswith(f"{PACKAGE}/")]
-    if places and places[-1] not in ours:
-        ours.append(places[-1])
-    return ours
-
-
-def causes(error: BaseException) -> list:
-    """List the types of the errors being handled when ``error`` was raised.
-
-    The innermost comes first. Only the types are given.
-    """
-    kinds = []
-    seen = {id(error)}
-    current: BaseException | None = error
-    while (current := current.__cause__ or current.__context__) and id(
-        current
-    ) not in seen:
-        seen.add(id(current))
-        kinds.append(type(current).__name__)
-    return kinds

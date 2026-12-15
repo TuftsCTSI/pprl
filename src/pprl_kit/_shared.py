@@ -8,18 +8,16 @@ This module holds:
 - this release and the current time
 - what counts as a number or as text in a config
 - the base class for errors whose text is a message for the user
-- helpers that tell whether an error is a full drive, and where it happened
+- a helper that tells whether an error is a full drive
 
 This module imports nothing from pprl, so any module can use it.
 """
 
 import errno
-import traceback
 from collections import Counter
 from datetime import datetime
 from enum import StrEnum
 from importlib.metadata import version
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -254,20 +252,6 @@ def is_disk_full(error: OSError) -> bool:
     """Tell whether an OSError means the drive is full or a quota is used up."""
     full = (errno.ENOSPC, getattr(errno, "EDQUOT", None))
     return error.errno in full or getattr(error, "winerror", None) in (39, 112)
-
-
-def error_place(error: BaseException) -> str:
-    """Return where in pprl an error happened, as "<file name>, line <number>".
-
-    This is the innermost place in pprl's own code, because a place in a
-    library's code means little to the coordinator. The error's text is
-    never included, because it can quote data.
-    """
-    frames = traceback.extract_tb(error.__traceback__)
-    ours = [f for f in frames if PACKAGE in Path(f.filename).parts] or frames
-    if not ours:
-        return PACKAGE
-    return f"{Path(ours[-1].filename).name}, line {ours[-1].lineno}"
 
 
 def owner_name(role: str, site: str | None = None) -> str:

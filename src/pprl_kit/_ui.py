@@ -475,6 +475,11 @@ def fact(key: str, value: object) -> None:
         _state.facts[key] = value
 
 
+def is_logged() -> bool:
+    """Tell whether a log is open, so that what is shown is also logged."""
+    return _state.log is not None
+
+
 def info_log(text: str) -> None:
     """Log an [INFO] line for the coordinator.
 

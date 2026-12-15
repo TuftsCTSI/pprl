@@ -274,28 +274,21 @@ class TestBestScores:
         ]
         expected = _link._hashes_in_process(files)
         registered = []
-        monkeypatch.setattr(_link, "_datasets", None)
+        monkeypatch.setattr(_link, "_attached", None)
         with _link._shared_hashes(files) as shared:
             monkeypatch.setattr(
                 resource_tracker, "register", lambda *args: registered.append(args)
             )
-            _link._attach_hashes(*shared)
-            seen = []
-            _link._in_worker(lambda d, a: seen.append((d, a)), "argument")
-            [(datasets, argument)] = seen
-            assert argument == "argument"
+            datasets = _link._attach_hashes(*shared)
             assert len(datasets) == len(expected)
             for (rows, counts), (rows_here, counts_here) in zip(
                 datasets, expected, strict=True
             ):
                 assert np.array_equal(rows, rows_here)
                 assert np.array_equal(counts, counts_here)
-            attached = _link._datasets
-            assert attached is not None
-            memory = attached[0]
-            seen.clear()
-            del attached, datasets, rows, counts
-            _link._datasets = None
+            memory = _link._attached
+            assert memory is not None
+            del datasets, rows, counts
             memory.close()
         assert registered == [], "The main process frees the memory"
 
