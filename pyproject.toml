@@ -135,9 +135,9 @@ convention = "numpy"
 exclude = ["setup.py"]
 
 [tool.codespell]
-skip = "*.csv,tests/expected/known_answers"
+skip = "*.csv,*/known_answers/*,.git,.venv,venv,build,dist,*.egg-info,.hypothesis,.*_cache,tmp"
 ignore-words-list = "EHR"
-check-hidden = false
+check-hidden = true
 
 [tool.pytest.ini_options]
 # Run on every core. Tests marked with one xdist_group run on one worker, so a

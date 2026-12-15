@@ -364,20 +364,6 @@ def fixture_problems() -> list[str]:
     ]
 
 
-def _documents() -> list[str]:
-    """List the repository's documents that git tracks, for the spelling check."""
-    result = run_text(
-        ["git", "ls-files", "*.md", "docs"],
-        cwd=SOURCE_ROOT,
-        capture_output=True,
-    )
-    return sorted(
-        name
-        for name in result.stdout.splitlines()
-        if not name.startswith(("src/", "tests/")) and (SOURCE_ROOT / name).is_file()
-    )
-
-
 def _ruff(*args: str) -> subprocess.CompletedProcess[str]:
     return run_text(
         [sys.executable, "-m", "ruff", *args, "src/", "tests/"],
@@ -529,7 +515,12 @@ class TestMaintainability:
         )
 
     def test_spelling(self) -> None:
-        """The code, tests, documents and project files have no known misspellings."""
+        """The project's files have no known misspellings.
+
+        Data files are left out (see [tool.codespell] in pyproject.toml).
+        """
+        # The top-level names alone, since Windows limits a command's length
+        tracked = sorted({name.split("/")[0] for name in _tracked_files()})
         result = run_text(
             [
                 sys.executable,
@@ -537,12 +528,7 @@ class TestMaintainability:
                 "codespell_lib",
                 "--toml",
                 "pyproject.toml",
-                "src",
-                "tests",
-                "examples",
-                "pyproject.toml",
-                ".github",
-                *_documents(),
+                *tracked,
             ],
             cwd=SOURCE_ROOT,
             capture_output=True,
