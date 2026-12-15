@@ -209,6 +209,38 @@ class TestMasking:
         assert masked.shown("kept") is None
         assert not _worked_out(masked, relations)
 
+    @pytest.mark.parametrize(
+        ("counts", "relations", "unseen"),
+        [
+            pytest.param(
+                {"part": 1, "whole": 6},
+                [adds_up("whole", {"part": 6})],
+                [],
+                id="one value",
+            ),
+            pytest.param(
+                {"a": 969, "b": 967, "c": 124, "d": 2, "e": 231, "f": 33, "g": 703},
+                [
+                    adds_up("a", ["d", "f", "g", "e"]),
+                    adds_up("b", ["g", "e", "f"]),
+                    at_most("d", "c"),
+                ],
+                ["e"],
+                id="long search",
+            ),
+        ],
+    )
+    def test_nothing_left_to_hide(
+        self, counts: dict, relations: list[Relation], unseen: list
+    ) -> None:
+        """Masking ends with every related count hidden if it can do no more.
+
+        Either the relations leave a small count one value whatever is hidden,
+        or the search for another value gives up.
+        """
+        masked = mask(counts, relations, unseen)
+        assert all(masked.shown(name) is None for name in counts), masked
+
     def test_relation_needs_counts(self) -> None:
         """A relation that names a count not given is refused."""
         with pytest.raises(ValueError, match="kept"):

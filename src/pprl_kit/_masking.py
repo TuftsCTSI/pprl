@@ -22,7 +22,8 @@ it hides more counts than it might need to, never fewer. A count found safe
 stays safe as more counts are hidden, so it isn't searched again. While some
 small count can be worked out,
 ``mask`` hides the smallest count shown, other than 0, of the relations that
-hold it.
+hold it. Once every one of those is hidden, nothing more can be done for the
+small count, and it is left as it is.
 
 The logs hold the exact counts. Only what is shown from them is masked.
 """
@@ -168,9 +169,13 @@ def mask(
         if name not in unseen and 1 <= count <= SMALL
     }
     derived: set[Name] = set()
-    safe: set[Name] = set()
-    while found := _found(counts, relations, small, derived, unseen, safe=safe):
-        derived.add(_next_hidden(counts, relations, small | derived | unseen, found))
+    done: set[Name] = set()
+    while found := _found(counts, relations, small, derived, unseen, done=done):
+        hidden = _next_hidden(counts, relations, small | derived | unseen, found)
+        if hidden is None:
+            done.add(found)
+        else:
+            derived.add(hidden)
     return Masked(dict(counts), frozenset(small), frozenset(derived), unseen)
 
 
@@ -181,11 +186,11 @@ def _found(
     derived: set[Name],
     unseen: frozenset,
     *,
-    safe: set[Name],
+    done: set[Name],
 ) -> Name | None:
     """Return a small count with no other value that meets every relation, or None.
 
-    Each small count found to have another value is added to ``safe``, and
+    Each small count found to have another value is added to ``done``, and
     the counts already in it aren't searched again.
     """
     ranges = {}
@@ -199,7 +204,7 @@ def _found(
         )
         count = counts[name]
         ranges[name] = (max(low, count - WINDOW), int(min(high, count + WINDOW)))
-    for name in sorted(small - safe, key=repr):
+    for name in sorted(small - done, key=repr):
         low, high = ranges[name]
         count = counts[name]
         steps = [STEPS]
@@ -213,7 +218,7 @@ def _found(
             possible = False
         if not possible:
             return name
-        safe.add(name)
+        done.add(name)
     return None
 
 
@@ -364,13 +369,13 @@ def _next_hidden(
     relations: list[Relation],
     unknown: set[Name],
     found: Name,
-) -> Name:
+) -> Name | None:
     """Choose the count to hide so that ``found`` can't be worked out.
 
     It is the smallest count shown, other than 0, in the relations that
     hold ``found``, starting with those with the fewest counts not shown. If
     they have none, the relations that share a count not shown with them are
-    next.
+    next. Return None if no relation reached this way has such a count.
     """
     reached, near = {found}, [found]
     while near:
@@ -387,4 +392,4 @@ def _next_hidden(
             if name not in reached and name in unknown
         ]
         reached.update(near)
-    raise ValueError(found)
+    return None
