@@ -9,7 +9,9 @@ random group id from pprl clean instead. The person key is a keyed hash of
 the group id, under a key made from the project's secret (see
 ``_locking.person_key``). Linked patients at different sites share a group
 id, so their rows get the same person key, which only a holder of the
-secret can make. The tables file is locked to the merge agent's public key,
+secret can make. So the merge agent can't join the tables to the link
+agent's hashes by any key, even with the link agent's help (see
+``_locking``). The tables file is locked to the merge agent's public key,
 which the site's bundle holds beside the secret.
 
 - If a selected file, cleaned patient file, linkage file, bundle or
@@ -178,7 +180,7 @@ def pack(
         Filename of the pprl file to write the tables to (in output_folder),
         locked to the merge agent's public key.
     provenance : dict
-        The ``project``, bundle ``set`` and ``site`` the files are for.
+        The ``project``, ``bundle_set`` and ``site`` the files are for.
 
     Returns
     -------

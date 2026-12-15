@@ -120,7 +120,7 @@ def clean(
         id and study_id. Its ``not_hashed`` member holds the site id of every
         other patient of the study, each with a random group id.
     provenance : dict
-        The ``project``, bundle ``set`` and ``site`` the file is written for.
+        The ``project``, ``bundle_set`` and ``site`` the file is written for.
 
     Returns
     -------

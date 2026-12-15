@@ -442,7 +442,7 @@ def link(
         The coordinator's guess at the share of the smaller site's records
         that link. A link with a summary writes it into the summary.
     provenance : dict, optional
-        The ``project`` and bundle ``set`` that every hash file must belong
+        The ``project`` and ``bundle_set`` that every hash file must belong
         to, and that the linkage files are written for. Without it (as in a
         sweep on its own hash files), any files are linked, and the linkage
         files are written for the first hash file's provenance.

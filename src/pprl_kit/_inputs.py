@@ -805,7 +805,7 @@ def check_pprl_input(
 
     Check that the file exists, is complete, and is a file of ``kind`` for
     this release. With ``provenance`` (a dict of the workspace's ``project``
-    and bundle ``set``), also check that the file belongs to this project
+    and ``bundle_set``), also check that the file belongs to this project
     and bundle set, and to ``site`` if given. Return the PprlFile, or None.
     With ``lazy``, only the JSON members are loaded.
     """

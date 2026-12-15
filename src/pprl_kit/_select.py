@@ -210,7 +210,7 @@ def select(
         Filename of the pprl file to write the rows kept to (in
         output_folder).
     provenance : dict
-        The ``project``, bundle ``set`` and ``site`` the file is for.
+        The ``project``, ``bundle_set`` and ``site`` the file is for.
 
     Returns
     -------

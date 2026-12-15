@@ -117,7 +117,7 @@ def merge(
         unlocks every site's tables file, which pprl pack locks to the merge
         agent's public key.
     provenance : dict
-        The ``project`` and bundle ``set`` that every file must belong to.
+        The ``project`` and ``bundle_set`` that every file must belong to.
 
     Returns
     -------

@@ -173,14 +173,16 @@ def _with_unhashed(project: Project) -> None:
         write_text(scores, read_text(scores) + rows, replace=True)
 
 
-def _never_joined(project: Project) -> None:
+def _never_joined(project: Project, secret: str) -> tuple[set, set]:
     """Check that the link and merge agents hold nothing they could join.
 
     No group id or study_id reaches the merge agent, and no person key
     reaches the link agent, for patients who were hashed or not. The merge
     agent can't tell them apart, and the link agent never hears of those who
-    were not hashed.
+    were not hashed. Only the sites' ``secret`` turns the group ids into the
+    person keys. Return every group id, and every person key.
     """
+    all_groups, all_keys = set(), set()
     link_key, merge_key = (
         _pprl_file.read(project.folder / agent / f"{agent}.private_key.pprl")
         for agent in ("link", "merge")
@@ -210,6 +212,12 @@ def _never_joined(project: Project) -> None:
         assert all(re.fullmatch("[0-9a-f]{64}", key) for key in keys)
         groups = {*linkage["group_id"], *not_hashed["group_id"]}
         assert not keys & groups, "No group id reaches the merge agent"
+        rekeying = _locking.rekeying_key(secret, clean.header)
+        assert keys == {_locking.person_key(rekeying, g) for g in groups}, (
+            "The secret turns the group ids into the person keys"
+        )
+        all_groups |= groups
+        all_keys |= keys
         hashes = _locking.unlock_hashes(
             _pprl_file.read(project.sent / "link" / f"{site}.hashes.pprl"), link_key
         )
@@ -217,6 +225,7 @@ def _never_joined(project: Project) -> None:
         assert set(hashes["study_id"]) == set(linkage["study_id"]), (
             "No person key reaches the link agent, nor any patient not hashed"
         )
+    return all_groups, all_keys
 
 
 def _linked_truly(project: Project, agent: Path) -> None:
@@ -263,51 +272,74 @@ def _linked_truly(project: Project, agent: Path) -> None:
     assert all(len(set(group)) == 1 for group in groups), "Each group is one person"
 
 
-def _separation(project: Project, secret: str, names: set) -> None:
+def _texts(workspace: Path) -> dict[str, str]:
+    """Return each file's text, decompressing pprl files' headers and members.
+
+    The workspace's own bundle is opened.
+    """
+    found = {}
+    owner = workspace.name
+    for p in workspace.rglob("*"):
+        if not p.is_file():
+            continue
+        if p.suffix == ".pprl":
+            pprl_file = _pprl_file.read(p)
+            if p == workspace / _bundle_of(owner):
+                private = _pprl_file.read(workspace / f"{owner}.private_key.pprl")
+                pprl_file = _locking.open_bundle(pprl_file, private, owner)
+            parts = [json.dumps(pprl_file.header)] + [
+                m.to_csv() if isinstance(m, pd.DataFrame) else json.dumps(m)
+                for m in pprl_file.members.values()
+            ]
+            found[p.relative_to(workspace).as_posix()] = "\n".join(parts)
+        else:
+            text = p.read_bytes().decode("utf-8", errors="replace")
+            found[p.relative_to(workspace).as_posix()] = text
+    return found
+
+
+def _separation(
+    project: Project, secret: str, names: set, groups: set, keys: set
+) -> None:
     """Check that no workspace holds anything its role must not have.
+
+    ``groups`` are the group ids, and ``keys`` the person keys. Each role's
+    bundle is opened first, with the role's private key.
 
     - Neither agent's, nor the recipient's, ever holds the secret, patient
       data or a site's ids.
-    - The link agent's never holds a site's tables, and holds no hashes once
-      it has linked them.
-    - The merge agent's never holds a hash.
-    - The recipient's never holds a hash or a site's tables.
-    - The coordinator's never holds the secret.
+    - The link agent's never holds a site's tables or a person key, and holds
+      no hashes once it has linked them.
+    - The merge agent's never holds a hash or a group id.
+    - The recipient's never holds a hash, a site's tables, a group id or a
+      person key.
+    - The coordinator's never holds the secret, a group id or a person key.
     - No site's holds another site's files.
     """
-
-    def texts(workspace: Path) -> dict[str, str]:
-        """Return each file's text, decompressing pprl files' headers and members."""
-        found = {}
-        for p in workspace.rglob("*"):
-            if not p.is_file():
-                continue
-            if p.suffix == ".pprl":
-                pprl_file = _pprl_file.read(p)
-                parts = [json.dumps(pprl_file.header)] + [
-                    m.to_csv() if isinstance(m, pd.DataFrame) else json.dumps(m)
-                    for m in pprl_file.members.values()
-                ]
-                found[p.relative_to(workspace).as_posix()] = "\n".join(parts)
-            else:
-                text = p.read_bytes().decode("utf-8", errors="replace")
-                found[p.relative_to(workspace).as_posix()] = text
-        return found
-
     for role in OTHER_ROLES:
-        agent = texts(project.folder / role)
+        agent = _texts(project.folder / role)
         assert not any(secret in text for text in agent.values()), "No secret"
         assert not any(".hashes." in name for name in agent), "No hashes"
         assert not any(n in t for n in names for t in agent.values()), "No names"
         assert not any(SITE_ID in text for text in agent.values()), "No site's ids"
+        assert _bundle_of(role) in agent, "Its bundle was opened"
     for role in ("link", "recipient"):
-        held = texts(project.folder / role)
+        held = _texts(project.folder / role)
         assert not any(".tables." in name for name in held), f"No tables at {role}"
-    coordinator = texts(project.folder / "coordinator")
+    coordinator = _texts(project.folder / "coordinator")
     assert not any(secret in text for text in coordinator.values()), "No secret"
+    for role, barred in (
+        ("link", keys),
+        ("merge", groups),
+        ("recipient", groups | keys),
+        ("coordinator", groups | keys),
+    ):
+        for name, text in _texts(project.folder / role).items():
+            assert not any(value in text for value in barred), f"{name} at {role}"
     for site in SITES:
         others = [s for s in SITES if s != site]
-        held = texts(project.folder / site)
+        held = _texts(project.folder / site)
+        assert secret in held[_bundle_of(site)], "A site's holds the secret"
         assert not any(name.startswith(tuple(others)) for name in held), site
 
 
@@ -605,7 +637,7 @@ class TestProjects:
             assert f"{site}.hashes.pprl" in output, output
         _linked_truly(project, agent)
         steps.pack(flow)
-        _never_joined(project)
+        groups, keys = _never_joined(project, secret)
         assert [p.name for p in (agent / "outbox" / "coordinator").iterdir()] == [
             "link.public_key.pprl"
         ], "Nothing to send but the public key it sent before"
@@ -617,7 +649,7 @@ class TestProjects:
             "coordinator/merge.public_key.pprl",
             "recipient/merged.pprl",
         ], "One merged dataset file, for the recipient alone, and the public key"
-        _separation(project, secret, names)
+        _separation(project, secret, names, groups, keys)
 
         received = steps.unpack(flow)
         scores = read_csv_frame(received / "scores.csv")

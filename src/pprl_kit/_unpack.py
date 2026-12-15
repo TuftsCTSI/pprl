@@ -57,7 +57,7 @@ def unpack(
     role : str
         The role of the workspace's bundle, which must be the recipient.
     provenance : dict
-        The ``project`` and bundle ``set`` that every file must belong to.
+        The ``project`` and ``bundle_set`` that every file must belong to.
 
     Returns
     -------

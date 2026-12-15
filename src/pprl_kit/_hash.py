@@ -245,7 +245,7 @@ def hash_records(
     output : str
         Output filename for the hash file (in output_folder).
     provenance : dict
-        The ``project``, bundle ``set`` and ``site`` the file is for. The
+        The ``project``, ``bundle_set`` and ``site`` the file is for. The
         cleaned file must belong to them, and the hash file is written for them.
     hash_length : int
         The number of bits in each hash (see ``field_bits``).
