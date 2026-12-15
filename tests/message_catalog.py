@@ -248,10 +248,8 @@ def render_markdown() -> str:
             f"| {markdown_cell(description)}. "
             f"{markdown_cell(how)} |"
         )
-    for words in msg.REPAIRS.values():
-        lines.append(f"| what clean repaired | {markdown_cell(words)} |")
-    for reason in msg.REASONS.values():
-        lines.append(f"| why clean set a row aside | {markdown_cell(reason.text)} |")
+    for reason in (msg.REASON_NO_IDENTIFIERS, msg.REASON_NO_PATIENT):
+        lines.append(f"| why clean lists a patient | {markdown_cell(reason.text)} |")
     for words in msg.FILE_KINDS.values():
         lines.append(f"| a kind of pprl file | {markdown_cell(words)} |")
     for words in msg.INSPECT_LABELS.values():

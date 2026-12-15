@@ -401,63 +401,18 @@ def _clean(data: _Data, cells: _Cells) -> str:
         ]
         for site in data.sites
     ]
-    parts = [
-        _table(
-            "(auto, 1fr, 1fr, 1fr, auto, 1fr)",
-            [
-                "[Site]",
-                "[Patients]",
-                "[Kept]",
-                "[Set aside]",
-                "[Share]",
-                "[Not in the patient file]",
-            ],
-            rows,
-        )
-    ]
-    for key, labels, note in (
-        (
-            "set_aside_by",
-            msg.REPORT_REASONS,
-            "A patient can be set aside for several reasons, and counts under each.",
-        ),
-        ("repaired", msg.REPAIRS, ""),
-    ):
-        found = [
-            reason
-            for reason in labels
-            if any(reason in data.known.get(s, {}).get(key, {}) for s in data.sites)
-        ]
-        if not found:
-            continue
-        heading = "[Set aside for]" if key == "set_aside_by" else "[Values repaired]"
-        rows = [
-            [
-                _literal(_capital(labels[reason])),
-                *(
-                    _number(0)
-                    if site in data.known
-                    and reason not in data.known[site].get(key, {})
-                    else cells.count((site, key, reason))
-                    for site in data.sites
-                ),
-            ]
-            for reason in found
-        ]
-        parts.append(
-            _table(
-                f"(auto, {', '.join(['1fr'] * len(data.sites))})",
-                [heading, *(f"[{_text(s)}]" for s in data.sites)],
-                rows,
-            )
-        )
-        if note:
-            parts.append(_fine(note))
-    return "\n\n".join(parts)
-
-
-def _capital(text: str) -> str:
-    return text[:1].upper() + text[1:]
+    return _table(
+        "(auto, 1fr, 1fr, 1fr, auto, 1fr)",
+        [
+            "[Site]",
+            "[Patients]",
+            "[Kept]",
+            "[Set aside]",
+            "[Share]",
+            "[Not in the patient file]",
+        ],
+        rows,
+    )
 
 
 def _hash(data: _Data, cells: _Cells) -> str:

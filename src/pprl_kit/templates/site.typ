@@ -46,7 +46,7 @@ $patient_columns
 
 #cmd("pprl clean")
 
-Open $set_aside. If it lists any records to fix, correct them in your records or your script, delete $set_aside and $cleaned, then run your script and #ic("pprl clean") again.
+Open $set_aside. If it reports any issues, fix them in your script and rerun your script and #ic("pprl clean") until all are resolved.
 
 == #step[$step_hash.] Hash your patients$pprl_hash
 

@@ -25,7 +25,7 @@ from hypothesis import strategies as st
 
 from pprl_kit import _locking, _pprl_file
 from pprl_kit._inputs import log_pprl_file
-from pprl_kit._io import read_csv_converting
+from pprl_kit._io import read_csv_frame
 from pprl_kit._pprl_file import PprlFileError, Streamed
 from pprl_kit._schema import hash_from_text, hash_text
 from pprl_kit._shared import Member
@@ -345,18 +345,15 @@ class TestCsvFiles:
 
     @pytest.mark.reliability
     @FUZZ
-    @given(data=st.binary(max_size=200), convert=st.booleans())
+    @given(data=st.binary(max_size=200))
     def test_any_bytes(
-        self,
-        tmp_path_factory: pytest.TempPathFactory,
-        data: bytes,
-        convert: bool,  # noqa: FBT001 (drawn by Hypothesis)
+        self, tmp_path_factory: pytest.TempPathFactory, data: bytes
     ) -> None:
         """A file of any bytes is read as a table of text, or fails with a message."""
         path = tmp_path_factory.mktemp("bytes") / "input.csv"
         path.write_bytes(data)
         try:
-            df, _ = read_csv_converting(path, convert=convert)
+            df = read_csv_frame(path)
         except ValueError:
             return
         assert all(isinstance(column, str) for column in df.columns)
@@ -374,8 +371,7 @@ class TestCsvFiles:
         header, rows = table
         path = tmp_path_factory.mktemp("csv_round_trip") / "input.csv"
         path.write_bytes(_csv_bytes(header, rows, ending))
-        df, converted = read_csv_converting(path)
-        assert not converted
+        df = read_csv_frame(path)
         assert list(df.columns) == header
         assert df.to_numpy().tolist() == rows
 
@@ -398,7 +394,7 @@ class TestCsvFiles:
         path.write_bytes(head + data.draw(_changed(body)))
         problems: list[ValueError] = []
         try:
-            read_csv_converting(path)
+            read_csv_frame(path)
         except ValueError as e:
             problems.append(e)
         assert _quotes_nothing(problems)

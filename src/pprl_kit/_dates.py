@@ -1,7 +1,7 @@
 """Keep every check that pprl makes on a date in one place.
 
 - A date that a project hashes must be a real date written yyyy-mm-dd
-  (``is_date``). Clean repairs dates before it checks them.
+  (``is_date``).
 - Merge's ``take_latest`` and ``take_earliest`` rules compare ISO 8601 dates
   or datetimes. pandas reads them one column at a time (``as_iso_8601`` and
   ``are_iso_8601``), and converts those with a time zone to UTC. A column
@@ -16,8 +16,7 @@ from datetime import date
 
 import pandas as pd
 
-# A regular expression for a date written yyyy-mm-dd. Clean also uses it to
-# find a date that has a time after it.
+# A regular expression for a date written yyyy-mm-dd.
 DATE = r"[0-9]{4}-[0-9]{2}-[0-9]{2}"
 
 

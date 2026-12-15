@@ -361,13 +361,12 @@ class TestSecurity:
         This is the only file a site opens. For each row it holds the row
         number, the id and the reason, and none of the identifying details.
         """
-        details = ["Jo Canary", "Canaryville", "1990-31-12", "0210"]
         write_text(
             tmp_path / "patients.csv",
             "person_id,name,city,state,zip,dob\n"
             "1,Al Last-Name,Boston,MA,02101,1990-01-01\n"
-            f"2,{details[0]},{details[1]},MA,02101,{details[2]}\n"
-            f"3,{details[0]},{details[1]},MA,{details[3]},1990-01-01\n",
+            "2,??? -,...,,,\n"
+            "3,,,,,\n",
         )
         rc = _clean.clean(
             patients="patients.csv",
@@ -386,7 +385,7 @@ class TestSecurity:
             ["3", "2"],
             ["4", "3"],
         ]
-        for detail in (*details, "MA"):
+        for detail in ("???", "..."):
             assert detail not in text, detail
 
     # =========================================================================

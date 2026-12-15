@@ -424,15 +424,15 @@ Prepare a script that writes #file("patients.csv"); from your records to your wo
   [#code("name");], [As your records have it. Empty if unknown.],
   [#code("city");], [As your records have it. Empty if unknown.],
   [#code("state");], [2 capital letters, such as MA. Empty if unknown.],
-  [#code("zip");], [5 digits, with any leading zeros, such as 02111. Empty if unknown.],
-  [#code("dob");], [yyyy\-mm\-dd, such as 1990\-03\-15. Empty if unknown.],
+  [#code("zip");], [5 digits only, with any leading zeros, such as 02111. Empty if unknown.],
+  [#code("dob");], [yyyy\-mm\-dd, such as 1990\-03\-15, without a time. Empty if unknown.],
 )
 
 == #step[H.] Clean your patient file #pprl-step[(PPRL step 12)]
 
 #cmd("pprl clean")
 
-Open #file("site_a.set_aside.csv");. If it lists any records to fix, correct them in your records or your script, delete #file("site_a.set_aside.csv"); and #file("site_a.clean.pprl");, then run your script and #ic("pprl clean") again.
+Open #file("site_a.set_aside.csv");. If it reports any issues, fix them in your script and rerun your script and #ic("pprl clean") until all are resolved.
 
 == #step[I.] Hash your patients #pprl-step[(PPRL step 13)]
 

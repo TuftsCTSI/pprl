@@ -462,14 +462,6 @@ REPORT_RARE_COMBINATIONS = Message(
     "Combinations of sites shared by {limit} or fewer linked patients: "
     "{combinations}, holding {groups} patients."
 )
-REPORT_REASONS = {
-    "id_repeated": "Same id on another row",
-    "no_identifiers": "No identifying value",
-    "date": "Date not valid",
-    "zip_short": "ZIP code of 4 digits",
-    "zip": "ZIP code not valid",
-    "state": "State code not valid",
-}
 REPORT_TIMES = {
     "guides": "Guides written",
     "bundles": "Bundles written",
@@ -600,7 +592,6 @@ INFO_UNKNOWN = "unknown"
 ENCODINGS = {
     "utf-8": "UTF-8",
     "utf-8-sig": "UTF-8 with a byte-order mark",
-    "cp1252": "Windows text, read as such",
 }
 LINE_ENDINGS = {
     "\r\n": "Windows",
@@ -809,13 +800,6 @@ FILE_OTHER_RUN = Message(
 begin_section("File contents")
 # ---------------------------------------------------------------------------
 
-# The fix for a problem in a patient file that pprl clean would have repaired
-# or set aside.
-_RUN_CLEAN = (
-    "Run pprl clean on the original patient file: it repairs what it can and sets "
-    "the rest aside."
-)
-
 MISSING_COLUMNS = Message(
     "{name} is missing the {columns:column(s)}. Its columns are: {found}.",
     "Make the first row of the file match the column names in your guide, capitals "
@@ -830,6 +814,12 @@ DUPLICATE_IDS = Message(
     "{name} uses {count:value(s)} of {column} on more than one row: {rows:row(s)}.",
     _USE_AS_WRITTEN,
 )
+# The same problem, in a file that the site exported.
+EXPORT_DUPLICATE_IDS = Message(
+    "{name} uses {count:value(s)} of {column} on more than one row: {rows:row(s)} "
+    "(the header is row 1).",
+    "Correct the export, so that each patient has one row, then run pprl clean again.",
+)
 INVALID_SITE = Message(
     'The site name "{site}" cannot be used: a site name may contain only '
     "letters, digits and underscores.",
@@ -838,7 +828,14 @@ INVALID_SITE = Message(
 )
 BAD_FORMAT = Message(
     "The {column} column of {name} has {count:value(s)} not {format}: {rows:row(s)}.",
-    _RUN_CLEAN + " {how}",
+    _USE_AS_WRITTEN,
+)
+# The same problem, in a file that the site exported.
+EXPORT_BAD_FORMAT = Message(
+    "The {column} column of {name} has {count:value(s)} not {format}: {rows:row(s)} "
+    "(the header is row 1).",
+    "{how} Leave an unknown value empty. Correct the export, then run pprl clean "
+    "again.",
 )
 FORMATS = {
     "date": (
@@ -874,7 +871,7 @@ EXPORT_IDS_INVALID = Message(
 NO_IDENTIFIERS = Message(
     "{name} has {count:row(s)} with no identifying value at all (every field "
     "is empty): {rows:row(s)}.",
-    _RUN_CLEAN,
+    _USE_AS_WRITTEN,
 )
 
 # ---------------------------------------------------------------------------
@@ -1088,14 +1085,6 @@ SWEEP_TABLE_HEADINGS = ("Threshold", "Matches", "Precision", "Recall")
 begin_section("Cleaning")
 # ---------------------------------------------------------------------------
 
-CLEAN_CONVERTED = Message(
-    "{name} was not saved as UTF-8 text, so it was read as Windows text "
-    "(Windows-1252).",
-)
-CLEAN_REPAIRED = Message(
-    "In the {column} column, {what} in {count:row(s)} of {name}: {rows:row(s)} "
-    "(the header is row 1).",
-)
 CLEAN_NO_PATIENT = Message(
     "Found no row in {name} for {count:patient(s)} in the selected tables, so pprl "
     "pack will leave out their rows. {flagged} lists each {id}.",
@@ -1113,33 +1102,16 @@ CLEAN_SET_ASIDE = Message(
 )
 CLEAN_SET_ASIDE_FILE = Message(
     "{flagged} lists each row set aside, and why.",
-    "Correct them in your own records and export {name} again, or leave them out.",
+    "If your records have their identifying values, add them to the export of "
+    "{name}. Otherwise, leave them out.",
 )
-# What clean repaired, for CLEAN_REPAIRED.
-REPAIRS = {
-    "spaces": "removed spaces around the value",
-    "time": "removed a time after the date",
-    "zip_plus_4": "shortened a ZIP+4 code to its first 5 digits",
-    "state_case": "wrote the state code in capitals",
-}
-# Why clean set a row aside. Used in CLEAN_SET_ASIDE and in the flagged
-# file's `reason` column.
-REASONS = {
-    "id_repeated": Message("its {column} is also used on another row"),
-    "no_identifiers": Message("every identifying value is empty"),
-    "date": Message("its {column} is not a date written yyyy-mm-dd"),
-    "zip_short": Message(
-        "its {column} has 4 digits, so it may have lost a leading zero"
-    ),
-    "zip": Message("its {column} is not a 5-digit ZIP code"),
-    "state": Message("its {column} is not a 2-letter state code"),
-}
-# The reason the set-aside file gives for a patient with no row to set aside.
+# Why clean set a row aside, in CLEAN_SET_ASIDE and in the set-aside file.
+REASON_NO_IDENTIFIERS = Message("every identifying value is empty")
+# Why the set-aside file lists a patient who has no row.
 REASON_NO_PATIENT = Message("in the selected tables, but not in {name}")
 # The columns of the set-aside file, besides the site's id column.
 ROW_COLUMN = "row"
 REASON_COLUMN = "reason"
-REASON_SEPARATOR = "; "
 
 # ---------------------------------------------------------------------------
 begin_section("Selecting a site's rows")
@@ -1723,7 +1695,6 @@ class Label:
     CONTACTS = "contacts"
     WHEEL = "wheel"
     SITE = "site"
-    METADATA_COLUMNS = "metadata columns"
     IDS = "ids"
     IDENTIFIERS = "identifying values"
     COLUMNS = "columns"

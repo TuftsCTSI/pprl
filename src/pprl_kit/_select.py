@@ -54,7 +54,14 @@ from ._inputs import (
     check_output,
     log_csv,
 )
-from ._io import FIRST_DATA_ROW, Buckets, csv_chunks, display_name, scratch
+from ._io import (
+    FIRST_DATA_ROW,
+    Buckets,
+    csv_chunks,
+    display_name,
+    scratch,
+    spreadsheet_rows,
+)
 from ._messages import Label
 from ._rules import bucket_keys, check_site_tables, described, in_order, kept, parts
 from ._shared import Member, present
@@ -358,8 +365,7 @@ def _read_table(
     header, columns_ok = None, False
     bad_ids = _wording.Some()
     with ctx.attempt(label, ValueError) as attempt:
-        chunks, _ = csv_chunks(path, on_read=advance)
-        for chunk in chunks:
+        for chunk in csv_chunks(path, on_read=advance):
             if header is None:
                 header = chunk.columns
                 columns_ok = check_exact_columns(
@@ -370,20 +376,19 @@ def _read_table(
                     path,
                 )
             table.rows += len(chunk)
+            if id_column in chunk.columns:
+                bad = badly_written(chunk[id_column])
+                bad_ids.extend(spreadsheet_rows(chunk.index[bad]))
             if columns_ok:
                 rows = (
                     chunk[columns]
                     .set_axis(chunk.index + FIRST_DATA_ROW)
                     .reset_index(names=_ROW)
                 )
-                bad = badly_written(rows[id_column])
-                bad_ids.extend(map(int, rows.loc[bad, _ROW]))
                 table.buckets.append(rows, bucket_of(rows[id_column], count))
         if header is None:  # Never: csv_chunks yields at least one chunk.
             raise AssertionError
         log_csv(path, table.rows, len(header))
-    if attempt.failed or not columns_ok:
-        return None
     if len(bad_ids):
         ctx.fail(
             label,
@@ -395,8 +400,7 @@ def _read_table(
                 command="select",
             ),
         )
-        return None
-    return table
+    return None if attempt.failed or not columns_ok or len(bad_ids) else table
 
 
 def _select(

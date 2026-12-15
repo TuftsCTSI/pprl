@@ -15,7 +15,7 @@ in every role's lines are related is declared once, in ``relations``, for
 the report to mask its small counts (see _masking). The line holds
 no identifier, no hash, and no text the user supplied. Names in it come from
 pprl or the bundle: roles, sites, tables, columns, partitions, rules'
-positions, and the keys of reasons and repairs.
+positions, and merge's strategies.
 
 A reader checks ``release`` first, and treats a line from another release
 as one it cannot read, as every command does with a file.
@@ -72,12 +72,7 @@ DEFINED = {
     "not_selected": "the rows of the patient file whose id is in no selected table",
     "without_patient": "the selected patients with no row in the patient file",
     "kept": "the rows of the patient file kept, each with a new study_id",
-    "set_aside": "the rows of the patient file set aside, for any reason",
-    "set_aside_by": (
-        "the rows set aside for each reason, by the reason's key; a row set "
-        "aside for several reasons counts under each"
-    ),
-    "repaired": "the values repaired, by the kind of repair",
+    "set_aside": "the rows of the patient file set aside, with no identifying value",
     # pprl hash
     "records": "the records hashed",
     # pprl link
@@ -195,8 +190,6 @@ COUNTED = (
     "without_patient",
     "kept",
     "set_aside",
-    "set_aside_by",
-    "repaired",
     "records",
     "linkage",
     "packed",
@@ -275,11 +268,6 @@ def _site_relations(role: str, known: Mapping) -> list[Relation]:
         found.append(adds_up((*name, "rows"), [(*name, "kept"), *rules]))
     if "patients" in known:
         found.append(adds_up((role, "patients"), [(role, "kept"), (role, "set_aside")]))
-        # A row set aside for several reasons counts under each.
-        reasons = [(role, "set_aside_by", reason) for reason in known["set_aside_by"]]
-        found += [at_most(reason, (role, "set_aside")) for reason in reasons]
-        if reasons:
-            found.append(at_most((role, "set_aside"), reasons))
     if "records" in known:
         found.append(adds_up((role, "records"), [(role, "kept")]))
     for table in known.get("packed", {}):

@@ -219,11 +219,13 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | {name} is missing the {columns:column(s)}. Its columns are: {found}. | Make the first row of the file match the column names in your guide, capitals included. |
 | {name} has the {columns:column(s)}, which pprl does not use. | Remove them from the file. |
 | {name} uses {count:value(s)} of {column} on more than one row: {rows:row(s)}. | Use the file pprl wrote, unchanged. |
+| {name} uses {count:value(s)} of {column} on more than one row: {rows:row(s)} (the header is row 1). | Correct the export, so that each patient has one row, then run pprl clean again. |
 | The site name "{site}" cannot be used: a site name may contain only letters, digits and underscores. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Use the site name your guide gives.) |
-| The {column} column of {name} has {count:value(s)} not {format}: {rows:row(s)}. | Run pprl clean on the original patient file: it repairs what it can and sets the rest aside. {how} |
+| The {column} column of {name} has {count:value(s)} not {format}: {rows:row(s)}. | Use the file pprl wrote, unchanged. |
+| The {column} column of {name} has {count:value(s)} not {format}: {rows:row(s)} (the header is row 1). | {how} Leave an unknown value empty. Correct the export, then run pprl clean again. |
 | {name} has {count:row(s)} whose {column} is empty, or has spaces around it: {rows:row(s)} (the header is row 1). | Use the file pprl wrote, unchanged. |
 | {name} has {count:row(s)} whose {column} is empty, or has spaces around it: {rows:row(s)} (the header is row 1). | Correct the export, then run pprl {command} again. |
-| {name} has {count:row(s)} with no identifying value at all (every field is empty): {rows:row(s)}. | Run pprl clean on the original patient file: it repairs what it can and sets the rest aside. |
+| {name} has {count:row(s)} with no identifying value at all (every field is empty): {rows:row(s)}. | Use the file pprl wrote, unchanged. |
 
 ## Hashing: secret, fields and hashing settings
 
@@ -281,12 +283,11 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 
 | Message | [IDEA] |
 | --- | --- |
-| {name} was not saved as UTF-8 text, so it was read as Windows text (Windows-1252). |  |
-| In the {column} column, {what} in {count:row(s)} of {name}: {rows:row(s)} (the header is row 1). |  |
 | Found no row in {name} for {count:patient(s)} in the selected tables, so pprl pack will leave out their rows. {flagged} lists each {id}. | Check that {name} and the tables were exported together, with each {id} written exactly the same. |
 | No {id} in {name} is also in the selected tables, so there is no patient to hash. | Export {name} and the tables together, with each {id} written exactly the same, then run pprl select and pprl clean again. |
 | Set aside {count:row(s)} of {name}, because {reason}: {rows:row(s)} (the header is row 1). |  |
-| {flagged} lists each row set aside, and why. | Correct them in your own records and export {name} again, or leave them out. |
+| {flagged} lists each row set aside, and why. | If your records have their identifying values, add them to the export of {name}. Otherwise, leave them out. |
+| every identifying value is empty |  |
 | in the selected tables, but not in {name} |  |
 
 ## Selecting a site's rows
@@ -467,16 +468,8 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | a value not in its format, a date field | dates written yyyy-mm-dd. Dates are written yyyy-mm-dd, such as 1990-03-15; a spreadsheet may have changed their format when the file was saved. |
 | a value not in its format, a zip field | 5-digit ZIP codes. ZIP codes are 5 digits; a spreadsheet may have dropped a leading zero (2101 for 02101). |
 | a value not in its format, a state field | 2-letter state codes in capitals. States are 2 capital letters, such as MA. |
-| what clean repaired | removed spaces around the value |
-| what clean repaired | removed a time after the date |
-| what clean repaired | shortened a ZIP+4 code to its first 5 digits |
-| what clean repaired | wrote the state code in capitals |
-| why clean set a row aside | its {column} is also used on another row |
-| why clean set a row aside | every identifying value is empty |
-| why clean set a row aside | its {column} is not a date written yyyy-mm-dd |
-| why clean set a row aside | its {column} has 4 digits, so it may have lost a leading zero |
-| why clean set a row aside | its {column} is not a 5-digit ZIP code |
-| why clean set a row aside | its {column} is not a 2-letter state code |
+| why clean lists a patient | every identifying value is empty |
+| why clean lists a patient | in the selected tables, but not in {name} |
 | a kind of pprl file | invitation |
 | a kind of pprl file | bundle |
 | a kind of pprl file | private key file |

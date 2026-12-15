@@ -534,36 +534,32 @@ def spreadsheet_rows(index: Iterable[int]) -> list[int]:
     return [i + FIRST_DATA_ROW for i in index]
 
 
+class FileProblemsError(ValueError):
+    """Raised for a file with one or more problems, each a message for the user.
+
+    ``problems`` lists every problem found, so that they are all reported at
+    once.
+    """
+
+    def __init__(self, problems: list[str]) -> None:
+        super().__init__("\n".join(problems))
+        self.problems = problems
+
+
 def read_csv_frame(file_path: Path | str) -> pd.DataFrame:
     """Read a CSV file into a DataFrame with every column as strings.
 
-    Reading is forgiving about how the file was saved. It accepts a
-    byte-order mark (which Excel's "CSV UTF-8" writes), Windows or Mac line
-    endings, and blank lines at the end. It is strict about the contents:
-    every row must have as many values as the header, and every column must
-    have its own name. Values are kept exactly as written.
+    The file must be UTF-8. It may have a byte-order mark (which Excel's
+    "CSV UTF-8" writes), Windows or Mac line endings, and blank lines at the
+    end. Every row must have as many values as the header, and every column
+    must have its own name. Values are kept exactly as written.
 
     Raise ValueError with a message for the user if the file can't be read.
     The message never quotes the file's contents.
     """
-    df, _ = read_csv_converting(file_path, convert=False)
-    return df
-
-
-def read_csv_converting(
-    file_path: Path | str, *, convert: bool = True, supplied: bool = False
-) -> tuple[pd.DataFrame, bool]:
-    """Read a file as ``read_csv_frame`` does, and say if it was converted to UTF-8.
-
-    With ``convert``, a file that is not UTF-8 is read as Windows text
-    (Windows-1252, the encoding of Excel's plain "CSV" on Windows). pprl
-    clean then writes it out as UTF-8. If the user ``supplied`` the file's
-    name, messages mark it that way (see display_name).
-    """
     import pandas as pd  # noqa: PLC0415 (slow to load)
 
-    chunks, converted = csv_chunks(file_path, convert=convert, supplied=supplied)
-    return pd.concat(list(chunks)), converted
+    return pd.concat(list(csv_chunks(file_path)))
 
 
 # How many rows each chunk of a CSV file holds (see csv_chunks).
@@ -577,44 +573,28 @@ def csv_chunks(
     file_path: Path | str,
     chunk_rows: int = CHUNK_ROWS,
     *,
-    convert: bool = False,
     supplied: bool = False,
     on_read: Callable[[int], None] | None = None,
-) -> tuple[Iterator[pd.DataFrame], bool]:
+) -> Iterator[pd.DataFrame]:
     """Read a CSV file's rows as DataFrames of up to ``chunk_rows`` rows each.
 
     Yield at least one DataFrame, even an empty one for a file with only a
     header. Each DataFrame is indexed by the rows' positions in the file.
-    Also report whether the file was converted to UTF-8 (see
-    read_csv_converting). The whole file is never in memory at once.
 
-    The checks are the same as read_csv_frame's, in the same order and with
-    the same messages. How the file was saved is checked at once, raising
-    ValueError. Rows are checked as they are read. ValueError is raised as
-    soon as a problem is known, after the chunks before it have been
-    yielded. Callers use none of the chunks until the last one has been read
-    without a problem.
+    Raise ValueError at once for a file with no text to read. Any other
+    problem is raised only after the last chunk, with every other problem
+    found (see FileProblemsError). The chunks of such a file hold the rows
+    that could be read, so that a caller can check their values too and
+    report everything at once. They are fit only for checking: use no chunk
+    until the last one has been read without a problem.
 
-    ``on_read``, if given, is called with each chunk and told how many bytes
-    were read since the last call.
+    If the user ``supplied`` the file's name, messages mark it that way (see
+    display_name). ``on_read``, if given, is called with each chunk and told
+    how many bytes were read since the last call.
     """
     name = display_name(file_path, supplied=supplied)
-    encoding = _encoding(file_path, name, convert=convert)
-    chunks = _chunks(file_path, encoding, name, chunk_rows, on_read)
-    return chunks, encoding == "cp1252"
-
-
-def _encoding(path: Path | str, name: str, *, convert: bool) -> str:
-    """Find the encoding to read the file at ``path`` with.
-
-    The file must hold text with no NUL byte, encoded as UTF-8 (or, with
-    ``convert``, as Windows text). Otherwise raise ValueError with a message.
-    """
-    if _is_utf8(path, name):
-        return "utf-8-sig"
-    if convert and _is_cp1252(path):
-        return "cp1252"
-    raise ValueError(msg.FILE_NOT_UTF8(name=name))
+    utf8 = _is_utf8(file_path, name)
+    return _chunks(file_path, name, chunk_rows, on_read, utf8=utf8)
 
 
 def _is_utf8(path: Path | str, name: str) -> bool:
@@ -642,58 +622,62 @@ def _is_utf8(path: Path | str, name: str) -> bool:
     return is_utf8
 
 
-def _is_cp1252(path: Path | str) -> bool:
-    """Tell whether the file at ``path`` can be read as Windows text (cp1252)."""
-    with Path(path).open("rb") as fh:
-        try:
-            while block := fh.read(BLOCK):
-                block.decode("cp1252")
-        except UnicodeDecodeError:
-            return False
-    return True
-
-
 def _chunks(
     path: Path | str,
-    encoding: str,
     name: str,
     chunk_rows: int,
     on_read: Callable[[int], None] | None,
+    *,
+    utf8: bool,
 ) -> Iterator[pd.DataFrame]:
-    """Read the rows of a CSV file in ``encoding``, in chunks.
+    r"""Read the rows of a CSV file in chunks, then raise its problems, if any.
 
-    The rows are checked for the structure of a table (see csv_chunks).
+    If the file is not ``utf8``, each byte that can't be read is written as
+    an escape such as \xe9. The other bytes mean the same in nearly every
+    encoding, so the file's structure and most values can still be checked.
     """
-    with for_reading(path, encoding=encoding, newline="") as fh:
-        reader = csv.reader(fh, strict=True)
+    problems = [] if utf8 else [msg.FILE_NOT_UTF8(name=name)]
+    errors = "strict" if utf8 else "backslashreplace"
+    with for_reading(path, encoding="utf-8-sig", newline="", errors=errors) as fh:
         told = 0
-        try:
-            for chunk in _table(reader, name, chunk_rows):
-                if on_read is not None:
-                    position = fh.buffer.tell()
-                    on_read(position - told)
-                    told = position
-                yield chunk
-        except csv.Error:
-            raise ValueError(
-                msg.FILE_MALFORMED(name=name, near=f" (near line {reader.line_num})")
-            ) from None
+        for chunk in _table(fh, name, chunk_rows, problems):
+            if on_read is not None:
+                position = fh.buffer.tell()
+                on_read(position - told)
+                told = position
+            yield chunk
+    if problems:
+        raise FileProblemsError(problems)
+
+
+def _rows(fh: TextIO, name: str, problems: list[str]) -> Iterator[list[str]]:
+    """Read each row of a CSV file, up to the first that is not well formed."""
+    reader = csv.reader(fh, strict=True)
+    try:
+        yield from reader
+    except csv.Error:
+        near = f" (near line {reader.line_num})"
+        problems.append(msg.FILE_MALFORMED(name=name, near=near))
 
 
 def _table(
-    reader: Iterator[list[str]], name: str, chunk_rows: int
+    fh: TextIO, name: str, chunk_rows: int, problems: list[str]
 ) -> Iterator[pd.DataFrame]:
-    """Turn the rows from ``reader`` into chunks of DataFrames.
+    """Turn a CSV file into chunks of DataFrames, adding to ``problems``.
 
-    Some problems raise ValueError only once every row has been read: a
-    problem with the header, a blank row before the last row, or a row with
-    the wrong number of values. That way a quote left open anywhere
-    (csv.Error) is always reported first, as it always has been.
+    Yield nothing if the header gives no columns to read the rows by.
     """
-    header = _header(reader, name)
+    lines = _rows(fh, name, problems)
+    header = next(lines, None)
+    if header is not None:  # If it is None, _rows has added the problem.
+        problems += _header_problems(header, name)
+    if header is None or _is_blank(header) or _is_unseparated(header):
+        return
+    columns = _columns(header)
     blank, pending, ragged = _wording.Some(), _wording.Some(), _wording.Some()
-    rows, start = [], 0
-    for number, row in enumerate(reader, FIRST_DATA_ROW):
+    rows, positions = [], []
+    for position, row in enumerate(lines):
+        number = position + FIRST_DATA_ROW
         if _is_blank(row):  # Only a problem if a row with values follows
             pending.add(number)
             continue
@@ -704,77 +688,81 @@ def _table(
             ragged.add(number)
             continue
         rows.append(row)
+        positions.append(position)
         if len(rows) == chunk_rows:
-            yield _frame(rows, header, start)
-            rows, start = [], start + len(rows)
-    yield _frame(rows, header, start)
+            yield _frame(rows, positions, columns)
+            rows, positions = [], []
+    yield _frame(rows, positions, columns)
     if len(blank):
-        raise ValueError(msg.BLANK_ROWS(name=name, rows=blank))
+        problems.append(msg.BLANK_ROWS(name=name, rows=blank))
     if len(ragged):
-        raise ValueError(
+        problems.append(
             msg.RAGGED_ROWS(
                 name=name, count=len(ragged), columns=len(header), rows=ragged
             )
         )
 
 
-def _header(reader: Iterator[list[str]], name: str) -> list[str]:
-    """Read the header, which is the first row from ``reader``.
+def _frame(
+    rows: list[list[str]], positions: list[int], columns: dict[str, int]
+) -> pd.DataFrame:
+    """Return rows as a DataFrame of strings, indexed by their ``positions``.
 
-    A problem with the header raises ValueError only once every row has been
-    read (see _table).
+    ``columns`` gives each column's name and its place in the rows.
     """
-    header = next(reader, None)
-    problem = None
-    if header is None or _is_blank(header):
-        problem = msg.BLANK_ROWS(name=name, rows=[1])
-    else:
-        try:
-            _check_header(header, name)
-        except ValueError as e:
-            problem = str(e)
-    if problem or header is None:
-        for _ in reader:  # Read every row, to catch a quote left open.
-            pass
-        raise ValueError(problem)
-    return header
-
-
-def _frame(rows: list[list[str]], header: list[str], start: int) -> pd.DataFrame:
-    """Return a CSV file's rows as a DataFrame of strings, indexed by position."""
     import pandas as pd  # noqa: PLC0415 (slow to load)
 
-    return pd.DataFrame(
-        rows, columns=header, dtype=str, index=range(start, start + len(rows))
-    )
+    if rows and len(columns) < len(rows[0]):
+        rows = [[row[place] for place in columns.values()] for row in rows]
+    return pd.DataFrame(rows, columns=list(columns), dtype=str, index=positions)
 
 
 def _is_blank(row: list[str]) -> bool:
     return not row or (len(row) == 1 and not row[0].strip())
 
 
-def _check_header(header: list[str], name: str) -> None:
+def _is_unseparated(header: list[str]) -> bool:
+    """Tell whether a header is one name with another separator in it."""
+    return len(header) == 1 and re.search(r"[;\t]", header[0]) is not None
+
+
+def _columns(header: list[str]) -> dict[str, int]:
+    """Return each column's name and place, without the header's problems.
+
+    Names have no spaces around them, and a column without a name, or with
+    an earlier column's name, is left out.
+
+    >>> _columns(["id", " name", "", "id"])
+    {'id': 0, 'name': 1}
+    """
+    columns = {}
+    for place, column in enumerate(header):
+        if column.strip():
+            columns.setdefault(column.strip(), place)
+    return columns
+
+
+def _header_problems(header: list[str], name: str) -> list[str]:
     """Check that every column has its own name, written exactly.
 
     A column's name is text the user supplied, which the log withholds.
     """
-    if len(header) == 1 and re.search(r"[;\t]", header[0]):
-        raise ValueError(msg.WRONG_SEPARATOR(name=name))
-    unnamed = sum(1 for column in header if not column.strip())
-    if unnamed:
-        raise ValueError(msg.UNNAMED_COLUMNS(name=name, count=unnamed))
-    spaced = [column for column in header if column != column.strip()]
-    if spaced:
-        raise ValueError(
-            msg.SPACED_COLUMNS(
-                name=name,
-                columns=[_wording.supplied(f'"{column}"') for column in spaced],
-            )
-        )
-    if columns := repeated(header):
-        raise ValueError(
-            msg.DUPLICATE_COLUMNS(name=name, columns=_wording.supplied_list(columns))
-        )
+    if _is_blank(header):
+        return [msg.BLANK_ROWS(name=name, rows=[1])]
+    if _is_unseparated(header):
+        return [msg.WRONG_SEPARATOR(name=name)]
+    problems = []
+    named = [column for column in header if column.strip()]
+    if len(named) < len(header):
+        unnamed = len(header) - len(named)
+        problems.append(msg.UNNAMED_COLUMNS(name=name, count=unnamed))
+    if spaced := [column for column in named if column != column.strip()]:
+        columns = [_wording.supplied(f'"{column}"') for column in spaced]
+        problems.append(msg.SPACED_COLUMNS(name=name, columns=columns))
+    if twice := repeated([column.strip() for column in named]):
+        columns = _wording.supplied_list(twice)
+        problems.append(msg.DUPLICATE_COLUMNS(name=name, columns=columns))
+    return problems
 
 
 class Buckets:

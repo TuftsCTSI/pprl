@@ -424,9 +424,7 @@ INPUTS = {
         ),
         Input("valid", "Valid input", "Typical valid input", "any"),
         Input("scenario", "Command-specific", "Scenario mistakes", "synth"),
-        Input(
-            "repairs", "Command-specific", "Values clean repairs or sets aside", "clean"
-        ),
+        Input("kept-values", "Command-specific", "Odd or missing values", "clean"),
         Input("hash-length", "Command-specific", "Hash lengths differ", "link"),
         Input(
             "different-secrets",

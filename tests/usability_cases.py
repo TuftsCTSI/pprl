@@ -1268,53 +1268,48 @@ CLEAN = [
     Case(
         "clean",
         "duplicate-id",
-        "gave two rows with the same person_id (both set aside)",
-        (msg.CLEAN_SET_ASIDE, "its person_id is also used on another row: rows 2, 3"),
+        "gave two rows with the same person_id",
+        (msg.EXPORT_DUPLICATE_IDS, "of person_id on more than one row: rows 2, 3"),
         **raw(JOHN, JANE_AS_1),
-        accepted=True,
-    ),
-    Case(
-        "clean",
-        "bad-format",
-        "wrote a date of birth as mm/dd/yyyy (set aside, not guessed)",
-        (msg.CLEAN_SET_ASIDE, "is not a date written yyyy-mm-dd: row 2"),
-        **raw(JOHN.replace("1990-01-01", "03/15/1990"), JANE),
-        accepted=True,
-        creates="site_a.set_aside.csv",
     ),
     *(
-        Case("clean", "repairs", did, says, **raw(row, JANE), accepted=True)
+        Case("clean", "bad-format", did, (msg.EXPORT_BAD_FORMAT, *says), **raw(*rows))
+        for did, says, rows in (
+            (
+                "wrote a date of birth as mm/dd/yyyy",
+                ("dob column", "row 2"),
+                (JOHN.replace("1990-01-01", "03/15/1990"), JANE),
+            ),
+            (
+                "gave a date of birth with a time, as Excel writes it",
+                ("dob column", "row 2"),
+                (JOHN.replace("1990-01-01", "1990-01-01 00:00:00"), JANE),
+            ),
+            (
+                "gave a ZIP code of 4 digits",
+                ("zip column", "dropped a leading zero"),
+                (JOHN.replace("02101", "2101"), JANE),
+            ),
+            (
+                "gave a ZIP+4 code",
+                ("zip column", "row 2"),
+                (JOHN.replace("02101", "02101-1234"), JANE),
+            ),
+            (
+                "gave a state in lowercase, and one in full",
+                ("state column", "rows 2, 3"),
+                (JOHN.replace(",MA,", ",ma,"), JANE.replace(",MA,", ",Massachusetts,")),
+            ),
+            (
+                "put spaces around a state",
+                ("state column", "row 2"),
+                (JOHN.replace(",MA,", ", MA ,"), JANE),
+            ),
+        )
+    ),
+    *(
+        Case("clean", "kept-values", did, says, **raw(row, JANE), accepted=True)
         for did, says, row in (
-            (
-                "gave a ZIP+4 code (shortened)",
-                (msg.CLEAN_REPAIRED, "shortened a ZIP+4 code to its first 5 digits"),
-                JOHN.replace("02101", "02101-1234"),
-            ),
-            (
-                "gave a state in lowercase (capitalized)",
-                (msg.CLEAN_REPAIRED, "wrote the state code in capitals"),
-                JOHN.replace(",MA,", ",ma,"),
-            ),
-            (
-                "put spaces around a state (removed)",
-                (msg.CLEAN_REPAIRED, "removed spaces around the value"),
-                JOHN.replace(",MA,", ", MA ,"),
-            ),
-            (
-                "gave a date of birth with a time, as Excel writes it (removed)",
-                (msg.CLEAN_REPAIRED, "removed a time after the date"),
-                JOHN.replace("1990-01-01", "1990-01-01 00:00:00"),
-            ),
-            (
-                "gave a ZIP code of 4 digits (set aside, not guessed)",
-                (msg.CLEAN_SET_ASIDE, "so it may have lost a leading zero"),
-                JOHN.replace("02101", "2101"),
-            ),
-            (
-                "wrote a state in full (set aside, not guessed)",
-                (msg.CLEAN_SET_ASIDE, "is not a 2-letter state code"),
-                JOHN.replace(",MA,", ",Massachusetts,"),
-            ),
             (
                 "gave a row with no identifying value (set aside)",
                 (msg.CLEAN_SET_ASIDE, "every identifying value is empty"),
@@ -1481,7 +1476,7 @@ HASH = [
                 cleaned_patients(JOHN.replace("02101", "2101")),
             ),
             (
-                "wrote a state in lowercase (pprl clean capitalizes it)",
+                "wrote a state in lowercase (pprl clean refuses it)",
                 (msg.BAD_FORMAT, "state column", "row 2"),
                 cleaned_patients(JOHN.replace(",MA,", ",ma,")),
             ),
@@ -2613,10 +2608,9 @@ NOT_UTF8_CASES = [
     Case(
         "clean",
         "not-utf8",
-        "gave a patient file saved in a Windows encoding (converted to UTF-8)",
-        (msg.CLEAN_CONVERTED, "patients.csv"),
+        "gave a patient file saved in a Windows encoding",
+        (msg.FILE_NOT_UTF8, "patients.csv"),
         files={"patients.csv": LATIN["latin.csv"]},
-        accepted=True,
     ),
 ]
 

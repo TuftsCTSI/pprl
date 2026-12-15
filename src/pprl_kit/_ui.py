@@ -98,7 +98,7 @@ from colorama import Fore, Style
 
 from . import _facts, _system, _wording
 from . import _messages as msg
-from ._io import for_appending
+from ._io import FileProblemsError, for_appending
 from ._shared import RELEASE, UserFacingError, is_disk_full, now
 
 if TYPE_CHECKING:
@@ -827,7 +827,8 @@ class ValidationContext:
         """Run a block, recording its problem as a row under ``label``.
 
         If the block raises one of ``problems``, the error's message becomes
-        the row and the block stops there. The code after the block still
+        the row (or a row for each problem of a FileProblemsError), and the
+        block stops there. The code after the block still
         runs, and ``failed`` says that the block failed. Any other exception
         propagates. A ``return`` inside the block returns only if nothing
         went wrong.
@@ -926,7 +927,9 @@ class _Attempt:
     ) -> bool:
         if not isinstance(error, self._problems):
             return False
-        self._ctx.fail(self._label, str(error))
+        several = isinstance(error, FileProblemsError)
+        for problem in error.problems if several else [str(error)]:
+            self._ctx.fail(self._label, problem)
         self.failed = True
         return True
 

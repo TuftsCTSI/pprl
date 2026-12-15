@@ -16,8 +16,8 @@ import pandas as pd
 from . import _locking, _pprl_file, _system, _wording
 from . import _messages as msg
 from ._io import (
+    csv_chunks,
     display_name,
-    read_csv_converting,
     spreadsheet_rows,
     validated_file_path,
     validated_out_path,
@@ -130,14 +130,7 @@ def _endings(data: bytes) -> str:
     return found[0] if len(found) == 1 else ("mixed" if found else "none")
 
 
-def log_csv(
-    path: Path,
-    rows: int,
-    columns: int,
-    encoding: str | None = None,
-    *,
-    supplied: bool = False,
-) -> None:
+def log_csv(path: Path, rows: int, columns: int, *, supplied: bool = False) -> None:
     """Log how a CSV file that a command read was saved, and its shape.
 
     Never log its contents or its column names, which the user supplied.
@@ -145,8 +138,7 @@ def log_csv(
     """
     with Path(path).open("rb") as handle:
         start = handle.read(_SAMPLED)
-    if encoding is None:
-        encoding = "utf-8-sig" if start.startswith(b"\xef\xbb\xbf") else "utf-8"
+    encoding = "utf-8-sig" if start.startswith(b"\xef\xbb\xbf") else "utf-8"
     info_log(
         msg.INFO_INPUT_CSV(
             name=display_name(path, supplied=supplied),
@@ -197,29 +189,30 @@ def check_csv(
     *,
     need_rows: bool = False,
     supplied: bool = False,
-    convert: bool = False,
 ) -> tuple[pd.DataFrame | None, bool]:
-    """Read the CSV file at ``path`` (from check_input), recording the result in ctx.
+    """Read the CSV file at ``path`` (from check_input), recording problems in ctx.
 
-    Return the DataFrame, or None. Also return whether the file was converted
-    from Windows text, which can only happen with ``convert`` (see
-    read_csv_converting).
+    Return its rows, and whether the whole file was read without a problem.
+    If not, the rows are those that could be read, or None, and are fit only
+    for checking (see csv_chunks).
 
     With ``need_rows``, a file with a header but no rows fails. ``supplied``
     means the user named the file (see check_input).
     """
     if path is None:
         return None, False
+    chunks = []
     with ctx.attempt(label, ValueError) as attempt:
-        df, converted = read_csv_converting(path, convert=convert, supplied=supplied)
-    if attempt.failed:
-        return None, False
-    encoding = "cp1252" if converted else None
-    log_csv(path, len(df), len(df.columns), encoding, supplied=supplied)
+        for chunk in csv_chunks(path, supplied=supplied):
+            chunks.append(chunk)  # noqa: PERF402 (keeps the chunks before a problem)
+    df = pd.concat(chunks) if chunks else None
+    if attempt.failed or df is None:
+        return df, False
+    log_csv(path, len(df), len(df.columns), supplied=supplied)
     if need_rows and len(df) == 0:
         ctx.fail(label, msg.FILE_NO_ROWS(name=display_name(path, supplied=supplied)))
-        return None, False
-    return df, converted
+        return df, False
+    return df, True
 
 
 def check_input_csv(
@@ -233,13 +226,19 @@ def check_input_csv(
     need_rows: bool = False,
     supplied: bool = False,
 ) -> tuple[Path | None, pd.DataFrame | None]:
-    """Run check_input, then check_csv. ``labels`` are for the file and its contents."""
+    """Run check_input, then check_csv. ``labels`` are for the file and its contents.
+
+    Return the path, and the rows that could be read, or None if there are none
+    because of a problem.
+    """
     file_label, content_label = labels
     path = check_input(
         ctx, file_label, key, kind, name, folder=folder, supplied=supplied
     )
-    df, _ = check_csv(ctx, content_label, path, need_rows=need_rows, supplied=supplied)
-    return path, df
+    df, whole = check_csv(
+        ctx, content_label, path, need_rows=need_rows, supplied=supplied
+    )
+    return path, df if whole or (df is not None and len(df)) else None
 
 
 # ---------------------------------------------------------------------------
@@ -605,16 +604,21 @@ def check_id_column(
 
 
 def check_formats(
-    ctx: ValidationContext, df: pd.DataFrame, types: dict, name: str | None
+    ctx: ValidationContext,
+    df: pd.DataFrame,
+    types: dict,
+    name: str | None,
+    message: _wording.Message = msg.BAD_FORMAT,
 ) -> None:
     """Check every date, zip and state field against its format, as written.
 
-    Spaces around a value, or a lowercase state, count as errors.
+    Spaces around a value, or a lowercase state, count as errors. An empty
+    value passes. A field that ``df`` has no column for is skipped.
 
-    The message lists rows by their row number, never by a value or id.
+    ``message`` lists rows by their row number, never by a value or id.
     """
     for column, field_type in types.items():
-        if field_type not in FORMATS:
+        if field_type not in FORMATS or column not in df.columns:
             continue
         has_format = FORMATS[field_type]
         bad = df[(df[column] != "") & ~df[column].map(has_format).astype(bool)]
@@ -622,7 +626,7 @@ def check_formats(
             description, how = msg.FORMATS[field_type]
             ctx.fail(
                 Label.FORMAT(column=_wording.supplied(column)),
-                msg.BAD_FORMAT(
+                message(
                     count=len(bad),
                     column=_wording.supplied(column),
                     name=name,
@@ -723,22 +727,18 @@ def check_patients(
         ctx.fail(Label.PATIENTS_CONTENT, msg.FILE_NO_ROWS(name=name))
         df = None
 
-    metadata_ready = check_columns(ctx, Label.METADATA_COLUMNS, df, (id_column,), name)
-    if metadata_ready:
-        if df is None:  # Never: check_columns found the columns.
-            raise AssertionError
-        check_ids(ctx, Label.IDS, df, name, id_column)
-
-    if not (metadata_ready and types):
+    if df is None:
         return None
-    if df is None:  # Never: check_columns found the columns.
-        raise AssertionError
-    if not check_patient_columns(
+    columns_ok = types is not None and check_patient_columns(
         ctx, df, id_column, types, name, ignore_other_columns=ignore_other_columns
-    ):
+    )
+    if id_column in df.columns:
+        check_ids(ctx, Label.IDS, df, name, id_column)
+    if types is None:
         return None
-
     check_formats(ctx, df, types, name)
+    if not columns_ok:
+        return None
     prepared = _prepared(df, types)
     empty = _without_values(prepared)
     if empty.any():

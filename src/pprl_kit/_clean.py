@@ -10,49 +10,46 @@ types of the fields, so every site prepares its data the same way:
 * It compares ids exactly as they are written, and never repairs one. It
   rejects the file if any row's id is blank or has spaces around it, or if
   no row's id is one of the study's patients.
+* It rejects the file, writing nothing, if the file is not a well-formed
+  table saved as UTF-8, or if it does not have exactly the columns the
+  bundle names: the project's id column and the fields.
+* It rejects the file if a row of a study patient has an id that is also on
+  another row, or a date, ZIP or state that is not written as its type
+  requires. An empty value passes. The same problem in another patient's
+  row does not matter, since that row is left out.
+* It reports every problem it can find at once, so that the site can fix
+  its export in one pass.
+* It never changes a value. Names and other text fields may hold anything:
+  they are expected to be messy, and hashing already ignores their case,
+  accents, punctuation and spaces.
 * It warns, with a count, of study patients who have no row in the file,
   because pack will leave their rows out. It lists their ids in the file of
   set-aside rows.
-* It rejects the file, writing nothing, if the file is not a well-formed
-  table, or if it does not have exactly the
-  columns the bundle names: the project's id column and the fields.
-* It repairs, and reports each kind of repair: spaces around a date, ZIP
-  or state value; a time after a date; a ZIP+4 code; and a state code
-  not in capitals. It also converts a file saved as Windows text to UTF-8.
-* It leaves names and other text fields exactly as they are. Names are
-  expected to be messy, and hashing already ignores their case, accents,
-  punctuation and spaces.
-* It sets aside, and reports, each row it cannot repair without guessing:
-  a repeated id, a row with no identifying value, or a date, ZIP
-  or state value it cannot read. The file of set-aside rows is the only
-  file a site opens. For each row it holds the row number, id and reasons,
-  and none of the row's identifying details.
+* It sets aside, with a warning, each row with no identifying value. The
+  file of set-aside rows is the only file a site opens. For each row it
+  holds the row number, id and reason, and none of the row's identifying
+  details.
 * It replaces the site's id in every kept row with a study_id. The
   study_ids are a random shuffle of 1 to N, so nothing about the site's ids
   or the order of its export leaves the site. It writes one pprl file,
   which stays in the workspace. The file holds the rows in study_id order,
   and the study_id for each site id, for pack to use.
 
-It ends with a warning for each kind of repair and each kind of set-aside
-row, or with an all-clear. Messages identify rows by row number, never by
-the site's id.
+Messages identify rows by row number, never by the site's id.
 """
 
-import re
 import secrets
-from collections import Counter, defaultdict
 from typing import TYPE_CHECKING
 
 import pandas as pd
 
 from . import _messages as msg
-from . import _pprl_file, _wording
-from ._dates import DATE, is_date
+from . import _pprl_file
 from ._inputs import (
     badly_written,
-    check_columns,
     check_csv,
     check_fields,
+    check_formats,
     check_id_column,
     check_input,
     check_output,
@@ -68,7 +65,6 @@ from ._io import (
     write_csv_frame,
 )
 from ._messages import Kind, Label
-from ._schema import FORMATS
 from ._shared import STUDY_ID, Member, present
 from ._ui import (
     ValidationContext,
@@ -84,90 +80,10 @@ from ._ui import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
     from pathlib import Path
 
     from ._pprl_file import PprlFile
-
-
-# ---------------------------------------------------------------------------
-# Repairing one value
-# ---------------------------------------------------------------------------
-
-_DATE_AND_TIME = re.compile(
-    rf"({DATE})[ T][0-9]{{2}}:[0-9]{{2}}(:[0-9]{{2}}(\.[0-9]+)?)?"
-)
-_ZIP_PLUS_4 = re.compile(r"([0-9]{5})-[0-9]{4}")
-
-
-def _repair_date(value: str) -> tuple[str, list[str], str | None]:
-    """Repair a date value.
-
-    Return (repaired value, repairs made, reason it cannot be used).
-
-    >>> _repair_date(" 1990-03-15 00:00:00")
-    ('1990-03-15', ['spaces', 'time'], None)
-    >>> _repair_date("03/15/1990")
-    ('03/15/1990', [], 'date')
-    """
-    value, repairs = _without_spaces(value)
-    match = _DATE_AND_TIME.fullmatch(value)
-    if match and is_date(match.group(1)):
-        return match.group(1), [*repairs, "time"], None
-    if value == "" or is_date(value):
-        return value, repairs, None
-    return value, repairs, "date"
-
-
-def _repair_zip(value: str) -> tuple[str, list[str], str | None]:
-    """Repair a ZIP code value.
-
-    Return (repaired value, repairs made, reason it cannot be used).
-
-    A 4-digit code is set aside rather than given back a leading zero,
-    because adding the zero would be a guess.
-
-    >>> _repair_zip("02101-1234")
-    ('02101', ['zip_plus_4'], None)
-    >>> _repair_zip("2101")
-    ('2101', [], 'zip_short')
-    """
-    value, repairs = _without_spaces(value)
-    match = _ZIP_PLUS_4.fullmatch(value)
-    if match:
-        return match.group(1), [*repairs, "zip_plus_4"], None
-    if value == "" or FORMATS["zip"](value):
-        return value, repairs, None
-    if re.fullmatch(r"[0-9]{4}", value):
-        return value, repairs, "zip_short"
-    return value, repairs, "zip"
-
-
-def _repair_state(value: str) -> tuple[str, list[str], str | None]:
-    """Repair a state value.
-
-    Return (repaired value, repairs made, reason it cannot be used).
-
-    A state name is set aside rather than converted to its code.
-
-    >>> _repair_state(" ma")
-    ('MA', ['spaces', 'state_case'], None)
-    >>> _repair_state("Massachusetts")
-    ('Massachusetts', [], 'state')
-    """
-    value, repairs = _without_spaces(value)
-    if value == "" or FORMATS["state"](value):
-        return value, repairs, None
-    if re.fullmatch(r"[A-Za-z]{2}", value):
-        return value.upper(), [*repairs, "state_case"], None
-    return value, repairs, "state"
-
-
-def _without_spaces(value: str) -> tuple[str, list[str]]:
-    stripped = value.strip()
-    return stripped, (["spaces"] if stripped != value else [])
-
-
-_REPAIRERS = {"date": _repair_date, "zip": _repair_zip, "state": _repair_state}
 
 
 # ---------------------------------------------------------------------------
@@ -206,8 +122,8 @@ def clean(
         study_ids. Its ``study_ids`` member holds each kept row's site id
         and study_id.
     flagged : str
-        Output filename for the rows set aside, each with its reason, and
-        the study's patients with no row in the patient file (CSV).
+        Output filename for the rows set aside, and the study's patients
+        with no row in the patient file, each with the reason (CSV).
     provenance : dict
         The ``project``, bundle ``set`` and ``site`` the file is written for.
 
@@ -245,14 +161,13 @@ def clean(
         )
         if selected_file and id_ok and isinstance(id_column, str):
             study = _study(ctx, selected_file, id_column)
-    df, converted = check_csv(
-        ctx, Label.PATIENTS_CONTENT, path, need_rows=True, convert=True
-    )
-    required = (id_column,) if id_column is not None else ()  # if None, id_ok failed
-    columns_ok = check_columns(ctx, Label.METADATA_COLUMNS, df, required, path)
-    if id_ok and columns_ok and types and df is not None and id_column is not None:
+    df, whole = check_csv(ctx, Label.PATIENTS_CONTENT, path, need_rows=True)
+    if df is not None and id_ok and types and id_column is not None:
         check_patient_columns(ctx, df, id_column, types, path)
-        _check_ids(ctx, df[id_column], study, path)
+        _check_ids(ctx, df, id_column, path)
+        # A selected file that can't be used says nothing of who is in the study.
+        if selected is None or study is not None:
+            _check_rows(ctx, df, id_column, types, path, study=study, whole=whole)
     if ctx.conclude():
         return 1
     # These are None only after a failure, which conclude has reported.
@@ -269,17 +184,27 @@ def clean(
 
     stoppable("clean", len(df))
     step(msg.STEP_CLEANING)
-    cleaned, repairs, reasons = _repaired(df, id_column, types)
-    set_aside = pd.Series(
-        [bool(row_reasons) for row_reasons in reasons], index=df.index
-    )
+    add_work(len(df))
+    empty = unidentifiable(df, types)
+    advance(len(df))
+    name = display_name(path)
     flagged_df = pd.concat(
         [
-            _set_aside_rows(df[set_aside], id_column, reasons),
-            _without_rows(without, id_column, display_name(path)),
+            _listed(
+                spreadsheet_rows(df.index[empty]),
+                df.loc[empty, id_column],
+                id_column,
+                msg.REASON_NO_IDENTIFIERS(),
+            ),
+            _listed(
+                [""] * len(without),
+                without,
+                id_column,
+                msg.REASON_NO_PATIENT(name=name),
+            ),
         ]
     )
-    kept, mapping = _with_study_ids(cleaned[~set_aside], id_column)
+    kept, mapping = _with_study_ids(df[~empty], id_column)
     step(msg.STEP_WRITING_CLEANED)
     with for_writing_together(output_path, flagged_path):
         _pprl_file.write(
@@ -292,135 +217,140 @@ def clean(
         write_csv_frame(flagged_df, flagged_path)
 
     finish_progress()
-    if not_selected:
-        info_log(
-            msg.CLEAN_NOT_SELECTED(
-                count=not_selected, name=display_name(path), id=id_column
-            )
-        )
-    if without:
-        warn_user(
-            msg.CLEAN_NO_PATIENT(
-                count=len(without),
-                name=display_name(path),
-                flagged=display_name(flagged_path),
-                id=id_column,
-            )
-        )
-
     _report(
-        names={
-            "name": display_name(path),
-            "output": display_name(output_path),
-            "flagged": display_name(flagged_path),
-            "id": id_column,
-        },
-        converted=converted,
-        repairs=repairs,
-        reasons=reasons,
-        set_aside=set_aside,
-    )
-    _record(
-        rows=len(df),
+        {"name": name, "flagged": display_name(flagged_path), "id": id_column},
         not_selected=not_selected,
         without=len(without),
-        repairs=repairs,
-        reasons=reasons,
-        set_aside=set_aside,
+        set_aside=spreadsheet_rows(df.index[empty]),
     )
+    ok_user(msg.WROTE_CLEANED(output=display_name(output_path), id=id_column))
+    fact("patients", len(df))
+    fact("not_selected", not_selected)
+    fact("without_patient", len(without))
+    fact("kept", len(kept))
+    fact("set_aside", int(empty.sum()))
     return 0
 
 
-def _record(
-    *,
-    rows: int,
-    not_selected: int,
-    without: int,
-    repairs: dict,
-    reasons: list[list[tuple[str, str]]],
-    set_aside: pd.Series,
+def _report(
+    names: dict, *, not_selected: int, without: int, set_aside: list[int]
 ) -> None:
-    """Record what clean counted in the run's data line (see _facts).
+    """Log what clean left out, and warn of the patients who need attention."""
+    if not_selected:
+        info_log(
+            msg.CLEAN_NOT_SELECTED(
+                count=not_selected, name=names["name"], id=names["id"]
+            )
+        )
+    if without:
+        warn_user(msg.CLEAN_NO_PATIENT(count=without, **names))
+    if set_aside:
+        info_log(
+            msg.CLEAN_SET_ASIDE(
+                count=len(set_aside),
+                name=names["name"],
+                reason=msg.REASON_NO_IDENTIFIERS(),
+                rows=set_aside,
+            )
+        )
+        warn_user(
+            msg.CLEAN_SET_ASIDE_FILE(flagged=names["flagged"], name=names["name"])
+        )
 
-    The repairs counted are those of the rows kept, as clean shows them.
-    """
-    repaired = Counter()
-    for (_column, kind), labels in repairs.items():
-        repaired[kind] += int((~set_aside.loc[labels]).sum())
-    flagged = int(set_aside.sum())
-    fact("patients", rows)
-    fact("not_selected", not_selected)
-    fact("without_patient", without)
-    fact("kept", rows - flagged)
-    fact("set_aside", flagged)
-    fact("set_aside_by", dict(Counter(k for r in reasons for k in {k for k, _ in r})))
-    fact("repaired", {kind: count for kind, count in repaired.items() if count})
 
-
-def _set_aside_rows(
-    rows: pd.DataFrame, id_column: str, reasons: list[list[tuple[str, str]]]
+def _listed(
+    rows: Iterable[object], ids: Iterable[str], id_column: str, reason: str
 ) -> pd.DataFrame:
-    """Build the file of set-aside rows, for the site participant.
+    """List patients in the form of the set-aside file, all for one ``reason``.
 
-    The participant uses it to find and fix the rows in the site's records.
-    Each row gives its row number in the patient file, its id and the
-    reasons. None of its identifying details are included.
+    The site participant uses the file to find them in the site's records.
+    Each has a row number in the patient file, empty for a patient with no
+    row, and an id. No identifying detail is included.
     """
     return pd.DataFrame(
-        {
-            msg.ROW_COLUMN: [str(row) for row in spreadsheet_rows(rows.index)],
-            id_column: rows[id_column].to_numpy(),
-            msg.REASON_COLUMN: [
-                _wording.shown_text(msg.REASON_SEPARATOR.join(t for _, t in r))
-                for r in reasons
-                if r
-            ],
-        }
-    )
-
-
-def _without_rows(ids: list[str], id_column: str, name: str) -> pd.DataFrame:
-    """List the study's patients with no row in the patient file ``name``.
-
-    These go in the file of set-aside rows, after the rows. They have no row
-    number.
-    """
-    return pd.DataFrame(
-        {
-            msg.ROW_COLUMN: "",
-            id_column: ids,
-            msg.REASON_COLUMN: msg.REASON_NO_PATIENT(name=name),
-        },
+        {msg.ROW_COLUMN: list(rows), id_column: list(ids), msg.REASON_COLUMN: reason},
         dtype=str,
     )
 
 
 def _check_ids(
-    ctx: ValidationContext,
-    ids: pd.Series,
-    study: set[str] | None,
-    path: Path | str | None,
+    ctx: ValidationContext, df: pd.DataFrame, id_column: str, path: Path | str | None
 ) -> None:
-    """Check that the patient file's ids are well written, and that some match.
-
-    ``study`` holds the ids of the study's patients, or is None to skip that
-    check.
-    """
-    bad = badly_written(ids)
-    name = display_name(present(path))
+    """Check that no id in the patient file is blank or has spaces around it."""
+    if id_column not in df.columns:
+        return
+    bad = badly_written(df[id_column])
     if bad.any():
         ctx.fail(
             Label.IDS,
             msg.EXPORT_IDS_INVALID(
-                name=name,
-                column=ids.name,
+                name=display_name(present(path)),
+                column=id_column,
                 count=int(bad.sum()),
-                rows=spreadsheet_rows(ids.index[bad]),
+                rows=spreadsheet_rows(df.index[bad]),
                 command="clean",
             ),
         )
-    elif study is not None and not ids.isin(study).any():
-        ctx.fail(Label.IDS, msg.CLEAN_NO_MATCH(id=ids.name, name=name))
+
+
+def _study_rows(
+    df: pd.DataFrame, id_column: str, study: set[str] | None
+) -> pd.DataFrame:
+    """Return the rows of the study's patients, to check, without spaces around ids.
+
+    ``study`` holds the patients' ids, or is None if every row is a study
+    patient's. Spaces around an id are a problem of their own (see
+    _check_ids). Ignoring them here means that the rest of the row is checked
+    in the same run. Without an id column, no row is known to be the study's.
+    """
+    if study is None:
+        study_rows = df
+    elif id_column in df.columns:
+        study_rows = df[df[id_column].str.strip().isin(study)]
+    else:
+        study_rows = df.iloc[:0]
+    if id_column in df.columns:
+        stripped = study_rows[id_column].str.strip()
+        study_rows = study_rows.assign(**{id_column: stripped})
+    return study_rows
+
+
+def _check_rows(
+    ctx: ValidationContext,
+    df: pd.DataFrame,
+    id_column: str,
+    types: dict,
+    path: Path | str | None,
+    *,
+    study: set[str] | None,
+    whole: bool,
+) -> None:
+    """Check that the rows of the study's patients can be hashed (see _study_rows).
+
+    There must be at least one. Each patient must have one row, and each
+    value the format its type in ``types`` requires. Columns that the file
+    lacks are skipped. ``whole`` says whether ``df`` holds every row of the
+    file: if not, the study's rows may be among those that could not be read.
+    """
+    name = display_name(present(path))
+    rows = _study_rows(df, id_column, study)
+    matchable = whole and study is not None and id_column in df.columns
+    if matchable and len(rows) == 0:
+        ctx.fail(Label.IDS, msg.CLEAN_NO_MATCH(id=id_column, name=name))
+    if id_column in rows.columns:
+        ids = rows[id_column]
+        repeated = (ids != "") & ids.duplicated(keep=False)
+        if repeated.any():
+            ctx.fail(
+                Label.IDS,
+                msg.EXPORT_DUPLICATE_IDS(
+                    name=name,
+                    column=id_column,
+                    count=ids[repeated].nunique(),
+                    rows=spreadsheet_rows(ids.index[repeated]),
+                ),
+            )
+    check_formats(ctx, rows, types, name, msg.EXPORT_BAD_FORMAT)
 
 
 def _study(
@@ -462,98 +392,3 @@ def _with_study_ids(kept: pd.DataFrame, id_column: str) -> tuple[pd.DataFrame, .
         df.sort_values(STUDY_ID).astype({STUDY_ID: str}).reset_index(drop=True)
         for df in (rows, mapping)
     )
-
-
-def _repaired(
-    df: pd.DataFrame, id_column: str, types: dict
-) -> tuple[pd.DataFrame, dict, list[list[tuple[str, str]]]]:
-    """Repair what can be repaired, and record why each other row is set aside.
-
-    Return the repaired DataFrame, {(column, repair): [index]}, and each
-    row's reasons, each as (its key in REASONS, its message text), and
-    empty for a kept row.
-    """
-    cleaned = df.copy()
-    repairs = defaultdict(list)
-    reasons = [[] for _ in range(len(df))]
-
-    columns = [(c, t) for c, t in types.items() if t in _REPAIRERS]
-    add_work(len(df) * (len(columns) + 1))
-    for column, field_type in columns:
-        repair = _REPAIRERS[field_type]
-        values = []
-        for position, (label, value) in enumerate(df[column].items()):
-            new_value, made, reason = repair(value)
-            values.append(new_value)
-            for kind in made:
-                repairs[(column, kind)].append(label)
-            if reason:
-                text = msg.REASONS[reason](column=_wording.supplied(column))
-                reasons[position].append((reason, text))
-        cleaned[column] = values
-        advance(len(df))
-
-    # A reason about the id comes before every other reason of its row.
-    text = msg.REASONS["id_repeated"](column=id_column)
-    for position in _positions(df[id_column].duplicated(keep=False)):
-        reasons[position].insert(0, ("id_repeated", text))
-    for position in _positions(unidentifiable(cleaned, types)):
-        reasons[position].append(("no_identifiers", msg.REASONS["no_identifiers"]()))
-    advance(len(df))
-    return cleaned, repairs, reasons
-
-
-def _positions(found: pd.Series) -> list[int]:
-    """List the positions of the rows that ``found`` marks True.
-
-    >>> _positions(pd.Series([False, True, True], index=[5, 9, 7]))
-    [1, 2]
-    """
-    return found.to_numpy().nonzero()[0].tolist()
-
-
-def _report(
-    names: dict,
-    *,
-    converted: bool,
-    repairs: dict,
-    reasons: list[list[tuple[str, str]]],
-    set_aside: pd.Series,
-) -> None:
-    """Log what clean repaired and set aside.
-
-    A single warning on screen covers everything that was set aside.
-    """
-    if converted:
-        info_log(msg.CLEAN_CONVERTED(name=names["name"]))
-    for (column, kind), found in repairs.items():
-        labels = [label for label in found if not set_aside[label]]
-        if labels:
-            info_log(
-                msg.CLEAN_REPAIRED(
-                    column=_wording.supplied(column),
-                    what=msg.REPAIRS[kind],
-                    count=len(labels),
-                    rows=spreadsheet_rows(labels),
-                    name=names["name"],
-                    output=names["output"],
-                )
-            )
-    by_reason = defaultdict(list)
-    for label, row_reasons in zip(set_aside.index, reasons, strict=True):
-        for _, reason in row_reasons:
-            by_reason[reason].append(label)
-    for reason, labels in by_reason.items():
-        info_log(
-            msg.CLEAN_SET_ASIDE(
-                count=len(labels),
-                name=names["name"],
-                reason=reason,
-                rows=spreadsheet_rows(labels),
-            )
-        )
-    if by_reason:
-        warn_user(
-            msg.CLEAN_SET_ASIDE_FILE(flagged=names["flagged"], name=names["name"])
-        )
-    ok_user(msg.WROTE_CLEANED(output=names["output"], id=names["id"]))

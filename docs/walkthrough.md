@@ -326,12 +326,13 @@ In `site_b`, run:
 pprl clean
 ```
 
-`clean` standardizes the patient file.
+`clean` checks the patient file:
 
-- It leaves out patients who aren't in the study (here, none).
-- It replaces each `person_id` with a `study_id`: a random shuffle of 1 to 1,000, drawn separately at each site.
-- It writes `site_a.clean.pprl` (or site_b's), holding the cleaned rows ready to hash and the table pairing each `person_id` with its `study_id`.
-- It also writes `site_a.set_aside.csv`, listing rows it couldn't use (here, none). It's the one file in the workspace to open.
+- It reports any issue it detects (invalid encoding, repeated id, or misformatted column).
+- It leaves out patients who aren't included the study.
+- It replaces each `person_id` with a `study_id`.
+- It writes `site_a.clean.pprl` (or site_b's), holding the rows ready to hash and the table pairing each `person_id` with its `study_id`.
+- It also writes `site_a.set_aside.csv`, listing patients with no identifying values or no row (here, none). It's the one file in the workspace to open.
 
 ## Step 13. Site participants: hash
 

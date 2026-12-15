@@ -199,8 +199,8 @@ _MARKUP = re.compile(r"""([\\#$*_`<>@\[\]~=+/"'-])""")
 # What a value of each field type must look like in a site's patient file.
 _FIELD_FORMATS = {
     "text": "As your records have it.",
-    "date": "yyyy-mm-dd, such as 1990-03-15.",
-    "zip": "5 digits, with any leading zeros, such as 02111.",
+    "date": "yyyy-mm-dd, such as 1990-03-15, without a time.",
+    "zip": "5 digits only, with any leading zeros, such as 02111.",
     "state": "2 capital letters, such as MA.",
 }
 

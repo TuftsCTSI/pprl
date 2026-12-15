@@ -1309,6 +1309,88 @@ class TestSelection:
         assert shows(msg.CLEAN_NO_MATCH, output), output
         assert not (tmp_path / "site_a.clean.pprl").exists(), "Nothing is written"
 
+    def test_values_never_changed(self, tmp_path: Path) -> None:
+        """Clean writes each value of the study's patients exactly as exported.
+
+        Rows of patients outside the study are left out, so nothing wrong
+        with their values or ids (if not blank or spaced) stops the site.
+        """
+        self._site(tmp_path)
+        rows = [
+            ["1", " José  O'Example ", "ST. PAUL", "MN", "02101", "1990-01-01"],
+            ["3", "NULL", "", "", "", ""],
+        ]
+        outside = ["2", "Pat", "Boston", "Massachusetts", "2101", "3/4/90"]
+        (tmp_path / "patients.csv").unlink()
+        write_csv_frame(
+            pd.DataFrame(
+                [*rows, outside, outside],
+                columns=["person_id", "name", "city", "state", "zip", "dob"],
+            ),
+            tmp_path / "patients.csv",
+        )
+        # Patient 2's row in residence has no neighborhood, so no table keeps it.
+        assert run_in(tmp_path, ["select"])[0] == 0
+        rc, output = run_in(tmp_path, ["clean"])
+        assert rc == 0, output
+        path = tmp_path / "site_a.clean.pprl"
+        cleaned = members(path, "patients").merge(members(path, "study_ids"))
+        written = cleaned[["person_id", "name", "city", "state", "zip", "dob"]]
+        assert sorted(written.to_numpy().tolist()) == rows
+
+    def test_every_problem_at_once(self, tmp_path: Path) -> None:
+        """Select and clean report every problem in a file in one run.
+
+        No problem hides another: not the encoding, a wrong column, a
+        malformed row, or an id that hides whose row it is. Nothing is
+        written.
+        """
+        self._site(tmp_path)
+        tables = tmp_path / "tables"
+        good = read_text(tables / "residence.csv")
+        bad = "person_id,year,area\n 1,2023,José\n2,2024\n"
+        (tables / "residence.csv").write_bytes(bad.encode("cp1252"))
+        rc, output = run_in(tmp_path, ["select"])
+        assert rc == 1, output
+        for message in (
+            msg.FILE_NOT_UTF8,
+            msg.RAGGED_ROWS,
+            msg.MISSING_COLUMNS,
+            msg.UNEXPECTED_COLUMNS,
+            msg.EXPORT_IDS_INVALID,
+        ):
+            assert shows(message, output), message.text
+        write_text(tables / "residence.csv", good, replace=True)
+        assert run_in(tmp_path, ["select"])[0] == 0
+        text = (
+            "person_id,name,ward,state,zip,dob\n"
+            "1,José,7,ma,02101-1234,1990-01-01 00:00:00\n"
+            "1 ,Pat,7,MA,02101,1990-02-30\n"
+            "3,Pat,7\n"
+            "\n"
+            "3,Pat,7, MA,2101,1990-01-01\n"
+        )
+        (tmp_path / "patients.csv").write_bytes(text.encode("cp1252"))
+        rc, output = run_in(tmp_path, ["clean"])
+        assert rc == 1, output
+        for message, rows in (
+            (msg.FILE_NOT_UTF8, ""),
+            (msg.BLANK_ROWS, "row 5"),
+            (msg.RAGGED_ROWS, "row 4"),
+            (msg.MISSING_COLUMNS, "city"),
+            (msg.UNEXPECTED_COLUMNS, "ward"),
+            (msg.EXPORT_IDS_INVALID, "row 3"),
+            (msg.EXPORT_DUPLICATE_IDS, "rows 2, 3"),
+            (msg.EXPORT_BAD_FORMAT, "rows 2, 6"),
+            (msg.EXPORT_BAD_FORMAT, "rows 2, 3"),
+        ):
+            assert shows(message, output), message.text
+            assert rows in output, rows
+        for column in ("dob", "zip", "state"):
+            assert f"The {column} column" in output, column
+        assert not (tmp_path / "site_a.clean.pprl").exists(), "Nothing is written"
+        assert not (tmp_path / "site_a.set_aside.csv").exists(), "Nothing is written"
+
     def test_missing_patients_listed(self, tmp_path: Path) -> None:
         """Clean lists the study's patients with no row in the patient file.
 

@@ -14,7 +14,13 @@ import pytest
 
 from pprl_kit import _messages as msg
 from pprl_kit import _pack, _pprl_file, _select
-from pprl_kit._io import csv_chunks, for_appending, read_csv_frame, write_text
+from pprl_kit._io import (
+    FileProblemsError,
+    csv_chunks,
+    for_appending,
+    read_csv_frame,
+    write_text,
+)
 from pprl_kit._shared import Member
 from tests.helpers import (
     SITE_TABLES,
@@ -37,8 +43,7 @@ pytestmark = pytest.mark.reliability
 
 def _chunks(path: Path, rows: int) -> list[pd.DataFrame]:
     """Return every chunk of a CSV file, as csv_chunks reads it."""
-    chunks, _ = csv_chunks(path, chunk_rows=rows)
-    return list(chunks)
+    return list(csv_chunks(path, chunk_rows=rows))
 
 
 def _problem(path: Path, rows: int | None = None) -> str:
@@ -95,32 +100,49 @@ class TestCsvChunks:
     def test_blank_rows(self, tmp_path: Path) -> None:
         """Blank rows at the end are allowed, but one before another row is reported.
 
-        It is reported before a row without a value for each column.
+        A row without a value for each column is reported with it.
         """
         path = tmp_path / "t.csv"
         write_text(path, "a,b\n1,2\n\n\n")
         assert len(read_csv_frame(path)) == 1
         write_text(path, "a,b\n1\n\n1,2\n", replace=True)
-        assert _problem(path, rows=1) == msg.BLANK_ROWS(name="t.csv", rows=[3])
+        assert _problem(path, rows=1) == "\n".join(
+            [
+                msg.BLANK_ROWS(name="t.csv", rows=[3]),
+                msg.RAGGED_ROWS(name="t.csv", count=1, columns=2, rows=[2]),
+            ]
+        )
 
-    def test_open_quote_first(self, tmp_path: Path) -> None:
-        """A quote left open is reported before a problem with the header.
+    def test_every_problem(self, tmp_path: Path) -> None:
+        """Every problem with a file is raised together, after its readable rows.
 
-        This matches the order pprl has always used.
+        The rows keep their positions, and their values as written. A byte
+        that is not UTF-8 is written as an escape.
         """
         path = tmp_path / "t.csv"
-        write_text(path, 'a,a\n1,2\n"3,4\n')
-        assert "well-formed" in _problem(path, rows=1)
-        assert _problem(path, rows=1) == _problem(path)
-
-    def test_windows_text(self, tmp_path: Path) -> None:
-        """With conversion on, a file saved as Windows text is read as Windows text."""
-        path = tmp_path / "t.csv"
-        path.write_bytes("name\nJosé\n".encode("cp1252"))
-        chunks, converted = csv_chunks(path, convert=True)
-        assert converted
-        assert next(chunks)["name"].tolist() == ["José"]
-        assert "UTF-8" in _problem(path)
+        text = 'id, name,name,,dob\n1,José,x,,a\n\n2,short\n3,Al,y,,b\n"4,open\n'
+        path.write_bytes(text.encode("cp1252"))
+        chunks = csv_chunks(path, chunk_rows=1)
+        read = [next(chunks) for _ in range(3)]  # The last one is empty.
+        with pytest.raises(FileProblemsError) as raised:
+            next(chunks)
+        rows = pd.concat(read)
+        assert list(rows.columns) == ["id", "name", "dob"]
+        assert rows.to_numpy().tolist() == [["1", "Jos\\xe9", "a"], ["3", "Al", "b"]]
+        assert list(rows.index) == [0, 3]
+        expected = (
+            msg.FILE_NOT_UTF8,
+            msg.UNNAMED_COLUMNS,
+            msg.SPACED_COLUMNS,
+            msg.DUPLICATE_COLUMNS,
+            msg.FILE_MALFORMED,
+            msg.BLANK_ROWS,
+            msg.RAGGED_ROWS,
+        )
+        assert len(raised.value.problems) == len(expected), raised.value.problems
+        for message, problem in zip(expected, raised.value.problems, strict=True):
+            assert shows(message, problem), problem
+        assert str(raised.value) == _problem(path)
 
 
 def _written(path: Path, members: dict) -> None:
