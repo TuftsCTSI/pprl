@@ -221,7 +221,7 @@ def _described(name: str, pprl_file: PprlFile) -> list[tuple[str, str]]:
         with contextlib.closing(pprl_file.chunks(Member.HASHES, 1)) as chunks:
             first = next(chunks)["hash"].iloc[0]
         # If the hash can't be read, the other lines still describe the file.
-        from ._metrics import hash_bits  # noqa: PLC0415 (loads numpy)
+        from ._encoding import hash_bits  # noqa: PLC0415 (loads numpy)
 
         with contextlib.suppress(ValueError):
             bits = str(hash_bits(first))

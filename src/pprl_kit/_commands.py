@@ -351,11 +351,7 @@ COMMANDS = {
             "bundle": _bundle_file(bundle),
             "private_key": _files(bundle)["private_key"],
             "fields": bundle["fields"],
-            "hash_length": bundle["hash_length"],
-            "fill_ratio": bundle["fill_ratio"],
-            "xor_folds": bundle["xor_folds"],
-            "project_salt": bundle["project_salt"],
-            "record_salt": bundle["record_salt"],
+            "hashing": bundle["hashing"],
             "output": _written("hashes", bundle),
         },
         (

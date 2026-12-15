@@ -18,7 +18,7 @@ import uuid
 import zlib
 from importlib.metadata import version
 from pathlib import Path
-from typing import TYPE_CHECKING, TypedDict
+from typing import TYPE_CHECKING
 
 import pandas as pd
 import pytest
@@ -28,7 +28,16 @@ from cryptography.hazmat.primitives.asymmetric.mlkem import MLKEM768PrivateKey
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
-from pprl_kit import _bundle, _facts, _hash, _link, _locking, _pprl_file, _wording
+from pprl_kit import (
+    _bundle,
+    _encoding,
+    _facts,
+    _hash,
+    _link,
+    _locking,
+    _pprl_file,
+    _wording,
+)
 from pprl_kit import _messages as msg
 from pprl_kit._io import (
     read_csv_frame,
@@ -92,15 +101,8 @@ SYNTH_FIELDS = {
 SYNTH_SECRET = "0123456789abcdef" * 4  # 64 hex characters, like a real secret
 
 
-class HashSizes(TypedDict):
-    """A project's hash length and fill ratio, as keyword arguments."""
-
-    hash_length: int
-    fill_ratio: float
-
-
 # The test project's hash length and fill ratio. A real project chooses its own.
-HASH_SIZES: HashSizes = {"hash_length": 1024, "fill_ratio": 1.0}
+HASH_SIZES = {"hash_length": 1024, "fill_ratio": 1.0}
 # The merge agent's merge rules for the scores table that each site has in the
 # usability grid's inputs.
 MERGE_TABLES: dict[str, dict] = {
@@ -189,10 +191,7 @@ def role_settings(role: str, site: str | None = None) -> dict:
             "site": site,
             "id": SYNTH_ID,
             "fields": SYNTH_FIELDS,
-            **HASH_SIZES,
-            "xor_folds": 0,
-            "project_salt": None,
-            "record_salt": None,
+            "hashing": _encoding.settings_in(HASH_SIZES),
             "tables": SITE_TABLES,
         },
         "link": {
@@ -1336,7 +1335,7 @@ def hash_both_sites(
             secret=secret if secret is not None else SYNTH_SECRET,
             fields=fields if fields is not None else SYNTH_FIELDS,
             output=file_name("hashes", site),
-            **HASH_SIZES,
+            hashing=HASH_SIZES,
             provenance=provenance(site),
             **call_kwargs(tmp_path),
         )

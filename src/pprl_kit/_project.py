@@ -57,21 +57,16 @@ release is the installed pprl's.
 import uuid
 from typing import TYPE_CHECKING, cast
 
-from . import _bundle, _locking, _wording
+from . import _bundle, _encoding, _locking, _wording
 from . import _messages as msg
 from ._bundle import RESERVED_SITES, bundle_name, invitation_name
 from ._config import load_config
 from ._inputs import (
     check_fields,
-    check_fill_ratio,
-    check_hash_length,
     check_id_column,
     check_number_in_range,
     check_pprl_input,
-    check_project_salt,
-    check_record_salt,
     check_sites,
-    check_xor_folds,
     checked_key_file,
     new_secret,
 )
@@ -106,11 +101,7 @@ PROJECT_KEYS = (
     "id",
     "sites",
     "fields",
-    "hash_length",
-    "fill_ratio",
-    "xor_folds",
-    "project_salt",
-    "record_salt",
+    *_encoding.SETTINGS,
     "threshold",
     "expected_overlap",
     "tables",
@@ -213,15 +204,12 @@ def _bundles(project: dict, sites: list[str], project_id: str) -> dict[str, dict
     }
     bundles = {}
     for role, site in roles_sent_to(sites):
-        settings = (
-            {"xor_folds": 0, "project_salt": None, "record_salt": None}
-            | project
-            | {
-                "sites": sites,
-                "site": site,
-                "tables": tables.get(role),
-            }
-        )
+        settings = project | {
+            "sites": sites,
+            "site": site,
+            "hashing": _encoding.settings_in(project),
+            "tables": tables.get(role),
+        }
         bundles[site or role] = common | {
             "role": role,
             **{key: settings[key] for key in _bundle.ROLE_KEYS[role]},
@@ -237,11 +225,7 @@ def check_project(ctx: ValidationContext, project: dict) -> bool:
         ctx, project.get("sites"), msg.SITES_NOT_LIST, 2, RESERVED_SITES
     )
     check_fields(ctx, project.get("fields"))
-    check_hash_length(ctx, project.get("hash_length"), project.get("fields"))
-    check_fill_ratio(ctx, project.get("fill_ratio"))
-    check_xor_folds(ctx, project.get("xor_folds", 0), project.get("hash_length"))
-    check_project_salt(ctx, project.get("project_salt"))
-    check_record_salt(ctx, project.get("record_salt"), project.get("fields"))
+    _encoding.check_settings(ctx, project, [project.get("fields")])
     check_number_in_range(
         ctx, Label.THRESHOLD, msg.THRESHOLD_INVALID, project.get("threshold")
     )

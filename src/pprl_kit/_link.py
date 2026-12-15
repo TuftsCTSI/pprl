@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 import pandas as pd
 
-from . import _histogram, _locking, _pprl_file, _quality, _wording
+from . import _encoding, _histogram, _locking, _pprl_file, _quality, _wording
 from . import _messages as msg
 from ._inputs import (
     check_hash_files,
@@ -112,25 +112,16 @@ def _fill_rows(hashes: list[list[bitarray]], rows: np.ndarray) -> None:
         start += len(h)
 
 
-def _datasets_of(
-    rows: np.ndarray, sizes: list[int]
-) -> list[tuple[np.ndarray, np.ndarray]]:
-    """Return each file's hashes in the form _dice takes: [(rows, counts)].
-
-    They are one row of bytes per record, and each row's count of set bits.
-    """
+def _datasets_of(rows: np.ndarray, sizes: list[int]) -> list[np.ndarray]:
+    """Return each file's part of ``rows``, which holds every file's hashes."""
     datasets, start = [], 0
     for size in sizes:
-        part = rows[start : start + size]
-        counts = np.bitwise_count(part.view(np.uint8)).sum(axis=1, dtype=np.uintc)
-        datasets.append((part, counts))
+        datasets.append(rows[start : start + size])
         start += size
     return datasets
 
 
-def _hashes_in_process(
-    hashes: list[list[bitarray]],
-) -> list[tuple[np.ndarray, np.ndarray]]:
+def _hashes_in_process(hashes: list[list[bitarray]]) -> list[np.ndarray]:
     """Pack each file's hashes in this process (see _datasets_of)."""
     sizes, nbytes = _layout(hashes)
     rows = _rows(bytearray(sum(sizes) * nbytes), sizes, nbytes)
@@ -229,110 +220,8 @@ def _comparing(
         yield compare
 
 
-# _dice compares tiles of rows: up to _TILE_ROWS rows of one file with as
-# many rows of the other as keep the tile within _TILE_WORDS 64-bit words, so
-# that its working arrays stay in the processor's cache.
-_TILE_ROWS = 64
-_TILE_WORDS = 1 << 15
-
-
-def _words(rows: np.ndarray) -> np.ndarray:
-    """View ``rows`` as 64-bit words, or as bytes if a row is not whole words."""
-    rows = np.ascontiguousarray(rows)
-    return rows.view(np.uint64 if rows.shape[1] % 8 == 0 else np.uint8)
-
-
-def _possible_counts(counts: np.ndarray, threshold: float) -> tuple[float, float]:
-    """Return the fewest and most set bits a row may have to reach ``threshold``.
-
-    Two rows with p and q set bits have a Dice coefficient of at most
-    2 × min(p, q) / (p + q). So a row with p bits can only reach a threshold
-    t > 0 with a row of p × t / (2 - t) to p × (2 - t) / t bits. The range
-    is widened by one bit at each end, so that rounding never drops a pair.
-    """
-    if threshold <= 0:
-        return -np.inf, np.inf
-    low, high = int(counts.min()), int(counts.max())
-    return low * threshold / (2 - threshold) - 1, high * (2 - threshold) / threshold + 1
-
-
-def _dice_tiles(
-    rows0: np.ndarray, rows1: np.ndarray, counts1: np.ndarray, threshold: float
-) -> Generator[tuple[np.ndarray, np.ndarray, np.ndarray]]:
-    """Compute the Dice coefficient between rows0 and rows1, a tile at a time.
-
-    Yield (row numbers in rows0, row numbers in rows1, similarities), where
-    the similarities are a matrix with a row for each of the first and a
-    column for each of the second. Tiles whose pairs can't reach
-    ``threshold`` are skipped (see _possible_counts), so a pair missing from
-    every tile scores below it.
-
-    The Dice coefficient of two rows is 2 × (bits set in both) / (bits set in
-    one + bits set in the other), and 0 when neither has any bit set.
-    """
-    words0, words1 = _words(rows0), _words(rows1)
-    counts0 = np.bitwise_count(words0).sum(axis=1, dtype=np.int64)
-    counts1 = counts1.astype(np.int64)
-    # Sorting both by their count of set bits gives each tile a narrow range
-    # of counts, so more tiles can be skipped.
-    order0 = np.argsort(counts0, kind="stable")
-    order1 = np.argsort(counts1, kind="stable")
-    sorted1 = counts1[order1]
-    width = words0.shape[1]
-    tile0 = max(1, min(_TILE_ROWS, _TILE_WORDS // max(1, width)))
-    tile1 = max(1, _TILE_WORDS // max(1, width * tile0))
-    for start0 in range(0, len(order0), tile0):
-        at0 = order0[start0 : start0 + tile0]
-        block0 = words0[at0]
-        low, high = _possible_counts(counts0[at0], threshold)
-        first = int(np.searchsorted(sorted1, low, side="left"))
-        last = int(np.searchsorted(sorted1, high, side="right"))
-        for start1 in range(first, last, tile1):
-            at1 = order1[start1 : min(start1 + tile1, last)]
-            both = np.bitwise_and(block0[:, None, :], words1[at1][None, :, :])
-            shared = np.bitwise_count(both).sum(axis=2, dtype=np.int64)
-            total = counts0[at0][:, None] + counts1[at1][None, :]
-            sims = np.divide(
-                (2 * shared).astype(np.float64),
-                total.astype(np.float64),
-                out=np.zeros(shared.shape),
-                where=total > 0,
-            )
-            yield at0, at1, sims
-
-
-def _dice(
-    rows0: np.ndarray, rows1: np.ndarray, counts1: np.ndarray, threshold: float
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Find the pairs of rows0 and rows1 whose Dice coefficient reaches ``threshold``.
-
-    Return (similarities, row in rows0, row in rows1) for each such pair, in
-    no particular order. ``counts1`` is each row of rows1's count of set
-    bits.
-    """
-    sims, i0, i1 = [np.empty(0)], [np.empty(0, np.uintc)], [np.empty(0, np.uintc)]
-    for at0, at1, tile in _dice_tiles(rows0, rows1, counts1, threshold):
-        found0, found1 = np.nonzero(tile >= threshold)
-        sims.append(tile[found0, found1])
-        i0.append(at0[found0].astype(np.uintc))
-        i1.append(at1[found1].astype(np.uintc))
-    return np.concatenate(sims), np.concatenate(i0), np.concatenate(i1)
-
-
-def _best_dice(rows0: np.ndarray, rows1: np.ndarray, counts1: np.ndarray) -> np.ndarray:
-    """Return each row of rows0's highest Dice coefficient with any row of rows1.
-
-    A row's best is 0 when rows1 has no rows. ``counts1`` is each row of
-    rows1's count of set bits.
-    """
-    best = np.zeros(len(rows0))
-    for at0, _, tile in _dice_tiles(rows0, rows1, counts1, 0.0):
-        np.maximum.at(best, at0, tile.max(axis=1))
-    return best
-
-
 def _compare_chunk(  # noqa: PLR0917 (a pool maps it, passing arguments by position)
-    datasets: list[tuple[np.ndarray, np.ndarray]],
+    datasets: list[np.ndarray],
     first: int,
     a0: int,
     a1: int,
@@ -346,9 +235,9 @@ def _compare_chunk(  # noqa: PLR0917 (a pool maps it, passing arguments by posit
     The chunks are records a0 to a1 of file ``first`` and records b0 to b1
     of file ``second``. Return (similarities, records, records).
     """
-    rows0, _ = datasets[first]
-    rows1, counts1 = datasets[second]
-    sims, r0, r1 = _dice(rows0[a0:a1], rows1[b0:b1], counts1[b0:b1], threshold)
+    sims, r0, r1 = _encoding.similar_pairs(
+        datasets[first][a0:a1], datasets[second][b0:b1], threshold
+    )
     return sims, r0 + np.uintc(a0), r1 + np.uintc(b0)
 
 
@@ -410,7 +299,7 @@ def link(
     data_folder: Path | str,
     output_folder: Path | str,
 ) -> int:
-    """Link hashes across multiple sites using Dice similarity.
+    """Link hashes across multiple sites by how similar they are.
 
     Read two or more hash files and compute the similarities between records
     at different sites. Resolve groups with probabilistic greedy solving.
@@ -423,7 +312,7 @@ def link(
     hashes : list of str
         List of 2 or more hash file names (in data_folder).
     threshold : float
-        Minimum Dice similarity for a match (0.0 to 1.0).
+        Minimum similarity for a match (0.0 to 1.0).
     outputs : list of str
         The filename of each site's linkage file, one for each hash file, in
         the same order.
@@ -529,7 +418,7 @@ def link(
     }
 
     sizes = [len(h) for h in valid_hashes]
-    correlations = _quality.bit_correlations(valid_hashes) if summary else {}
+    correlations = _encoding.bit_correlations(valid_hashes) if summary else {}
     plan_steps(work(sizes, summary=summary))
     stoppable("link", comparisons(sizes))
     [(candidate_pairs, groups, best)] = _grouped(
@@ -852,7 +741,7 @@ def _sampled_best(
 
 
 def _best_chunk(  # noqa: PLR0917 (a pool maps it, passing arguments by position)
-    datasets: list[tuple[np.ndarray, np.ndarray]],
+    datasets: list[np.ndarray],
     first: int,
     records: np.ndarray,
     second: int,
@@ -864,9 +753,9 @@ def _best_chunk(  # noqa: PLR0917 (a pool maps it, passing arguments by position
     ``records`` are in file ``first``. The chunk is records b0 to b1 of file
     ``second``.
     """
-    rows0, _ = datasets[first]
-    rows1, counts1 = datasets[second]
-    return _best_dice(rows0[records], rows1[b0:b1], counts1[b0:b1])
+    return _encoding.highest_similarities(
+        datasets[first][records], datasets[second][b0:b1]
+    )
 
 
 def best_scores(
@@ -881,7 +770,7 @@ def best_scores(
 ) -> np.ndarray:
     """Find the best score in file ``second`` for each of ``records`` in file ``first``.
 
-    A record's best score is its highest Dice similarity with any of the
+    A record's best score is its highest similarity with any of the
     ``size`` records of file ``second``. The comparison runs over chunks of
     ``second``, using ``compare`` (see _comparing).
     """

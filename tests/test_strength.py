@@ -14,12 +14,12 @@ import numpy as np
 import pytest
 from bitarray import bitarray
 
-from pprl_kit import _hash, _histogram, _link, _pprl_file, _quality
+from pprl_kit import _encoding, _hash, _histogram, _link, _pprl_file, _quality
 from pprl_kit import _messages as msg
+from pprl_kit._encoding import hash_from_text
 from pprl_kit._link import _comparing, best_scores
 from pprl_kit._masking import SMALL
 from pprl_kit._pprl_file import file_name
-from pprl_kit._schema import hash_from_text
 from pprl_kit._ui import TEXT_COLUMN, held
 from tests.helpers import (
     HASH_SIZES,
@@ -256,10 +256,13 @@ class TestBestScores:
         assert found.tolist() == [0.0, 0.0, 0.0]
         assert len(none) == 0
         rows = np.zeros((3, 16), np.int8)
-        counts = np.zeros(0, np.uintc)
-        assert _link._best_dice(rows, rows[:0], counts).tolist() == [0.0, 0.0, 0.0]
+        assert _encoding.highest_similarities(rows, rows[:0]).tolist() == [
+            0.0,
+            0.0,
+            0.0,
+        ]
         assert all(
-            len(found) == 0 for found in _link._dice(rows, rows[:0], counts, 0.5)
+            len(part) == 0 for part in _encoding.similar_pairs(rows, rows[:0], 0.5)
         )
 
     def test_worker_attaches(self, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -281,14 +284,11 @@ class TestBestScores:
             )
             datasets = _link._attach_hashes(*shared)
             assert len(datasets) == len(expected)
-            for (rows, counts), (rows_here, counts_here) in zip(
-                datasets, expected, strict=True
-            ):
+            for rows, rows_here in zip(datasets, expected, strict=True):
                 assert np.array_equal(rows, rows_here)
-                assert np.array_equal(counts, counts_here)
             memory = _link._attached
             assert memory is not None
-            del datasets, rows, counts
+            del datasets, rows
             memory.close()
         assert registered == [], "The main process frees the memory"
 
@@ -599,9 +599,8 @@ class TestSameSecret:
                 patients=file_name("clean", site),
                 secret=settings.get("secret", SYNTH_SECRET),
                 fields=settings.get("fields", SYNTH_FIELDS),
-                xor_folds=xor_folds,
                 output=file_name("hashes", site),
-                **HASH_SIZES,
+                hashing=HASH_SIZES | {"xor_folds": xor_folds},
                 provenance=provenance(site),
                 **call_kwargs(folder),
             )
@@ -617,7 +616,7 @@ class TestSameSecret:
         ]
         for site in SITES:
             (folder / file_name("hashes", site)).unlink()
-        return _quality.bit_correlations(clks)[(0, 1)]
+        return _encoding.bit_correlations(clks)[(0, 1)]
 
     def test_same_secret(self, cleaned: Path) -> None:
         """Sites with the same secret agree on how often each bit is set.
@@ -626,13 +625,13 @@ class TestSameSecret:
         """
         correlation = self._correlation(cleaned, {})
         assert correlation > 0.9, correlation
-        assert _quality.same_secret(correlation), correlation
+        assert _encoding.same_secret(correlation), correlation
 
     def test_different_secret(self, cleaned: Path) -> None:
         """Sites with different secrets do not agree."""
         correlation = self._correlation(cleaned, {"secret": "fedcba9876543210" * 4})
         assert abs(correlation) < 0.15
-        assert not _quality.same_secret(correlation)
+        assert not _encoding.same_secret(correlation)
 
     def test_different_weights(self, cleaned: Path) -> None:
         """Different weights lower the correlation, but it still shows a shared secret.
@@ -645,7 +644,7 @@ class TestSameSecret:
             for name, spec in SYNTH_FIELDS.items()
         }
         correlation = self._correlation(cleaned, {"fields": fields})
-        assert _quality.same_secret(correlation), correlation
+        assert _encoding.same_secret(correlation), correlation
         assert correlation < self._correlation(cleaned, {}), correlation
 
     @pytest.mark.parametrize("xor_folds", [1, 2, 3])
@@ -663,7 +662,7 @@ class TestSameSecret:
             correlation = self._correlation(
                 cleaned, other_site_hash, xor_folds=xor_folds
             )
-            assert _quality.same_secret(correlation) == same, correlation
+            assert _encoding.same_secret(correlation) == same, correlation
 
     def test_too_few_records(self) -> None:
         """Nothing is checked if a site has too few records or bits that never vary.
@@ -680,14 +679,14 @@ class TestSameSecret:
                 found.append(bits)
             return found
 
-        few = hashes(_quality.SAME_SECRET_RECORDS - 1)
-        enough = _quality.SAME_SECRET_RECORDS
+        few = hashes(_encoding.SAME_SECRET_RECORDS - 1)
+        enough = _encoding.SAME_SECRET_RECORDS
         empty = [bitarray("0" * 1024)] * enough
-        found = _quality.bit_correlations([few, hashes(enough), empty])
+        found = _encoding.bit_correlations([few, hashes(enough), empty])
         assert found[(0, 1)] is None
         assert found[(0, 2)] is None
         assert found[(1, 2)] is None, "hashes with no bit set: no share varies"
-        assert _quality.same_secret(None)
+        assert _encoding.same_secret(None)
 
     @pytest.mark.slow
     def test_link_reports(
@@ -712,9 +711,8 @@ class TestSameSecret:
                         patients=file_name("clean", site),
                         secret=site_secret,
                         fields=SYNTH_FIELDS,
-                        record_salt=record_salt,
                         output=file_name("hashes", site),
-                        **HASH_SIZES,
+                        hashing=HASH_SIZES | {"record_salt": record_salt},
                         provenance=provenance(site),
                         **call_kwargs(cleaned),
                     )
@@ -827,12 +825,12 @@ class TestChecklist:
 
         The sites are just large enough for the same-secret check.
         """
-        records = _quality.SAME_SECRET_RECORDS
+        records = _encoding.SAME_SECRET_RECORDS
         with held() as lines:
             quality = _summarized(tmp_path, shared=records - 10)
         assert sum(quality["best"]) == 2 * records, "every record of both sites"
         correlation = quality["pairs"][0]["bit_correlation"]
-        assert correlation > _quality.SAME_SECRET
+        assert correlation > _encoding.SAME_SECRET
         output = "\n".join(lines)
         assert shows(msg.REPORT_SAME_SECRET, output), output
         assert shows(msg.REPORT_PAIR_EXPECTED, output), output

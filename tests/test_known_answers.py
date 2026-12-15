@@ -22,10 +22,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from pprl_kit import _link
+from pprl_kit import _encoding
+from pprl_kit._encoding import hash_from_text, hash_text
 from pprl_kit._hash import _hash_rows
 from pprl_kit._link import _candidate_pairs, _comparing, _solved, best_scores
-from pprl_kit._schema import encoding, hash_from_text, hash_text
 from pprl_kit._shared import STUDY_ID
 from tests.helpers import EXPECTED_DIR
 
@@ -56,18 +56,15 @@ def test_hashes(workers: int, case: str) -> None:
 
     Hashed in worker processes, each record's hash is still in its place.
     """
-    settings = dict(CLKHASH["cases"][case]["settings"])
-    record_salt = settings.pop("record_salt", None)
     fields = CLKHASH["fields"]
     rows = pd.DataFrame(CLKHASH["records"], columns=list(fields))
     rows.insert(0, STUDY_ID, [str(i) for i in range(len(rows))])
     hashed = _hash_rows(
         rows,
         CLKHASH["secret"],
-        encoding(fields, **settings),
+        _encoding.settle(fields, CLKHASH["cases"][case]["settings"]),
         workers,
         chunk_rows=3,
-        record_salt=record_salt,
     )
     assert [hash_text(h) for h in hashed] == CLKHASH["cases"][case]["hashes"]
 
@@ -83,7 +80,7 @@ def test_candidate_pairs_and_groups(
     files.
     """
     for name, value in TILES[tiles].items():
-        monkeypatch.setattr(_link, name, value)
+        monkeypatch.setattr(_encoding, name, value)
     with _comparing(HASHES, 1) as compare:
         pairs = _candidate_pairs(
             compare, SIZES, run["threshold"], chunk_comparisons=200
@@ -100,7 +97,7 @@ def test_candidate_pairs_and_groups(
 def test_best_scores(tiles: str, monkeypatch: pytest.MonkeyPatch) -> None:
     """Each record's best score at each other file is anonlink's best score."""
     for name, value in TILES[tiles].items():
-        monkeypatch.setattr(_link, name, value)
+        monkeypatch.setattr(_encoding, name, value)
     with _comparing(HASHES, 1) as compare:
         for pair, expected in ANONLINK["best"].items():
             first, second = map(int, pair.split(","))

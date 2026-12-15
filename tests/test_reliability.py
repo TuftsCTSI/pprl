@@ -27,12 +27,18 @@ from bitarray import bitarray
 from pprl_kit import _clean, _hash, _link, _pprl_file, _ui
 from pprl_kit import _messages as msg
 from pprl_kit._config import read_config
+from pprl_kit._encoding import (
+    HASH_LENGTH_MAX,
+    HASH_LENGTH_MIN,
+    check_settings,
+    hash_from_text,
+    hash_text,
+    settle,
+)
 from pprl_kit._guides import DEPLOYMENT_FILE
 from pprl_kit._hash import _hash_rows
 from pprl_kit._inputs import (
     check_hash_files,
-    check_hash_length,
-    check_xor_folds,
     checked_hash_files,
 )
 from pprl_kit._io import (
@@ -45,13 +51,6 @@ from pprl_kit._link import _candidate_pairs, _comparing
 from pprl_kit._metrics import count_true_pairs, precision_recall
 from pprl_kit._project import site_tables
 from pprl_kit._rules import in_order
-from pprl_kit._schema import (
-    HASH_LENGTH_MAX,
-    HASH_LENGTH_MIN,
-    encoding,
-    hash_from_text,
-    hash_text,
-)
 from pprl_kit._shared import PERSON_KEY, STUDY_ID
 from pprl_kit._workers import worker_pool
 from pprl_kit.synth import synthesize
@@ -106,7 +105,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Sequence
     from pathlib import Path
 
-    from pprl_kit._schema import Encoding
+    from pprl_kit._encoding import Encoding
 
 pytestmark = pytest.mark.reliability
 
@@ -347,7 +346,7 @@ class TestReliability:
             secret=SYNTH_SECRET,
             fields=SYNTH_FIELDS,
             output="site_a.hashes.pprl",
-            **HASH_SIZES,
+            hashing=HASH_SIZES,
             provenance=provenance("site_a"),
             **call_kwargs(tmp_path),
         )
@@ -488,8 +487,8 @@ class TestReliability:
 
         def problems(length: int, folds: int) -> list:
             ctx = _ui.ValidationContext()
-            check_hash_length(ctx, length, fields)
-            check_xor_folds(ctx, folds, length)
+            settings = {"hash_length": length, "fill_ratio": 1.0, "xor_folds": folds}
+            check_settings(ctx, settings, [fields])
             return ctx.rows
 
         lengths = [2**power for power in range(6, 17)]
@@ -499,8 +498,9 @@ class TestReliability:
             folds = 0
             while not problems(length, folds + 1):
                 folds += 1
-            settled = encoding(
-                fields, hash_length=length, fill_ratio=1.0, xor_folds=folds
+            settled = settle(
+                fields,
+                {"hash_length": length, "fill_ratio": 1.0, "xor_folds": folds},
             )
             (clk,) = _hash_rows(rows, SYNTH_SECRET, settled, workers=1)
             assert len(clk) == length
@@ -511,7 +511,7 @@ class TestReliability:
         assert problems(HASH_LENGTH_MIN // 2, 0)
         for length in (1000, HASH_LENGTH_MAX * 2):
             assert problems(length, 0), length
-            settled = encoding(fields, hash_length=length, fill_ratio=1.0)
+            settled = settle(fields, {"hash_length": length, "fill_ratio": 1.0})
             with pytest.raises(ValueError, match="power of 2"):
                 _hash_rows(rows, SYNTH_SECRET, settled, workers=1)
 
@@ -532,13 +532,9 @@ class TestReliability:
             settled: Encoding,
             workers: int | None = None,
             chunk_rows: int = _hash.HASH_CHUNK_ROWS,
-            *,
-            record_salt: dict | None = None,
         ) -> list:
             hashed.update(rows=rows, secret=secret, settled=settled)
-            return _hash_rows(
-                rows, secret, settled, workers, chunk_rows, record_salt=record_salt
-            )
+            return _hash_rows(rows, secret, settled, workers, chunk_rows)
 
         monkeypatch.setattr("pprl_kit._hash._hash_rows", recorded)
         rc = _hash.hash_records(
@@ -546,7 +542,7 @@ class TestReliability:
             secret=SYNTH_SECRET,
             fields=SYNTH_FIELDS,
             output="site_a.hashes.pprl",
-            **HASH_SIZES,
+            hashing=HASH_SIZES,
             provenance=provenance("site_a"),
             **call_kwargs(tmp_path),
         )
@@ -591,7 +587,7 @@ class TestReliability:
             secret=SYNTH_SECRET,
             fields=SYNTH_FIELDS,
             output="site_a.hashes.pprl",
-            **HASH_SIZES,
+            hashing=HASH_SIZES,
             provenance=provenance("site_a"),
             **call_kwargs(tmp_path),
         )
@@ -620,7 +616,7 @@ class TestReliability:
                 secret=SYNTH_SECRET,
                 fields=SYNTH_FIELDS,
                 output="new.hashes.pprl",
-                **HASH_SIZES,
+                hashing=HASH_SIZES,
                 provenance=provenance("site_a"),
                 **call_kwargs(tmp_path),
             )

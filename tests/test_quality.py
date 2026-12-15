@@ -23,9 +23,10 @@ import pandas as pd
 import pytest
 
 from pprl_kit import _link
+from pprl_kit._encoding import Encoding, settle
 from pprl_kit._hash import _hash_rows
 from pprl_kit._metrics import count_true_pairs, precision_recall
-from pprl_kit._schema import PREPARERS, Encoding, encoding
+from pprl_kit._schema import PREPARERS
 from tests.helpers import (
     HASH_SIZES,
     SITES,
@@ -111,7 +112,7 @@ class TestQuality:
                 "name": [prepare("Mary Ann Example"), prepare(other)],
             }
         )
-        settled = encoding({"name": 1}, **HASH_SIZES)
+        settled = settle({"name": 1}, HASH_SIZES)
         first, second = _hash_rows(rows, SYNTH_SECRET, settled)
         assert first == second
 
@@ -128,7 +129,7 @@ class TestQuality:
         names = [*same, prepare("Ольга"), prepare("Olga"), prepare("Mary O Example")]
         ids = [str(i) for i in range(len(names))]
         rows = pd.DataFrame({"study_id": ids, "name": names})
-        settled = encoding({"name": 1}, **HASH_SIZES)
+        settled = settle({"name": 1}, HASH_SIZES)
         hashes = [h.to01() for h in _hash_rows(rows, SYNTH_SECRET, settled)]
         *marked, transliterated, plain, spaced = hashes
         assert len(set(marked)) == 1
@@ -152,7 +153,7 @@ class TestQuality:
         def hashed(settled: Encoding) -> bitarray:
             return _hash_rows(rows, SYNTH_SECRET, settled)[0]
 
-        unfolded = encoding({"name": 1}, **HASH_SIZES)
+        unfolded = settle({"name": 1}, HASH_SIZES)
         assert unfolded.xor_folds == 0
         longer = dataclasses.replace(
             unfolded, hash_length=unfolded.hash_length * 2**xor_folds
@@ -161,7 +162,7 @@ class TestQuality:
         for _ in range(xor_folds):
             middle = len(whole) // 2
             whole = whole[:middle] ^ whole[middle:]
-        folded = hashed(encoding({"name": 1}, **HASH_SIZES, xor_folds=xor_folds))
+        folded = hashed(settle({"name": 1}, HASH_SIZES | {"xor_folds": xor_folds}))
         assert len(folded) == 1024
         assert folded == whole
         assert folded != hashed(unfolded)
@@ -174,7 +175,7 @@ class TestQuality:
         )
 
         def hashed(salt: str | None) -> list:
-            settled = encoding({"name": 1}, **HASH_SIZES, project_salt=salt)
+            settled = settle({"name": 1}, HASH_SIZES | {"project_salt": salt})
             return _hash_rows(rows, SYNTH_SECRET, settled)
 
         plain, salted, other = hashed(None), hashed("one"), hashed("two")
@@ -196,13 +197,16 @@ class TestQuality:
                 "zip": ["02101", "10001", "02101", ""],
             }
         )
-        settled = encoding(fields, **HASH_SIZES)
-        salt = {"field": "zip", "length": 3}
-        salted = _hash_rows(rows, SYNTH_SECRET, settled, 1, 2, record_salt=salt)
-        plain = _hash_rows(rows, SYNTH_SECRET, settled)
+        unsalted = settle(fields, HASH_SIZES)
+        by_prefix = settle(
+            fields, HASH_SIZES | {"record_salt": {"field": "zip", "length": 3}}
+        )
+        by_zip = settle(fields, HASH_SIZES | {"record_salt": {"field": "zip"}})
+        salted = _hash_rows(rows, SYNTH_SECRET, by_prefix, 1, 2)
+        plain = _hash_rows(rows, SYNTH_SECRET, unsalted)
 
         one_by_one = [
-            _hash_rows(rows.iloc[[i]], SYNTH_SECRET, settled, 1, record_salt=salt)[0]
+            _hash_rows(rows.iloc[[i]], SYNTH_SECRET, by_prefix, 1)[0]
             for i in range(len(rows))
         ]
         assert salted == one_by_one, "Each hash is in its own row's place"
@@ -217,10 +221,8 @@ class TestQuality:
                 "zip": ["02101", "02199"],
             }
         )
-        cut = _hash_rows(names_alike, SYNTH_SECRET, settled, 1, record_salt=salt)
-        whole = _hash_rows(
-            names_alike, SYNTH_SECRET, settled, 1, record_salt={"field": "zip"}
-        )
+        cut = _hash_rows(names_alike, SYNTH_SECRET, by_prefix, 1)
+        whole = _hash_rows(names_alike, SYNTH_SECRET, by_zip, 1)
         shared_cut = (cut[0] & cut[1]).count()
         shared_whole = (whole[0] & whole[1]).count()
         assert shared_cut > shared_whole, "Only the first digits salted the first pair"
@@ -233,10 +235,9 @@ class TestQuality:
         )
 
         def hashed(salt: str | None) -> list:
-            settled = encoding(fields, **HASH_SIZES, project_salt=salt)
-            return _hash_rows(
-                rows, SYNTH_SECRET, settled, record_salt={"field": "zip"}
-            )[0]
+            salts = {"project_salt": salt, "record_salt": {"field": "zip"}}
+            settled = settle(fields, HASH_SIZES | salts)
+            return _hash_rows(rows, SYNTH_SECRET, settled)[0]
 
         assert hashed("one") != hashed("two")
 
@@ -249,7 +250,7 @@ class TestQuality:
                 "name": [prepare("Mary Surname"), prepare("Ann Surname")],
             }
         )
-        settled = encoding({"name": 1}, **HASH_SIZES)
+        settled = settle({"name": 1}, HASH_SIZES)
         first, second = _hash_rows(rows, SYNTH_SECRET, settled)
         assert first != second
 

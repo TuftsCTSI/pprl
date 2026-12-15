@@ -29,8 +29,8 @@ from bitarray import bitarray
 
 from pprl_kit import _clean, _hash, _link, _pprl_file
 from pprl_kit import _messages as msg
+from pprl_kit._encoding import hash_from_text
 from pprl_kit._io import read_strings_csv, read_text, validated_name, write_text
-from pprl_kit._schema import hash_from_text
 from pprl_kit._ui import held
 from pprl_kit.synth import synthesize
 from tests.helpers import (
@@ -309,7 +309,7 @@ class TestSecurity:
             return _hash.hash_records(
                 secret=SYNTH_SECRET,
                 fields=SYNTH_FIELDS,
-                **HASH_SIZES,
+                hashing=HASH_SIZES,
                 provenance=provenance("site_a"),
                 **config,
                 **call_kwargs(tmp_path),
@@ -557,7 +557,7 @@ class TestSecurity:
             fields=SYNTH_FIELDS,
             secret=read_text(secret_file).strip(),
             output=output_name,
-            **HASH_SIZES,
+            hashing=HASH_SIZES,
             provenance=provenance(site),
             **call_kwargs(tmp_path),
         )

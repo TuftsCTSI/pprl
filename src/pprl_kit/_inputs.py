@@ -9,11 +9,11 @@ check failed. The wording comes from the message catalog.
 import secrets
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, TypeGuard, cast
+from typing import TYPE_CHECKING, cast
 
 import pandas as pd
 
-from . import _locking, _pprl_file, _system, _wording
+from . import _encoding, _locking, _pprl_file, _system, _wording
 from . import _messages as msg
 from ._io import (
     csv_chunks,
@@ -25,20 +25,15 @@ from ._io import (
 )
 from ._messages import Label
 from ._schema import (
-    FILL_RATIO_MAX,
     FORMATS,
-    HASH_LENGTH_MAX,
-    HASH_LENGTH_MIN,
     PREPARERS,
     field_types,
-    hash_from_text,
     required_fields,
 )
 from ._shared import (
     STUDY_ID,
     Member,
     is_number,
-    is_text,
     is_whole_number,
     repeated,
 )
@@ -448,7 +443,7 @@ def new_secret() -> str:
 
 
 # ---------------------------------------------------------------------------
-# Patient files, their fields, and the hashing settings
+# Patient files and their fields
 # ---------------------------------------------------------------------------
 
 
@@ -460,112 +455,6 @@ def check_fields(ctx: ValidationContext, fields: object) -> dict | None:
     with ctx.attempt(Label.FIELDS, ValueError):
         return field_types(fields)
     return None
-
-
-def check_hash_length(ctx: ValidationContext, value: object, fields: object) -> None:
-    """Check a project's or sweep's `hash_length`, the number of bits in each hash.
-
-    It must be a power of 2 within the limits in ``_schema``, and leave at
-    least 8 bits for each field. ``fields`` itself may be unusable;
-    check_fields reports that.
-    """
-    count = len(fields) if isinstance(fields, dict) else 0
-    if not (_is_hash_length(value) and max(HASH_LENGTH_MIN, 8 * count) <= value):
-        ctx.fail(
-            Label.HASH_LENGTH_SETTING,
-            msg.HASH_LENGTH_INVALID(
-                value=_wording.supplied(_wording.shown(value)),
-                lo=HASH_LENGTH_MIN,
-                hi=HASH_LENGTH_MAX,
-            ),
-        )
-
-
-def check_fill_ratio(ctx: ValidationContext, value: object) -> None:
-    """Check a project's or sweep's `fill_ratio`: a number above 0, up to the limit."""
-    if not (is_number(value) and 0 < value <= FILL_RATIO_MAX):
-        ctx.fail(
-            Label.FILL_RATIO,
-            msg.FILL_RATIO_INVALID(
-                value=_wording.supplied(_wording.shown(value)), hi=FILL_RATIO_MAX
-            ),
-        )
-
-
-def _is_hash_length(value: object) -> TypeGuard[int]:
-    """Tell whether ``value`` is a power of 2 within the limits in ``_schema``.
-
-    >>> [_is_hash_length(v) for v in (1024, 1000, 32, 2**17, True)]
-    [True, False, False, False, False]
-    """
-    return (
-        is_whole_number(value)
-        and HASH_LENGTH_MIN <= value <= HASH_LENGTH_MAX
-        and value & (value - 1) == 0
-    )
-
-
-def check_xor_folds(ctx: ValidationContext, value: object, hash_length: object) -> None:
-    """Check a project's or sweep's `xor_folds`, which must be a whole number >= 0.
-
-    Each fold doubles the number of bits hashed into, which can be at most
-    HASH_LENGTH_MAX, so a usable ``hash_length`` limits the folds.
-    ``hash_length`` itself may be unusable; check_hash_length reports that.
-    """
-    if type(value) is not int or value < 0:
-        ctx.fail(
-            Label.XOR_FOLDS,
-            msg.XOR_FOLDS_INVALID(value=_wording.supplied(_wording.shown(value))),
-        )
-        return
-    if not _is_hash_length(hash_length):
-        return
-    most = (HASH_LENGTH_MAX // hash_length).bit_length() - 1
-    if value > most:
-        ctx.fail(
-            Label.XOR_FOLDS,
-            msg.XOR_FOLDS_TOO_MANY(
-                value=value, length=hash_length, most=most, hi=HASH_LENGTH_MAX
-            ),
-        )
-
-
-def check_project_salt(ctx: ValidationContext, value: object) -> None:
-    """Check a project's or sweep's `project_salt`, which must be text if given."""
-    if value is not None and not is_text(value):
-        ctx.fail(
-            Label.PROJECT_SALT,
-            msg.PROJECT_SALT_INVALID(value=_wording.supplied(_wording.shown(value))),
-        )
-
-
-def check_record_salt(ctx: ValidationContext, value: object, fields: object) -> None:
-    """Check a project's or sweep's `record_salt`, if it has one.
-
-    Its ``field`` must be one of ``fields``, and its ``length`` must be valid
-    if given. ``fields`` itself may be unusable; check_fields reports that.
-    """
-    if value is None:
-        return
-    well_formed = (
-        isinstance(value, dict)
-        and "field" in value
-        and value.keys() <= {"field", "length"}
-        and is_whole_number(value.get("length", 1))
-        and value.get("length", 1) >= 1
-    )
-    if not well_formed:
-        ctx.fail(
-            Label.RECORD_SALT,
-            msg.RECORD_SALT_INVALID(value=_wording.supplied(_wording.shown(value))),
-        )
-    elif isinstance(fields, dict) and value["field"] not in fields:
-        ctx.fail(
-            Label.RECORD_SALT,
-            msg.RECORD_SALT_NOT_A_FIELD(
-                value=_wording.supplied(_wording.shown(value["field"]))
-            ),
-        )
 
 
 # Column names that pprl uses in its own files. A site's id column may not use
@@ -1065,7 +954,7 @@ def _check_hashes(
         if record is None:
             continue
         try:
-            record.hashes = list(map(hash_from_text, record.rows["hash"]))
+            record.hashes = list(map(_encoding.hash_from_text, record.rows["hash"]))
         except ValueError:
             ctx.fail(Label.HASH_VALUES(n=i + 1), msg.HASHES_UNREADABLE(name=hashes[i]))
             found[i] = None

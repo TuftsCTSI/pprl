@@ -28,6 +28,7 @@ import pytest
 
 from pprl_kit import (
     _crashes,
+    _encoding,
     _hash,
     _link,
     _pprl_file,
@@ -44,6 +45,7 @@ from pprl_kit._ui import ANSI
 from pprl_kit._workers import worker_pool
 from tests.commands import run_text
 from tests.helpers import (
+    HASH_SIZES,
     PROJECT_SETTINGS,
     files_in,
     log_facts,
@@ -849,9 +851,12 @@ class TestWithheld:
         folder = tmp_path / "workspace"
         make_workspace(
             folder,
-            xor_folds=3,
-            project_salt=CANARY,
-            record_salt={"field": "zip", "length": 3},
+            hashing=HASH_SIZES
+            | {
+                "xor_folds": 3,
+                "project_salt": CANARY,
+                "record_salt": {"field": "zip", "length": 3},
+            },
         )
         assert synthesize_patients(folder, n=30) == 0
         rc, output = run_in(folder, ["hash"])
@@ -919,7 +924,7 @@ class TestWithheld:
         """
         folder = tmp_path / "workspace"
         make_workspace(folder)
-        write_bundle(folder, **{setting: value})
+        write_bundle(folder, hashing=HASH_SIZES | {setting: value})
         assert synthesize_patients(folder, n=30) == 0
         rc, output = run_in(folder, ["hash"])
         assert rc == 1, output
@@ -1240,17 +1245,14 @@ class TestCrashes:
             def broken(
                 rows: pd.DataFrame,
                 secret: str,
-                settled: _hash.Encoding,
+                settled: _encoding.Encoding,
                 _workers: int | None = None,
                 *,
                 workers: int = workers,
-                record_salt: dict | None = None,
             ) -> list:
                 rows = rows.astype(object)
                 rows.iloc[-1] = [{CANARY: 1}] * rows.shape[1]  # Never text
-                return hash_rows(
-                    rows, secret, settled, workers, 2, record_salt=record_salt
-                )
+                return hash_rows(rows, secret, settled, workers, 2)
 
             with monkeypatch.context() as patch:
                 patch.setattr(_hash, "_hash_rows", broken)
@@ -1258,8 +1260,8 @@ class TestCrashes:
             assert rc == 1, output
             assert shows(msg.UNEXPECTED, output), output
             line = _crash_line(tmp_path)
-            assert "pprl_kit._hash, line " in line, line
-            assert ", in _hash_chunk" in line, line
+            assert "pprl_kit._encoding, line " in line, line
+            assert ", in encode_chunk" in line, line
             assert ("pprl_kit._workers" in line) == (workers > 1), line
             assert CANARY not in output + read_text(log_of(tmp_path))
             codes.append(line.split()[1])

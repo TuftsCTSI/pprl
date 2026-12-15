@@ -22,6 +22,7 @@ from pprl_kit._pprl_file import PprlFileError
 from pprl_kit._shared import DISTRIBUTION, Role
 from tests.helpers import (
     EXAMPLES,
+    HASH_SIZES,
     MERGE_TABLES,
     PROJECT_SETTINGS,
     SITE_TABLES,
@@ -132,51 +133,39 @@ class TestBundleContents:
             "Each site's bundle gives the columns, primary key and "
             "selection rules of each table it sends"
         )
-        assert all(b["xor_folds"] == 0 for b in site_bundles), (
+        assert all(b["hashing"]["xor_folds"] == 0 for b in site_bundles), (
             "Hashes are not folded unless project.yml says so"
         )
         assert all(b["fields"] == SYNTH_FIELDS for b in site_bundles), (
             "The fields' weights, as project.yml gives them"
         )
 
-    def test_hash_sizes_to_sites_only(self, tmp_path: Path) -> None:
-        """project.yml's hash length and fill ratio reach each site, and only them."""
-        _coordinator(tmp_path, hash_length=512, fill_ratio=1.5)
-        for path in _outbox(tmp_path).glob("*/*.pprl"):
-            bundle = _read(path)
-            site = bundle["role"] == "site"
-            assert bundle.get("hash_length") == (512 if site else None), path.name
-            assert bundle.get("fill_ratio") == (1.5 if site else None), path.name
+    def test_hashing_settings_to_sites_only(self, tmp_path: Path) -> None:
+        """project.yml's hashing settings reach each site, since only sites hash.
 
-    def test_xor_folds_to_sites_only(self, tmp_path: Path) -> None:
-        """project.yml's xor_folds reaches each site, since only sites hash."""
-        _coordinator(tmp_path, xor_folds=3)
-        for path in _outbox(tmp_path).glob("*/*.pprl"):
-            bundle = _read(path)
-            assert bundle.get("xor_folds") == (
-                3 if bundle["role"] == "site" else None
-            ), path.name
-
-    def test_salts_to_sites_only(self, tmp_path: Path) -> None:
-        """project.yml's salts reach each site, since only sites hash.
-
-        A project without salts has none in any bundle.
+        They are in the bundle's `hashing` settings, whole, and a setting that
+        the project leaves out has its default there.
         """
-        salts = {
+        given = {
+            "hash_length": 512,
+            "fill_ratio": 1.5,
+            "xor_folds": 3,
             "project_salt": "a salt",
             "record_salt": {"field": "zip", "length": 3},
         }
-        _coordinator(tmp_path / "salted", **salts)
+        plain = HASH_SIZES | {
+            "xor_folds": 0,
+            "project_salt": None,
+            "record_salt": None,
+        }
+        _coordinator(tmp_path / "given", **given)
         _coordinator(tmp_path / "plain")
-        for project, given in (("salted", salts), ("plain", {})):
+        for project, expected in (("given", given), ("plain", plain)):
             for path in _outbox(tmp_path / project).glob("*/*.pprl"):
                 bundle = _read(path)
                 site = bundle["role"] == "site"
-                for key in salts:
-                    if site:
-                        assert key in bundle, (project, path.name, key)
-                    expected = given.get(key) if site else None
-                    assert bundle.get(key) == expected, (project, path.name, key)
+                assert bundle.get("hashing") == (expected if site else None), path
+                assert not set(bundle) & set(given), "In no other place"
 
     def test_expected_overlap_to_link_agent_only(self, tmp_path: Path) -> None:
         """project.yml's expected_overlap reaches only the link agent.

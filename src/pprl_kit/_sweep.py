@@ -12,24 +12,19 @@ from typing import TYPE_CHECKING
 
 import pandas as pd
 
-from . import _hash, _link, _pprl_file, _wording
+from . import _encoding, _hash, _link, _pprl_file, _wording
 from . import _messages as msg
 from ._commands import COMMANDS
 from ._config import load_config
 from ._inputs import (
     check_fields,
-    check_fill_ratio,
     check_hash_files,
-    check_hash_length,
     check_id_column,
     check_input_csv,
     check_output,
     check_patients,
-    check_project_salt,
-    check_record_salt,
     check_true_false,
     check_workers,
-    check_xor_folds,
     checked_hash_files,
     find_unhashed,
     new_secret,
@@ -107,11 +102,7 @@ SWEEP_KEYS = (
     "patients",
     "id",
     "fields",
-    "hash_length",
-    "fill_ratio",
-    "xor_folds",
-    "project_salt",
-    "record_salt",
+    *_encoding.SETTINGS,
     "thresholds",
     "output",
     "assessment",
@@ -270,7 +261,7 @@ def _finish_sweep(count: int, out_path: Path | None) -> None:
 
 
 def sweep(config_path: str) -> int:
-    """Run a search over Bloom filter linkage settings.
+    """Run a search over linkage settings.
 
     For each set of weights, hash the patient files and measure their
     density. Then try each threshold and compute linkage quality metrics.
@@ -397,13 +388,7 @@ def _check_grid_config(ctx: ValidationContext, config: dict, folder: Path) -> tu
         assessment = check_true_false(ctx, config, "assessment")
     workers = check_workers(ctx, config.get("workers"))
     grid = _weightings(ctx, config)
-    for fields in grid or [None]:
-        check_hash_length(ctx, config.get("hash_length"), fields)
-    check_fill_ratio(ctx, config.get("fill_ratio"))
-    check_xor_folds(ctx, config.get("xor_folds", 0), config.get("hash_length"))
-    check_project_salt(ctx, config.get("project_salt"))
-    for fields in grid or [None]:
-        check_record_salt(ctx, config.get("record_salt"), fields)
+    _encoding.check_settings(ctx, config, grid or [])
     id_ok = all(
         check_id_column(ctx, config.get("id"), each) for each in (grid or [None])
     )
@@ -545,11 +530,7 @@ def _hashed(
                 secret=secret,
                 fields=fields,
                 output=hash_output,
-                hash_length=config["hash_length"],
-                fill_ratio=config["fill_ratio"],
-                xor_folds=config.get("xor_folds", 0),
-                project_salt=config.get("project_salt"),
-                record_salt=config.get("record_salt"),
+                hashing=config,
                 provenance=_provenance(i),
                 data_folder=tmp,
                 output_folder=tmp,

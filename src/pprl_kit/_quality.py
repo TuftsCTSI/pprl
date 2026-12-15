@@ -19,8 +19,7 @@ of sites, the summary holds what falls around the threshold:
 * A rough estimate of false pairs, based on the records with several
   candidates (see ``false_pairs``). Missed pairs are left for the
   coordinator to judge from the overlap the study expects.
-* The same-secret check: whether the sites' hashes look made with one secret
-  (see ``bit_correlations``).
+* The same-secret check: whether the sites' hashes look made with one secret.
 * Findings: a pair of sites whose hashes do not look made with one secret,
   or that links no records, links nearly every record of the smaller site,
   has many false pairs, or has mostly weak pairs. They are for the
@@ -48,6 +47,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
+from . import _encoding
 from . import _messages as msg
 from ._masking import SMALL
 from ._ui import info_block, note_user, ok_user, warn_user
@@ -55,7 +55,6 @@ from ._ui import info_block, note_user, ok_user, warn_user
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
 
-    from bitarray import bitarray
 
 BIN = 0.01  # The width of each bin in a histogram of scores
 REVIEW_BAND = 0.05  # How far on either side of the threshold link reports on
@@ -64,13 +63,6 @@ SAMPLE = 20_000  # How many records per site get their best score found
 MOST_LINKED = 0.95
 MANY_FALSE = 0.10
 MOSTLY_WEAK = 0.5
-# Below this correlation, two sites' hashes do not look made with one secret
-# (see bit_correlations).
-SAME_SECRET = 0.3
-# With fewer records than this at a site, its bits say too little to check.
-SAME_SECRET_RECORDS = 1000
-# How many hashes bit_correlations counts at a time.
-_BIT_CHUNK = 10_000
 # How many steps false_pairs uses when searching for its answer.
 _FALSE_STEPS = 4_000
 
@@ -102,53 +94,6 @@ def histogram(scores: np.ndarray) -> list:
     places = np.floor(np.asarray(scores, dtype=float) / BIN + 1e-9)
     places = np.clip(places.astype(int), 0, bins - 1)
     return np.bincount(places, minlength=bins).tolist()
-
-
-def _bit_shares(hashes: list[bitarray]) -> np.ndarray:
-    """Return the share of a site's ``hashes`` that set each bit."""
-    counts = 0
-    for chunk in itertools.batched(hashes, _BIT_CHUNK, strict=False):
-        rows = np.frombuffer(b"".join(chunk), np.uint8).reshape(len(chunk), -1)
-        counts = counts + np.unpackbits(rows, axis=1).sum(axis=0, dtype=np.int64)
-    return np.asarray(counts / len(hashes))
-
-
-def bit_correlations(hashes: list[list[bitarray]]) -> dict:
-    """Correlate the bits set at each pair of sites, keyed by position in ``hashes``.
-
-    For each pair, this is the correlation between how often each bit is set
-    at one site and how often it is set at the other, rounded. It is None if
-    a site has too few records, or if a site's bit shares never vary.
-
-    A common bigram sets the same bits at every site that hashes with the
-    same secret. So two such sites agree, whoever their patients are. With
-    different secrets, the sites' bits are unrelated. The link agent
-    could compute this from the hashes it already holds, so the check
-    reveals nothing new.
-
-    A high correlation shows one secret, but a low one does not prove two. A
-    `record_salt` with many values spreads each bigram over different bits,
-    and folding a very full hash leaves every bit set about equally often.
-    Either can hide the agreement between sites that share a secret.
-    """
-    shares = [_bit_shares(h) if len(h) >= SAME_SECRET_RECORDS else None for h in hashes]
-    found = {}
-    for i, j in itertools.combinations(range(len(hashes)), 2):
-        first, second = shares[i], shares[j]
-        apart = first is None or second is None or not (first.std() and second.std())
-        found[(i, j)] = (
-            None if apart else round(float(np.corrcoef(first, second)[0, 1]), 3)
-        )
-    return found
-
-
-def same_secret(correlation: float | None) -> bool:
-    """Tell whether a pair of sites' hashes look made with one secret.
-
-    See ``bit_correlations``. A correlation of None shows nothing, so it is
-    not held against them.
-    """
-    return correlation is None or correlation >= SAME_SECRET
 
 
 def datasets_in(group: Iterable[tuple[int, int]]) -> set:
@@ -341,8 +286,8 @@ def summary(
     - ``best``: for each (dataset, other dataset), the sampled records'
       indices, their best scores at the other dataset, and whether each is
       linked to a record there.
-    - ``correlations``: for each pair of datasets, the result of
-      ``bit_correlations``.
+    - ``correlations``: for each pair of datasets, how closely the sites
+      agree on how often each bit is set, or None if it was not checked.
     - ``expected_overlap``: the coordinator's guess at the share of the
       smaller site's records that link, for the coordinator to compare.
     """
@@ -413,7 +358,7 @@ def findings(quality: dict) -> list:
         sizes_by_site = pair["records"]
         smaller = min(pair["sites"], key=lambda s: sizes_by_site[s])
         correlation = pair["bit_correlation"]
-        if not same_secret(correlation):
+        if not _encoding.same_secret(correlation):
             shown.append(
                 msg.LINK_SECRET_UNCONFIRMED(
                     first=first, second=second, correlation=correlation
@@ -497,7 +442,7 @@ def _show_secret(pair: dict) -> None:
     correlation = pair["bit_correlation"]
     if correlation is None:
         note_user(msg.REPORT_SECRET_UNCHECKED(first=first, second=second))
-    elif not same_secret(correlation):
+    elif not _encoding.same_secret(correlation):
         note_user(
             msg.REPORT_SECRET_UNCONFIRMED(
                 first=first, second=second, correlation=float(correlation)

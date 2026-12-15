@@ -36,7 +36,7 @@ from datetime import datetime, timedelta
 from string import Template
 from typing import TYPE_CHECKING
 
-from . import _facts, _quality, _system
+from . import _encoding, _facts, _quality, _system
 from . import _messages as msg
 from ._commands import FILES
 from ._config import load_config
@@ -428,7 +428,7 @@ def _hash(data: _Data, cells: _Cells) -> str:
 def _same_secret(pair: dict) -> str:
     if pair["bit_correlation"] is None:
         return _literal(msg.REPORT_SECRET["unchecked"])
-    if _quality.same_secret(pair["bit_correlation"]):
+    if _encoding.same_secret(pair["bit_correlation"]):
         return _literal(msg.REPORT_SECRET["same"])
     return f"flag({_literal(msg.REPORT_SECRET['other'])})"
 
@@ -523,7 +523,7 @@ def _link(data: _Data, cells: _Cells) -> str:
             + f"scored {low:.2f} to {threshold:.2f}, estimated from a sample. "
             + f"False pairs: limit, above {_quality.MANY_FALSE:.0%} of linked pairs. "
             + "Same secret: limit, a bit correlation below "
-            + f"{_quality.SAME_SECRET:.2f}, which salted or folded hashes can also "
+            + f"{_encoding.SAME_SECRET:.2f}, which salted or folded hashes can also "
             + "cause."
         ),
     ]

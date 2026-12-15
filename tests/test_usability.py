@@ -264,7 +264,7 @@ class TestUsability:
             secret=SYNTH_SECRET,
             fields=SYNTH_FIELDS,
             output="existing.hashes.pprl",
-            **HASH_SIZES,
+            hashing=HASH_SIZES,
             provenance=provenance("site_a"),
             **call_kwargs(tmp_path),
         )
@@ -306,7 +306,7 @@ class TestUsability:
             secret=SYNTH_SECRET,
             fields=SYNTH_FIELDS,
             output="site_a.hashes.pprl",
-            **HASH_SIZES,
+            hashing=HASH_SIZES,
             provenance=provenance("site_a"),
             **call_kwargs(tmp_path),
         )
@@ -318,7 +318,7 @@ class TestUsability:
             secret=SYNTH_SECRET,
             fields=SYNTH_FIELDS,
             output="site_a.hashes.pprl",
-            **HASH_SIZES,
+            hashing=HASH_SIZES,
             provenance=provenance("site_a"),
             **call_kwargs(tmp_path),
         )

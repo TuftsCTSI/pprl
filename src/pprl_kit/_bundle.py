@@ -66,14 +66,7 @@ if TYPE_CHECKING:
     from ._pprl_file import PprlFile
 
 # The settings in a site's bundle that control hashing. No log may hold them.
-HASHING_KEYS = (
-    "fields",
-    "hash_length",
-    "fill_ratio",
-    "xor_folds",
-    "project_salt",
-    "record_salt",
-)
+HASHING_KEYS = ("fields", "hashing")
 
 
 class BundleError(UserFacingError):

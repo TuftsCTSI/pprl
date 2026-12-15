@@ -4,7 +4,6 @@ These are plain numeric computations on hash and linkage DataFrames. The
 module imports nothing from pprl, so any module can use it.
 """
 
-import base64
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -12,15 +11,6 @@ import pandas as pd
 
 if TYPE_CHECKING:
     from bitarray import bitarray
-
-
-def hash_bits(encoded: str) -> int:
-    """Count the bits in a hash, written as text (see ``_schema.hash_text``).
-
-    >>> hash_bits("qv8=")
-    16
-    """
-    return 8 * len(base64.b64decode(encoded.encode("utf-8")))
 
 
 def density_stats(hashes: list[bitarray]) -> dict[str, float]:

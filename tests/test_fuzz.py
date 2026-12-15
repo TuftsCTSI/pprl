@@ -24,10 +24,10 @@ from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
 from pprl_kit import _locking, _pprl_file
+from pprl_kit._encoding import hash_from_text, hash_text
 from pprl_kit._inputs import log_pprl_file
 from pprl_kit._io import read_csv_frame
 from pprl_kit._pprl_file import PprlFileError, Streamed
-from pprl_kit._schema import hash_from_text, hash_text
 from pprl_kit._shared import Member
 from tests.helpers import agent_private_key, provenance, write_locked_hashes
 

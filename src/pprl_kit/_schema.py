@@ -1,20 +1,13 @@
-"""Prepare field values for Bloom filter hashing, and settle how each is hashed."""
+"""Prepare field values for hashing, and read each field's type and weight."""
 
-import base64
 import re
-from dataclasses import dataclass
-from typing import TYPE_CHECKING
 
 from anyascii import anyascii
-from bitarray import bitarray
 
 from . import _messages as msg
 from . import _wording
 from ._dates import is_date
 from ._shared import is_number
-
-if TYPE_CHECKING:
-    import pandas as pd
 
 # Compiled once, because preprocessing calls it for every value.
 _RE_NON_ALNUM = re.compile(r"[^A-Z0-9]")
@@ -109,49 +102,15 @@ FORMATS = {
 
 
 # ---------------------------------------------------------------------------
-# Fields and hashing settings
+# Fields
 #
-# A project gives each field to be hashed a weight and a type. Each field
-# then gets a share of the hash's bits in proportion to its weight (see
-# ``field_bits``). This lets the coordinator choose the weights with pprl
-# sweep and write them in project.yml in the same terms. pprl bundles copies
+# A project gives each field to be hashed a weight and a type. A field's
+# weight is its share of a hash. The coordinator chooses the weights with pprl
+# sweep and writes them in project.yml in the same terms. pprl bundles copies
 # them into each site's bundle.
-#
-# A project also sets how long its hashes are and how full, in project.yml:
-# `hash_length` is the number of bits in each hash, and `fill_ratio` is the
-# bits that all fields together set, divided by `hash_length` (see
-# ``field_bits``). pprl has no defaults for either: like the weights, a
-# project chooses its own, with pprl sweep. pprl bundles copies them into
-# each site's bundle.
-#
-# A project may also fold its hashes, if project.yml sets `xor_folds` (see
-# ``expand_schema``). Folded hashes score lower, so they need their own
-# threshold. A project may also salt its keys, in one of two ways:
-# - `project_salt` uses the same salt for every record (see ``expand_schema``).
-# - `record_salt` salts each record by its own value of a field (see
-#   ``record_salt_values``).
-# Neither is used unless project.yml sets it.
-#
-# Everything else is fixed here and is not a setting: the key derivation
-# (HKDF-SHA256, with a fixed label naming the protocol) and the encoding
-# (keyed BLAKE2b, see ``derived.data61.clkhash``). No log holds any of the settings.
 # ---------------------------------------------------------------------------
 
-# The limits of `hash_length` and `fill_ratio`. A hash's length is a power of
-# 2, and so is the length it is hashed into before folding, hash_length × 2 **
-# xor_folds, which can be at most HASH_LENGTH_MAX: clkhash's MAX_LENGTH (see
-# derived.data61.clkhash).
-HASH_LENGTH_MIN = 64
-HASH_LENGTH_MAX = 65_536
-FILL_RATIO_MAX = 4.0
-
 _FIELD_KEYS = frozenset({"weight", "type", "required"})
-# HKDF's info: a fixed label that ties the keys to this use. It is not a
-# secret, and every project uses the same one; each project's own secret (and
-# its project_salt, if any) makes its keys its own.
-KDF_INFO = b"pprl CLK v1"
-# The length of each field's key, in bytes.
-KEY_SIZE = 64
 
 
 def field_types(fields: object) -> dict:
@@ -240,124 +199,3 @@ def field_weights(fields: dict) -> dict:
     {'name': 0.5, 'dob': 0.25}
     """
     return {name: _weight(config) for name, config in fields.items()}
-
-
-def field_bits(fields: dict, hash_length: int, fill_ratio: float) -> dict:
-    """Return the number of bits for each field.
-
-    Each field gets a share of ``fill_ratio`` × ``hash_length`` in proportion
-    to its weight, and at least 1 bit. ``fields`` has the form
-    ``field_types`` accepts.
-
-    >>> fields = {"name": 0.5, "dob": {"weight": 0.25, "type": "date"}}
-    >>> field_bits(fields, 1024, 1.0)
-    {'name': 683, 'dob': 341}
-    """
-    weights = field_weights(fields)
-    total = sum(weights.values())
-    return {
-        name: max(1, round(weight / total * fill_ratio * hash_length))
-        for name, weight in weights.items()
-    }
-
-
-def record_salt_values(rows: pd.DataFrame, record_salt: dict) -> pd.Series:
-    """Return each row's salt value for a project's `record_salt` setting.
-
-    The value is the row's ``field``, as ``check_patients`` prepared it,
-    shortened to ``length`` characters if a length is given.
-
-    Only records with the same salt value can match. If two sites' records
-    of the same patient have different values, the match is lost. A record
-    with no value gets the empty salt, the same as every other such record.
-
-    >>> import pandas as pd
-    >>> rows = pd.DataFrame({"zip": ["02101", "", "10001"]})
-    >>> list(record_salt_values(rows, {"field": "zip", "length": 3}))
-    ['021', '', '100']
-    >>> list(record_salt_values(rows, {"field": "zip"}))
-    ['02101', '', '10001']
-    """
-    return rows[record_salt["field"]].str[: record_salt.get("length")]
-
-
-@dataclass(frozen=True)
-class Encoding:
-    """How every record is hashed: the settings that pprl hash derives from a project.
-
-    ``fields`` are the fields hashed, in order, and ``bits`` the number of
-    bits each one sets (see ``field_bits``). Each hash is ``hash_length``
-    bits long, after ``xor_folds`` folds. ``salt`` is HKDF's salt, if any.
-    """
-
-    fields: tuple[str, ...]
-    bits: tuple[int, ...]
-    hash_length: int
-    xor_folds: int = 0
-    salt: bytes | None = None
-
-
-def encoding(
-    fields: dict,
-    *,
-    hash_length: int,
-    fill_ratio: float,
-    xor_folds: int = 0,
-    project_salt: str | None = None,
-) -> Encoding:
-    """Settle how records are hashed, from ``fields`` and the project's settings.
-
-    ``fields`` and the settings must already be checked. Each field's bits
-    come from ``hash_length`` and ``fill_ratio`` (see ``field_bits``).
-
-    Records are hashed into ``hash_length`` × 2 ** xor_folds bits, which are
-    then folded down to ``hash_length``. This way each field gets the same
-    number of bits however many folds there are.
-
-    ``project_salt``, if given, becomes HKDF's salt, as UTF-8.
-
-    >>> sizes = {"hash_length": 512, "fill_ratio": 1.5}
-    >>> settled = encoding({"name": 1, "dob": 2}, **sizes)
-    >>> settled.fields, settled.bits, settled.salt
-    (('name', 'dob'), (256, 512), None)
-    >>> encoding({"name": 1}, **sizes, project_salt="a").salt
-    b'a'
-    """
-    bits = field_bits(fields, hash_length, fill_ratio)
-    return Encoding(
-        fields=tuple(bits),
-        bits=tuple(bits.values()),
-        hash_length=hash_length,
-        xor_folds=xor_folds,
-        salt=None if project_salt is None else project_salt.encode("utf-8"),
-    )
-
-
-def hash_text(clk: bitarray) -> str:
-    """Write a hash as text: its bytes, in base64.
-
-    >>> hash_text(bitarray("1010101011111111"))
-    'qv8='
-    """
-    return base64.b64encode(clk.tobytes()).decode("ascii")
-
-
-def hash_from_text(text: str) -> bitarray:
-    """Read a hash that ``hash_text`` wrote.
-
-    Raise ValueError for any other text, even text that base64 would decode,
-    such as a hash with a space or a line break in it.
-
-    >>> hash_from_text("qv8=")
-    bitarray('1010101011111111')
-    >>> hash_from_text("qv8= ")
-    Traceback (most recent call last):
-    ...
-    ValueError: not a hash as pprl hash writes one
-    """
-    clk = bitarray()
-    clk.frombytes(base64.b64decode(text.encode("utf-8")))
-    if hash_text(clk) != text:
-        reason = "not a hash as pprl hash writes one"
-        raise ValueError(reason)
-    return clk
