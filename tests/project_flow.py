@@ -160,8 +160,8 @@ def key_exchange(flow: Flow) -> str:
 def site_exports(flow: Flow, *, id_prefix: str = "") -> set[str]:
     """Write each site's exports from the coordinator's test data.
 
-    Each site's data team exports its patient file and a clinical table to
-    merge, with one score per person, both keyed by the site's own
+    Each site participant exports the site's patient file and a clinical
+    table to merge, with one score per person, both keyed by the site's own
     person_ids (each prefixed with ``id_prefix``). Return every name written.
     """
     names = set()

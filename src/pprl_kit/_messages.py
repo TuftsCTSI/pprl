@@ -686,7 +686,7 @@ FILE_NOT_FOUND = Message(
 )
 OUTPUT_EXISTS = Message(
     _EXISTS,
-    "Move or delete the earlier {name}.",
+    "To write it again, first delete the earlier {name}.",
 )
 FILE_EMPTY = Message(
     "{name} is empty (0 bytes).",

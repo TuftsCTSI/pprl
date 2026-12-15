@@ -41,7 +41,8 @@ Checks that pass show nothing. In a terminal 80 columns wide:
     [FAIL] patients file: Cannot find the cleaned patient file
            nonexistent.clean.pprl in this workspace.
     [STOP] Nothing was written.
-    [IDEA] output file: Move or delete the earlier site_a.hashes.pprl.
+    [IDEA] output file: To write it again, first delete the earlier
+           site_a.hashes.pprl.
     [IDEA] patients file: Put it in this workspace, with exactly that name.
 
 Every line's text starts at the text column, after its tag, and so does

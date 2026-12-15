@@ -373,9 +373,10 @@ Before the first step, each pair\'s channel is set up and tested. Each row is a 
 Before the project, ask the link agent, Lee Example (#link("mailto:lee@example.org")[lee\@example.org]), to set up a secure channel with each site participant, and the merge agent, Max Example (#link("mailto:max@example.org")[max\@example.org]), to set up one with each site participant and one with the recipient, Rae Example (#link("mailto:rae@example.org")[rae\@example.org]). Each pair checks that both have access.
 
 #note[
-- Don't share any files with anyone, unless the protocol says to do so.
-- Don't open any file in your workspace but #file("project.yml");, #file("deployment.yml"); and the guides. If you want to inspect a file, run #ic("pprl inspect") on it.
-- Don't rename or copy any files, and don't keep any files after the process is done.
+- Send files only when this guide says to, and only to the person it names.
+- Save each file you receive in your workspace. However, if you receive an unexpected file, delete it and notify the coordinator.
+- Don't open, rename, move or copy files in your workspace, unless this guide says to. To inspect a file, run #ic("pprl inspect") on it.
+- Don't keep any files after the project ends, unless this guide says to.
 ]
 
 == #step[A.] Install uv

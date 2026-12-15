@@ -373,9 +373,10 @@ Before the first step, each pair\'s channel is set up and tested. Each row is a 
 Write to Jo Example (#link("mailto:jo@example.org")[jo\@example.org]) if anything is unclear. To troubleshoot an issue, you can send Jo Example your #file("recipient.log");.
 
 #note[
-- Don't share any files with anyone, unless the protocol says to do so. If you receive a file meant for someone else, do not open it: delete it, and tell Jo Example.
-- Don't open any file in your workspace. If you want to inspect a file, run #ic("pprl inspect") on it.
-- Don't rename or copy any files, and don't keep any files after the process is done.
+- Send files only when this guide says to, and only to the person it names.
+- Save each file you receive in your workspace. However, if you receive an unexpected file, delete it and notify the coordinator.
+- Don't open, rename, move or copy files in your workspace, unless this guide says to. To inspect a file, run #ic("pprl inspect") on it.
+- Don't keep any files after the project ends, unless this guide says to.
 ]
 
 == #step[A.] Install uv
@@ -410,7 +411,7 @@ Save the merged dataset Max Example (#link("mailto:max@example.org")[max\@exampl
 
 == #step[F.] Store the merged dataset #pprl-step[(PPRL steps 22 and 23)]
 
-Move the #file("merged/"); folder to the storage approved for the merged dataset, and tell Jo Example (#link("mailto:jo@example.org")[jo\@example.org]) by encrypted email that it is stored.
+Move the #file("merged/"); folder to the storage approved for the merged dataset, where it stays after the project ends, and tell Jo Example (#link("mailto:jo@example.org")[jo\@example.org]) by encrypted email that it is stored.
 
 == #step[G.] At the end of the project #pprl-step[(PPRL steps 24 to 26)]
 

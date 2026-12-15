@@ -301,7 +301,7 @@ The patients with a kept row are the study's patients.
 
 > **Guide:** site guide, step G.
 
-Each site's data team exports the patient file, with the identifying details the guide asks for. The site participant saves it in the workspace as `patients.csv`.
+Each site participant exports the patient file, with the identifying details the guide asks for, to the workspace as `patients.csv`.
 
 From `build/walkthrough`, run:
 

@@ -1,5 +1,5 @@
 [FAIL] output file: site_a.hashes.pprl already exists, and pprl never replaces a file or folder.
 [FAIL] patients file: Cannot find the cleaned patient file nonexistent.clean.pprl in this workspace.
 [STOP] Nothing was written.
-[IDEA] output file: Move or delete the earlier site_a.hashes.pprl.
+[IDEA] output file: To write it again, first delete the earlier site_a.hashes.pprl.
 [IDEA] patients file: Put it in this workspace, with exactly that name.

@@ -184,7 +184,7 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | --- | --- |
 | {what} is outside the workspace ({name}), and pprl reads and writes files only inside it. | Move the file into the workspace, and give its name there, such as site_a/patients.csv. |
 | Cannot find the {what} {name} in this workspace. | Put it in this workspace, with exactly that name. |
-| {name} already exists, and pprl never replaces a file or folder. | Move or delete the earlier {name}. |
+| {name} already exists, and pprl never replaces a file or folder. | To write it again, first delete the earlier {name}. |
 | {name} is empty (0 bytes). | Check that it is the right file, saved completely. |
 | {name} has column names but no rows. | Check that it is the right file, exported completely. |
 | {name} is not a well-formed CSV file{near}. | Export it again, and save it as CSV UTF-8. |

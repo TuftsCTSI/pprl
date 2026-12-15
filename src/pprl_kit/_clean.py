@@ -342,11 +342,11 @@ def _record(
 def _set_aside_rows(
     rows: pd.DataFrame, id_column: str, reasons: list[list[tuple[str, str]]]
 ) -> pd.DataFrame:
-    """Build the file of set-aside rows, for the site's data team.
+    """Build the file of set-aside rows, for the site participant.
 
-    The team uses it to find and fix the rows in its own database. Each row
-    gives its row number in the patient file, its id and the reasons. None
-    of its identifying details are included.
+    The participant uses it to find and fix the rows in the site's records.
+    Each row gives its row number in the patient file, its id and the
+    reasons. None of its identifying details are included.
     """
     return pd.DataFrame(
         {

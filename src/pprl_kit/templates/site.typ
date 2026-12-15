@@ -24,7 +24,7 @@ Send your public key, $key_out, to $contact by encrypted email. Save the bundle 
 
 == #step[$step_export_tables.] Export your tables$pprl_export_tables
 
-Save each table in $tables_folder as CSV UTF-8 (in Excel, File > Save As > "CSV UTF-8"), keyed by your own ids, with an empty cell for each unknown value, and close it:
+Prepare a script that writes a CSV for each table below to $tables_folder in your workspace. These files are permanently deleted at the end of the project (step $step_end).
 
 $site_tables
 
@@ -34,7 +34,7 @@ $site_tables
 
 == #step[$step_export_patients.] Export your patient file$pprl_export_patients
 
-Save $patients in your workspace as CSV UTF-8, one row for each patient in the study, keyed by the same ids as your tables, and close it. Use exactly these columns, with capitals as shown, and join any column your records split, such as first and last names, with a space:
+Prepare a script that writes $patients from your records to your workspace. This file is permanently deleted at the end of the project (step $step_end). It should contain the following columns:
 
 #table(
   columns: 2,
@@ -46,7 +46,7 @@ $patient_columns
 
 #cmd("pprl clean")
 
-Give $set_aside to your data team to fix the records it lists.
+Open $set_aside. If it lists any records to fix, correct them in your records or your script, delete $set_aside and $cleaned, then run your script and #ic("pprl clean") again.
 
 == #step[$step_hash.] Hash your patients$pprl_hash
 

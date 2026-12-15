@@ -373,9 +373,10 @@ Before the first step, each pair\'s channel is set up and tested. Each row is a 
 Write to Jo Example (#link("mailto:jo@example.org")[jo\@example.org]) if anything is unclear. To troubleshoot an issue, you can send Jo Example your #file("site_a.log");.
 
 #note[
-- Don't share any files with anyone, unless the protocol says to do so. If you receive a file meant for someone else, do not open it: delete it, and tell Jo Example.
-- Don't open any file in your workspace but #file("site_a.set_aside.csv"); (step H). If you want to inspect a file, run #ic("pprl inspect") on it.
-- Don't rename or copy any files, and don't keep any files after the process is done.
+- Send files only when this guide says to, and only to the person it names.
+- Save each file you receive in your workspace. However, if you receive an unexpected file, delete it and notify the coordinator.
+- Don't open, rename, move or copy files in your workspace, unless this guide says to. To inspect a file, run #ic("pprl inspect") on it.
+- Don't keep any files after the project ends, unless this guide says to.
 ]
 
 == #step[A.] Install uv
@@ -404,7 +405,7 @@ Send your public key, #file("outbox/coordinator/site_a.public_key.pprl");, to Jo
 
 == #step[E.] Export your tables #pprl-step[(PPRL step 9)]
 
-Save each table in #file("tables/"); as CSV UTF-8 (in Excel, File > Save As > "CSV UTF-8"), keyed by your own ids, with an empty cell for each unknown value, and close it:
+Prepare a script that writes a CSV for each table below to #file("tables/"); in your workspace. These files are permanently deleted at the end of the project (step N).
 
 - #file("tables/scores.csv");: exactly the columns #code("person_id"); and #code("score");; one row for each #code("person_id");. Only rows where #code("score"); is not empty are kept.
 
@@ -414,7 +415,7 @@ Save each table in #file("tables/"); as CSV UTF-8 (in Excel, File > Save As > "C
 
 == #step[G.] Export your patient file #pprl-step[(PPRL step 11)]
 
-Save #file("patients.csv"); in your workspace as CSV UTF-8, one row for each patient in the study, keyed by the same ids as your tables, and close it. Use exactly these columns, with capitals as shown, and join any column your records split, such as first and last names, with a space:
+Prepare a script that writes #file("patients.csv"); from your records to your workspace. This file is permanently deleted at the end of the project (step N). It should contain the following columns:
 
 #table(
   columns: 2,
@@ -423,7 +424,7 @@ Save #file("patients.csv"); in your workspace as CSV UTF-8, one row for each pat
   [#code("name");], [As your records have it. Empty if unknown.],
   [#code("city");], [As your records have it. Empty if unknown.],
   [#code("state");], [2 capital letters, such as MA. Empty if unknown.],
-  [#code("zip");], [5 digits, such as 02111: in Excel, format the column as text. Empty if unknown.],
+  [#code("zip");], [5 digits, with any leading zeros, such as 02111. Empty if unknown.],
   [#code("dob");], [yyyy\-mm\-dd, such as 1990\-03\-15. Empty if unknown.],
 )
 
@@ -431,7 +432,7 @@ Save #file("patients.csv"); in your workspace as CSV UTF-8, one row for each pat
 
 #cmd("pprl clean")
 
-Give #file("site_a.set_aside.csv"); to your data team to fix the records it lists.
+Open #file("site_a.set_aside.csv");. If it lists any records to fix, correct them in your records or your script, delete #file("site_a.set_aside.csv"); and #file("site_a.clean.pprl");, then run your script and #ic("pprl clean") again.
 
 == #step[I.] Hash your patients #pprl-step[(PPRL step 13)]
 

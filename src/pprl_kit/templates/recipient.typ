@@ -30,7 +30,7 @@ Save the merged dataset $contact_merge sends, $merged, in your workspace, then r
 
 == #step[$step_store.] Store the merged dataset$pprl_store
 
-Move the $merged_folder folder to the storage approved for the merged dataset, and tell $contact by encrypted email that it is stored.
+Move the $merged_folder folder to the storage approved for the merged dataset, where it stays after the project ends, and tell $contact by encrypted email that it is stored.
 
 == #step[$step_end.] At the end of the project$pprl_end
 

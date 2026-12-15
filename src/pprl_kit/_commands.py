@@ -85,7 +85,7 @@ if TYPE_CHECKING:
 
     from ._workspace import Marker
 
-# The exports that a site's data team saves in the workspace: the patient
+# The exports that a site participant writes to the workspace: the patient
 # file, and a folder holding the tables the project merges.
 PATIENTS = "patients.csv"
 TABLES = "tables"

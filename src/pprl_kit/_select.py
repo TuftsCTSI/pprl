@@ -1,6 +1,6 @@
 """Run ``pprl select``: keep the rows of a site's tables that are in the study.
 
-The site's data team exports each table the project merges into the
+The site participant exports each table the project merges into the
 workspace's ``tables/`` folder, keyed by the site's own id. select is the
 site's first command. It keeps only the rows that the project's rules keep,
 and writes them to one pprl file, which stays in the workspace. pprl clean

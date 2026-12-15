@@ -5,10 +5,11 @@ from the role's template, in Typst's markup, using the project's settings
 (project.yml) and the deployment's details, then compiles it to PDF/A with
 Typst. A guide is a checklist: its steps each have a box to tick, and say
 only what to do and how to tell it worked. The rules that hold for every
-step are said once, before the first, and the process diagram follows the
-guide's opening paragraph. Text that every guide holds, such as the install
-step, is written once, as a part in templates/parts/, which each role's
-template places, or base.typ itself.
+step are said once, before the first, in the same words for every role. A
+step that is an exception to a rule says so itself. The process diagram
+follows the guide's opening paragraph. Text that every guide holds, such as
+the install step, is written once, as a part in templates/parts/, which each
+role's template places, or base.typ itself.
 The coordinator writes those details in deployment.yml, next to
 project.yml:
 
@@ -199,7 +200,7 @@ _MARKUP = re.compile(r"""([\\#$*_`<>@\[\]~=+/"'-])""")
 _FIELD_FORMATS = {
     "text": "As your records have it.",
     "date": "yyyy-mm-dd, such as 1990-03-15.",
-    "zip": "5 digits, such as 02111: in Excel, format the column as text.",
+    "zip": "5 digits, with any leading zeros, such as 02111.",
     "state": "2 capital letters, such as MA.",
 }
 
@@ -487,13 +488,6 @@ def _values(
             if role == Role.COORDINATOR
             else f" If you encounter any issue, write to {_person(contact)}."
         ),
-        "wrong_file": (
-            ""
-            if role == Role.COORDINATOR
-            else " If you receive a file meant for someone else, do not open "
-            f"it: delete it, and tell {_e(contact['name'])}."
-        ),
-        "may_open": "",
         "diagram": f"#diagram(```svg\n{draw(role)}```.text)",
         "before_diagram": _e(before()),
     }
@@ -511,7 +505,6 @@ def _values(
             "patient_columns": _patient_columns(project["id"], project["fields"]),
             "site_tables": _site_tables(project["tables"]),
         }
-        values["may_open"] = f" but {values['set_aside']} (step {values['step_clean']})"
     if role == Role.LINK:
         values["linkage_sends"] = _sends("linkage", sites, contacts)
     if role == Role.COORDINATOR:
@@ -527,9 +520,6 @@ def _values(
                 "report",
             )
         }
-        values["may_open"] = (
-            f" but {values['project_file']}, {values['deployment_file']} and the guides"
-        )
         values["report_file"] = code(REPORT, "file")
         values["destroy_command"] = _literal("pprl destroy")
     return values
