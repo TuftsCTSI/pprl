@@ -1,9 +1,11 @@
 """Test security guarantees.
 
-These tests provide cryptographic assurances about the PPRL system:
+These tests check what pprl promises:
 
-- IRREVERSIBILITY: Patient identifiers cannot be recovered from the
-  hashes.
+- NO IDENTIFIERS IN HASHES: No identifier appears in a hash as text, and every
+  hash has the same length and about as many bits set. This doesn't show that
+  a hash can't be reversed. Published attacks on Bloom filters can recover
+  some identifiers, and anyone who has the secret can test guesses.
 
 - SECRET SENSITIVITY: Records can be linked only if both sets of
   identifiers were hashed with the very same secret.
@@ -121,14 +123,14 @@ def no_umask() -> Iterator[None]:
 
 
 class TestSecurity:
-    """Cryptographic security guarantees for the PPRL system."""
+    """What pprl promises about security."""
 
     # =========================================================================
-    # GUARANTEE: Irreversibility of the hashes
+    # GUARANTEE: No identifiers in the hashes
     # =========================================================================
 
-    def test_irreversibility(self, tmp_path: Path) -> None:
-        """Hashes alone do not contain recoverable patient identifiers."""
+    def test_no_identifiers_in_hashes(self, tmp_path: Path) -> None:
+        """No identifier appears in a hash as text, and all hashes look alike."""
         # --- Hashes do not contain raw identifiers ---
         patients_file = self._generate_patients(
             tmp_path, n=20, seed="irreversibility", prefix="SEARCHABLE"
@@ -157,13 +159,13 @@ class TestSecurity:
             for identifier in all_identifiers:
                 assert identifier not in clk_lower, (
                     f"Found identifier '{identifier}' in hash output! "
-                    f"Hashes must not contain recoverable PII."
+                    f"Hashes must not contain identifiers."
                 )
             decoded = base64.b64decode(clk).decode("utf-8", errors="ignore").lower()
             for identifier in all_identifiers:
                 assert identifier not in decoded, (
                     f"Found identifier '{identifier}' in decoded hash! "
-                    f"Hashes must not contain recoverable PII."
+                    f"Hashes must not contain identifiers."
                 )
 
         # --- All hashes are fixed-length Bloom filters ---
