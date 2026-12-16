@@ -10,6 +10,7 @@ as it was written. The merged dataset file also unpacks only with the merge
 agent's signature, and a bundle opens only with the coordinator's.
 """
 
+import base64
 import hashlib
 import json
 import os
@@ -17,8 +18,9 @@ import shutil
 import struct
 import sys
 import tracemalloc
+import uuid
 import zlib
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 import pytest
@@ -37,7 +39,7 @@ from cryptography.hazmat.primitives.hpke import (
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
-from pprl_kit import _bundle, _io, _locking, _pprl_file, _workspace
+from pprl_kit import _bundle, _io, _locking, _pprl_file, _working, _workspace
 from pprl_kit import _messages as msg
 from pprl_kit._inputs import SECRET_LENGTH
 from pprl_kit._io import read_strings_csv, read_text, write_text
@@ -90,6 +92,7 @@ from tests.helpers import (
     write_bundle_file,
     write_linkage,
     write_locked_linkage,
+    write_locked_tables,
     write_yaml,
     written,
 )
@@ -1882,6 +1885,77 @@ def _clinical_tables(folder: Path) -> None:
     write_text(path, f"person_id,score\n{rows}", replace=True)
 
 
+def _ready_to_select(folder: Path) -> None:
+    """Make a site's workspace ``folder``, ready for pprl select."""
+    make_workspace(folder, tables=SITE_TABLES)
+    (folder / "tables").mkdir()
+    _clinical_tables(folder)
+
+
+def _ready_to_merge(folder: Path) -> None:
+    """Make the merge agent's workspace ``folder``, ready for pprl merge.
+
+    Each site's tables file has the CLINICAL values as its scores.
+    """
+    make_workspace(folder, role="merge", site=None)
+    hashes = [
+        {"kind": "hashes", "id": str(uuid.uuid4()), "site": site, "inputs": []}
+        for site in SITES
+    ]
+    for site in SITES:
+        keys = [hashlib.sha256(f"{site} {i}".encode()).hexdigest() for i in range(5)]
+        linkage = {
+            "kind": "linkage",
+            "id": str(uuid.uuid4()),
+            "site": site,
+            "inputs": hashes,
+        }
+        write_locked_tables(
+            folder / file_name("tables", site),
+            {"scores": pd.DataFrame({PERSON_KEY: sorted(keys), "score": CLINICAL})},
+            provenance=provenance(site),
+            inputs=[linkage],
+        )
+
+
+# Each command that has working files: what makes a folder ready for it, and
+# the module and name of the function that writes its output.
+WITH_WORKING_FILES = {
+    "select": (_ready_to_select, _pprl_file, "write"),
+    "pack": (
+        lambda folder: _ready_to_pack(folder, tables=_clinical_tables),
+        _locking,
+        "write_for_agent",
+    ),
+    "merge": (_ready_to_merge, _locking, "write_merged"),
+}
+# When a command is killed, and the code that has it stop there, as if killed.
+KILLED = {
+    "after its first write": (
+        "real = _working.WorkingFile.write; "
+        "_working.WorkingFile.write = "
+        "lambda *given: (real(*given), os._exit(9) if given[1] else None)"
+    ),
+    "before it tidies up": (
+        "tempfile.TemporaryDirectory.cleanup = lambda _: os._exit(9)"
+    ),
+}
+
+
+class _Recorder:
+    """A stand-in for AESGCM that adds each key it draws to ``drawn``."""
+
+    def __init__(self) -> None:
+        self.drawn = []
+
+    def __call__(self, key: bytes) -> AESGCM:
+        return AESGCM(key)
+
+    def generate_key(self, bit_length: int) -> bytes:
+        self.drawn.append(AESGCM.generate_key(bit_length))
+        return self.drawn[-1]
+
+
 class TestNeverReadable:
     """No command writes what it locks or unlocks where it can be read.
 
@@ -1931,9 +2005,7 @@ class TestNeverReadable:
 
         The selected file itself holds the rows it kept.
         """
-        make_workspace(tmp_path, tables=SITE_TABLES)
-        (tmp_path / "tables").mkdir(exist_ok=True)
-        _clinical_tables(tmp_path)
+        _ready_to_select(tmp_path)
         with written() as found:
             rc, output = run_in(tmp_path, ["select"])
         assert rc == 0, output
@@ -1941,19 +2013,78 @@ class TestNeverReadable:
         assert found.working().contents, "It has working files"
         assert not found.working().holding(CLINICAL)
 
-    def test_killed(self, tmp_path: Path) -> None:
+    @pytest.mark.parametrize("command", WITH_WORKING_FILES)
+    def test_key(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, command: str
+    ) -> None:
+        """The key of a command's working files is not in any file, or shown."""
+        WITH_WORKING_FILES[command][0](tmp_path)
+        recorder = _Recorder()
+        monkeypatch.setattr(_working, "AESGCM", recorder)
+        with written() as found:
+            rc, output = run_in(tmp_path, [command])
+        assert rc == 0, output
+        [key] = recorder.drawn
+        texts = [key.hex(), base64.b64encode(key).decode("ascii")]
+        assert not found.holding([key, *texts])
+        assert not any(text in output for text in texts)
+
+    @pytest.mark.parametrize("command", WITH_WORKING_FILES)
+    @pytest.mark.parametrize("when", KILLED)
+    def test_killed(self, tmp_path: Path, command: str, when: str) -> None:
         """A run that is killed leaves working files that can't be read."""
-        _ready_to_pack(tmp_path, tables=_clinical_tables)
-        stop = (
-            "import os; from pprl_kit import _locking; from pprl_kit.cli import main; "
-            "_locking.write_for_agent = lambda *_, **__: os._exit(9); main(['pack'])"
+        WITH_WORKING_FILES[command][0](tmp_path)
+        script = (
+            "import os, tempfile; from pprl_kit import _working; "
+            f"from pprl_kit.cli import main; {KILLED[when]}; main(['{command}'])"
         )
-        done = run_text([sys.executable, "-c", stop], cwd=tmp_path, capture_output=True)
+        done = run_text(
+            [sys.executable, "-c", script], cwd=tmp_path, capture_output=True
+        )
         assert done.returncode == 9, done.stderr
-        [folder] = tmp_path.glob(".tmp.*")
+        [folder] = [path for path in tmp_path.glob(".tmp.*") if path.is_dir()]
         left = Written(contents=[(p, p.read_bytes()) for p in folder.iterdir()])
         assert left.contents
         assert not left.holding(CLINICAL)
+
+    @pytest.mark.parametrize("command", WITH_WORKING_FILES)
+    @pytest.mark.parametrize("when", ["as it works", "as it writes its output"])
+    def test_changed(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, command: str, when: str
+    ) -> None:
+        """A command whose working files change under it stops, and writes nothing.
+
+        It shows and logs no clinical value. Run again, it succeeds.
+        """
+        ready, module, writer = WITH_WORKING_FILES[command]
+        ready(tmp_path)
+        before = {p for p in tmp_path.rglob("*") if p.is_file()}
+        owner, name = (
+            (_working.WorkingFile, "blocks")
+            if when == "as it works"
+            else (module, writer)
+        )
+        real, changed = getattr(owner, name), []
+
+        def after_change(*args: Any, **kwargs: Any) -> Any:  # noqa: ANN401 (passed on)
+            if not changed:
+                for path in tmp_path.glob(".tmp.*/*"):
+                    held = path.read_bytes()
+                    path.write_bytes(held[:-1] + bytes([held[-1] ^ 1]))
+                    changed.append(path)
+            return real(*args, **kwargs)
+
+        with monkeypatch.context() as patched:
+            patched.setattr(owner, name, after_change)
+            rc, output = run_in(tmp_path, [command])
+        assert changed, "It has working files"
+        assert rc == 1, output
+        assert shows(msg.UNEXPECTED, output), output
+        [log] = tmp_path.glob("*.log")
+        assert not any(value in output + read_text(log) for value in CLINICAL)
+        assert {p for p in tmp_path.rglob("*") if p.is_file()} == before | {log}
+        rc, output = run_in(tmp_path, [command])
+        assert rc == 0, output
 
 
 # The tables of a test's merged dataset file, in order. Each is long enough to

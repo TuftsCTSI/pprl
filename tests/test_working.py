@@ -4,9 +4,13 @@ from typing import TYPE_CHECKING
 
 import pandas as pd
 import pytest
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
+from pprl_kit import _working
 from pprl_kit._io import BLOCK
+from pprl_kit._locking import compressing
 from pprl_kit._working import Buckets, WorkingFile, working_files
+from tests.helpers import written
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -81,6 +85,40 @@ class TestWorkingFile:
             _swapped(*files)
             with pytest.raises(OSError, match="not as it was written"):
                 list(files[0].blocks())
+
+
+class _Unencrypted:
+    """A stand-in for AESGCM that only adds a tag's length to the end."""
+
+    def __init__(self, key: bytes) -> None:
+        """Ignore the ``key``."""
+
+    generate_key = staticmethod(AESGCM.generate_key)
+
+    @staticmethod
+    def encrypt(_nonce: bytes, data: bytes, _more: None) -> bytes:
+        return data + bytes(16)
+
+
+@pytest.mark.parametrize("compressed", [False, True])
+def test_unencrypted_found(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, compressed: bool
+) -> None:
+    """The tests' search of what is written would find data left unencrypted.
+
+    This holds across pieces, and when the data is compressed.
+    """
+    monkeypatch.setattr(_working, "AESGCM", _Unencrypted)
+    with written() as found, working_files(tmp_path) as working:
+        file = working.new()
+        if compressed:
+            with compressing(file) as write:
+                write(b"a clinical ")
+                write(b"value")
+        else:
+            file.write(b"a clinical ")
+            file.write(b"value")
+    assert found.working().holding(["a clinical value"])
 
 
 class TestBuckets:

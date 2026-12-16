@@ -844,11 +844,22 @@ class TestReliability:
         rc, output = run_in(tmp_path, [command])
         assert rc == 0, output
 
-    def test_sweep_output(self, tmp_path: Path) -> None:
+    def test_sweep_output(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """A grid sweep writes one row per threshold, with precision and recall.
 
-        These are judged by synth's person_ids.
+        These are judged by synth's person_ids. No patient's name or hash can
+        be read in any file it writes.
         """
+        hidden = []
+
+        def recorded(rows: pd.DataFrame, *settings: Any) -> list:  # noqa: ANN401 (passed on)
+            hashes = hash_all(rows, *settings)
+            hidden.extend([*rows["name"], *map(hash_text, hashes)])
+            return hashes
+
+        monkeypatch.setattr("pprl_kit._hash.hash_all", recorded)
         rc = run_scenario(tmp_path, two_site_scenario(shared=20), "sites")
         assert rc == 0, "synth failed"
         write_yaml(
@@ -868,6 +879,11 @@ class TestReliability:
             rc, output = run_in(tmp_path, ["sweep"])
         assert rc == 0, output
         assert not found.working().contents, "It works only in memory"
+        for site in SITES:
+            patients = read_csv_frame(tmp_path / "sites" / site / "patients.csv")
+            hidden.extend(patients["name"])
+        assert len(hidden) == 20 * 2 * 3, "Each name, as given and as hashed, and hash"
+        assert not found.holding(hidden)
         assessed = read_csv_frame(tmp_path / "assessed.csv")
         assert len(assessed) == 2, "Should have one row per threshold"
         assert {"threshold", "matches", "precision", "recall"} <= set(assessed.columns)

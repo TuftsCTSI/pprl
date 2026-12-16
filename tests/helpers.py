@@ -568,16 +568,16 @@ class Written:
             ],
         )
 
-    def holding(self, values: Iterable[str]) -> dict[str, str]:
+    def holding(self, values: Iterable[str | bytes]) -> dict[str, bytes]:
         """Find which of ``values`` can be read in each file, by its name.
 
-        Compressed files are decompressed first, as is the inside of a pprl
-        file. Only one value is given for each file.
+        Compressed files are decompressed first, as are the insides of pprl
+        files and working files. Only one value is given for each file.
         """
-        sought = [value.encode("utf-8") for value in values]
+        sought = [v.encode("utf-8") if isinstance(v, str) else v for v in values]
         assert sought, "There is something to look for"
         return {
-            path.name: value.decode("utf-8")
+            path.name: value
             for path, held in self.contents
             for value in sought
             if any(value in form for form in _readable(held))
@@ -585,12 +585,32 @@ class Written:
 
 
 def _readable(held: bytes) -> list[bytes]:
-    """Return a file's bytes, and what they decompress to, if they do."""
-    forms = [held]
-    for start in (held, held.partition(b"\n")[2]):  # A pprl file has a first line.
+    """Return a file's bytes, and what they decompress to, if they do.
+
+    The bytes of a working file are also returned without the length before
+    each piece, with and without the tag that encryption adds to its end, so
+    that data that was not encrypted is seen even if it runs across pieces.
+    """
+    pieces = _pieces(held)
+    joined = [b"".join(pieces), b"".join(piece[:-16] for piece in pieces)]
+    forms = [held, *joined]
+    # A pprl file has a first line.
+    for start in (held, held.partition(b"\n")[2], *joined):
         with contextlib.suppress(zlib.error):
             forms.append(zlib.decompressobj().decompress(start))
     return forms
+
+
+def _pieces(held: bytes) -> list[bytes]:
+    """Split a working file's bytes into its pieces. Any other file gives none."""
+    pieces, start = [], 0
+    while start < len(held):
+        end = start + 4 + int.from_bytes(held[start : start + 4], "big")
+        if end > len(held):
+            return []
+        pieces.append(held[start + 4 : end])
+        start = end
+    return pieces
 
 
 # What the written() block in progress has written, if there is one.
