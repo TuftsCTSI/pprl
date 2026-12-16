@@ -16,6 +16,7 @@ import pandas as pd
 from . import _encoding, _locking, _pprl_file, _system, _wording
 from . import _messages as msg
 from ._io import (
+    OutsideWorkspaceError,
     csv_chunks,
     display_name,
     spreadsheet_rows,
@@ -97,13 +98,13 @@ def check_output(
 ) -> Path | None:
     """Check that the output ``name`` (from setting ``key``) does not exist yet.
 
-    The output may be a file or a folder.
+    The output may be a file or a folder. It must be inside the workspace.
     """
     return _checked_path(
         ctx,
         label,
         lambda: validated_out_path(key, name, folder),
-        (FileExistsError, TypeError, ValueError),
+        (FileExistsError, OutsideWorkspaceError, TypeError, ValueError),
     )
 
 

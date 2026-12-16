@@ -98,7 +98,7 @@ from colorama import Fore, Style
 
 from . import _facts, _system, _wording
 from . import _messages as msg
-from ._io import FileProblemsError, for_appending
+from ._io import FileProblemsError, OutsideWorkspaceError, for_appending
 from ._shared import RELEASE, UserFacingError, is_disk_full, now
 
 if TYPE_CHECKING:
@@ -188,7 +188,9 @@ class LogFailedError(UserFacingError):
 
 def _reason(error: OSError) -> str:
     """Return why a log file could not be used, as a plain phrase."""
-    if isinstance(error, IsADirectoryError):
+    if isinstance(error, OutsideWorkspaceError):
+        kind = "outside"
+    elif isinstance(error, IsADirectoryError):
         kind = "folder"
     elif getattr(error, "winerror", None) in (32, 33):  # sharing or lock violation
         kind = "in use"

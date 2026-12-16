@@ -164,8 +164,10 @@ from ._io import (
     PLAIN_NAME,
     as_file,
     display_name,
+    for_writing,
     for_writing_folder,
     for_writing_together,
+    make_folder,
     read_strings_csv,
 )
 from ._pprl_file import PprlFileError, Streamed
@@ -752,10 +754,10 @@ def unlock_merged(
     tables = unlocked.tables
     add_work(sum(rows for rows, _columns in tables.values()))
     with for_writing_folder(Path(folder)) as staged:
-        staged.mkdir()
+        make_folder(staged)
         for name in tables:
             path = staged / f"{name}.csv"
-            with path.open("xb") as out:
+            with for_writing(path, binary=True) as out:
                 out.writelines(unlocked.blocks(name))
             for frame in unlocked.checked(name, path, CHUNK_ROWS):
                 advance(len(frame))

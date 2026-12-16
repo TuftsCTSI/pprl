@@ -290,6 +290,20 @@ class TestRefusing:
             assert not style_problems(output, rejected=True), output
             self._nothing_created(downloads)
 
+    def test_outbox_linked_outside(self, downloads: Path) -> None:
+        """Init makes nothing if its outbox is a link out of the folder."""
+        outside = downloads.parent / "elsewhere"
+        outside.mkdir()
+        try:
+            (downloads / "outbox").symlink_to(outside, target_is_directory=True)
+        except OSError:
+            pytest.skip("This system does not allow symbolic links")
+        rc, output = _init(downloads)
+        assert not list(outside.iterdir()), output
+        assert rc == 1, output
+        assert shows(msg.OUTPUT_OUTSIDE, output), output
+        assert files_in(downloads) == ["outbox", INVITATION], output
+
     def test_arguments(self, downloads: Path) -> None:
         """Init takes no arguments, because the workspace is the current folder."""
         rc, output = _init(downloads, ["../s"])

@@ -547,6 +547,7 @@ LOG_REASONS = {
     "permission": "permission denied",
     "folder": "it is a folder",
     "unreachable": "the drive could not be reached",
+    "outside": "it is a link out of the workspace",
     "other": "the file could not be used",
 }
 # Shown at once in a terminal while pprl loads, and erased before anything else.
@@ -698,6 +699,12 @@ NAME_OUTSIDE = Message(
 FILE_NOT_FOUND = Message(
     "Cannot find the {what} {name} in this workspace.",
     "Put it in this workspace, with exactly that name.",
+)
+OUTPUT_OUTSIDE = Message(
+    "{name} leads out of the workspace, through a link to another folder or "
+    "file. pprl writes and deletes files only inside the workspace.",
+    "Replace the link with a folder or file of the same name in this workspace, "
+    "then run the command again.",
 )
 OUTPUT_EXISTS = Message(
     _EXISTS,

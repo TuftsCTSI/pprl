@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 from . import _messages as msg
 from . import _wording
 from ._io import (
+    OutsideWorkspaceError,
     YamlParseError,
     YamlRepeatedKeyError,
     display_name,
@@ -98,10 +99,11 @@ def run_command(func: Callable[..., int], configuration: dict) -> int:
     """Run a pprl command function with the given configuration.
 
     Every command checks all of its inputs before it writes anything. So the
-    only error expected here is an output file that appeared in the
-    meantime. Any other error is a bug, and is left to surface as one.
+    only errors expected here are an output file that appeared in the
+    meantime, and one that a link leads out of the workspace. Any other error
+    is a bug, and is left to surface as one.
     """
     try:
         return func(**configuration)
-    except FileExistsError as e:
+    except (FileExistsError, OutsideWorkspaceError) as e:
         return ValidationContext().fail_once(Label.OUTPUT_FILE, str(e))

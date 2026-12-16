@@ -47,7 +47,14 @@ from typing import TYPE_CHECKING
 from . import _bundle, _locking, _pprl_file, _wording, _workspace
 from . import _messages as msg
 from ._commands import FILES
-from ._io import display_name, rename_new, workspace
+from ._io import (
+    OutsideWorkspaceError,
+    display_name,
+    remove,
+    remove_folder,
+    rename_new,
+    workspace,
+)
 from ._messages import Label
 from ._runs import in_workspace
 from ._shared import (
@@ -178,14 +185,14 @@ def _remove_files(paths: Iterable[Path]) -> None:
     """Delete each of ``paths`` that can be deleted."""
     for path in paths:
         with contextlib.suppress(OSError):
-            path.unlink(missing_ok=True)
+            remove(path)
 
 
 def _remove_folders(folders: Iterable[Path]) -> None:
     """Delete each of ``folders`` that is empty, in order."""
     for folder in folders:
         with contextlib.suppress(OSError):
-            folder.rmdir()
+            remove_folder(folder)
 
 
 def _rename_back(path: Path, renamed: Path) -> None:
@@ -237,7 +244,8 @@ def _create(
                 undo.callback(_rename_back, *move)
             _workspace.create(folder, project=project, role=role, site=site)
             undo.pop_all()
-    except FileExistsError as e:  # A file appeared after the check.
+    except (FileExistsError, OutsideWorkspaceError) as e:
+        # A file appeared after the check, or the outbox is a link elsewhere.
         return fail(str(e))
 
     def created(_marker: Marker, _: dict | None) -> int:

@@ -10,7 +10,7 @@ from pathlib import Path
 
 from pprl_kit import _messages as msg
 from pprl_kit._inputs import check_output
-from pprl_kit._io import for_writing_folder, validated_name
+from pprl_kit._io import for_writing_folder, make_folder, validated_name
 from pprl_kit._messages import Label
 from pprl_kit._ui import (
     ValidationContext,
@@ -119,7 +119,7 @@ def write_dataset(scenario: Scenario, output_dir: Path) -> None:
     directly into ``output_dir``.
     """
     is_multi_site = len(scenario.sites) > 1
-    output_dir.mkdir()
+    make_folder(output_dir)
     if is_multi_site:
         person_ids = {
             (individual.individual_id, site): site_person_id(scenario, individual, site)
