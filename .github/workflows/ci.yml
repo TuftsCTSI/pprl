@@ -28,6 +28,8 @@ jobs:
         include:
           - os: ubuntu-latest # uv-x86_64-unknown-linux-gnu.tar.gz
             uv-sha256: 5acfd9177cfecf0bf87578f059728215ccc884388988f55f7a65041b57387d91
+          - os: ubuntu-24.04-arm # uv-aarch64-unknown-linux-gnu.tar.gz
+            uv-sha256: 74f2f5c6024d397481db228db8fc25eed420db192243f88438c118e7e013e585
           - os: macos-latest # uv-aarch64-apple-darwin.tar.gz
             uv-sha256: 6b71028a6b904f2ae3340ef52e595512de807d06c0a20eaef2f692581b246558
           - os: windows-latest # uv-x86_64-pc-windows-msvc.zip
@@ -70,7 +72,7 @@ jobs:
         run: uv run --frozen --no-dev python -m tests.wheel_check dist/pprl_kit-*.whl
 
       - name: Keep the wheel for the release
-        if: runner.os == 'Linux'
+        if: matrix.os == 'ubuntu-latest'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wheel
