@@ -15,6 +15,7 @@ import json
 import os
 import shutil
 import struct
+import sys
 import tracemalloc
 import zlib
 from typing import TYPE_CHECKING
@@ -39,10 +40,10 @@ from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from pprl_kit import _bundle, _io, _locking, _pprl_file, _workspace
 from pprl_kit import _messages as msg
 from pprl_kit._inputs import SECRET_LENGTH
-from pprl_kit._io import read_strings_csv, read_text, write_csv_frame, write_text
-from pprl_kit._pprl_file import PprlFile, PprlFileError, Spooled, file_name
+from pprl_kit._io import read_strings_csv, read_text, write_text
+from pprl_kit._pprl_file import PprlFile, PprlFileError, file_name
 from pprl_kit._shared import GROUP_ID, PERSON_KEY, STUDY_ID, Member
-from tests.commands import DESTROY_YES
+from tests.commands import DESTROY_YES, run_text
 from tests.helpers import (
     PROJECT_SETTINGS,
     SITE_TABLES,
@@ -50,6 +51,7 @@ from tests.helpers import (
     SYNTH_SECRET,
     TEST_PROJECT,
     TEST_SET,
+    Written,
     agent_keys,
     agent_private_key,
     coordinator_key_file,
@@ -1060,11 +1062,14 @@ class TestBundleKeys:
         _bundles_refused(project, msg.FILE_DAMAGED)
 
 
-def _ready_to_pack(folder: Path, site: str = "site_a") -> None:
+def _ready_to_pack(
+    folder: Path, site: str = "site_a", tables: Callable[[Path], None] | None = None
+) -> None:
     """Make ``site``'s workspace ``folder``, ready for pprl pack.
 
     Select, clean and hash run there, and the site's linkage file is written
-    as if no other site's records were linked (see write_linkage).
+    as if no other site's records were linked (see write_linkage). First,
+    ``tables``, if given, replaces the table exports in the folder.
     """
     make_workspace(folder, site=site, tables=SITE_TABLES)
     write_text(
@@ -1076,6 +1081,8 @@ def _ready_to_pack(folder: Path, site: str = "site_a") -> None:
         folder / "tables" / "scores.csv",
         "person_id,score\n" + "".join(f"{i},{i}\n" for i in range(1, 6)),
     )
+    if tables:
+        tables(folder)
     for command in ("select", "clean", "hash"):
         rc, output = run_in(folder, [command])
         assert rc == 0, output
@@ -1628,8 +1635,7 @@ def _locked_hashes(
     default, and ``rows`` and ``columns`` for what the file seals that the
     table holds. Only a deliberate edit could make them differ.
     """
-    table = folder / "hashes.csv.z"
-    table.write_bytes(zlib.compress(HASHES_CSV) if payload is None else payload)
+    table = zlib.compress(HASHES_CSV) if payload is None else payload
     path = folder / file_name("hashes", "site_a")
     secret_file = PprlFile({}, path, {Member.KEY: agent_keys()})
     columns = ["hash"] if columns is None else columns
@@ -1864,8 +1870,20 @@ class TestLockedContents:
         assert peak < expanded / 8, peak
 
 
-class TestUnlockedInMemory:
-    """What a command locks or unlocks is never readable in a file it writes.
+# A clinical value for each of the five patients of a test's site, long
+# enough that it would not turn up in encrypted bytes by chance.
+CLINICAL = [f"73105529140{i}" for i in range(1, 6)]
+
+
+def _clinical_tables(folder: Path) -> None:
+    """Make the CLINICAL values the scores in a site's workspace ``folder``."""
+    rows = "".join(f"{i},{value}\n" for i, value in enumerate(CLINICAL, start=1))
+    path = folder / "tables" / "scores.csv"
+    write_text(path, f"person_id,score\n{rows}", replace=True)
+
+
+class TestNeverReadable:
+    """No command writes what it locks or unlocks where it can be read.
 
     This holds for its working files too, even those it deletes again.
     """
@@ -1892,13 +1910,50 @@ class TestUnlockedInMemory:
             assert not found.holding(linkage_rows(_pprl_file.read(path))[GROUP_ID])
 
     def test_pack(self, tmp_path: Path) -> None:
-        """Pprl pack writes no group id that can be read."""
-        _ready_to_pack(tmp_path)
+        """Pprl pack writes no id, person key or clinical value that can be read."""
+        _ready_to_pack(tmp_path, tables=_clinical_tables)
         linkage_file = _pprl_file.read(tmp_path / file_name("linkage", "site_a"))
         with written() as found:
             rc, output = run_in(tmp_path, ["pack"])
         assert rc == 0, output
-        assert not found.holding(linkage_rows(linkage_file)[GROUP_ID])
+        packed = packed_tables(tmp_path / "outbox" / "merge" / "site_a.tables.pprl")
+        assert sorted(packed["scores"]["score"]) == CLINICAL
+        assert found.working().contents, "It has working files"
+        for secret in (
+            linkage_rows(linkage_file)[GROUP_ID],
+            packed["scores"][PERSON_KEY],
+            CLINICAL,
+        ):
+            assert not found.holding(secret)
+
+    def test_select(self, tmp_path: Path) -> None:
+        """Pprl select's working files have no clinical value that can be read.
+
+        The selected file itself holds the rows it kept.
+        """
+        make_workspace(tmp_path, tables=SITE_TABLES)
+        (tmp_path / "tables").mkdir(exist_ok=True)
+        _clinical_tables(tmp_path)
+        with written() as found:
+            rc, output = run_in(tmp_path, ["select"])
+        assert rc == 0, output
+        assert found.holding(CLINICAL), "The selected file"
+        assert found.working().contents, "It has working files"
+        assert not found.working().holding(CLINICAL)
+
+    def test_killed(self, tmp_path: Path) -> None:
+        """A run that is killed leaves working files that can't be read."""
+        _ready_to_pack(tmp_path, tables=_clinical_tables)
+        stop = (
+            "import os; from pprl_kit import _locking; from pprl_kit.cli import main; "
+            "_locking.write_for_agent = lambda *_, **__: os._exit(9); main(['pack'])"
+        )
+        done = run_text([sys.executable, "-c", stop], cwd=tmp_path, capture_output=True)
+        assert done.returncode == 9, done.stderr
+        [folder] = tmp_path.glob(".tmp.*")
+        left = Written(contents=[(p, p.read_bytes()) for p in folder.iterdir()])
+        assert left.contents
+        assert not left.holding(CLINICAL)
 
 
 # The tables of a test's merged dataset file, in order. Each is long enough to
@@ -1959,12 +2014,8 @@ def _merged(folder: Path, miscount: int = 0, signer: PprlFile | None = None) -> 
         key_file = _key_file(folder, recipient_key_pair(folder))
     compressed = {}
     for place, (name, frame) in enumerate(MERGED_TABLES.items()):
-        table = folder / f"{name}.csv"
-        write_csv_frame(frame, table)
-        rows = len(frame) + (miscount if place == 0 else 0)
-        compressed[name] = _locking.compress(
-            Spooled(table, rows, list(frame.columns)), folder / f"{name}.csv.z"
-        )
+        compressed[name] = _locking.compress_frame(frame)
+        compressed[name].rows += miscount if place == 0 else 0
     path = folder / file_name("merged")
     _locking.write_merged(
         path,
@@ -1975,6 +2026,11 @@ def _merged(folder: Path, miscount: int = 0, signer: PprlFile | None = None) -> 
         inputs=[TABLES_INPUT],
     )
     return path
+
+
+def _rendered(frame: pd.DataFrame) -> bytes:
+    """Return the CSV file that pprl writes for ``frame``."""
+    return frame.to_csv(index=False, lineterminator="\n").encode("utf-8")
 
 
 def _parts(path: Path) -> tuple[bytes, dict, list[bytes]]:
@@ -2132,7 +2188,7 @@ class TestMerged:
         )
         for name, frame in MERGED_TABLES.items():
             table = output / f"{name}.csv"
-            assert table.read_bytes() == (tmp_path / f"{name}.csv").read_bytes()
+            assert table.read_bytes() == _rendered(frame)
             assert read_strings_csv(table).equals(frame), name
 
     def test_header_names_no_counts(self, tmp_path: Path) -> None:
@@ -2154,15 +2210,12 @@ class TestMerged:
         """
         first = _merged(tmp_path).read_bytes()
         _first_line, _header, parts = _parts(tmp_path / "merged.pprl")
-        for name in MERGED_TABLES:
-            text = (tmp_path / f"{name}.csv").read_bytes()
+        for frame in MERGED_TABLES.values():
+            text = _rendered(frame)
             assert text[:40] not in first
             assert text[:40] not in b"".join(parts)
-            packed = (tmp_path / f"{name}.csv.z").read_bytes()
+            packed = zlib.compress(text)
             assert packed[:40] not in b"".join(parts)
-        for name in MERGED_TABLES:
-            (tmp_path / f"{name}.csv").unlink()
-            (tmp_path / f"{name}.csv.z").unlink()
         (tmp_path / "merged.pprl").unlink()
         _merged(tmp_path)
         assert _parts(tmp_path / "merged.pprl")[2] != parts
@@ -2299,9 +2352,7 @@ class TestMerged:
         """A merge agent's bundle whose public key is not usable counts as damaged."""
         key_file = _key_file(tmp_path, recipient_key_pair(tmp_path))
         key_file.members[Member.KEY] = {"public": unusable_public_key()}
-        table = tmp_path / "t.csv"
-        write_text(table, "a\n")
-        compressed = _locking.compress(Spooled(table, 0, ["a"]), tmp_path / "t.z")
+        compressed = _locking.compress_frame(pd.DataFrame({"a": []}))
         with pytest.raises(PprlFileError) as problem:
             _locking.write_merged(
                 tmp_path / "merged.pprl",
@@ -2320,9 +2371,7 @@ class TestMerged:
         monkeypatch.setattr(_locking, "_HEADROOM", 0)
         private = _recipient_private(tmp_path)
         key_file = _key_file(tmp_path, recipient_key_pair(tmp_path))
-        table = tmp_path / "t.csv"
-        write_text(table, "a\n" + "x\n" * 10_000)
-        compressed = _locking.compress(Spooled(table, 10_000, ["a"]), tmp_path / "t.z")
+        compressed = _locking.compress_frame(pd.DataFrame({"a": ["x"] * 10_000}))
         merged = tmp_path / file_name("merged")
         _locking.write_merged(
             merged,
@@ -2366,13 +2415,9 @@ def _sent(folder: Path, public: Path, **header: object) -> Path:
     """
     staging = folder.parent / "staging"
     staging.mkdir()
-    compressed = {}
-    for name, frame in MERGED_TABLES.items():
-        table = staging / f"{name}.csv"
-        write_csv_frame(frame, table)
-        compressed[name] = _locking.compress(
-            Spooled(table, len(frame), list(frame.columns)), staging / f"{name}.z"
-        )
+    compressed = {
+        name: _locking.compress_frame(frame) for name, frame in MERGED_TABLES.items()
+    }
     path = folder / "merged.pprl"
     _locking.write_merged(
         path,

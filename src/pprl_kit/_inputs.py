@@ -824,9 +824,11 @@ class HashFile:
     """A hash file that has been checked (see check_hash_files).
 
     It holds the file, its site, its rows, and their hashes as bitarrays.
+    The file is None for hashes that were made in memory, as a grid sweep
+    makes them.
     """
 
-    file: _pprl_file.PprlFile
+    file: _pprl_file.PprlFile | None
     site: str
     rows: pd.DataFrame
     hashes: list = field(default_factory=list)

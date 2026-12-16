@@ -37,7 +37,7 @@ which the site's bundle holds beside the secret.
 
 A table can be far larger than memory (tens of millions of rows), so pack
 never holds a whole table in memory. It reads each table in chunks and
-writes the rows into buckets on disk, inside the workspace. Each bucket
+writes the rows into encrypted buckets on disk, inside the workspace. Each bucket
 covers the same range of person keys in every table. pack then checks the
 rules one bucket at a time. Once every table has passed, it sorts each
 bucket in turn and writes the buckets in order (see ``_bucketed`` and
@@ -55,7 +55,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 import pandas as pd
 
-from . import _locking, _pprl_file
+from . import _locking
 from . import _messages as msg
 from ._inputs import (
     check_exact_columns,
@@ -64,7 +64,7 @@ from ._inputs import (
     check_pprl_input,
     unlocked_secret,
 )
-from ._io import CHUNK_ROWS, Buckets, display_name, scratch
+from ._io import CHUNK_ROWS, display_name
 from ._messages import Label
 from ._pprl_file import PprlFileError, lineage_ids
 from ._rules import bucket_rows, check_site_tables, keys_from, looked_in, violations
@@ -86,11 +86,13 @@ from ._ui import (
     step,
     stoppable,
 )
+from ._working import Buckets, working_files
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from ._pprl_file import PprlFile, Spooled
+    from ._pprl_file import PprlFile
+    from ._working import WorkingFile, WorkingFiles
 
 # A bucket holds about this many rows of the largest table. That is a few
 # hundred MB once read, whatever the table's size.
@@ -233,7 +235,7 @@ def pack(
         ctx, clean_file, cleaned, id_column if id_ok else None
     )
     group_of = _group_ids(ctx, linkage_rows, mapping, (linkage, cleaned))
-    with scratch(output_folder) as working:
+    with working_files(output_folder) as working:
         packed = {}
         if tables_ok and selected_file and not ctx.has_failures:
             # These are None only after a failure.
@@ -280,9 +282,7 @@ def pack(
         step(msg.STEP_SORTING, sum(t.buckets.rows for t in packed.values()))
         compressed = {}
         for name, table in packed.items():
-            spooled = _sorted(table, working / f"{name}.csv", id_column)
-            compressed[name] = _locking.compress(spooled, working / f"{name}.csv.z")
-            spooled.path.unlink()
+            compressed[name] = _sorted(table, working.new(), id_column)
         step(msg.STEP_WRITING_PACKED)
         _locking.write_for_agent(
             out_path,
@@ -441,7 +441,7 @@ def _bucketed(
     key_of: pd.Series,
     id_column: str,
     *,
-    working: Path,
+    working: WorkingFiles,
 ) -> dict[str, _Table]:
     """Write each table of the selected file into buckets in ``working``.
 
@@ -468,7 +468,7 @@ def _bucketed(
     packed = {}
     with ctx.attempt(Label.SELECTED_FILE, PprlFileError):
         for name, settings in tables.items():
-            table = _Table(settings, Buckets(working, name, count, settings["columns"]))
+            table = _Table(settings, Buckets(working, count, settings["columns"]))
             for chunk in selected_file.chunks(name, CHUNK_ROWS):
                 keys = chunk[id_column].map(key_of)
                 known = keys.notna()
@@ -542,8 +542,8 @@ def _check_rules(
     return with_rows
 
 
-def _sorted(table: _Table, spool: Path, id_column: str) -> Spooled:
-    """Write a table's rows to ``spool`` in person key order, as the packed member.
+def _sorted(table: _Table, file: WorkingFile, id_column: str) -> _locking.Compressed:
+    """Compress a table's rows into ``file`` in person key order, as packed.
 
     Work from the table's buckets, one bucket at a time. Rows with the same
     person key are ordered by their values, compared as text, so identical
@@ -557,5 +557,6 @@ def _sorted(table: _Table, spool: Path, id_column: str) -> Spooled:
         by = [id_column, *(c for c in part.columns if c != id_column)]
         return part.sort_values(by).set_axis(columns, axis="columns")
 
-    rows = table.buckets.spool(spool, columns, in_order)
-    return _pprl_file.Spooled(spool, rows, columns)
+    with _locking.compressing(file) as write:
+        rows = table.buckets.spool(write, columns, in_order)
+    return _locking.Compressed(file, rows, columns)

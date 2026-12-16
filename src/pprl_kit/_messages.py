@@ -285,9 +285,9 @@ SENT_TO = {
     "recipient": "the recipient",
     "coordinator": "the coordinator",
 }
-DESTROY_PROMPT = 'To delete these files permanently, type "yes": '
+DESTROY_PROMPT = 'To delete these files, type "yes": '
 DESTROY_YES = "yes"
-DESTROYED = Message("Deleted the workspace's files permanently.")
+DESTROYED = Message("Deleted the workspace's files.")
 DESTROY_RECEIPT_FAILED = Message(
     "Nothing was deleted: pprl could not write its receipt in this folder.",
     "Check that you can create files in this folder, then run pprl destroy again.",
@@ -1892,7 +1892,7 @@ HELP_FOOTER = "Run pprl <command> in your workspace folder, or pprl <command> --
 HELP_DESCRIPTIONS = {
     "init": "Create or inspect a workspace",
     "inspect": "Inspect a .pprl or .csv file in this workspace",
-    "destroy": "Delete every file in this workspace permanently",
+    "destroy": "Delete every file in this workspace",
     "synth": "Generate synthetic data from synth.yml",
     "sweep": "Compare linkage across thresholds or schemas, from sweep.yml",
     "invite": "Write every role's invitation from project.yml",

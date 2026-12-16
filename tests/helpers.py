@@ -557,6 +557,17 @@ class Written:
         if path in self.opened and path.is_file():
             self.contents.append((path, path.read_bytes()))
 
+    def working(self) -> Written:
+        """Return only the files that were in a command's working folder."""
+        return Written(
+            self.opened,
+            [
+                (path, held)
+                for path, held in self.contents
+                if path.parent.name.startswith(".tmp.")
+            ],
+        )
+
     def holding(self, values: Iterable[str]) -> dict[str, str]:
         """Find which of ``values`` can be read in each file, by its name.
 

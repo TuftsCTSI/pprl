@@ -74,6 +74,8 @@ if TYPE_CHECKING:
     import pandas as pd
     from _typeshed import WriteableBuffer
 
+    from ._working import WorkingFile
+
 MAGIC = b"PPRL/1 "
 FIRST_LINE = (
     "PPRL/1 {kind} file, written by pprl-kit {release}. Do not open or edit it: "
@@ -273,13 +275,13 @@ class PprlFile:
 
 @dataclass
 class Spooled:
-    """A CSV member written to its own file before the pprl file is written.
+    """A CSV member written to a working file before the pprl file is written.
 
     This keeps the member from ever being in memory all at once. It records
     the file, the member's rows and its columns.
     """
 
-    path: Path
+    file: WorkingFile
     rows: int
     columns: list
 
@@ -393,8 +395,8 @@ def _bytes(member: object) -> tuple[int, Iterable[bytes]]:
     The blocks advance the progress bar by the rows they hold.
     """
     if isinstance(member, Spooled):
-        size = member.path.stat().st_size
-        return size, _counted(_blocks(member.path), member.rows / max(size, 1))
+        size = member.file.size
+        return size, _counted(member.file.blocks(), member.rows / max(size, 1))
     if isinstance(member, Streamed):
         rows_per_byte = member.rows / max(member.length, 1)
         return member.length, _counted(member.blocks, rows_per_byte)
@@ -439,13 +441,6 @@ def _counted(blocks: Iterable[bytes], rows_per_byte: float) -> Iterator[bytes]:
     for block in blocks:
         yield block
         advance(len(block) * rows_per_byte)
-
-
-def _blocks(path: Path | str) -> Iterator[bytes]:
-    """Read a file's bytes one block at a time."""
-    with Path(path).open("rb") as fh:
-        while block := fh.read(BLOCK):
-            yield block
 
 
 # ---------------------------------------------------------------------------

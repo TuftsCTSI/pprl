@@ -81,7 +81,7 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | --- | --- |
 | This folder, {folder}, the workspace for {owner}, holds {count:file(s)}, {size} in all: |  |
 | This workspace was created with pprl-kit {release}; this is pprl-kit {version}. |  |
-| Deleted the workspace's files permanently. |  |
+| Deleted the workspace's files. |  |
 | Nothing was deleted: pprl could not write its receipt in this folder. | Check that you can create files in this folder, then run pprl destroy again. |
 | {count:file(s)} in this folder could not be deleted, and are left: | Close any program that has one of them open, then run pprl destroy again. |
 | {owner}.receipt{suffix}.txt |  |

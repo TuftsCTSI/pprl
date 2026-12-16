@@ -29,8 +29,8 @@ is hashed. pprl pack later packs the rows that select kept.
 
 A table can be far larger than memory (tens of millions of rows), so select
 never holds a whole table in memory. It reads each table in chunks, checks
-it, and writes its rows into buckets on disk, inside the workspace. Each
-bucket holds the same subset of patients in every table. select then
+it, and writes its rows into encrypted buckets on disk, inside the
+workspace. Each bucket holds the same subset of patients in every table. select then
 applies the rules one bucket at a time, starting with the tables that other
 rules look in. It writes the kept rows one bucket
 at a time.
@@ -58,10 +58,8 @@ from ._inputs import (
 )
 from ._io import (
     FIRST_DATA_ROW,
-    Buckets,
     csv_chunks,
     display_name,
-    scratch,
     spreadsheet_rows,
 )
 from ._messages import Label
@@ -89,12 +87,14 @@ from ._ui import (
     step,
     stoppable,
 )
+from ._working import Buckets, working_files
 
 if TYPE_CHECKING:
     import numpy as np
 
     from ._pprl_file import Spooled
     from ._rules import Requirement
+    from ._working import WorkingFile, WorkingFiles
 
 # A bucket holds the rows from about this many bytes of the largest table's
 # export. That is roughly a million rows, or a few hundred MB once read.
@@ -132,7 +132,7 @@ def _read_tables(
     data_folder: Path | str,
     *,
     id_column: str,
-    working: Path,
+    working: WorkingFiles,
 ) -> tuple[dict[str, _Table], int]:
     """Read each of the site's tables into buckets.
 
@@ -221,7 +221,7 @@ def select(
     id_ok = check_id_column(ctx, id_column)
     tables_ok = check_site_tables(ctx, tables, id_column if id_ok else None)
     out_path = check_output(ctx, Label.OUTPUT_FILE, "output", output, output_folder)
-    with scratch(output_folder) as working:
+    with working_files(output_folder) as working:
         exported: dict[str, _Table] = {}
         cohort: set[str] = set()
         if tables_ok and id_ok:
@@ -250,8 +250,7 @@ def select(
             Member.COHORT: pd.DataFrame({id_column: sorted(cohort)}, dtype=str)
         }
         members |= {
-            name: _spooled(table, working / f"{name}.csv")
-            for name, table in exported.items()
+            name: _spooled(table, working.new()) for name, table in exported.items()
         }
         step(msg.STEP_WRITING_SELECTED)
         _pprl_file.write(
@@ -348,7 +347,7 @@ def _read_table(
     *,
     id_column: str,
     count: int,
-    working: Path,
+    working: WorkingFiles,
 ) -> _Table | None:
     """Read a site's table ``name`` one chunk at a time, and return a _Table or None.
 
@@ -371,8 +370,8 @@ def _read_table(
     table = _Table(
         path,
         settings,
-        Buckets(working, name, count, [_ROW, *columns]),
-        Buckets(working, f"{name}.kept", count, columns),
+        Buckets(working, count, [_ROW, *columns]),
+        Buckets(working, count, columns),
     )
     header, has_columns = None, False
     bad_ids = _wording.Some()
@@ -486,10 +485,10 @@ def _check_kept(ctx: ValidationContext, name: str, table: _Table) -> None:
             )
 
 
-def _spooled(table: _Table, spool: Path) -> Spooled:
-    """Write a table's kept rows to ``spool``, as the selected file's member.
+def _spooled(table: _Table, file: WorkingFile) -> Spooled:
+    """Write a table's kept rows to ``file``, as the selected file's member.
 
     The rows are read from the table's buckets, one bucket at a time.
     """
-    rows = table.kept_buckets.spool(spool, on_rows=advance)
-    return _pprl_file.Spooled(spool, rows, table.settings["columns"])
+    rows = table.kept_buckets.spool(file.write, on_rows=advance)
+    return _pprl_file.Spooled(file, rows, table.settings["columns"])

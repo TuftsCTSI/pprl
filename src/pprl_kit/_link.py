@@ -409,7 +409,7 @@ def link(
     # These are None only after a failure, which conclude has reported.
     threshold, linkage_paths = present(threshold), present(linkage_paths)
     hash_files = checked_hash_files(hash_files)
-    files = [hash_file.file for hash_file in hash_files]
+    files = [present(hash_file.file) for hash_file in hash_files]
     site_values = [hash_file.site for hash_file in hash_files]
     valid_hashes = [hash_file.hashes for hash_file in hash_files]
     provenance = provenance or {
@@ -624,7 +624,7 @@ def _write_linkages(
     to the site's public key in the bundle. Every file names every hash file
     as an input.
     """
-    files = [hash_file.file for hash_file in hash_files]
+    files = [present(hash_file.file) for hash_file in hash_files]
     for path, hash_file, rows in zip(
         paths, hash_files, _linkage_rows(hash_files, groups), strict=True
     ):

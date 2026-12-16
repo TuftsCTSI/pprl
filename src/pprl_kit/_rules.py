@@ -63,9 +63,9 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Collection
     from typing import Any, TypeIs
 
-    from ._io import Buckets
     from ._ui import ValidationContext
     from ._wording import Some
+    from ._working import Buckets
 
 # The settings for each table in a site's bundle.
 SETTINGS_KEYS = (
@@ -460,7 +460,7 @@ def bucket_rows(
 ) -> Callable[[str], pd.DataFrame]:
     """Make a function that returns a table's rows from bucket ``b``.
 
-    ``buckets`` maps each table's name to its _io.Buckets. The bucket of a
+    ``buckets`` maps each table's name to its Buckets. The bucket of a
     table in ``kept`` is read at most once, and kept only as long as the
     function is. Any other table's bucket is read each time, and never kept,
     so that only the tables that rules look in are held at once.
@@ -493,7 +493,7 @@ def keys_from(rows: Callable[[str], pd.DataFrame]) -> Callable:
 def bucket_keys(buckets: dict[str, Buckets], b: int) -> Callable:
     """Make the ``keys`` function for ``kept`` and ``violations`` from bucket ``b``.
 
-    ``buckets`` maps each table's name to its _io.Buckets. Each table's
+    ``buckets`` maps each table's name to its Buckets. Each table's
     bucket is read at most once, and kept only as long as the function is.
     """
     return keys_from(bucket_rows(buckets, b, buckets))

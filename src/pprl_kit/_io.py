@@ -16,7 +16,7 @@ import re
 import stat
 import tempfile
 from pathlib import Path
-from typing import TYPE_CHECKING, cast, overload, override
+from typing import TYPE_CHECKING, overload, override
 
 import yaml
 
@@ -28,7 +28,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Iterable, Iterator, Sequence
     from typing import IO, BinaryIO, TextIO
 
-    import numpy as np
     import pandas as pd
     from _typeshed import WriteableBuffer
 
@@ -255,21 +254,6 @@ def remove(path: Path) -> None:
             raise
         path.chmod(stat.S_IWRITE)
         path.unlink()
-
-
-@contextlib.contextmanager
-def scratch(folder: Path | str) -> Generator[Path]:
-    """Make a new folder for a command's working files, inside ``folder``.
-
-    ``folder`` is the workspace, which already holds the same data. The
-    working folder and everything in it are removed when the block ends,
-    however it ends. A run that is killed leaves it behind as .tmp.*, which
-    pprl destroy deletes with everything else.
-    """
-    with tempfile.TemporaryDirectory(
-        prefix=".tmp.", dir=folder, ignore_cleanup_errors=True
-    ) as path:
-        yield Path(path)
 
 
 @contextlib.contextmanager
@@ -765,109 +749,6 @@ def _header_problems(header: list[str], name: str) -> list[str]:
         columns = _wording.supplied_list(twice)
         problems.append(msg.DUPLICATE_COLUMNS(name=name, columns=columns))
     return problems
-
-
-class Buckets:
-    """A table's rows, split into ``count`` working files (buckets) in ``folder``.
-
-    Buckets let a command handle more data than fits in memory, by holding
-    one bucket at a time. select, pack and merge put each row in the bucket
-    for its patient or person. This keeps each patient's rows together, in
-    the same bucket number in every table.
-
-    Each bucket is a CSV file of ``columns`` without a header. It is created
-    when the first row is appended to it. ``counts`` counts the rows appended
-    to each bucket, and ``rows`` every row appended.
-    """
-
-    def __init__(self, folder: Path, name: str, count: int, columns: list[str]) -> None:
-        self.paths = [Path(folder) / f"{name}.{b}.csv" for b in range(count)]
-        self.columns = list(columns)
-        self.counts = [0] * count
-
-    @property
-    def rows(self) -> int:
-        """Count every row appended to the buckets."""
-        return sum(self.counts)
-
-    def __len__(self) -> int:
-        return len(self.paths)
-
-    def __iter__(self) -> Iterator[pd.DataFrame]:
-        """Yield each bucket's rows in turn (see ``read``)."""
-        return map(self.read, range(len(self)))
-
-    def append(self, rows: pd.DataFrame, of: pd.Series | np.ndarray | int) -> None:
-        """Append ``rows`` to the end of their buckets.
-
-        ``rows`` is a DataFrame that includes the buckets' columns. ``of`` gives
-        each row's bucket, in a form DataFrame.groupby accepts, or a single
-        bucket number for all of them.
-        """
-        parts = [(of, rows)] if isinstance(of, int) else rows.groupby(of)
-        for b, part in parts:
-            if len(part):
-                b = cast("int", b)  # groupby's keys are buckets
-                path = self.paths[b]
-                with for_appending(path, newline="\n") as handle:
-                    part.to_csv(
-                        handle,
-                        columns=self.columns,
-                        header=False,
-                        index=False,
-                        lineterminator="\n",
-                    )
-                self.counts[b] += len(part)
-
-    def read(self, b: int) -> pd.DataFrame:
-        """Read the rows of bucket ``b`` as a DataFrame of strings.
-
-        The DataFrame has the buckets' columns. It is empty if no row was
-        appended to the bucket.
-        """
-        if not self.paths[b].exists():
-            import pandas as pd  # noqa: PLC0415 (slow to load)
-
-            return pd.DataFrame(columns=self.columns, dtype=str)
-        return read_strings_csv(self.paths[b], header=None, names=self.columns)
-
-    def spool(
-        self,
-        path: Path | str,
-        columns: list[str] | None = None,
-        each: Callable[[pd.DataFrame], pd.DataFrame] | None = None,
-        on_rows: Callable[[int], None] | None = None,
-    ) -> int:
-        """Append every non-empty bucket to the CSV file ``path``, in turn.
-
-        Write a header of ``columns`` (the buckets' own columns by default).
-        Write each bucket's rows as they are, or, if ``each`` is given, the
-        rows that ``each(rows)`` returns. Return how many rows were written.
-        ``on_rows``, if given, is called with each bucket's row count (see
-        ``counts``) once the bucket is written, either way.
-        """
-        import pandas as pd  # noqa: PLC0415 (slow to load)
-
-        columns = self.columns if columns is None else columns
-        written = 0
-        with for_appending(path, newline="\n") as handle:
-            handle.write(
-                pd.DataFrame(columns=columns).to_csv(index=False, lineterminator="\n")
-            )
-            for b, bucket in enumerate(self.paths):
-                if not bucket.exists():
-                    continue
-                if each is None:
-                    with for_reading(bucket, newline="") as part:
-                        handle.write(part.read())
-                    written += self.counts[b]
-                else:
-                    rows = each(self.read(b)).reindex(columns=columns)
-                    rows.to_csv(handle, header=False, index=False, lineterminator="\n")
-                    written += len(rows)
-                if on_rows is not None:
-                    on_rows(self.counts[b])
-        return written
 
 
 @overload

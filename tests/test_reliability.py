@@ -36,7 +36,7 @@ from pprl_kit._encoding import (
     settle,
 )
 from pprl_kit._guides import DEPLOYMENT_FILE
-from pprl_kit._hash import _hash_rows
+from pprl_kit._hash import hash_all
 from pprl_kit._inputs import (
     check_hash_files,
     checked_hash_files,
@@ -99,6 +99,7 @@ from tests.helpers import (
     write_linkage,
     write_selected,
     write_yaml,
+    written,
 )
 
 if TYPE_CHECKING:
@@ -502,18 +503,18 @@ class TestReliability:
                 fields,
                 {"hash_length": length, "fill_ratio": 1.0, "xor_folds": folds},
             )
-            (clk,) = _hash_rows(rows, SYNTH_SECRET, settled, workers=1)
+            (clk,) = hash_all(rows, SYNTH_SECRET, settled, workers=1)
             assert len(clk) == length
             assert length * 2 ** (folds + 1) > HASH_LENGTH_MAX
             refused = dataclasses.replace(settled, xor_folds=folds + 1)
             with pytest.raises(ValueError, match="power of 2"):
-                _hash_rows(rows, SYNTH_SECRET, refused, workers=1)
+                hash_all(rows, SYNTH_SECRET, refused, workers=1)
         assert problems(HASH_LENGTH_MIN // 2, 0)
         for length in (1000, HASH_LENGTH_MAX * 2):
             assert problems(length, 0), length
             settled = settle(fields, {"hash_length": length, "fill_ratio": 1.0})
             with pytest.raises(ValueError, match="power of 2"):
-                _hash_rows(rows, SYNTH_SECRET, settled, workers=1)
+                hash_all(rows, SYNTH_SECRET, settled, workers=1)
 
     def test_parallel_hashing(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -534,9 +535,9 @@ class TestReliability:
             chunk_rows: int = _hash.HASH_CHUNK_ROWS,
         ) -> list:
             hashed.update(rows=rows, secret=secret, settled=settled)
-            return _hash_rows(rows, secret, settled, workers, chunk_rows)
+            return hash_all(rows, secret, settled, workers, chunk_rows)
 
-        monkeypatch.setattr("pprl_kit._hash._hash_rows", recorded)
+        monkeypatch.setattr("pprl_kit._hash.hash_all", recorded)
         rc = _hash.hash_records(
             patients="site_a.clean.pprl",
             secret=SYNTH_SECRET,
@@ -548,10 +549,10 @@ class TestReliability:
         )
         assert rc == 0
         rows, secret, settled = hashed["rows"], hashed["secret"], hashed["settled"]
-        expected = _hash_rows(rows, secret, settled, workers=1)
+        expected = hash_all(rows, secret, settled, workers=1)
         assert len(expected) == 50
         for workers in (1, 2):
-            actual = _hash_rows(rows, secret, settled, workers=workers, chunk_rows=7)
+            actual = hash_all(rows, secret, settled, workers=workers, chunk_rows=7)
             assert actual == expected, f"{workers} worker(s)"
         stored = members(tmp_path / "site_a.hashes.pprl", "hashes")["hash"]
         assert [hash_from_text(c) for c in stored] == expected
@@ -863,8 +864,10 @@ class TestReliability:
             },
         )
         make_workspace(tmp_path, role="coordinator")
-        rc, output = run_in(tmp_path, ["sweep"])
+        with written() as found:
+            rc, output = run_in(tmp_path, ["sweep"])
         assert rc == 0, output
+        assert not found.working().contents, "It works only in memory"
         assessed = read_csv_frame(tmp_path / "assessed.csv")
         assert len(assessed) == 2, "Should have one row per threshold"
         assert {"threshold", "matches", "precision", "recall"} <= set(assessed.columns)

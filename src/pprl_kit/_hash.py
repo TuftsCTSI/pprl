@@ -45,7 +45,7 @@ if TYPE_CHECKING:
 HASH_CHUNK_ROWS = 10_000
 
 
-def _hash_rows(
+def hash_all(
     rows: pd.DataFrame,
     secret: str,
     settled: _encoding.Encoding,
@@ -153,7 +153,7 @@ def hash_records(
     Prepare each field according to its type. Then write a hash file with
     one hash per record. Each hash comes with the record's study_id and
     nothing else. With a ``link_key``, the hash file is locked to the link
-    agent's public key. Without one, as in a sweep, it is not locked.
+    agent's public key. Without one, it is not locked.
 
     Parameters
     ----------
@@ -208,9 +208,10 @@ def hash_records(
 
     stoppable("hash", len(rows))
     step(msg.STEP_HASHING, len(rows))
-    hashed_data = _hash_rows(rows, secret, settled)
     output_df = rows[list(RECORD_COLUMNS)].copy()
-    output_df["hash"] = [_encoding.hash_text(x) for x in hashed_data]
+    output_df["hash"] = [
+        _encoding.hash_text(x) for x in hash_all(rows, secret, settled)
+    ]
     output_df = output_df[list(HASH_COLUMNS)]
     step(msg.STEP_WRITING_HASHES)
     inputs = [cleaned] if cleaned else []

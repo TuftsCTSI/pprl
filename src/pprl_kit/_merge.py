@@ -7,7 +7,8 @@ site's tables must have been packed with linkage files from the same run
 of pprl link. Each site's tables file is locked to the merge agent's
 public key. merge unlocks it with the merge agent's private key, and
 decrypts its tables in memory, a chunk at a time, each time it reads them:
-once to check them, and once to merge them. merge writes
+once to check them, and once to merge them. What it writes to disk as it
+works is encrypted too. merge writes
 the merged tables into one merged dataset file for the recipient, locked
 to the recipient's public key, which is in the merge agent's bundle, and
 signed with the merge agent's signing key.
@@ -39,7 +40,8 @@ from ._inputs import (
     checked_key_file,
     opened_bundle,
 )
-from ._io import CHUNK_ROWS, Buckets, scratch
+from ._io import CHUNK_ROWS
+from ._locking import Compressed
 from ._merge_checks import TableFacts, check_table, check_tables
 from ._merge_rules import (
     GROUP_COLUMN,
@@ -51,7 +53,7 @@ from ._merge_rules import (
     table_partitions,
 )
 from ._messages import Label
-from ._pprl_file import PprlFileError, Spooled, file_name, lineage_ids
+from ._pprl_file import PprlFileError, file_name, lineage_ids
 from ._shared import PERSON_KEY, Role, present
 from ._ui import (
     ValidationContext,
@@ -64,13 +66,15 @@ from ._ui import (
     step,
     stoppable,
 )
+from ._working import Buckets, working_files
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
     from pathlib import Path
 
-    from ._locking import Compressed, Unlocked
+    from ._locking import Unlocked
     from ._pprl_file import PprlFile
+    from ._working import WorkingFiles
 
 
 # ---------------------------------------------------------------------------
@@ -151,7 +155,7 @@ def merge(
         check=_locking.check_public_key,
     )
 
-    with scratch(output_folder) as working:
+    with working_files(output_folder) as working:
         unlocked = _unlocked_sites(ctx, site_files, private_file)
         if ctx.conclude():
             return 1
@@ -312,15 +316,14 @@ def _merged_tables(
     scanned: dict[str, _Scanned],
     sources: _Sources,
     sites: list[str],
-    working: Path,
+    working: WorkingFiles,
 ) -> tuple[dict, dict[str, Compressed], dict]:
-    """Merge every table, then compress it, in the working folder ``working``.
+    """Merge every table, and compress it, into ``working`` files.
 
-    Merge one bucket of people at a time (see _merge_in_buckets), into a CSV
-    file that is deleted once it is compressed. Raise _InconsistentError if
-    a table fails its check. Return what merging did and each compressed
-    table, each keyed by table name, and how many people have rows from
-    each number of sites, in any table (see _people_by_sites).
+    Merge one bucket of people at a time (see _merge_in_buckets). Raise
+    _InconsistentError if a table fails its check. Return what merging did
+    and each compressed table, each keyed by table name, and how many people
+    have rows from each number of sites, in any table (see _people_by_sites).
     """
     reports, compressed = {}, {}
     # Whether each person, by new id, has rows from each site, in any table.
@@ -328,21 +331,16 @@ def _merged_tables(
     # Each row counts twice: once as it goes into a bucket, and once as its
     # bucket is merged.
     step(msg.STEP_MERGING, 2 * sum(table.facts.rows for table in scanned.values()))
-    merged = working / "merged"
-    merged.mkdir()
     for name, config in tables.items():
-        reports[name], table = _merge_in_buckets(
+        reports[name], compressed[name] = _merge_in_buckets(
             name,
             config,
             scanned[name],
             sources,
             sites,
             working=working,
-            output=merged / f"{name}.csv",
             held=held,
         )
-        compressed[name] = _locking.compress(table, merged / f"{name}.csv.z")
-        table.path.unlink()
     return reports, compressed, _people_by_sites(held[1:])
 
 
@@ -412,7 +410,7 @@ class _Scanned:
 class _Sources:
     """Where merge reads every site's rows, and which person each row belongs to.
 
-    ``site_files`` holds each site's unlocked tables (see _locking). Each
+    ``site_files`` holds each site's unlocked tables, by site. Each
     row belongs to the person its person key names. Once every table is
     scanned, it also holds each person's new id (see _merged_person_ids).
     """
@@ -523,16 +521,15 @@ def _merge_in_buckets(
     sources: _Sources,
     sites: list[str],
     *,
-    working: Path,
-    output: Path,
+    working: WorkingFiles,
     held: np.ndarray,
-) -> tuple[dict[str | None, PartCounts], Spooled]:
-    """Merge a table into the CSV file ``output``, one bucket of people at a time.
+) -> tuple[dict[str | None, PartCounts], Compressed]:
+    """Merge a table, and compress it, one bucket of people at a time.
 
-    Return what merging did (see merge_table) and the table written. Mark,
+    Return what merging did (see merge_table) and the merged table. Mark,
     in ``held``, each site that has rows for each person (see _merged_tables).
 
-    Every site's rows are written into buckets in ``working``. Each bucket
+    Every site's rows are written into buckets of ``working`` files. Each bucket
     covers a range of new person ids, so all of a person's rows land in one
     bucket. Each bucket is merged the same way the whole table would be,
     checked (see inconsistency), sorted by primary key, and appended after
@@ -546,7 +543,7 @@ def _merge_in_buckets(
     if primary_key[0] == id_column:
         count = max(1, math.ceil(scanned.facts.rows / BUCKET_ROWS))
     stored = [c for c in scanned.columns if c != id_column] + [GROUP_COLUMN]
-    buckets = Buckets(working, table_name, count, stored)
+    buckets = Buckets(working, count, stored)
     people = len(sources.person_ids)
     site_of = {site: place for place, site in enumerate(sites)}
     for chunk in sources.chunks(table_name):
@@ -581,7 +578,10 @@ def _merge_in_buckets(
             if value in scanned.facts.values  # noqa: PD011 (a set, not pandas)
         ]
     columns = merged_columns(primary_key, rules)
-    return report, Spooled(output, buckets.spool(output, columns, merged), columns)
+    file = working.new()
+    with _locking.compressing(file) as write:
+        rows = buckets.spool(write, columns, merged)
+    return report, Compressed(file, rows, columns)
 
 
 def inconsistency(

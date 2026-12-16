@@ -168,17 +168,18 @@ from ._io import (
     for_writing_together,
     read_strings_csv,
 )
-from ._pprl_file import PprlFileError, Spooled, Streamed
+from ._pprl_file import PprlFileError, Streamed
 from ._shared import Member, Role
 from ._ui import add_work, advance
 
 if TYPE_CHECKING:
-    from collections.abc import Generator, Iterable, Iterator
+    from collections.abc import Callable, Generator, Iterable, Iterator
     from typing import BinaryIO
 
     import pandas as pd
 
     from ._pprl_file import PprlFile
+    from ._working import WorkingFile
 
 _SUITE = Suite(KEM.MLKEM768_X25519, KDF.HKDF_SHA256, AEAD.AES_256_GCM)
 # The lengths, in bytes, of the ML-KEM-768 public key and seed that come
@@ -513,13 +514,13 @@ def person_key(key: bytes, group_id: str) -> str:
 
 @dataclass
 class Compressed:
-    """A table's CSV, compressed with zlib into a file of its own or in memory.
+    """A table's CSV, compressed with zlib into a working file or in memory.
 
     It records the file or the bytes, and the table's rows and columns. One
     compressed table can be encrypted for any number of sites.
     """
 
-    source: Path | bytes
+    source: WorkingFile | bytes
     rows: int
     columns: list
 
@@ -528,27 +529,25 @@ class Compressed:
         """Return how many bytes the compressed table takes."""
         if isinstance(self.source, bytes):
             return len(self.source)
-        return self.source.stat().st_size
+        return self.source.size
 
     def reader(self) -> BinaryIO:
         """Open the compressed table to read its bytes."""
         if isinstance(self.source, bytes):
             return io.BytesIO(self.source)
-        return self.source.open("rb")
+        return as_file(self.source.blocks())
 
 
-def compress(table: Spooled, path: Path | str) -> Compressed:
-    """Compress the CSV file of ``table`` into a new file at ``path``.
+@contextlib.contextmanager
+def compressing(file: WorkingFile) -> Generator[Callable[[bytes], object]]:
+    """Compress what is written in the block into the working file ``file``.
 
-    The file is read and written a block at a time.
+    Yield the function to write with, which takes a table's CSV, as bytes, a
+    part at a time. The file is whole once the block ends.
     """
-    path = Path(path)
     compressor = zlib.compressobj(6)
-    with Path(table.path).open("rb") as source, path.open("xb") as out:
-        while block := source.read(BLOCK):
-            out.write(compressor.compress(block))
-        out.write(compressor.flush())
-    return Compressed(path, table.rows, list(table.columns))
+    yield lambda data: file.write(compressor.compress(data))
+    file.write(compressor.flush())
 
 
 def compress_frame(frame: pd.DataFrame) -> Compressed:

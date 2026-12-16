@@ -1258,21 +1258,36 @@ class TestLockedTables:
         assert not list(tmp_path.glob(".tmp.*"))
         assert case.output("scores")["score"].tolist() == ["5"]
 
-    def test_person_keys_never_readable(self, tmp_path: Path) -> None:
-        """No file that merge writes, even a working file, has a readable person key.
+    def test_never_readable(self, tmp_path: Path) -> None:
+        """No file that merge writes, even a working file, shows what it merges.
 
-        The sites' tables are keyed by them, so none is on disk unlocked.
+        No person key, which the sites' tables are keyed by, can be read,
+        and no clinical value.
         """
         case = self._case(tmp_path)
-        assert case.run(self.RULES, output="first") == 0
+        values = {site: f"CLINICAL_VALUE_{site}" for site in case.sites}
+        for site, tables in case.tables.items():
+            tables["scores"]["note"] = values[site]
+        rules = {
+            "scores": by_person(
+                {
+                    "score": ranked("take_highest", column="score"),
+                    "note": {"tether": "score"},
+                }
+            )
+        }
+        assert case.run(rules, output="first") == 0
         with written() as found:
-            assert case.run(self.RULES) == 0
+            assert case.run(rules) == 0
+        assert set(case.output("scores")["note"]) <= set(values.values())
+        assert found.working().contents, "It has working files"
         keys = [
             key
             for site, tables in case.tables.items()
             for key in case.keyed(site, tables["scores"])[PERSON_KEY]
         ]
         assert not found.holding(keys)
+        assert not found.holding(values.values())
 
     @pytest.mark.parametrize("reading", ["_scanned_tables", "_merged_tables"])
     def test_changed_while_running(

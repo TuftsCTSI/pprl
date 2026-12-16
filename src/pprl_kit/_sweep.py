@@ -12,11 +12,11 @@ from typing import TYPE_CHECKING
 
 import pandas as pd
 
-from . import _encoding, _hash, _link, _pprl_file, _wording
+from . import _encoding, _hash, _link, _wording
 from . import _messages as msg
-from ._commands import COMMANDS
 from ._config import load_config
 from ._inputs import (
+    HashFile,
     check_fields,
     check_hash_files,
     check_id_column,
@@ -32,7 +32,6 @@ from ._inputs import (
 )
 from ._io import (
     display_name,
-    scratch,
     workspace,
     write_csv_frame,
 )
@@ -43,9 +42,8 @@ from ._metrics import (
     f1_score,
     precision_recall,
 )
-from ._pprl_file import file_name
 from ._schema import field_types, field_weights
-from ._shared import STUDY_ID, Member, is_share
+from ._shared import STUDY_ID, is_share
 from ._ui import (
     ValidationContext,
     finish_progress,
@@ -62,11 +60,6 @@ from ._ui import (
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from ._inputs import HashFile
-
-# A grid sweep writes its own files for this made-up project and bundle set.
-# The same value is used as each patient file's site name.
-SWEEP_PROJECT = "00000000-0000-0000-0000-000000000000"
 # The prefix of the result columns that hold each field's weight.
 WEIGHT = "weight_"
 
@@ -85,15 +78,8 @@ def _linking_pairs(sizes: list[int], thresholds: int) -> int:
 
 
 def _site(i: int) -> str:
+    """Make up a site's name for the ``i``th patient file."""
     return f"file_{i + 1}"
-
-
-def _provenance(i: int) -> dict:
-    """Make up a project and bundle set for the sweep's ``i``th patient file.
-
-    The sweep uses them for the files it writes for itself.
-    """
-    return {"project": SWEEP_PROJECT, "bundle_set": SWEEP_PROJECT, "site": _site(i)}
 
 
 # Every key a sweep config may have, in either mode.
@@ -291,7 +277,7 @@ def sweep(config_path: str) -> int:
     threshold sweep cannot assess, because hash files have study_ids, which
     pprl clean draws afresh at each site.
 
-    A grid sweep hashes with a new secret and then deletes the hashes. The
+    A grid sweep hashes with a new secret, and only in memory. The
     choice of secret does not affect how well records link.
     """
     config = load_config(config_path, SWEEP_KEYS)
@@ -465,9 +451,7 @@ def _run_sweep_grid(config: dict, folder: Path) -> int:
             "label": _wording.supplied(_format_schema_label(fields)),
         }
         step(msg.STEP_PREPARING)
-        with scratch(folder) as tmp:
-            _write_clean_files(patients, id_column, fields, tmp)
-            hash_files = _hashed(len(patients), secret, fields, config, tmp)
+        hash_files = _hashed(patients, id_column, secret, fields, config)
         row_base = _schema_columns(fields) | _density_columns(hash_files)
         threshold_results = _sweep_thresholds(hash_files, thresholds, n, workers)
 
@@ -488,62 +472,37 @@ def _run_sweep_grid(config: dict, folder: Path) -> int:
     return 0
 
 
-def _write_clean_files(
-    patients: list[pd.DataFrame], id_column: str, fields: dict, tmp: Path
-) -> None:
-    """Write each patient file's rows to ``tmp`` in the format pprl clean writes.
-
-    ``patients`` holds each file's rows, as the checks read them. Keep only
-    the schema's fields, and use the file's ids as study_ids so the
-    assessment can compare them. Leave out the rows that clean would not pass
-    on to be hashed. The assessment counts their matches as missed, so it
-    shows what a required field costs.
-    """
-    for i, patient_rows in enumerate(patients):
-        prepared = prepared_fields(patient_rows, field_types(fields))
-        rows = patient_rows[~find_unhashed(prepared, fields).rows]
-        df = rows[[id_column, *fields]].rename(columns={id_column: STUDY_ID})
-        _pprl_file.write(
-            tmp / file_name("clean", _site(i)),
-            "clean",
-            {Member.PATIENTS: df},
-            provenance=_provenance(i),
-        )
-
-
 def _hashed(
-    count: int, secret: str, fields: dict, config: dict, tmp: Path
+    patients: list[pd.DataFrame],
+    id_column: str,
+    secret: str,
+    fields: dict,
+    config: dict,
 ) -> list[HashFile]:
-    """Hash each of the ``count`` clean files in ``tmp`` for one grid entry.
+    """Hash each patient file's rows for one grid entry, in memory.
 
-    The files are those ``_write_clean_files`` wrote. Hashing uses the grid
-    entry's weights and the hashing settings in ``config``. Return the hash
-    files, checked as link checks them, with their hashes read.
+    ``patients`` holds each file's rows, as the checks read them. Hashing
+    uses the grid entry's weights and the hashing settings in ``config``.
+    Use the file's ids as study_ids, so the assessment can compare them.
+    Leave out the rows that clean would not pass on to be hashed. The
+    assessment counts their matches as missed, so it shows what a required
+    field costs.
     """
+    settled = _encoding.settle(fields, config)
+    types = field_types(fields)
+    ready = []
+    for patient_rows in patients:
+        prepared = prepared_fields(patient_rows, types)
+        kept = ~find_unhashed(prepared, fields).rows
+        ids = patient_rows[id_column].rename(STUDY_ID)
+        rows = pd.concat([ids, prepared], axis="columns")[kept]
+        ready.append(rows.reset_index(drop=True))
     hash_files = []
-    for i in range(count):
-        hash_output = file_name("hashes", _site(i))
-        step(msg.STEP_HASHING)
-        with silenced(), progress("hash", COMMANDS["hash"].steps):
-            rc = _hash.hash_records(
-                patients=file_name("clean", _site(i)),
-                secret=secret,
-                fields=fields,
-                output=hash_output,
-                hashing=config,
-                provenance=_provenance(i),
-                data_folder=tmp,
-                output_folder=tmp,
-            )
-        if rc != 0:  # The inputs were validated, so this would be a bug.
-            label = _format_schema_label(fields)
-            reason = f"Hashing failed for configuration {label}"
-            raise RuntimeError(reason)
-        hash_files.append(hash_output)
-    ctx = ValidationContext()
-    with silenced():
-        found = check_hash_files(ctx, hash_files, tmp)
-    return checked_hash_files(found)  # They were just hashed, so none fails.
+    for i, rows in enumerate(ready):
+        step(msg.STEP_HASHING, len(rows))
+        hashes = _hash.hash_all(rows, secret, settled)
+        hash_files.append(HashFile(None, _site(i), rows[[STUDY_ID]], hashes))
+    return hash_files
 
 
 def _schema_columns(fields: dict) -> dict:

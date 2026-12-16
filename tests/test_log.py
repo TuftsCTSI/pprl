@@ -1210,7 +1210,7 @@ class TestCrashes:
         """
         _hash_workspace(tmp_path)
         codes = []
-        for broken in ("_pprl_file.zlib.compressobj",) * 2 + ("_hash._hash_rows",):
+        for broken in ("_pprl_file.zlib.compressobj",) * 2 + ("_hash.hash_all",):
             with monkeypatch.context() as patch:
                 patch.setattr(f"pprl_kit.{broken}", _fail_with_data)
                 rc, output = run_in(tmp_path, ["hash"])
@@ -1238,7 +1238,7 @@ class TestCrashes:
         is where a small example of the problem would run.
         """
         _hash_workspace(tmp_path)
-        hash_rows = _hash._hash_rows
+        hash_all = _hash.hash_all
         codes = []
         for workers in (1, 2):
 
@@ -1252,10 +1252,10 @@ class TestCrashes:
             ) -> list:
                 rows = rows.astype(object)
                 rows.iloc[-1] = [{CANARY: 1}] * rows.shape[1]  # Never text
-                return hash_rows(rows, secret, settled, workers, 2)
+                return hash_all(rows, secret, settled, workers, 2)
 
             with monkeypatch.context() as patch:
-                patch.setattr(_hash, "_hash_rows", broken)
+                patch.setattr(_hash, "hash_all", broken)
                 rc, output = run_in(tmp_path, ["hash"])
             assert rc == 1, output
             assert shows(msg.UNEXPECTED, output), output

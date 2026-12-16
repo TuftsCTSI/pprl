@@ -22,6 +22,7 @@ from pprl_kit._io import (
     write_text,
 )
 from pprl_kit._shared import Member
+from pprl_kit._working import working_files
 from tests.helpers import (
     SITE_TABLES,
     files_in,
@@ -158,17 +159,17 @@ class TestPprlFileStreaming:
     """Writing and reading a pprl file one member at a time."""
 
     def test_spooled_member(self, tmp_path: Path) -> None:
-        """A member written from a CSV file on disk equals one written from memory.
+        """A member written from a working file equals one written from memory.
 
         Both are written from the same rows.
         """
         df = pd.DataFrame({"study_id": ["2", "1"], "note": ["a, b", ""]})
-        spool = tmp_path / "member.csv"
-        write_text(spool, df.to_csv(index=False, lineterminator="\n"))
         _written(tmp_path / "a.pprl", {"t": df})
-        _written(
-            tmp_path / "b.pprl", {"t": _pprl_file.Spooled(spool, 2, list(df.columns))}
-        )
+        with working_files(tmp_path) as working:
+            file = working.new()
+            file.write(df.to_csv(index=False, lineterminator="\n").encode("utf-8"))
+            spooled = _pprl_file.Spooled(file, 2, list(df.columns))
+            _written(tmp_path / "b.pprl", {"t": spooled})
         a, b = (_pprl_file.read(tmp_path / n) for n in ("a.pprl", "b.pprl"))
         pd.testing.assert_frame_equal(a.members["t"], b.members["t"])
 
