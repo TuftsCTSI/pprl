@@ -1821,16 +1821,27 @@ class TestLockedContents:
         """A table may grow to _MAX_RATIO times its encrypted bytes, plus _HEADROOM.
 
         Both are counted over every chunk, and a table that grows
-        past the limit is refused as soon as it does.
+        past the limit is refused as soon as it does. The table may come
+        closest to the limit before its last chunk, which may hold little but
+        the end of the compressed stream. Where the chunks fall depends on the
+        platform's zlib.
         """
         monkeypatch.setattr(_locking, "CHUNK", SMALL_CHUNK)
         monkeypatch.setattr(_locking, "_MAX_RATIO", 1)
         rows = 20_000
         table = b"hash\n" + b"abcdefgh\n" * rows
-        locked = _locked_hashes(tmp_path, zlib.compress(table), rows=rows)
-        encrypted = sum(len(block) for block in locked.blocks(Member.HASHES))
+        compressed = zlib.compress(table)
+        locked = _locked_hashes(tmp_path, compressed, rows=rows)
+        decompressor = zlib.decompressobj()
+        encrypted, grown, needed = 0, 0, 0
+        for start in range(0, len(compressed), SMALL_CHUNK):
+            chunk = compressed[start : start + SMALL_CHUNK]
+            encrypted += len(chunk) + SEALED_CHUNK - SMALL_CHUNK
+            grown += len(decompressor.decompress(chunk))
+            needed = max(needed, grown - encrypted)
         assert encrypted > 4 * SEALED_CHUNK, "The table takes several chunks"
-        monkeypatch.setattr(_locking, "_HEADROOM", len(table) - encrypted - over)
+        assert encrypted == sum(len(b) for b in locked.blocks(Member.HASHES))
+        monkeypatch.setattr(_locking, "_HEADROOM", needed - over)
         if not over:
             assert _csv(locked) == table
             return
