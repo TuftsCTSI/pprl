@@ -28,7 +28,7 @@ from ._shared import DISTRIBUTION
 # The packages whose versions affect what pprl computes or how it reads files.
 PACKAGES = ("bitarray", "numpy", "pandas", "PyYAML")
 # The address where each release's wheel is attached on GitHub.
-RELEASES = "https://github.com/TuftsCTSI/pprl/releases/download/"
+RELEASES = "https://github.com/TuftsCTSI/pprl-kit/releases/download/"
 # The host of PyPI, the package index that pprl's releases are published to.
 PYPI = "pypi.org"
 # The sources (see install_method) that install a published release: from

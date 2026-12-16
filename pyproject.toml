@@ -61,9 +61,9 @@ license-files = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/TuftsCTSI/pprl"
-Repository = "https://github.com/TuftsCTSI/pprl"
-Issues = "https://github.com/TuftsCTSI/pprl/issues"
+Homepage = "https://github.com/TuftsCTSI/pprl-kit"
+Repository = "https://github.com/TuftsCTSI/pprl-kit"
+Issues = "https://github.com/TuftsCTSI/pprl-kit/issues"
 
 [project.scripts]
 pprl = "pprl_kit._starting:main"
