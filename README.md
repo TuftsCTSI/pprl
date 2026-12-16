@@ -99,7 +99,7 @@ To run the tests:
 
 If you can't install uv, you can install pprl with pip instead (you will need to install Python 3.14 first).
 
-In the commands below, replace `PACKAGE` with what your guide's `uv tool install` command installs, such as `pprl-kit==3.0.0`, or with the path of a wheel you downloaded.
+In the commands below, replace `PACKAGE` with the package version used by your guide's `uv tool install` command, or with the path of a wheel you downloaded.
 
 macOS or Linux:
 
