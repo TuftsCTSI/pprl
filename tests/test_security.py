@@ -18,8 +18,10 @@ These tests provide cryptographic assurances about the PPRL system:
 """
 
 import base64
+import contextlib
 import io
 import math
+import shutil
 import uuid
 from pathlib import PureWindowsPath
 from typing import TYPE_CHECKING, Any, Never, cast
@@ -27,25 +29,29 @@ from typing import TYPE_CHECKING, Any, Never, cast
 import pytest
 from bitarray import bitarray
 
-from pprl_kit import _clean, _hash, _link, _pprl_file
+from pprl_kit import _clean, _hash, _io, _link, _pprl_file
 from pprl_kit import _messages as msg
 from pprl_kit._encoding import hash_from_text
 from pprl_kit._io import read_strings_csv, read_text, validated_name, write_text
 from pprl_kit._ui import held
 from pprl_kit.synth import synthesize
+from tests.commands import DESTROY_YES
 from tests.helpers import (
     HASH_SIZES,
+    PROJECT_SETTINGS,
     SITES,
     SYNTH_FIELDS,
     SYNTH_ID,
     SYNTH_SECRET,
     call_kwargs,
+    files_in,
     linked_records,
     log_of,
     make_workspace,
     members,
     provenance,
     run_in,
+    save_public_keys,
     shows,
     synthesize_patients,
     write_locked_hashes,
@@ -54,7 +60,10 @@ from tests.helpers import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
+
+    from pprl_kit._wording import Message
 
 
 pytestmark = pytest.mark.security
@@ -71,6 +80,12 @@ def _linkage_of_one_run(site: str) -> dict:
             for n, other in enumerate(SITES, start=1)
         ],
     }
+
+
+def _entered(block: contextlib.AbstractContextManager) -> None:
+    """Enter and leave ``block``, doing nothing in it."""
+    with block:
+        pass
 
 
 class TestSecurity:
@@ -338,6 +353,102 @@ class TestSecurity:
         assert (
             synthesize(str(tmp_path / "scenario.yml"), **call_kwargs(tmp_path)) == 1
         ), "synth: absolute scenario path"
+
+    @pytest.mark.parametrize(
+        ("role", "command", "link", "message"),
+        [
+            ("coordinator", "bundles", "outbox", msg.OUTPUT_OUTSIDE),
+            ("coordinator", "invite", "outbox/site_b", msg.OUTPUT_OUTSIDE),
+            ("site", "destroy", "outbox", msg.OUTPUT_OUTSIDE),
+            ("site", "select", "site_a.log", msg.LOG_OPEN_FAILED),
+        ],
+    )
+    def test_links_confined(
+        self, tmp_path: Path, role: str, command: str, link: str, message: Message
+    ) -> None:
+        """A command never writes or deletes through a link out of the workspace.
+
+        It stops, and leaves the workspace as it was too.
+        """
+        study, outside = tmp_path / "study", tmp_path / "elsewhere"
+        make_workspace(study, role=role)
+        if role == "coordinator":
+            write_yaml(study / "project.yml", PROJECT_SETTINGS | {"sites": SITES})
+            save_public_keys(study, SITES)
+        outside.mkdir()
+        write_text(outside / "keep.txt", "keep\n")
+        is_log = link.endswith(".log")
+        shutil.rmtree(study / "outbox", ignore_errors=True)
+        (study / link).parent.mkdir(exist_ok=True)
+        try:
+            (study / link).symlink_to(
+                outside / "keep.txt" if is_log else outside,
+                target_is_directory=not is_log,
+            )
+        except OSError:
+            pytest.skip("This system does not allow symbolic links")
+        before = {name for name in files_in(study) if not name.endswith(".log")}
+        rc, output = run_in(study, [command], DESTROY_YES)
+        assert files_in(outside) == ["keep.txt"], output
+        assert read_text(outside / "keep.txt") == "keep\n", output
+        assert rc == 1, output
+        assert shows(message, output), output
+        after = {name for name in files_in(study) if not name.endswith(".log")}
+        assert after == before, output
+
+    @pytest.mark.parametrize(
+        "change",
+        [
+            lambda path: write_text(path, "new\n"),
+            lambda path: write_text(path, "new\n", replace=True),
+            lambda path: _entered(_io.for_writing_together(path)),
+            lambda path: _entered(_io.for_writing_folder(path)),
+            lambda path: _entered(_io.temporary_folder(path.parent)),
+            lambda path: _io.for_appending(path).close(),
+            lambda path: _io.rename_new(path, _io.workspace() / "taken.txt"),
+            lambda path: _io.rename_new(_io.workspace() / "own.txt", path),
+            _io.remove,
+            _io.make_folder,
+            _io.remove_folder,
+        ],
+        ids=[
+            *("write", "replace", "together", "folder", "temporary", "append"),
+            *("take", "give", "remove", "make folder", "remove folder"),
+        ],
+    )
+    def test_changes_confined(
+        self, tmp_path: Path, change: Callable[[Path], object]
+    ) -> None:
+        """Nothing that changes a file or folder does so outside the workspace.
+
+        This holds for a path through a link, one with "..", and an absolute
+        one. A link to another folder of the workspace can be used.
+        """
+        study, outside = tmp_path / "study", tmp_path / "elsewhere"
+        (study / "inside").mkdir(parents=True)
+        write_text(study / "own.txt", "own\n")
+        (outside / "empty").mkdir(parents=True)
+        write_text(outside / "keep.txt", "keep\n")
+        before = files_in(study), files_in(outside)
+        with contextlib.chdir(study), _io.confined():
+            for name in ("keep.txt", "empty", "new"):
+                for path in (outside / name, study / ".." / "elsewhere" / name):
+                    with pytest.raises(_io.OutsideWorkspaceError):
+                        change(path)
+        assert (files_in(study), files_in(outside)) == before
+        try:
+            (study / "out").symlink_to(outside, target_is_directory=True)
+            (study / "in").symlink_to(study / "inside", target_is_directory=True)
+        except OSError:
+            pytest.skip("This system does not allow symbolic links")
+        with contextlib.chdir(study), _io.confined():
+            for name in ("keep.txt", "empty", "new"):
+                with pytest.raises(_io.OutsideWorkspaceError):
+                    change(study / "out" / name)
+            write_text(study / "in" / "new.txt", "new\n")
+        assert files_in(outside) == before[1]
+        assert read_text(outside / "keep.txt") == "keep\n"
+        assert (study / "inside" / "new.txt").exists()
 
     @pytest.mark.parametrize("name", ["/etc/x", "C:x", "C:\\x", "\\\\server\\share\\x"])
     def test_windows_names_confined(

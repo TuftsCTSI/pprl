@@ -24,17 +24,23 @@ import contextlib
 import errno
 import itertools
 import struct
-import tempfile
-from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from ._io import BLOCK, CHUNK_ROWS, as_file, read_strings_csv
+from ._io import (
+    BLOCK,
+    CHUNK_ROWS,
+    as_file,
+    for_appending,
+    read_strings_csv,
+    temporary_folder,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Iterator
+    from pathlib import Path
 
     import numpy as np
     import pandas as pd
@@ -58,7 +64,7 @@ class WorkingFile:
         """Append ``data`` to the end of the file, encrypted."""
         if not data:
             return
-        with self.path.open("ab") as fh:
+        with for_appending(self.path, binary=True) as fh:
             for start in range(0, len(data), BLOCK):
                 piece = data[start : start + BLOCK]
                 nonce = _NONCE.pack(self._number, self._pieces)
@@ -110,10 +116,8 @@ def working_files(folder: Path | str) -> Generator[WorkingFiles]:
     leaves it behind as .tmp.*, unreadable, and pprl destroy deletes it with
     everything else.
     """
-    with tempfile.TemporaryDirectory(
-        prefix=".tmp.", dir=folder, ignore_cleanup_errors=True
-    ) as path:
-        yield WorkingFiles(Path(path))
+    with temporary_folder(folder, ignore_cleanup_errors=True) as path:
+        yield WorkingFiles(path)
 
 
 def _csv(rows: pd.DataFrame) -> Iterator[bytes]:

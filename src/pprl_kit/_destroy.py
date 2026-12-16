@@ -34,9 +34,7 @@ receipt to the bundles and the public key the coordinator saved.
 """
 
 import contextlib
-import os
 import re
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 from . import _messages as msg
@@ -44,7 +42,19 @@ from . import _pprl_file, _wording, _workspace
 from ._bundle import invitation_name
 from ._commands import FILES, ROLE_FILES, SITE, workspace_bundle
 from ._config import ConfigError, read_config
-from ._io import read_text, remove, workspace, write_text
+from ._io import (
+    OutsideWorkspaceError,
+    files_below,
+    inside_workspace,
+    is_link,
+    make_folder,
+    read_text,
+    remove,
+    remove_empty_folders,
+    remove_folder,
+    workspace,
+    write_text,
+)
 from ._shared import (
     AGENTS,
     KEY_ROLES,
@@ -75,6 +85,8 @@ from ._ui import (
 from ._workspace import WorkspaceError
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from ._commands import File
     from ._workspace import Marker
 
@@ -192,7 +204,7 @@ def _written(file: File, site: str | None, settings: dict) -> list[str]:
 
 
 def contents(folder: Path, marker: Marker | None) -> list[tuple[str, int]]:
-    """List every file and symbolic link under ``folder``, with its size.
+    """List every file and link under ``folder``, with its size.
 
     Links are never followed, so nothing outside the folder is listed or
     deleted. Each entry is (path relative to ``folder``, size), and the list
@@ -201,11 +213,9 @@ def contents(folder: Path, marker: Marker | None) -> list[tuple[str, int]]:
     """
     kept = _kept_report(marker)
     found = []
-    for root, folders, files in os.walk(folder, followlinks=False):
-        for name in [*files, *(f for f in folders if Path(root, f).is_symlink())]:
-            path = Path(root) / name
-            size = path.lstat().st_size if not path.is_symlink() else 0
-            found.append((path.relative_to(folder).as_posix(), size))
+    for path in files_below(folder):
+        size = 0 if is_link(path) else path.lstat().st_size
+        found.append((path.relative_to(folder).as_posix(), size))
     return sorted(
         entry for entry in found if not _is_receipt(entry[0]) and entry[0] != kept
     )
@@ -258,6 +268,10 @@ def destroy() -> int:
         marker = _workspace.read(folder)
     except WorkspaceError:
         marker = None
+    try:
+        inside_workspace(_receipt_path(folder, marker))
+    except OutsideWorkspaceError as e:
+        return fail(str(e))
     owner = marker.owner if marker else msg.DESTROY_UNKNOWN_OWNER
     files = contents(folder, marker)
     settings = _settings(folder, marker)
@@ -359,12 +373,12 @@ def _delete(
     draft = [*shown, msg.DESTROY_RECEIPT_UNFINISHED]
     made = [p for p in (receipt.parent.parent, receipt.parent) if not p.exists()]
     try:
-        receipt.parent.mkdir(parents=True, exist_ok=True)
+        make_folder(receipt.parent)
         write_text(receipt, record(role, "pprl destroy", run, draft, 1) + appendix)
     except OSError:
         for path in reversed(made):  # Leave the workspace as it was.
             with contextlib.suppress(OSError):
-                path.rmdir()
+                remove_folder(path)
         return fail(msg.DESTROY_RECEIPT_FAILED())
     left = _delete_files(folder, files)
     if not left:
@@ -373,7 +387,7 @@ def _delete(
         left = [e for e in contents(folder, marker) if e[0] != _workspace.MARKER_NAME]
     if not left:
         try:
-            (folder / _workspace.MARKER_NAME).unlink()
+            remove(folder / _workspace.MARKER_NAME)
         except OSError:
             left = [e for e in files if e[0] == _workspace.MARKER_NAME]
     # The receipt shows what this run showed, wherever it runs, so no [DONE].
@@ -412,10 +426,7 @@ def _delete_files(folder: Path, files: list[tuple[str, int]]) -> list[tuple[str,
             except OSError:
                 left.append((name, size))
         advance()
-    for root, folders, _ in os.walk(folder, topdown=False, followlinks=False):
-        for name in folders:
-            with contextlib.suppress(OSError):  # still holds an undeleted file
-                Path(root, name).rmdir()
+    remove_empty_folders(folder)
     return sorted(left)
 
 

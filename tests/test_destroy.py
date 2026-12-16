@@ -26,6 +26,7 @@ from tests.helpers import (
     files_in,
     log_of,
     log_sections,
+    make_junction,
     make_workspace,
     rewrite_marker,
     run_in,
@@ -290,6 +291,21 @@ class TestDeleting:
         with contextlib.suppress(OSError):
             (study / "link").symlink_to(outside, target_is_directory=True)
         return study, outside
+
+    def test_junction_not_followed(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A junction, as Windows has, is deleted, and nothing it leads to is."""
+        study = _study(tmp_path)
+        outside = tmp_path / "elsewhere"
+        (outside / "deep").mkdir(parents=True)
+        write_text(outside / "keep.csv", "keep\n")
+        make_junction(study / "link", outside, monkeypatch)
+        rc, output = _destroy_in(study, DESTROY_YES)
+        assert files_in(outside) == ["deep", "keep.csv"], output
+        assert rc == 0, output
+        assert "keep.csv" not in output, output
+        assert not (study / "link").exists(), output
 
     def test_receipt_withholds_user_text(self, tmp_path: Path) -> None:
         """The receipt, which is sent to others, withholds what the user supplied.

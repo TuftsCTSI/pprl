@@ -160,6 +160,61 @@ def text_io_outside_helpers() -> list[str]:
     return sorted(set(problems))
 
 
+# The calls that make, move or delete a file or folder, or write to one.
+_FILE_CHANGES = {
+    *("unlink", "rmdir", "rmtree", "remove", "mkdir", "makedirs", "touch", "chmod"),
+    *("symlink_to", "hardlink_to", "link", "rename", "replace", "move", "copy"),
+    *("copyfile", "copytree", "write_text", "write_bytes", "mkstemp", "mkdtemp"),
+    *("TemporaryDirectory", "TemporaryFile", "NamedTemporaryFile"),
+}
+# The objects that have a method of the same name as one of these calls but are
+# not files: text, dates, tables, lists and shared memory.
+_NOT_FILES = {
+    ("_masking.py", "due.remove"),
+    ("_link.py", "memory.unlink"),
+    ("_sweep.py", "patient_rows[id_column].rename"),
+}
+
+
+def file_changes_outside_io() -> list[str]:
+    """Find every call in pprl, outside its I/O module, that changes files itself.
+
+    That module keeps every change inside the workspace. Each problem is
+    reported as "file:line: call".
+    """
+    problems = []
+    for path in python_files("src/pprl_kit"):
+        if path.name == "_io.py":
+            continue
+        for node in ast.walk(ast.parse(read_text(path), filename=str(path))):
+            if isinstance(node, ast.Call) and _changes_files(node, path.name):
+                relative = path.relative_to(SOURCE_ROOT).as_posix()
+                problems.append(f"{relative}:{node.lineno}: {ast.unparse(node)[:60]}")
+    return problems
+
+
+def _changes_files(node: ast.Call, module: str) -> bool:
+    """Tell whether a call in ``module`` changes a file or folder itself.
+
+    A method named rename or replace counts only with the one argument that
+    a Path's takes.
+    """
+    if not isinstance(node.func, ast.Attribute):
+        return False
+    name = node.func.attr
+    if name == "open":
+        modes = [*node.args, *(k.value for k in node.keywords if k.arg == "mode")]
+        return any(
+            isinstance(mode, ast.Constant) and re.search("[wax+]", str(mode.value))
+            for mode in modes
+        )
+    if name in ("rename", "replace") and (len(node.args) != 1 or node.keywords):
+        return False
+    if name == "copy" and not node.args:  # A table's
+        return False
+    return name in _FILE_CHANGES and (module, ast.unparse(node.func)) not in _NOT_FILES
+
+
 def _outside_functions(node: ast.AST) -> Iterator[ast.AST]:
     """Walk ``node`` and the nodes inside it, skipping functions defined inside it.
 
@@ -649,6 +704,16 @@ class TestMaintainability:
         """
         problems = text_io_outside_helpers()
         assert not problems, "Text read or written outside the helpers:\n" + (
+            "\n".join(f"  {problem}" for problem in problems)
+        )
+
+    def test_file_changes_through_io(self) -> None:
+        """Every file that pprl writes, moves or deletes goes through one module.
+
+        That module refuses to change anything outside the workspace.
+        """
+        problems = file_changes_outside_io()
+        assert not problems, "Files changed outside the I/O module:\n" + (
             "\n".join(f"  {problem}" for problem in problems)
         )
 

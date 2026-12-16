@@ -4,6 +4,11 @@ This module defines the workspace folder, and every way pprl opens, reads,
 writes and deletes a file: text, YAML and CSV, and files or folders that
 are written completely or not at all. It also checks the names a user may
 give a file.
+
+While a command runs, every function here that makes, changes, moves or
+deletes a file or folder first checks that it is inside the workspace, where
+links really lead (see ``inside_workspace``). No other module changes files
+itself.
 """
 
 import codecs
@@ -17,7 +22,7 @@ import stat
 import tempfile
 from collections.abc import Hashable
 from pathlib import Path
-from typing import TYPE_CHECKING, overload, override
+from typing import TYPE_CHECKING, Literal, overload, override
 
 import yaml
 
@@ -47,6 +52,61 @@ def workspace() -> Path:
     return Path.cwd()
 
 
+class OutsideWorkspaceError(OSError):
+    """Raised instead of changing a file or folder outside the workspace."""
+
+
+# Whether files may be changed only inside the workspace (see confined).
+_confined: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "confined", default=False
+)
+
+
+@contextlib.contextmanager
+def confined() -> Generator[None]:
+    """Let nothing in the block change a file outside the workspace.
+
+    Every pprl command runs in such a block. Outside one, as in the tests,
+    the functions here change files anywhere.
+    """
+    token = _confined.set(True)
+    try:
+        yield
+    finally:
+        _confined.reset(token)
+
+
+def inside_workspace(path: Path | str, *, through_link: bool = False) -> Path:
+    """Return ``path``, or raise OutsideWorkspaceError if it isn't in the workspace.
+
+    This follows every link in the folders above ``path``, symbolic links and
+    Windows junctions alike, so it decides by where the path really leads. If
+    ``path`` is itself a link, the link is what is checked, as that is what
+    is deleted or replaced. To open what it leads to, check it
+    ``through_link``. The workspace folder itself is not inside it.
+
+    Nothing is checked unless the block is ``confined``.
+    """
+    path = Path(path)
+    if not _confined.get():
+        return path
+    if through_link or path.name in ("", os.pardir):
+        real = path.resolve()
+    else:
+        real = path.parent.resolve() / path.name
+    if workspace().resolve() not in real.parents:
+        raise OutsideWorkspaceError(msg.OUTPUT_OUTSIDE(name=_path_in_workspace(path)))
+    return path
+
+
+def _path_in_workspace(path: Path) -> str:
+    """Return ``path`` relative to the workspace, as written, or only its name."""
+    try:
+        return path.absolute().relative_to(workspace()).as_posix()
+    except ValueError:
+        return path.name
+
+
 # ---------------------------------------------------------------------------
 # File I/O
 # ---------------------------------------------------------------------------
@@ -74,14 +134,24 @@ def for_reading(
         yield fh
 
 
-def for_appending(file: Path | str, newline: str | None = None) -> TextIO:
+@overload
+def for_appending(file: Path | str, newline: str | None = None) -> TextIO: ...
+@overload
+def for_appending(file: Path | str, *, binary: Literal[True]) -> BinaryIO: ...
+def for_appending(
+    file: Path | str, newline: str | None = None, *, binary: bool = False
+) -> IO:
     r"""Open a text file for appending as UTF-8, creating it if needed.
 
     Examples are the log (such as site_a.log), which every run adds a
     section to, and a command's working file. ``newline`` is passed to open.
-    Pass "\n" for CSV, so it is written the same way on any computer.
+    Pass "\n" for CSV, so it is written the same way on any computer. With
+    ``binary``, the file is opened for bytes instead.
     """
-    return Path(file).open(mode="a", encoding="utf_8", newline=newline)
+    file = inside_workspace(file, through_link=True)
+    if binary:
+        return file.open(mode="ab")
+    return file.open(mode="a", encoding="utf_8", newline=newline)
 
 
 def read_text(file: Path | str, *, errors: str = "strict") -> str:
@@ -133,7 +203,7 @@ def for_writing(
     succeeds. On failure, the temp file is removed. An existing file is never
     replaced unless ``replace`` is true; otherwise FileExistsError is raised.
     """
-    file = Path(file)
+    file = inside_workspace(file)
     if not replace:
         _must_be_new(file)
     file.parent.mkdir(parents=True, exist_ok=True)
@@ -153,7 +223,7 @@ def for_writing(
     if staged is not None and file.absolute() in staged:
         staged[file.absolute()] = tmp
     elif replace:
-        tmp.replace(file)
+        tmp.replace(inside_workspace(file))
     else:
         _put_in_place(tmp, file)
 
@@ -181,6 +251,7 @@ def rename_new(path: Path, new: Path) -> None:
     it either makes the name or fails. A drive without hard links (such as a
     FAT drive) falls back to checking just before the rename.
     """
+    path, new = inside_workspace(path), inside_workspace(new)
     try:
         if os.name == "nt":
             path.rename(new)
@@ -211,7 +282,7 @@ def for_writing_together(*files: Path | str) -> Generator[None]:
     FileExistsError at the end instead, and leave none of the files.
     """
     for file in files:
-        _must_be_new(Path(file))
+        _must_be_new(inside_workspace(file))
     staged = dict.fromkeys(Path(f).absolute() for f in files)
     token = _together.set(staged)
     try:
@@ -239,17 +310,71 @@ def _discard(paths: Iterable[Path | None]) -> None:
             path.unlink(missing_ok=True)
 
 
+def make_folder(folder: Path) -> None:
+    """Make ``folder``, and any folders above it, unless it already exists."""
+    inside_workspace(folder).mkdir(parents=True, exist_ok=True)
+
+
+def remove_folder(folder: Path) -> None:
+    """Delete ``folder``. Raise OSError if it is not empty."""
+    inside_workspace(folder).rmdir()
+
+
+@contextlib.contextmanager
+def temporary_folder(
+    parent: Path | str, *, ignore_cleanup_errors: bool = False
+) -> Generator[Path]:
+    """Make a new folder in ``parent``, deleted with its contents after the block.
+
+    A run that is killed leaves it behind, as .tmp.*.
+    """
+    with tempfile.TemporaryDirectory(
+        prefix=".tmp.",
+        dir=inside_workspace(Path(parent) / ".tmp.").parent,
+        ignore_cleanup_errors=ignore_cleanup_errors,
+    ) as folder:
+        yield Path(folder)
+
+
+def files_below(folder: Path) -> Iterator[Path]:
+    """Find every file and link in ``folder`` and the folders in it.
+
+    A link is found as itself, whether it is a symbolic link or a junction.
+    It is never followed, so nothing outside ``folder`` is found.
+    """
+    for root, _folders, files in folder.walk():
+        for name in files:  # walk counts each link as a file
+            yield root / name
+
+
+def remove_empty_folders(folder: Path) -> None:
+    """Delete each folder in ``folder`` that holds no file or link.
+
+    Links are never followed (see ``files_below``).
+    """
+    for root, folders, _files in folder.walk(top_down=False):
+        for name in folders:
+            with contextlib.suppress(OSError):  # It still holds something.
+                remove_folder(root / name)
+
+
+def is_link(path: Path) -> bool:
+    """Tell whether ``path`` is a symbolic link or a Windows junction."""
+    return path.is_symlink() or path.is_junction()
+
+
 def remove(path: Path) -> None:
-    """Delete a file or a symbolic link, but never what a link points to.
+    """Delete a file or a link, but never what a link points to.
 
     This works for links to files or folders, and for read-only files. On
     Windows, a file's read-only attribute is cleared first.
     """
+    inside_workspace(path)
     try:
         path.unlink()
     except IsADirectoryError, PermissionError:
-        if path.is_symlink() or path.is_junction():
-            path.rmdir()  # On Windows, a symbolic link to a folder
+        if is_link(path):
+            path.rmdir()  # On Windows, a link to a folder
             return
         if not path.is_file():
             raise
@@ -269,13 +394,13 @@ def for_writing_folder(folder: Path) -> Generator[Path]:
     between the last check and the move can still be replaced if it is
     empty, because a rename can't be told to refuse an existing folder.
     """
-    folder = Path(folder)
+    folder = inside_workspace(folder)
     _must_be_new(folder)
     folder.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix=".tmp.", dir=folder.parent) as staging:
-        staged = Path(staging) / folder.name
+    with temporary_folder(folder.parent) as staging:
+        staged = staging / folder.name
         yield staged
-        _must_be_new(folder)
+        _must_be_new(inside_workspace(folder))
         try:
             staged.replace(folder)
         except OSError:
@@ -521,7 +646,9 @@ def validated_file_path(
 
 def validated_out_path(key: str, file_name: object, file_directory: Path | str) -> Path:
     """Build, validate, and return the path for a new export file or folder."""
-    file_path = Path(file_directory) / validated_name(file_name, key=key)
+    file_path = inside_workspace(
+        Path(file_directory) / validated_name(file_name, key=key)
+    )
     _must_be_new(file_path)
     return file_path
 

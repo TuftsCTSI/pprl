@@ -9,7 +9,7 @@ import csv
 from datetime import date, datetime
 from typing import TYPE_CHECKING
 
-from pprl_kit._io import for_writing, write_linkages
+from pprl_kit._io import for_writing, make_folder, write_linkages
 
 if TYPE_CHECKING:
     from _csv import Writer
@@ -52,7 +52,7 @@ def format_value(value: object) -> str:
 
 def write_omop_csvs(directory: Path, tables: list) -> None:
     """Write one CSV file per CDM table, named after the table, with every column."""
-    directory.mkdir(parents=True)
+    make_folder(directory)
     for table, rows in tables:
         with for_writing(directory / f"{table.name}.csv") as handle:
             writer = _writer(handle)
@@ -86,7 +86,6 @@ def patient_row(record: SiteRecord) -> list:
 
 def write_patients_csv(path: Path, rows: list) -> None:
     """Write ``patients.csv``: one row per individual the site has a record of."""
-    path.parent.mkdir(parents=True, exist_ok=True)
     with for_writing(path) as handle:
         writer = _writer(handle)
         writer.writerow(PATIENT_COLUMNS)

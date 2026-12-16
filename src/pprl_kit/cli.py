@@ -30,7 +30,7 @@ from ._commands import COMMANDS as ROLE_COMMANDS
 from ._commands import FILES, SITE
 from ._commands import run as run_role_command
 from ._config import run_command
-from ._io import display_name, validated_file_path, workspace
+from ._io import confined, display_name, validated_file_path, workspace
 from ._messages import Kind, Label
 from ._runs import guarded, in_workspace, prepare_terminal
 from ._shared import (
@@ -513,7 +513,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     """
     prepare_terminal()
     words = sys.argv[1:] if argv is None else list(argv)
-    return guarded(lambda: _main(words))
+    with confined():
+        return guarded(lambda: _main(words))
 
 
 def _main(argv: list[str]) -> int:

@@ -19,7 +19,7 @@ import zlib
 from dataclasses import dataclass, field
 from importlib.metadata import version
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pandas as pd
 import pytest
@@ -67,7 +67,7 @@ from pprl_kit.synth import synthesize
 _LENGTH = struct.Struct(">Q")
 
 if TYPE_CHECKING:
-    from collections.abc import Generator, Iterable, Sequence
+    from collections.abc import Generator, Iterable, Iterator, Sequence
 
     from pprl_kit._wording import Message
     from pprl_kit._workspace import Marker
@@ -1112,6 +1112,52 @@ def run_in(
     ):
         rc = main(argv)
     return rc, strip_ansi(out.getvalue())
+
+
+class _Junction:
+    """A directory entry that looks like a junction to a folder, as on Windows."""
+
+    def __init__(self, entry: os.DirEntry) -> None:
+        self._entry = entry
+
+    def __getattr__(self, name: str) -> object:
+        return getattr(self._entry, name)
+
+    def is_dir(self, *, follow_symlinks: bool = True) -> bool:  # noqa: ARG002 (as DirEntry has it)
+        return True
+
+    def is_symlink(self) -> bool:
+        return False
+
+    def is_junction(self) -> bool:
+        return True
+
+
+def make_junction(link: Path, folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make ``link`` a junction to ``folder``: Windows' own link between folders.
+
+    Python doesn't count a junction as a symbolic link. Only Windows has
+    them, so elsewhere a symbolic link is made to look like one.
+    """
+    if sys.platform == "win32":
+        import _winapi  # noqa: PLC0415 (only on Windows)
+
+        _winapi.CreateJunction(str(folder), str(link))
+        return
+    link.symlink_to(folder, target_is_directory=True)
+    scandir, islink = os.scandir, os.path.islink
+
+    def is_it(path: object) -> bool:
+        return os.fspath(cast("str", path)) == str(link)
+
+    @contextlib.contextmanager
+    def scanned(path: str = ".") -> Generator[Iterator]:
+        with scandir(path) as entries:
+            yield (_Junction(e) if is_it(e.path) else e for e in entries)
+
+    monkeypatch.setattr(os, "scandir", scanned)
+    monkeypatch.setattr(os.path, "islink", lambda p: not is_it(p) and islink(p))
+    monkeypatch.setattr(os.path, "isjunction", is_it)
 
 
 def files_in(folder: Path) -> list[str]:
