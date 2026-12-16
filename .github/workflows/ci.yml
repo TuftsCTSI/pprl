@@ -19,8 +19,34 @@ env:
   UV_PYTHON_PREFERENCE: only-managed
 
 jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@fac544c07dec837d0ccb6301d7b5580bf5edae39 # v8.2.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          checksum: 5acfd9177cfecf0bf87578f059728215ccc884388988f55f7a65041b57387d91
+          # Releases start clean
+          enable-cache: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+      - name: Build wheel
+        run: uv build --wheel --out-dir dist
+
+      - name: Save wheel
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wheel
+          path: dist/*.whl
+          if-no-files-found: error
+
   test:
     name: Test (${{ matrix.os }})
+    needs: build
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -43,20 +69,19 @@ jobs:
         with:
           version: ${{ env.UV_VERSION }}
           checksum: ${{ matrix.uv-sha256 }}
-          # Test entire setup when building a release
           enable-cache: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
-      - name: Synchronize project dependencies
+      - name: Install dependencies
         run: uv sync --frozen
 
-      # The coverage job checks the floors, on every platform's data together
-      - name: Run the test suite, and measure what it covers
+      # Coverage minimums are checked later
+      - name: Run tests
         shell: bash
         run: |
           uv run pytest -q --tb=short --no-header \
             --cov --cov-report= --cov-fail-under=0
 
-      - name: Keep the coverage data
+      - name: Save coverage
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-${{ matrix.os }}
@@ -64,22 +89,16 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
 
-      - name: Build the wheel
-        run: uv build --wheel --out-dir dist
+      - name: Get wheel
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: wheel
+          path: dist
 
-      - name: Install the wheel, and create every role's workspace with it
+      - name: Try wheel
         shell: bash
         run: uv run --frozen --no-dev python -m tests.wheel_check dist/pprl_kit-*.whl
 
-      - name: Keep the wheel for the release
-        if: matrix.os == 'ubuntu-latest'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: wheel
-          path: dist/*.whl
-          if-no-files-found: error
-
-  # Combine every platform's coverage, since some code runs on only one
   coverage:
     name: Coverage
     runs-on: ubuntu-latest
@@ -95,25 +114,25 @@ jobs:
           checksum: 5acfd9177cfecf0bf87578f059728215ccc884388988f55f7a65041b57387d91
           enable-cache: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
-      - name: Synchronize project dependencies
+      - name: Install dependencies
         run: uv sync --frozen
 
-      - name: Get every platform's coverage data
+      - name: Get coverage
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: coverage-*
           path: build/coverage
 
-      - name: Combine the coverage data
+      - name: Combine coverage
         run: uv run --frozen coverage combine build/coverage/coverage-*/.coverage
 
-      - name: Add the coverage report to the run's summary
+      - name: Show summary
         run: uv run --frozen coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Check the coverage floors
+      - name: Check minimums
         run: make coverage-report
 
-      - name: Keep the coverage report
+      - name: Save report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -121,8 +140,8 @@ jobs:
           path: build/coverage/html
           if-no-files-found: ignore
 
-  # On a version tag, check the locked packages for known vulnerabilities
   audit:
+    name: Audit
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
@@ -136,11 +155,11 @@ jobs:
           checksum: 5acfd9177cfecf0bf87578f059728215ccc884388988f55f7a65041b57387d91
           enable-cache: false
 
-      - name: Audit for known vulnerabilities
+      - name: Check for vulnerabilities
         run: uv audit --preview-features audit-command
 
-  # Draft the GitHub release
   draft:
+    name: Draft release
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     needs: [test, coverage, audit]
@@ -153,13 +172,13 @@ jobs:
       GH_REPO: ${{ github.repository }}
       TAG: ${{ github.ref_name }}
     steps:
-      - name: Get the wheel
+      - name: Get wheel
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: wheel
           path: dist
 
-      - name: Check that the tag names the wheel's version, a release version
+      - name: Check version
         run: |
           WHEEL=$(ls dist/pprl_kit-*.whl)
           VERSION=$(basename "$WHEEL" | cut -d- -f2)
@@ -172,12 +191,12 @@ jobs:
             echo "PRE=" >> "$GITHUB_ENV"
           fi
 
-      - name: Attest the wheel's build provenance
+      - name: Attest wheel
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: dist/*.whl
 
-      - name: Check that the tag has no published release
+      - name: Check for existing release
         run: |
           if DRAFT=$(gh release view "$TAG" --json isDraft --jq .isDraft 2> /dev/null); then
             if [ "$DRAFT" != true ]; then
@@ -188,14 +207,14 @@ jobs:
             gh release delete "$TAG" --yes
           fi
 
-      - name: Create a draft release with the wheel
+      - name: Create draft
         run: |
-          # $PRE is empty or one option, so it is left unquoted
+          # $PRE may be empty, so it is unquoted
           # shellcheck disable=SC2086
           gh release create "$TAG" --draft --verify-tag --title "pprl-kit $TAG" \
             --generate-notes $PRE dist/pprl_kit-*.whl
 
-      - name: Add the wheel's SHA-256 to the release notes
+      - name: Add SHA-256 to notes
         run: |
           gh release view "$TAG" --json body --jq .body > notes.md
           {
@@ -206,8 +225,8 @@ jobs:
           } >> notes.md
           gh release edit "$TAG" --notes-file notes.md
 
-  # Publish the wheel to PyPI
   pypi:
+    name: Publish to PyPI
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     needs: draft
@@ -217,17 +236,17 @@ jobs:
     permissions:
       id-token: write
     steps:
-      - name: Get the wheel
+      - name: Get wheel
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: wheel
           path: dist
 
-      - name: Publish the wheel to PyPI, with its attestation
+      - name: Upload wheel
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
 
-  # Make the GitHub release public
   release:
+    name: Publish release
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     needs: pypi
@@ -238,7 +257,7 @@ jobs:
       GH_REPO: ${{ github.repository }}
       TAG: ${{ github.ref_name }}
     steps:
-      - name: Publish the release
+      - name: Make draft public
         run: |
           PRERELEASE=$(gh release view "$TAG" --json isPrerelease --jq .isPrerelease)
           if [ "$PRERELEASE" = true ]; then
