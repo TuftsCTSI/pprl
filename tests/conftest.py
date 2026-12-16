@@ -124,6 +124,7 @@ class _RunLimit:
     def __init__(self, config: pytest.Config) -> None:
         self.config = config
         self.started = time.monotonic()
+        self.limit = RUN_LIMIT
         self.message = ""
 
     def whole_set(self) -> bool:
@@ -136,18 +137,23 @@ class _RunLimit:
         )
 
     def pytest_sessionstart(self) -> None:
-        """Note when the run started."""
+        """Note when the run started, and its limit.
+
+        Coverage stops measuring before the run finishes, so the limit is
+        set here.
+        """
         self.started = time.monotonic()
+        self.limit = RUN_LIMIT * _limit_factor()
 
     def pytest_sessionfinish(self, session: pytest.Session) -> None:
         """Fail the run if it is a whole set and took longer than its limit."""
         if not self.whole_set():
             return
         elapsed = time.monotonic() - self.started
-        limit = RUN_LIMIT * _limit_factor()
-        if elapsed > limit:
+        if elapsed > self.limit:
             self.message = (
-                f"The test run took {elapsed:.1f} s, more than the limit of {limit} s."
+                f"The test run took {elapsed:.1f} s, "
+                f"more than the limit of {self.limit} s."
             )
             if session.exitstatus == pytest.ExitCode.OK:
                 session.exitstatus = pytest.ExitCode.TESTS_FAILED
