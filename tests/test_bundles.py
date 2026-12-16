@@ -17,7 +17,7 @@ import yaml
 
 from pprl_kit import _bundle, _locking, _pprl_file, _workspace
 from pprl_kit import _messages as msg
-from pprl_kit._io import read_text, write_text
+from pprl_kit._io import load_yaml, read_text, write_text
 from pprl_kit._pprl_file import PprlFileError
 from pprl_kit._shared import DISTRIBUTION, Role
 from tests.helpers import (
@@ -507,6 +507,62 @@ tables:
         ]
 
     @pytest.mark.parametrize(
+        ("written", "value"),
+        [
+            ("0", 0),
+            ("-12", -12),
+            ("0.50", 0.5),
+            ("true", True),
+            ("no", "no"),
+            ("007", "007"),
+            ("010", "010"),
+            ("1_024", "1_024"),
+            ("0x10", "0x10"),
+            ("11:00", "11:00"),
+            ("11:00.5", "11:00.5"),
+        ],
+    )
+    def test_values_as_written(
+        self, tmp_path: Path, written: str, value: object
+    ) -> None:
+        """Only plain numbers are read as numbers, and only true and false as such.
+
+        Anything else stays text, exactly as written. A code such as 010 is
+        never read as 8, nor a time as a number of seconds.
+        """
+        path = tmp_path / "values.yml"
+        write_text(path, f"value: {written}\n")
+        contents = load_yaml(path)
+        assert contents == {"value": value}
+        assert isinstance(contents, dict)
+        assert type(contents["value"]) is type(value)
+
+    @pytest.mark.parametrize(
+        "value",
+        [
+            "!!int hidden",
+            "!!int ''",
+            "!!float hidden",
+            "!!bool hidden",
+            "!!timestamp hidden",
+            "9" * 5000,
+            "[" * 3000 + "]" * 3000,
+        ],
+        ids=["int", "empty", "float", "bool", "date", "long", "nested"],
+    )
+    def test_unreadable_value(self, tmp_path: Path, value: str) -> None:
+        """A value that cannot be read is refused like any other bad layout.
+
+        The message never quotes it.
+        """
+        make_workspace(tmp_path, role="coordinator")
+        write_text(tmp_path / "project.yml", f"name: Example\nid: {value}\n")
+        rc, output = run_in(tmp_path, ["bundles"])
+        assert rc == 1, output
+        assert shows(msg.CONFIG_NOT_YAML, output), output
+        assert "hidden" not in output, output
+
+    @pytest.mark.parametrize(
         ("written", "repeated"),
         [
             ("threshold: 0.9\n", "threshold: 0.9\nthreshold: 0.9\n"),
@@ -556,6 +612,17 @@ tables:
             (
                 {"column": {"score": {"rank_by": [{"take_newest": {}}]}}},
                 msg.STRATEGY_UNKNOWN,
+            ),
+            (
+                {
+                    "column": {
+                        "score": {
+                            "rank_by": [{"take_first_site": {}}],
+                            "drop": "no",
+                        }
+                    }
+                },
+                msg.COLUMN_BAD_DROP,
             ),
             (
                 {

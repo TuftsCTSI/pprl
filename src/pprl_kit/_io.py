@@ -303,7 +303,7 @@ class YamlRepeatedKeyError(YamlParseError):
 
 
 class _Loader(yaml.SafeLoader):
-    """YAML's safe loader, made stricter about keys, and to follow YAML 1.2.
+    """YAML's safe loader, made stricter about keys and plain values.
 
     A key may appear only once in a mapping. YAML's own loader would keep
     the last value and silently ignore the others.
@@ -311,9 +311,23 @@ class _Loader(yaml.SafeLoader):
     A date that does not exist, such as 2026-02-30, is kept as text instead
     of stopping the parser, so that the setting's own check can report it.
     As in YAML 1.2, only true and false are booleans. So `on` (a key in
-    found_in rules), `yes`, `no` and `off` stay text. Numbers are never read
-    in base 60, so a time such as 11:00 stays text too.
+    found_in rules), `yes`, `no` and `off` stay text. Only a number written
+    plainly, in base 10, is read as one. So a time such as 11:00, and a code
+    such as 010, stay text too.
     """
+
+    def construct_object(self, node: yaml.Node, deep: bool = False) -> object:  # noqa: FBT001, FBT002 (as SafeLoader has it)
+        """Read a value, and raise a YAMLError at its place if that fails.
+
+        The safe loader lets Python's own errors through for a value that
+        its tag does not fit, such as `!!int abc`, or a number that is too long.
+        """
+        try:
+            return super().construct_object(node, deep=deep)
+        except AttributeError, LookupError, ValueError:
+            raise yaml.MarkedYAMLError(
+                problem="unreadable value", problem_mark=node.start_mark
+            ) from None
 
     def construct_yaml_timestamp(self, node: yaml.ScalarNode) -> object:
         try:
@@ -349,17 +363,26 @@ class _Loader(yaml.SafeLoader):
 _SPECIAL_KEYS = ("tag:yaml.org,2002:merge", "tag:yaml.org,2002:value")
 _Loader.add_constructor("tag:yaml.org,2002:timestamp", _Loader.construct_yaml_timestamp)
 _BOOL, _INT = "tag:yaml.org,2002:bool", "tag:yaml.org,2002:int"
+_FLOAT = "tag:yaml.org,2002:float"
 _Loader.yaml_implicit_resolvers = {
-    first: [(tag, pattern) for tag, pattern in resolvers if tag not in (_BOOL, _INT)]
+    first: [
+        (tag, pattern) for tag, pattern in resolvers if tag not in (_BOOL, _INT, _FLOAT)
+    ]
     for first, resolvers in yaml.SafeLoader.yaml_implicit_resolvers.items()
 }
 _Loader.add_implicit_resolver(
     _BOOL, re.compile(r"^(?:true|True|TRUE|false|False|FALSE)$"), list("tTfF")
 )
 _Loader.add_implicit_resolver(
-    _INT,
-    re.compile(r"^[-+]?(?:0b[0-1_]+|0[0-7_]+|0|[1-9][0-9_]*|0x[0-9a-fA-F_]+)$"),
-    list("-+0123456789"),
+    _INT, re.compile(r"^[-+]?(?:0|[1-9][0-9]*)$"), list("-+0123456789")
+)
+_Loader.add_implicit_resolver(
+    _FLOAT,
+    re.compile(
+        r"^(?:[-+]?(?:(?:0|[1-9][0-9]*)\.[0-9]*|\.[0-9]+)(?:[eE][-+][0-9]+)?"
+        r"|[-+]?\.(?:inf|Inf|INF)|\.(?:nan|NaN|NAN))$"
+    ),
+    list("-+0123456789."),
 )
 
 
@@ -373,7 +396,7 @@ def load_yaml(path: Path | str) -> object:
     with for_reading(path) as handle:
         try:
             return yaml.load(handle, Loader=_Loader)  # noqa: S506 (_Loader is a SafeLoader)
-        except yaml.YAMLError as error:
+        except (yaml.YAMLError, RecursionError) as error:  # Or nested too deeply
             mark = getattr(error, "problem_mark", None) or getattr(
                 error, "context_mark", None
             )

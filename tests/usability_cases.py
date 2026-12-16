@@ -422,6 +422,18 @@ BUNDLES = [
                 {"fields": FIELDS | {"city": 0}},
             ),
             (
+                "out-of-range",
+                "gave a field a weight that is not a number (.nan)",
+                (msg.FIELD_BAD_WEIGHT, "The weight of the field city"),
+                {"fields": FIELDS | {"city": float("nan")}},
+            ),
+            (
+                "out-of-range",
+                "gave a field an infinite weight (.inf)",
+                (msg.FIELD_BAD_WEIGHT, "The weight of the field city"),
+                {"fields": FIELDS | {"city": float("inf")}},
+            ),
+            (
                 "unknown-key",
                 "gave a field its bits, as an earlier release did",
                 (msg.FIELD_UNKNOWN_KEYS, "The field dob"),
