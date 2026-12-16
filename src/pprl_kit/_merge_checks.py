@@ -484,9 +484,14 @@ def _check_column(
             ),
         )
         return
+    if not isinstance(drop := col_spec.get("drop", False), bool):
+        ctx.fail(
+            label, msg.COLUMN_BAD_DROP(column=col_name, value=_wording.shown(drop))
+        )
+        return
     rank_by = col_spec.get("rank_by")
     tether_target = col_spec.get("tether")
-    if rank_by is None and tether_target is None and not col_spec.get("drop"):
+    if rank_by is None and tether_target is None and not drop:
         ctx.fail(label, msg.COLUMN_NO_RULE(column=col_name))
     if rank_by is not None:
         _check_rank_by(

@@ -1412,6 +1412,12 @@ COLUMN_RULE_UNKNOWN_KEYS = Message(
     "Remove them, or correct their spelling.",
     kind=SETTINGS,
 )
+COLUMN_BAD_DROP = Message(
+    "`drop` in the rule for {column} should be true or false, but is {value}.",
+    "Write `drop: true` to leave the column out of the merged table, or leave "
+    "`drop` out.",
+    kind=SETTINGS,
+)
 COLUMN_NO_RULE = Message(
     "The rule for {column} says neither how to choose between sites nor to "
     "drop the column.",

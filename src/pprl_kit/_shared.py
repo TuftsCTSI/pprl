@@ -14,6 +14,7 @@ This module imports nothing from pprl, so any module can use it.
 """
 
 import errno
+import sys
 from collections import Counter
 from datetime import datetime
 from enum import StrEnum
@@ -177,12 +178,21 @@ def now() -> datetime:
 
 
 def is_number(value: object) -> TypeGuard[float]:
-    """Tell whether a config value is a number. YAML's true and false are not.
+    """Tell whether a config value is a number that can be computed with.
+
+    YAML's true, false, .nan and .inf are not, nor is a number too large for
+    a float.
 
     >>> [is_number(v) for v in (1, 0.5, True, "1")]
     [True, True, False, False]
+    >>> [is_number(v) for v in (float("nan"), float("inf"), 10**400)]
+    [False, False, False]
     """
-    return isinstance(value, (int, float)) and not isinstance(value, bool)
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and abs(value) <= sys.float_info.max
+    )
 
 
 def is_whole_number(value: object) -> TypeGuard[int]:
