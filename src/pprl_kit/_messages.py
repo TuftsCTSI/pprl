@@ -647,6 +647,12 @@ CONFIG_NOT_YAML = Message(
     "Correct that line; each setting is one line, such as `threshold: 0.80`.",
     kind=SETTINGS,
 )
+CONFIG_KEY_REPEATED = Message(
+    "The config file {name} cannot be read: line {line} gives a setting that "
+    "line {first} already gives.",
+    "Keep only one of them.",
+    kind=SETTINGS,
+)
 CONFIG_NOT_MAPPING = Message(
     "The config file {name} does not hold settings.",
     _USE_GIVEN_CONFIG,
@@ -1530,6 +1536,10 @@ SCENARIO_NOT_FOUND = Message(
 SCENARIO_NOT_YAML = Message(
     "not valid YAML near line {line}, column {column}",
     "Check the layout of that line.",
+)
+SCENARIO_LINE_REPEATED = Message(
+    "line {line} gives a key that line {first} already gives",
+    "Keep only one of them.",
 )
 SCENARIO_NOT_MAPPING = Message(
     "expected keys such as `seed:` and `sites:`, not a list or a single value",

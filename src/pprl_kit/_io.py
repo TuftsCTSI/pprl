@@ -15,6 +15,7 @@ import os
 import re
 import stat
 import tempfile
+from collections.abc import Hashable
 from pathlib import Path
 from typing import TYPE_CHECKING, overload, override
 
@@ -288,13 +289,24 @@ class YamlParseError(Exception):
     ``line`` and ``column`` count from 1.
     """
 
-    def __init__(self, line: int | str, column: str) -> None:
+    def __init__(self, line: int | str, column: int | str) -> None:
         super().__init__(line, column)
         self.line, self.column = line, column
 
 
+class YamlRepeatedKeyError(YamlParseError):
+    """Raised for a YAML mapping that gives a key again, after line ``first``."""
+
+    def __init__(self, line: int, column: int, first: int) -> None:
+        super().__init__(line, column)
+        self.first = first
+
+
 class _Loader(yaml.SafeLoader):
-    """YAML's safe loader, changed for impossible dates and to follow YAML 1.2.
+    """YAML's safe loader, made stricter about keys, and to follow YAML 1.2.
+
+    A key may appear only once in a mapping. YAML's own loader would keep
+    the last value and silently ignore the others.
 
     A date that does not exist, such as 2026-02-30, is kept as text instead
     of stopping the parser, so that the setting's own check can report it.
@@ -309,7 +321,32 @@ class _Loader(yaml.SafeLoader):
         except ValueError:
             return self.construct_scalar(node)
 
+    def compose_mapping_node(self, anchor: str | None) -> yaml.MappingNode:
+        """Read a mapping, and raise YamlRepeatedKeyError if it repeats a key.
 
+        Keys are compared as the values they stand for, so `name` and
+        `"name"` are the same key. Keys merged in with `<<` don't count, since
+        a mapping may replace them with its own.
+        """
+        node = super().compose_mapping_node(anchor)
+        lines = {}
+        for key_node, _value in node.value:
+            key = (
+                key_node.value
+                if key_node.tag in _SPECIAL_KEYS
+                else self.construct_object(key_node)
+            )
+            if not isinstance(key, Hashable):
+                continue  # Not usable as a key, which the loader reports itself
+            mark = key_node.start_mark
+            if key in lines:
+                raise YamlRepeatedKeyError(mark.line + 1, mark.column + 1, lines[key])
+            lines[key] = mark.line + 1
+        return node
+
+
+# The tags of `<<` and `=`, which have no value of their own as keys.
+_SPECIAL_KEYS = ("tag:yaml.org,2002:merge", "tag:yaml.org,2002:value")
 _Loader.add_constructor("tag:yaml.org,2002:timestamp", _Loader.construct_yaml_timestamp)
 _BOOL, _INT = "tag:yaml.org,2002:bool", "tag:yaml.org,2002:int"
 _Loader.yaml_implicit_resolvers = {
@@ -329,7 +366,8 @@ _Loader.add_implicit_resolver(
 def load_yaml(path: Path | str) -> object:
     """Read the contents of a YAML file. Return None if it is empty.
 
-    Raise YamlParseError if it can't be parsed. The parser's own message is
+    Raise YamlParseError if it can't be parsed, or YamlRepeatedKeyError if a
+    mapping gives the same key more than once. The parser's own message is
     left out, because it can quote the file, which may hold the secret.
     """
     with for_reading(path) as handle:

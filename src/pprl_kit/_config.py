@@ -10,6 +10,7 @@ from . import _messages as msg
 from . import _wording
 from ._io import (
     YamlParseError,
+    YamlRepeatedKeyError,
     display_name,
     load_yaml,
     resolve_in_workspace,
@@ -32,8 +33,8 @@ def read_config(config_path: Path | str) -> dict:
     """Read a YAML configuration file and return its contents as a dict.
 
     Raise ConfigError if the file is missing, empty, not YAML, or not a
-    mapping. The error message never quotes the file, because the file may
-    hold the secret.
+    mapping, or if it gives a setting twice. The error message never quotes
+    the file, because the file may hold the secret.
     """
     name = display_name(config_path)
     try:
@@ -42,6 +43,10 @@ def read_config(config_path: Path | str) -> dict:
         raise ConfigError(msg.CONFIG_NOT_FOUND(name=name)) from None
     except UnicodeDecodeError:
         raise ConfigError(msg.FILE_NOT_UTF8(name=name)) from None
+    except YamlRepeatedKeyError as e:
+        raise ConfigError(
+            msg.CONFIG_KEY_REPEATED(name=name, line=e.line, first=e.first)
+        ) from None
     except YamlParseError as e:
         raise ConfigError(
             msg.CONFIG_NOT_YAML(name=name, line=e.line, column=e.column)
