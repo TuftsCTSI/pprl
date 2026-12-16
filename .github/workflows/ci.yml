@@ -9,7 +9,7 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 permissions:
   contents: read
@@ -139,7 +139,8 @@ jobs:
       - name: Audit for known vulnerabilities
         run: uv audit --preview-features audit-command
 
-  release:
+  # Draft the GitHub release
+  draft:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     needs: [test, coverage, audit]
@@ -205,19 +206,11 @@ jobs:
           } >> notes.md
           gh release edit "$TAG" --notes-file notes.md
 
-      - name: Publish the release
-        run: |
-          if [ -n "$PRE" ]; then
-            gh release edit "$TAG" --draft=false --latest=false
-          else
-            gh release edit "$TAG" --draft=false
-          fi
-
   # Publish the wheel to PyPI
   pypi:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
-    needs: release
+    needs: draft
     environment:
       name: pypi
       url: https://pypi.org/project/pprl-kit/
@@ -232,3 +225,24 @@ jobs:
 
       - name: Publish the wheel to PyPI, with its attestation
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+
+  # Make the GitHub release public
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    needs: pypi
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - name: Publish the release
+        run: |
+          PRERELEASE=$(gh release view "$TAG" --json isPrerelease --jq .isPrerelease)
+          if [ "$PRERELEASE" = true ]; then
+            gh release edit "$TAG" --draft=false --latest=false
+          else
+            gh release edit "$TAG" --draft=false
+          fi
