@@ -28,11 +28,11 @@ Our linking and merging process involves the following participants:
 
 At a glance, the process involves 3 major steps:
 
-1. Each site participant hashes their site's patient identifiers with a project secret. Similar records yield similar hashes, but the hashes can't be converted back to identifiers.
+1. Each site participant hashes their site's patient identifiers with a project secret.
 2. The link agent compares the hashes to find likely matches.
 3. A merge agent merges the dataset based on the linkages.
 
-The main responsibilities of participants are to share files only with the proper individual, to destroy files when the project ends, and to make no attempt to identify patients based on what data is available to them.
+The main responsibilities of participants are to share files only with the proper individual, to destroy files when the project ends, and to make no attempt to identify patients based on what data is available to them. A person can figure out the identifiers by guessing and checking, if they have both the hashes and secret, and with dedicated effort it's possible to recover some identifiers from the hashes alone.
 
 ## Getting started
 
