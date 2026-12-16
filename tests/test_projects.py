@@ -47,6 +47,7 @@ from tests.helpers import (
     linkage_rows,
     linked_records,
     log_of,
+    open_to_others,
     run_in,
     shows,
 )
@@ -92,9 +93,15 @@ class Project:
         self.transfers = set()  # (file, from, to)
 
     def run(self, where: Path, argv: list[str], answers: str = "") -> str:
-        """Run pprl in ``where`` and return its output."""
+        """Run pprl in ``where`` and return its output.
+
+        Check that other users have no access to anything it made.
+        """
+        before = files_in(where)
         rc, output = run_in(where, argv, answers)
         assert rc == 0, f"{argv} in {where.name}:\n{output}"
+        made = set(files_in(where)) - set(before)
+        assert not open_to_others(where, sorted(made)), f"{argv} in {where.name}"
         return output
 
     def upload(self, sender: str, path: Path, receiver: str) -> None:
