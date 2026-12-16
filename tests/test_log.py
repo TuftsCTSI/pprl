@@ -1052,7 +1052,7 @@ class TestInstallMethod:
                 True,
                 {
                     "INSTALLER": "uv",
-                    "direct_url.json": '{"url": "https://github.com/TuftsCTSI/pprl/'
+                    "direct_url.json": '{"url": "https://github.com/TuftsCTSI/pprl-kit/'
                     'releases/download/v3.0.0/pprl_kit-3.0.0-py3-none-any.whl", '
                     '"archive_info": {}}',
                 },
@@ -1093,7 +1093,8 @@ class TestInstallMethod:
                 False,
                 {
                     "INSTALLER": "pip",
-                    "direct_url.json": '{"url": "https://github.com/TuftsCTSI/pprl", '
+                    "direct_url.json": '{"url": '
+                    '"https://github.com/TuftsCTSI/pprl-kit", '
                     '"vcs_info": {"vcs": "git", "commit_id": "0123abc"}}',
                 },
                 "pip",
@@ -1126,7 +1127,7 @@ class TestInstallMethod:
     def test_wheel_hash(self, tmp_path: Path, archive: str, sha256: str | None) -> None:
         """A wheel's SHA-256 is recorded when its installer recorded it."""
         direct = (
-            '{"url": "https://github.com/TuftsCTSI/pprl/releases/download/v3.0.0/'
+            '{"url": "https://github.com/TuftsCTSI/pprl-kit/releases/download/v3.0.0/'
             f'pprl_kit-3.0.0-py3-none-any.whl", "archive_info": {archive}}}'
         )
         files = {"INSTALLER": "uv", "direct_url.json": direct}
@@ -1172,7 +1173,7 @@ class TestInstallMethod:
         """A git install records its commit, which the log shows."""
         files = {
             "INSTALLER": "uv",
-            "direct_url.json": '{"url": "https://github.com/TuftsCTSI/pprl", '
+            "direct_url.json": '{"url": "https://github.com/TuftsCTSI/pprl-kit", '
             '"vcs_info": {"vcs": "git", "commit_id": "0123abc"}}',
         }
         method = _system.install_method(tmp_path, _Installed(**files))
