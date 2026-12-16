@@ -334,6 +334,7 @@ INPUTS = {
         Input(
             "config-outside", "Config file", "Config outside the workspace", "config"
         ),
+        Input("repeated-key", "Config file", "Key given twice", ("bundles", "synth")),
         Input("unknown-key", "Config file", "Unknown key", "config"),
         Input("reserved-key", "Config file", "Reserved key", "config"),
         Input("missing-key", "Config file", "Required key missing", "config"),

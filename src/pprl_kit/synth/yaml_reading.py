@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, NoReturn, cast, overload
 
 from pprl_kit import _messages as msg
 from pprl_kit import _wording
-from pprl_kit._io import YamlParseError, load_yaml
+from pprl_kit._io import YamlParseError, YamlRepeatedKeyError, load_yaml
 from pprl_kit._shared import UserFacingError, is_whole_number
 
 from .omop_cdm import (
@@ -111,6 +111,11 @@ def read_yaml(path: Path) -> ScenarioYaml:
         label = f"{file.name}: " if path.is_dir() else ""
         try:
             content = load_yaml(file)
+        except YamlRepeatedKeyError as error:
+            raise ScenarioError(
+                file.name,
+                msg.SCENARIO_LINE_REPEATED(line=error.line, first=error.first),
+            ) from None
         except YamlParseError as error:
             raise ScenarioError(
                 file.name, msg.SCENARIO_NOT_YAML(line=error.line, column=error.column)

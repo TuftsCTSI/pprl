@@ -98,7 +98,7 @@ def two_sites(name: str) -> Callable[[Path], str]:
 # ---------------------------------------------------------------------------
 
 
-_READ_ALIKE = ("empty", "invalid", "not-mapping")
+_READ_ALIKE = ("empty", "invalid", "repeated-key", "not-mapping")
 
 
 def config_cases(command: str, **expect: dict | None) -> list[Case]:
@@ -112,6 +112,7 @@ def config_cases(command: str, **expect: dict | None) -> list[Case]:
         "missing": {"says": (msg.CONFIG_NOT_FOUND, "missing.yml")},
         "empty": {"says": msg.CONFIG_EMPTY},
         "invalid": {"says": msg.CONFIG_NOT_YAML},
+        "repeated-key": {"says": (msg.CONFIG_KEY_REPEATED, "line 3", "line 1")},
         "not-mapping": {"says": msg.CONFIG_NOT_MAPPING},
         "outside": {"says": (msg.NAME_OUTSIDE, "The config file name")},
         "absolute": {"says": (msg.NAME_OUTSIDE, "The config file name")},
@@ -129,6 +130,11 @@ def config_cases(command: str, **expect: dict | None) -> list[Case]:
             "config-invalid",
             "gave a config file that is not YAML",
             {"config_text": ": : : not valid yaml ["},
+        ),
+        "repeated-key": (
+            "repeated-key",
+            "gave the same key twice",
+            {"config_text": "name: Example\nid: person_id\nname: Another\n"},
         ),
         "not-mapping": (
             "config-not-mapping",
@@ -628,6 +634,9 @@ SYNTH = [
         empty={"says": (msg.SCENARIO_MISSING, "missing `seed`")},
         invalid={"says": (msg.SCENARIO_NOT_YAML, "synth.yml")},
         **{
+            "repeated-key": {
+                "says": (msg.SCENARIO_LINE_REPEATED, "synth.yml", "line 3", "line 1")
+            },
             "not-mapping": {"says": (msg.SCENARIO_NOT_MAPPING, "synth.yml")},
             "unknown-key": None,
             "reserved-key": None,

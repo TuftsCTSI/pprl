@@ -174,6 +174,7 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | Cannot find the config file {name} in this workspace. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Put it in this workspace, with exactly that name.) |
 | The config file {name} is empty. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Write each setting on a line of its own, as its name, a colon and its value, such as `threshold: 0.80`.) |
 | The config file {name} cannot be read: its layout is wrong near line {line}, column {column}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Correct that line; each setting is one line, such as `threshold: 0.80`.) |
+| The config file {name} cannot be read: line {line} gives a setting that line {first} already gives. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Keep only one of them.) |
 | The config file {name} does not hold settings. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Write each setting on a line of its own, as its name, a colon and its value, such as `threshold: 0.80`.) |
 | The config file {name} has the {keys:setting(s)}, which this command does not read. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Remove them, or correct their spelling. The settings it reads are: {allowed}.) |
 | The config file {name} sets {keys}, which only pprl itself may set. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Remove those lines from {name}.) |
@@ -380,6 +381,7 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | --- | --- |
 | Cannot find the scenario {name} in this workspace. | Place the scenario file or folder in this workspace, and check its name. |
 | not valid YAML near line {line}, column {column} | Check the layout of that line. |
+| line {line} gives a key that line {first} already gives | Keep only one of them. |
 | expected keys such as `seed:` and `sites:`, not a list or a single value | Write the scenario as keys and values, one to a line, such as `seed: 42`. |
 | already given in an earlier file | Give a key other than a list in one file only. |
 | the name must start with a number that sets its load order | Rename it, such as 01_preamble.yml. |

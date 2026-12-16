@@ -79,6 +79,7 @@ class TestMarker:
             "a list": "- site\n",
             "a missing setting": yaml.safe_dump(without_role),
             "an extra setting": yaml.safe_dump(valid | {"extra": "x"}),
+            "a setting given twice": yaml.safe_dump(valid) + "role: merge\n",
             "an unknown role": yaml.safe_dump(valid | {"role": "host"}),
             "a site without a site": yaml.safe_dump(valid | {"site": None}),
             "a site that is not a name": yaml.safe_dump(valid | {"site": "a b"}),

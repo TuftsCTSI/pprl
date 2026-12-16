@@ -507,6 +507,50 @@ tables:
         ]
 
     @pytest.mark.parametrize(
+        ("written", "repeated"),
+        [
+            ("threshold: 0.9\n", "threshold: 0.9\nthreshold: 0.9\n"),
+            ("  scores:\n", "  scores: {primary_key: [person_id]}\n  scores:\n"),
+            ("    keep: []\n", "    keep: [{not_empty: score}]\n    keep: []\n"),
+            ("{column: score}", "{column: note, column: score}"),
+            ("  name: 1\n", "  name: 2\n  'name': 1\n"),
+        ],
+        ids=["project", "tables", "table", "inline", "quoted"],
+    )
+    def test_repeated_key(self, tmp_path: Path, written: str, repeated: str) -> None:
+        """A key given twice in the same settings is refused, at any level.
+
+        Keeping either value would silently ignore the other, which could be
+        a rule that leaves rows out.
+        """
+        project = PROJECT | {"threshold": 0.9}
+        own = {k: v for k, v in project.items() if k not in ("tables", "fields")}
+        text = yaml.safe_dump(own) + (
+            "fields:\n"
+            "  name: 1\n"
+            "tables:\n"
+            "  visits:\n"
+            "    primary_key: [person_id]\n"
+            "  scores:\n"
+            "    primary_key: [person_id]\n"
+            "    keep: []\n"
+            "    column:\n"
+            "      score: {rank_by: [{take_highest: {column: score}}]}\n"
+        )
+        assert text.count(written) == 1, text
+        for name, contents, code in (
+            ("once", text, 0),  # primary_key is in both tables, which is no repeat
+            ("twice", text.replace(written, repeated), 1),
+        ):
+            folder = tmp_path / name
+            make_workspace(folder, role="coordinator")
+            write_text(folder / "project.yml", contents)
+            save_public_keys(folder, SITES)
+            rc, output = run_in(folder, ["bundles"])
+            assert rc == code, f"{name}:\n{output}"
+            assert _outbox(folder).exists() == (code == 0), name
+
+    @pytest.mark.parametrize(
         ("rules", "message"),
         [
             (
