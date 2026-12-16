@@ -36,7 +36,7 @@ RUN_LIMIT = 60
 
 # How many times longer each limit is while coverage measures the tests,
 # which slows them down.
-COVERAGE_FACTOR = 2
+COVERAGE_FACTOR = 3
 
 
 def _limit_factor() -> int:
