@@ -7,8 +7,9 @@ give a file.
 
 While a command runs, every function here that makes, changes, moves or
 deletes a file or folder first checks that it is inside the workspace, where
-links really lead (see ``inside_workspace``). No other module changes files
-itself.
+links really lead (see ``inside_workspace``). Every file and folder made here
+is private: other users of the computer have no access to it. No other module
+changes files itself.
 """
 
 import codecs
@@ -146,12 +147,18 @@ def for_appending(
     Examples are the log (such as site_a.log), which every run adds a
     section to, and a command's working file. ``newline`` is passed to open.
     Pass "\n" for CSV, so it is written the same way on any computer. With
-    ``binary``, the file is opened for bytes instead.
+    ``binary``, the file is opened for bytes instead. A new file is private,
+    and a file that exists keeps its permissions.
     """
     file = inside_workspace(file, through_link=True)
     if binary:
-        return file.open(mode="ab")
-    return file.open(mode="a", encoding="utf_8", newline=newline)
+        return open(file, mode="ab", opener=_private)
+    return open(file, "a", encoding="utf_8", newline=newline, opener=_private)
+
+
+def _private(file: str, flags: int) -> int:
+    """Open ``file`` for ``open``. If this makes it, only its owner has access."""
+    return os.open(file, flags, mode=0o600)
 
 
 def read_text(file: Path | str, *, errors: str = "strict") -> str:
@@ -206,8 +213,8 @@ def for_writing(
     file = inside_workspace(file)
     if not replace:
         _must_be_new(file)
-    file.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=file.parent, prefix=".tmp.")
+    _make_folders(file.parent)
+    fd, tmp = tempfile.mkstemp(dir=file.parent, prefix=".tmp.")  # Private
     tmp = Path(tmp)
     try:
         with (
@@ -311,8 +318,26 @@ def _discard(paths: Iterable[Path | None]) -> None:
 
 
 def make_folder(folder: Path) -> None:
-    """Make ``folder``, and any folders above it, unless it already exists."""
-    inside_workspace(folder).mkdir(parents=True, exist_ok=True)
+    """Make ``folder``, and any folders above it, unless it already exists.
+
+    Each folder made is private, and one that exists keeps its permissions.
+    """
+    _make_folders(inside_workspace(folder))
+
+
+def _make_folders(folder: Path) -> None:
+    """Make ``folder``, and any folders above it, without checking where it is.
+
+    Path.mkdir would make the folders above with the computer's default
+    permissions, whatever mode it is given, so each is made here in turn.
+    """
+    try:
+        folder.mkdir(mode=0o700, exist_ok=True)
+    except FileNotFoundError:
+        if folder.parent == folder:  # A drive, or the current folder, is gone.
+            raise
+        _make_folders(folder.parent)
+        folder.mkdir(mode=0o700, exist_ok=True)
 
 
 def remove_folder(folder: Path) -> None:
@@ -396,7 +421,7 @@ def for_writing_folder(folder: Path) -> Generator[Path]:
     """
     folder = inside_workspace(folder)
     _must_be_new(folder)
-    folder.parent.mkdir(parents=True, exist_ok=True)
+    _make_folders(folder.parent)
     with temporary_folder(folder.parent) as staging:
         staged = staging / folder.name
         yield staged

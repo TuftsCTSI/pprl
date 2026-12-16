@@ -11,6 +11,9 @@ These tests provide cryptographic assurances about the PPRL system:
 - SECRET CHECK: Link refuses hash files whose bit patterns show they were
   hashed with different secrets, using nothing but the hashes.
 
+- PRIVATE FILES: Other users of the computer have no access to any file or
+  folder that pprl makes.
+
 - MESSAGES: No message shows a patient's details, site data, or the secret.
 
 - SET ASIDE: The rows that clean sets aside are listed for the site by row
@@ -21,6 +24,7 @@ import base64
 import contextlib
 import io
 import math
+import os
 import shutil
 import uuid
 from pathlib import PureWindowsPath
@@ -49,6 +53,7 @@ from tests.helpers import (
     log_of,
     make_workspace,
     members,
+    open_to_others,
     provenance,
     run_in,
     save_public_keys,
@@ -60,7 +65,7 @@ from tests.helpers import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
     from pathlib import Path
 
     from pprl_kit._wording import Message
@@ -86,6 +91,33 @@ def _entered(block: contextlib.AbstractContextManager) -> None:
     """Enter and leave ``block``, doing nothing in it."""
     with block:
         pass
+
+
+def _written_together(path: Path) -> None:
+    """Write a file at ``path`` as one of several written together."""
+    with _io.for_writing_together(path):
+        write_text(path, "new\n")
+
+
+def _written_in_folder(path: Path) -> None:
+    """Write a folder at ``path`` all at once, with a file and a folder in it."""
+    with _io.for_writing_folder(path) as staged:
+        _io.make_folder(staged)
+        write_text(staged / "inner" / "table.csv", "new\n")
+
+
+def _appended(path: Path) -> None:
+    """Make the file at ``path`` by appending to it, in a new folder."""
+    _io.make_folder(path.parent)
+    _io.for_appending(path).close()
+
+
+@pytest.fixture
+def no_umask() -> Iterator[None]:
+    """Let new files and folders be open to everyone, unless their maker says not."""
+    old = os.umask(0)
+    yield
+    os.umask(old)
 
 
 class TestSecurity:
@@ -459,6 +491,44 @@ class TestSecurity:
         with pytest.raises(ValueError) as raised:  # noqa: PT011 (the message is checked below)
             validated_name(name, key="patients")
         assert str(raised.value) == msg.NAME_OUTSIDE(what="`patients`", name=name)
+
+    # =========================================================================
+    # GUARANTEE: Other users have no access to what pprl makes
+    # =========================================================================
+
+    @pytest.mark.skipif(os.name == "nt", reason="needs POSIX permissions")
+    @pytest.mark.parametrize(
+        "make",
+        [
+            lambda path: write_text(path, "new\n"),
+            lambda path: write_text(path, "new\n", replace=True),
+            _written_together,
+            _written_in_folder,
+            _appended,
+            _io.make_folder,
+        ],
+        ids=["write", "replace", "together", "folder", "append", "make folder"],
+    )
+    @pytest.mark.usefixtures("no_umask")
+    def test_made_private(self, tmp_path: Path, make: Callable[[Path], object]) -> None:
+        """Every file and folder is private, whatever the computer's own default.
+
+        This includes each folder made on the way. A folder that was already
+        there keeps its permissions, and so does a file that is added to.
+        """
+        theirs = tmp_path / "theirs"
+        theirs.mkdir()
+        write_text(tmp_path / "shared.log", "old\n")
+        (tmp_path / "shared.log").chmod(0o664)
+        make(theirs / "a" / "b" / "new")
+        _io.for_appending(tmp_path / "shared.log").close()
+        made = files_in(theirs)
+        assert {"a", "a/b", "a/b/new"} <= set(made)
+        assert not open_to_others(theirs, made)
+        assert open_to_others(tmp_path, ["shared.log", "theirs"]) == [
+            "664 shared.log",
+            "777 theirs",
+        ]
 
     # =========================================================================
     # GUARANTEE: Messages reveal no patient information and no secret

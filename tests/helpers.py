@@ -12,6 +12,7 @@ import io
 import json
 import os
 import re
+import stat
 import struct
 import sys
 import uuid
@@ -1167,6 +1168,18 @@ def files_in(folder: Path) -> list[str]:
     """
     folder = Path(folder)
     return sorted(p.relative_to(folder).as_posix() for p in folder.rglob("*"))
+
+
+def open_to_others(folder: Path, names: Iterable[str]) -> list[str]:
+    """Return each of ``names`` in ``folder`` that other users have any access to.
+
+    Each is given as its permissions and its name, such as "755 merged".
+    Nothing is found on Windows, where a file's mode doesn't show this.
+    """
+    if os.name == "nt":
+        return []
+    modes = {name: stat.S_IMODE((folder / name).lstat().st_mode) for name in names}
+    return [f"{mode:o} {name}" for name, mode in modes.items() if mode & 0o077]
 
 
 class Logged(str):  # noqa: SLOT000 (it has attributes)
