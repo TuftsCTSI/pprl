@@ -514,7 +514,7 @@ wheels = [
 
 [[package]]
 name = "pprl-kit"
-version = "4.0.0"
+version = "5.0.0.dev0"
 source = { editable = "." }
 dependencies = [
     { name = "anyascii" },

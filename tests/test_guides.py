@@ -53,9 +53,12 @@ pytestmark = pytest.mark.maintainability
 
 EXAMPLE_GUIDES = EXPECTED_DIR / "guides"
 # When the example guides were generated. It is fixed so that the stored
-# example guides change only with the templates and the release. They name the
-# running release, so they are regenerated after each version change.
+# example guides change only with the templates and the release.
 EXAMPLE_GENERATED = datetime.fromisoformat("2026-11-16T08:30:00-05:00")
+# The release that the example guides name: the running one, or the one that a
+# development version leads to, such as 5.0.0 for 5.0.0.dev0. They are
+# regenerated whenever it changes.
+EXAMPLE_RELEASE = RELEASE.partition(".dev")[0]
 # The most pages an example guide may fill, the process diagram included.
 MAX_PAGES = 4
 # Commands that every pprl role may run.
@@ -248,7 +251,7 @@ def render_examples(release: str) -> dict:
 @pytest.fixture(name="guides", scope="module")
 def _guides() -> dict:
     """Render the guides of the example project once."""
-    return render_examples(RELEASE)
+    return render_examples(EXAMPLE_RELEASE)
 
 
 class TestGuides:

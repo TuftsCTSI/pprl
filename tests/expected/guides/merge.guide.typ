@@ -68,7 +68,7 @@
 
 = Example project: guide for the merge agent
 
-#text(fill: muted)[pprl-kit 4.0.0. Questions: Jo Example (#link("mailto:jo@example.org")[jo\@example.org]).]
+#text(fill: muted)[pprl-kit 5.0.0. Questions: Jo Example (#link("mailto:jo@example.org")[jo\@example.org]).]
 
 #line(length: 100%, stroke: 0.5pt + luma(200))
 
@@ -385,9 +385,9 @@ Write to Jo Example (#link("mailto:jo@example.org")[jo\@example.org]) if anythin
 
 uv is used to install Python and any required packages. Use one of the methods on the installation page, #link("https://docs.astral.sh/uv/getting-started/installation/"). If you encounter any issue, write to Jo Example (#link("mailto:jo@example.org")[jo\@example.org]).
 
-== #step[B.] Install pprl-kit 4.0.0
+== #step[B.] Install pprl-kit 5.0.0
 
-#cmd("uv tool install --compile-bytecode pprl-kit==4.0.0")
+#cmd("uv tool install --compile-bytecode pprl-kit==5.0.0")
 
 In a new terminal, run #ic("uv tool update-shell").
 
@@ -438,4 +438,4 @@ Send your receipt to Jo Example by encrypted email.
 Follow uv's own instructions: #link("https://docs.astral.sh/uv/getting-started/installation/#uninstallation")
 
 
-#generated-by[This guide was generated at 2026\-11\-16 08:30:00 UTC\-05:00 for Example project by pprl guides, for pprl-kit 4.0.0. If anything in it does not match what pprl shows you, stop, and write to Jo Example (#link("mailto:jo@example.org")[jo\@example.org]).]
+#generated-by[This guide was generated at 2026\-11\-16 08:30:00 UTC\-05:00 for Example project by pprl guides, for pprl-kit 5.0.0. If anything in it does not match what pprl shows you, stop, and write to Jo Example (#link("mailto:jo@example.org")[jo\@example.org]).]
