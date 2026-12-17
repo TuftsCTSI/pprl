@@ -59,7 +59,7 @@ from typing import TYPE_CHECKING, cast
 
 from . import _bundle, _encoding, _locking, _wording
 from . import _messages as msg
-from ._bundle import RESERVED_SITES, bundle_name, invitation_name
+from ._bundle import bundle_name, invitation_name
 from ._config import load_config
 from ._inputs import (
     check_fields,
@@ -221,9 +221,7 @@ def check_project(ctx: ValidationContext, project: dict) -> bool:
     """Check every setting in project.yml. Return whether its sites are usable."""
     _check_name(ctx, project.get("name"))
     id_ok = check_id_column(ctx, project.get("id"), project.get("fields"))
-    sites_ok = check_sites(
-        ctx, project.get("sites"), msg.SITES_NOT_LIST, 2, RESERVED_SITES
-    )
+    sites_ok = check_sites(ctx, project.get("sites"), msg.SITES_NOT_LIST, 2)
     check_fields(ctx, project.get("fields"))
     _encoding.check_settings(ctx, project, [project.get("fields")])
     check_number_in_range(
@@ -292,7 +290,7 @@ def write_invitations(marker: Marker, folder: Path) -> int:
     ctx = ValidationContext()
     _check_name(ctx, project.get("name"))
     sites = project.get("sites")
-    if check_sites(ctx, sites, msg.SITES_NOT_LIST, 2, RESERVED_SITES):
+    if check_sites(ctx, sites, msg.SITES_NOT_LIST, 2):
         sites = cast("list[str]", sites)
         paths = _outbox_paths(sites, invitation_name)
         _refuse_existing(ctx, folder, paths, (Label.INVITATION, msg.INVITATION_EXISTS))

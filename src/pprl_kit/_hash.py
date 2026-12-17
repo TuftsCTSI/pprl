@@ -14,7 +14,6 @@ from ._inputs import (
     check_output,
     check_patients,
     check_pprl_input,
-    check_site,
     unlocked_secret,
 )
 from ._io import display_name
@@ -182,7 +181,7 @@ def hash_records(
         0 on success, 1 on validation failure.
     """
     ctx = ValidationContext() if ctx is None else ctx
-    site = check_site(ctx, provenance["site"])
+    site = provenance["site"]
     output_file_path = check_output(
         ctx, Label.OUTPUT_FILE, "output", output, output_folder
     )

@@ -161,7 +161,6 @@ from . import _pprl_file
 from ._io import (
     BLOCK,
     CHUNK_ROWS,
-    PLAIN_NAME,
     as_file,
     display_name,
     for_writing,
@@ -170,6 +169,7 @@ from ._io import (
     make_folder,
     read_strings_csv,
 )
+from ._names import TABLE, problems
 from ._pprl_file import PprlFileError, Streamed
 from ._shared import Member, Role
 from ._ui import add_work, advance
@@ -1082,8 +1082,8 @@ def _opened(
 ) -> tuple[bytes, dict[str, tuple[int, list]]]:
     """Read the file key, and each table's rows and columns, from the opened seal.
 
-    The tables must be those the header names, in its order, each with a
-    name that can be a file's. Raise PprlFileError if they are not.
+    The tables must be those the header names, in its order, with names that
+    can be their files'. Raise PprlFileError if they are not.
     """
     damaged = _damaged(locked_file)
     try:
@@ -1096,12 +1096,11 @@ def _opened(
         listed = [entry["name"] for entry in sealed["tables"]]
     except KeyError, TypeError, ValueError, AttributeError:
         raise damaged from None
-    if len(file_key) != _KEY_LENGTH or listed != names:
+    if len(file_key) != _KEY_LENGTH or listed != names or any(problems(names, TABLE)):
         raise damaged
-    for name, (rows, columns) in tables.items():
+    for rows, columns in tables.values():
         if not (
-            PLAIN_NAME.fullmatch(name)
-            and type(rows) is int
+            type(rows) is int
             and rows >= 0
             and isinstance(columns, list)
             and all(isinstance(column, str) for column in columns)

@@ -96,8 +96,12 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | --- | --- |
 | `name` should be the project's name, such as Study 2026, but is {value}. | Write the project's name after `name:` in project.yml. |
 | `sites` should list 2 or more site names, but is {value}. | Write them as a list, such as `sites: [site_a, site_b]`; the first is the one whose values merge prefers. |
-| `sites` lists {sites} more than once. | List each site once. |
-| `sites` lists {sites}, which would name a site's bundle as another file. | Name each site anything but {names}. |
+| A {what} name should be text, which these are not: {names}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Write each name in quotes, such as "1".) |
+| A {what} name may contain only the letters A to Z (in either case), digits and underscores, which rules out: {names}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Use a name such as {example}.) |
+| A {what} name may have at most {longest} characters, which rules out: {names}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Shorten each name.) |
+| Windows keeps some names for devices, and allows no file to have them, which rules out these {what} names: {names}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Use a name such as {example}.) |
+| A {what} may not have the name of a role, since its files would be named as the role's: {names}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Use any name but {taken}.) |
+| More than one {what} has the same name, ignoring upper and lower case: {names}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Give each {what} a name of its own, and list it once.) |
 | {name} already exists, and pprl never replaces a file or folder. | To write new invitations, first delete every earlier one. |
 | Wrote {names}. |  |
 | {name} already exists, and pprl never replaces a file or folder. | To write new bundles, first delete every earlier one. |
@@ -226,7 +230,6 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | {name} has the {columns:column(s)}, which pprl does not use. | Remove them from the file. |
 | {name} uses {count:value(s)} of {column} on more than one row: {rows:row(s)}. | Use the file pprl wrote, unchanged. |
 | {name} uses {count:value(s)} of {column} on more than one row: {rows:row(s)} (the header is row 1). | Correct the export, so that each patient has one row, then run pprl clean again. |
-| The site name "{site}" cannot be used: a site name may contain only letters, digits and underscores. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Use the site name your guide gives.) |
 | The {column} column of {name} has {count:value(s)} not {format}: {rows:row(s)}. | Use the file pprl wrote, unchanged. |
 | The {column} column of {name} has {count:value(s)} not {format}: {rows:row(s)} (the header is row 1). | {how} Leave an unknown value empty. Correct the export, then run pprl clean again. |
 | {name} has {count:row(s)} whose {column} is empty, or has spaces around it: {rows:row(s)} (the header is row 1). | Use the file pprl wrote, unchanged. |
@@ -331,7 +334,6 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | The tables of {sites} were packed with linkage files from another run of pprl link than {first}'s: their person keys would join the wrong records. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
 | `sites` should list the sites to merge, such as [site_a, site_b], but is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: List each site's folder name, in the order that breaks ties.) |
 | `tables` should describe each table to merge, but is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Give each table its `primary_key`, and under `column` a rule for each other column: `rank_by`, a `tether` or `drop: true`, such as `score: {{rank_by: [{{take_highest: {{column: score}}}}]}}`.) |
-| Table names may contain only letters, digits and underscores: {names}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Use each table's file name without .csv.) |
 | {name} has no table {table}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
 | The table {table} should be a block of settings. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Give each table its `primary_key`, and under `column` a rule for each other column: `rank_by`, a `tether` or `drop: true`, such as `score: {{rank_by: [{{take_highest: {{column: score}}}}]}}`.) |
 | The table {table} has the {keys:setting(s)}, which pprl does not read. A table may have: {allowed}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Remove them, or correct their spelling.) |
@@ -401,7 +403,6 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | {key} rows belong to an individual | List them under an individual in `individuals`. |
 | must be an integer or text, not {value} | Give a seed such as 2026. |
 | must list at least one site | List the sites, such as [site_a, site_b]. |
-| the site {site} is listed twice | List each site once. |
 | unknown site {site} | Use a site listed under `sites`: {sites}. |
 | must list at least one output | List omop, patients, or both. |
 | unknown output {value} | List omop, patients, or both. |
@@ -434,7 +435,6 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | a change_rate of 1 needs at least two values to choose between | Add a value to the pool, or lower change_rate. |
 | must be a whole number of 1 or more, not {value} | Give a weight such as 10. |
 | must be 1 or more, not {value} | Give the number of typos, such as 1. |
-| the site name "{site}" may contain only letters, digits and underscores | Rename the site, such as site_a. |
 
 ## Progress
 

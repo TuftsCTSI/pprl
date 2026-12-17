@@ -38,7 +38,7 @@ import re
 from typing import TYPE_CHECKING
 
 from . import _messages as msg
-from . import _pprl_file, _wording, _workspace
+from . import _names, _pprl_file, _wording, _workspace
 from ._bundle import invitation_name
 from ._commands import FILES, ROLE_FILES, SITE, workspace_bundle
 from ._config import ConfigError, read_config
@@ -450,7 +450,7 @@ RECEIPTS = f"{OUTBOX}/coordinator"
 # is the coordinator's to keep, and is sent to no role, so it isn't in the outbox.
 REPORT = "report.pdf"
 # A receipt's path in the workspace, whoever's it is (see receipt_name).
-_RECEIPT = re.compile(rf"{re.escape(RECEIPTS)}/[A-Za-z0-9_]+\.receipt(_\d+)?\.txt")
+_RECEIPT = re.compile(rf"{re.escape(RECEIPTS)}/{_names.PATTERN}\.receipt(_\d+)?\.txt")
 
 
 def receipt_name(owner: str, n: int) -> str:

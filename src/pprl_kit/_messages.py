@@ -331,13 +331,39 @@ SITES_NOT_LIST = Message(
     "Write them as a list, such as `sites: [site_a, site_b]`; the first is "
     "the one whose values merge prefers.",
 )
-SITES_REPEATED = Message(
-    "`sites` lists {sites} more than once.",
-    "List each site once.",
+# What is wrong with the names of sites or tables, which become part of paths.
+NAMES_NOT_TEXT = Message(
+    "A {what} name should be text, which these are not: {names}.",
+    'Write each name in quotes, such as "1".',
+    kind=SETTINGS,
 )
-SITES_RESERVED = Message(
-    "`sites` lists {sites}, which would name a site's bundle as another file.",
-    "Name each site anything but {names}.",
+NAMES_BAD_CHARACTERS = Message(
+    "A {what} name may contain only the letters A to Z (in either case), digits "
+    "and underscores, which rules out: {names}.",
+    "Use a name such as {example}.",
+    kind=SETTINGS,
+)
+NAMES_TOO_LONG = Message(
+    "A {what} name may have at most {longest} characters, which rules out: {names}.",
+    "Shorten each name.",
+    kind=SETTINGS,
+)
+NAMES_OF_DEVICES = Message(
+    "Windows keeps some names for devices, and allows no file to have them, "
+    "which rules out these {what} names: {names}.",
+    "Use a name such as {example}.",
+    kind=SETTINGS,
+)
+NAMES_OF_ROLES = Message(
+    "A {what} may not have the name of a role, since its files would be named as "
+    "the role's: {names}.",
+    "Use any name but {taken}.",
+    kind=SETTINGS,
+)
+NAMES_REPEATED = Message(
+    "More than one {what} has the same name, ignoring upper and lower case: {names}.",
+    "Give each {what} a name of its own, and list it once.",
+    kind=SETTINGS,
 )
 # What pprl says about a file or folder it would otherwise overwrite.
 _EXISTS = "{name} already exists, and pprl never replaces a file or folder."
@@ -856,12 +882,6 @@ EXPORT_DUPLICATE_IDS = Message(
     "(the header is row 1).",
     "Correct the export, so that each patient has one row, then run pprl clean again.",
 )
-INVALID_SITE = Message(
-    'The site name "{site}" cannot be used: a site name may contain only '
-    "letters, digits and underscores.",
-    "Use the site name your guide gives.",
-    kind=SETTINGS,
-)
 BAD_FORMAT = Message(
     "The {column} column of {name} has {count:value(s)} not {format}: {rows:row(s)}.",
     _USE_AS_WRITTEN,
@@ -1315,11 +1335,6 @@ TABLES_NOT_SETTINGS = Message(
     _MERGE_RULES,
     kind=SETTINGS,
 )
-TABLE_NAMES_INVALID = Message(
-    "Table names may contain only letters, digits and underscores: {names}.",
-    "Use each table's file name without .csv.",
-    kind=SETTINGS,
-)
 SITE_TABLE_MISSING = Message(
     "{name} has no table {table}.",
     kind=ESCALATES,
@@ -1620,7 +1635,6 @@ SCENARIO_NO_SITES = Message(
     "must list at least one site",
     "List the sites, such as [site_a, site_b].",
 )
-SCENARIO_SITE_TWICE = Message("the site {site} is listed twice", "List each site once.")
 SCENARIO_UNKNOWN_SITE = Message(
     "unknown site {site}", "Use a site listed under `sites`: {sites}."
 )
@@ -1741,10 +1755,6 @@ SCENARIO_BAD_WEIGHT = Message(
 SCENARIO_BAD_MAX_EDITS = Message(
     "must be 1 or more, not {value}", "Give the number of typos, such as 1."
 )
-SCENARIO_INVALID_SITE = Message(
-    'the site name "{site}" may contain only letters, digits and underscores',
-    "Rename the site, such as site_a.",
-)
 
 # ---------------------------------------------------------------------------
 # Labels: the first column of a validation table
@@ -1775,7 +1785,6 @@ class Label:
     GUIDE = Message("{who} guide")
     CONTACTS = "contacts"
     WHEEL = "wheel"
-    SITE = "site"
     IDS = "ids"
     IDENTIFIERS = "identifying values"
     COLUMNS = "columns"

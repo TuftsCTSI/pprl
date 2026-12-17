@@ -813,8 +813,8 @@ class TestValidationErrors:
         ("sites", "message"),
         [
             ([], msg.MERGE_SITES_NOT_LIST),
-            (["site a"], msg.INVALID_SITE),
-            (["site_a", "site_a"], msg.SITES_REPEATED),
+            (["site a"], msg.NAMES_BAD_CHARACTERS),
+            (["site_a", "site_a"], msg.NAMES_REPEATED),
         ],
     )
     def test_sites_mistakes(

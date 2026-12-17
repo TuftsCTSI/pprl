@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, NoReturn
 
 from pprl_kit import _messages as msg
 from pprl_kit import _wording
-from pprl_kit._io import validated_site
+from pprl_kit._names import SITE, problems
 from pprl_kit._shared import RESERVED_KEYS
 
 from .clinical_modules import MODULE_CONCEPT_ANCESTORS, MODULE_CONCEPTS, MODULES
@@ -405,17 +405,11 @@ def read_seed(value: object) -> int | str:
 
 def read_sites(items: object) -> list:
     """Read the scenario's sites."""
-    sites = [str(site) for site in as_list(items)]
+    sites = as_list(items)
     if not sites:
         scenario_problem(msg.SCENARIO_NO_SITES())
-    for position, site in enumerate(sites, start=1):
-        with within(f"[{position}]"):
-            try:
-                validated_site(site)
-            except ValueError:
-                scenario_problem(msg.SCENARIO_INVALID_SITE(site=site))
-            if site in sites[: position - 1]:
-                scenario_problem(msg.SCENARIO_SITE_TWICE(site=site))
+    for problem in problems(sites, SITE):
+        scenario_problem(problem)
     return sites
 
 

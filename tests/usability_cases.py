@@ -287,7 +287,7 @@ BUNDLES = [
         "bundles",
         "wrong-type",
         "gave a site name with a space",
-        (msg.INVALID_SITE, '"site a"'),
+        (msg.NAMES_BAD_CHARACTERS, "site a"),
         config={"sites": ["site a", "site_b"]},
     ),
     Case(
@@ -588,14 +588,14 @@ BUNDLES = [
         "bundles",
         "project",
         "listed a site twice",
-        (msg.SITES_REPEATED, "site_a"),
+        (msg.NAMES_REPEATED, "site_a"),
         config={"sites": ["site_a", "site_b", "site_a"]},
     ),
     Case(
         "bundles",
         "project",
         "named a site for the merge agent",
-        (msg.SITES_RESERVED, "lists merge"),
+        (msg.NAMES_OF_ROLES, "the role's: merge"),
         config={"sites": ["site_a", "merge"]},
     ),
     Case(
@@ -739,7 +739,7 @@ SYNTH = [
             ),
             (
                 "gave a site name with spaces",
-                (msg.SCENARIO_INVALID_SITE, "sites[1]"),
+                (msg.NAMES_BAD_CHARACTERS, "sites: A site name"),
                 {"sites": ["has spaces"]},
             ),
             (

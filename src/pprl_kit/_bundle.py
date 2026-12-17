@@ -76,12 +76,6 @@ class BundleError(UserFacingError):
     """
 
 
-# Names that no site may use. A site is named in its bundle, its guide and
-# its outbox folder, so it cannot share a name with another role
-# (coordinator, link, merge, recipient).
-RESERVED_SITES = (Role.COORDINATOR, Role.LINK, Role.MERGE, Role.RECIPIENT)
-
-
 def bundle_name(role: str, site: str | None = None) -> str:
     """Return the file name of a role's bundle.
 

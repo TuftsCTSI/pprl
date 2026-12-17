@@ -561,33 +561,6 @@ def load_yaml(path: Path | str) -> object:
 # ---------------------------------------------------------------------------
 
 
-# The allowed characters in a site or table name, since the name becomes part
-# of file names.
-PLAIN_NAME = re.compile(r"[A-Za-z0-9_]+")
-
-
-def validated_site(site: object) -> str:
-    """Ensure that a site name is strictly formatted, since it is part of file names.
-
-    Examples
-    --------
-        >>> validated_site("site_a")
-        'site_a'
-        >>> validated_site("Hospital1")
-        'Hospital1'
-        >>> validated_site("has spaces")  # doctest: +NORMALIZE_WHITESPACE
-        Traceback (most recent call last):
-            ...
-        ValueError: The site name "has spaces" cannot be used: a site name may
-        contain only letters, digits and underscores.
-        [IDEA] Send your log (the .log file in this folder) to the coordinator
-        over a secure channel.
-    """
-    if isinstance(site, str) and PLAIN_NAME.fullmatch(site):
-        return site
-    raise ValueError(msg.INVALID_SITE(site=_wording.shown(site)))
-
-
 def validated_name(
     file_name: object,
     *,

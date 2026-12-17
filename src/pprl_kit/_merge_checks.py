@@ -10,7 +10,6 @@ from typing import TYPE_CHECKING, Any
 
 from . import _messages as msg
 from . import _wording
-from ._io import PLAIN_NAME
 from ._merge_rules import (
     GROUP_COLUMN,
     SITE_COLUMN,
@@ -23,6 +22,7 @@ from ._merge_rules import (
     table_partitions,
 )
 from ._messages import Label
+from ._names import TABLE, check_names
 from ._pprl_file import file_name
 from ._shared import repeated
 
@@ -49,11 +49,7 @@ def check_tables(
     if not isinstance(tables, dict) or len(tables) == 0:
         ctx.fail(Label.TABLES, msg.TABLES_NOT_SETTINGS(value=_wording.shown(tables)))
         return False
-    bad_names = [name for name in tables if not PLAIN_NAME.fullmatch(str(name))]
-    if bad_names:
-        ctx.fail(
-            Label.TABLES, msg.TABLE_NAMES_INVALID(names=_wording.listed(bad_names))
-        )
+    if not check_names(ctx, Label.TABLES, tables, TABLE):
         return False
     if id_column is not None:
         for name, config in tables.items():

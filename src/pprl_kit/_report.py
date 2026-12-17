@@ -36,7 +36,7 @@ from datetime import datetime, timedelta
 from string import Template
 from typing import TYPE_CHECKING
 
-from . import _encoding, _facts, _quality, _system
+from . import _encoding, _facts, _names, _quality, _system
 from . import _messages as msg
 from ._commands import FILES
 from ._config import load_config
@@ -68,7 +68,7 @@ if TYPE_CHECKING:
     from ._workspace import Marker
 
 # A receipt as the coordinator saves it: its owner, then any _2.
-_RECEIPT = re.compile(r"([A-Za-z0-9_]+)\.receipt(?:_\d+)?\.txt")
+_RECEIPT = re.compile(rf"({_names.PATTERN})\.receipt(?:_\d+)?\.txt")
 # The roles other than the sites whose receipts the report uses.
 _OTHERS = tuple(str(role) for role in BUNDLE_ROLES)
 _COORDINATOR = str(Role.COORDINATOR)

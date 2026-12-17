@@ -30,7 +30,8 @@ import yaml
 
 from . import _bundle
 from . import _messages as msg
-from ._io import YamlParseError, for_writing, load_yaml, validated_site
+from ._io import YamlParseError, for_writing, load_yaml
+from ._names import SITE, is_name
 from ._shared import (
     RELEASE,
     Role,
@@ -106,8 +107,9 @@ def create(
     if (role == Role.SITE) != (site is not None):
         reason = "a site's workspace, and only a site's, has a site"
         raise ValueError(reason)
-    if site is not None:
-        validated_site(site)
+    if site is not None and not is_name(site, SITE):
+        reason = f"a site can't be named {site!r}"
+        raise ValueError(reason)
     marker = Marker(
         workspace=str(uuid.uuid4()),
         project=str(project),
@@ -137,11 +139,8 @@ def _valid(contents: object) -> bool:
     role = contents["role"]
     if role not in Role or (role == Role.SITE) != (site is not None):
         return False
-    if site is not None:
-        try:
-            validated_site(site)
-        except ValueError:
-            return False
+    if site is not None and not is_name(site, SITE):
+        return False
     return all(is_text(value) for name, value in contents.items() if name != "site")
 
 

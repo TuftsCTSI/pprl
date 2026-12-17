@@ -54,7 +54,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, override
 
 from . import _messages as msg
-from ._io import BLOCK, display_name, for_writing, read_strings_csv, validated_site
+from ._io import BLOCK, display_name, for_writing, read_strings_csv
+from ._names import SITE, is_name
 from ._shared import (
     HASH_COLUMNS,
     LINKAGE_COLUMNS,
@@ -142,8 +143,6 @@ MAX_HEADER = 1 << 20
 # How deeply a header's ``inputs`` may nest. The longest real chain is 6
 # (selected, clean, hashes, linkage, tables, merged).
 MAX_LINEAGE = 8
-# The longest allowed site name, since the name becomes part of file names.
-MAX_SITE = 100
 _RELEASE = re.compile(r"[0-9A-Za-z.+!-]{1,64}")
 # The most bytes read for a pprl file's first line: a little more than the
 # longest FIRST_LINE, with the longest kind and a release as long as
@@ -695,13 +694,7 @@ def _is_site(value: object) -> bool:
 
     That is a site's name, or None for a file that belongs to no single site.
     """
-    if value is None:
-        return True
-    try:
-        site = validated_site(value)
-    except ValueError:
-        return False
-    return len(site) <= MAX_SITE
+    return value is None or is_name(value, SITE)
 
 
 def _is_moment(value: object) -> bool:

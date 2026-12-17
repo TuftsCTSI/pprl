@@ -22,9 +22,9 @@ from ._io import (
     spreadsheet_rows,
     validated_file_path,
     validated_out_path,
-    validated_site,
 )
 from ._messages import Label
+from ._names import SITE, check_names
 from ._schema import (
     FORMATS,
     PREPARERS,
@@ -243,50 +243,21 @@ def check_input_csv(
 # ---------------------------------------------------------------------------
 
 
-def check_site(ctx: ValidationContext, site: str) -> str | None:
-    """Check a site name from the bundle. Return the site, or None."""
-    with ctx.attempt(Label.SITE, ValueError):
-        validated_site(site)
-        return site
-    return None
-
-
 def check_sites(
     ctx: ValidationContext,
     sites: object,
     not_list: _wording.Message,
     at_least: int = 1,
-    reserved: Iterable[str] = (),
 ) -> bool:
     """Check `sites`, and return whether it is usable.
 
-    `sites` must be a list of at least ``at_least`` site names; ``not_list``
-    is the message if it is not a list. Each name must be usable and listed
-    once. No name may be one of the ``reserved`` names, in any mix of upper
-    and lower case, because Windows and macOS drives treat case-only
-    differences as the same file name.
+    `sites` must be a list of at least ``at_least`` names that can be a
+    site's; ``not_list`` is the message if it is not.
     """
     if not (isinstance(sites, list) and len(sites) >= at_least):
         ctx.fail(Label.SITES, not_list(value=_wording.shown(sites)))
         return False
-    with ctx.attempt(Label.SITES, ValueError) as attempt:
-        for site in sites:
-            validated_site(site)
-    if attempt.failed:
-        return False
-    if twice := repeated(sites):
-        ctx.fail(Label.SITES, msg.SITES_REPEATED(sites=_wording.listed(twice)))
-        return False
-    taken = [site for site in sites if site.lower() in reserved]
-    if taken:
-        ctx.fail(
-            Label.SITES,
-            msg.SITES_RESERVED(
-                sites=_wording.listed(taken), names=_wording.listed(reserved)
-            ),
-        )
-        return False
-    return True
+    return check_names(ctx, Label.SITES, sites, SITE)
 
 
 def check_columns(

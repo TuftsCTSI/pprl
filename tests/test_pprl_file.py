@@ -20,6 +20,7 @@ import pytest
 from pprl_kit import _messages as msg
 from pprl_kit import _pprl_file
 from pprl_kit._io import BLOCK, write_text
+from pprl_kit._names import LONGEST
 from pprl_kit._pprl_file import (
     FIRST_LINE,
     KINDS,
@@ -239,6 +240,8 @@ BROKEN = {
     "bundle set not an id": _set("bundle_set", "other", _header),
     "project not an id": _set("project", "other", _header),
     "site with a space": _set("site", "site a", _header),
+    "site named for a device": _set("site", "con", _header),
+    "site name too long": _set("site", "x" * (LONGEST + 1), _header),
     "release with a space": _set("release", "3.0 0", _header),
     "release too long": _set("release", "3" * 65, _header),
     "release not ASCII": _set("release", "3.0.é", _header),
@@ -308,7 +311,7 @@ class TestBrokenHeaders:
         ("key", "value"),
         [
             ("site", None),
-            ("site", "x" * _pprl_file.MAX_SITE),
+            ("site", "x" * LONGEST),
             ("release", "1!3.0.0rc1.dev0+local-1"),
             ("created", "2026-11-16T15:15:02+00:00"),
             ("inputs", []),

@@ -1767,6 +1767,19 @@ class TestLockedContents:
         """A hash file whose table is not as its seal describes it is damaged."""
         _unlock_refused(_locked_hashes(tmp_path, **sealed))
 
+    @pytest.mark.parametrize("names", [["scores"], ["../up"], ["con"], ["a", "A"]])
+    def test_names_unsafe_in_paths(self, tmp_path: Path, names: list[str]) -> None:
+        """Sealed tables whose names are unsafe in a path make the file damaged."""
+        tables = [{"name": name, "rows": 1, "columns": ["a"]} for name in names]
+        seal = json.dumps({"key": "00" * 32, "tables": tables}).encode()
+        locked = _locked_hashes(tmp_path)
+        if names == ["scores"]:
+            assert _locking._opened(seal, names, locked)[1] == {"scores": (1, ["a"])}
+            return
+        with pytest.raises(PprlFileError) as problem:
+            _locking._opened(seal, names, locked)
+        assert shows(msg.FILE_DAMAGED, str(problem.value)), str(problem.value)
+
     @pytest.mark.parametrize("payload", PAYLOADS.values(), ids=PAYLOADS)
     def test_table_not_whole(self, tmp_path: Path, payload: bytes) -> None:
         """A hash file whose table is not one whole compressed CSV is damaged."""
