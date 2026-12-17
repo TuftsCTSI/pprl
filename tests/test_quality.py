@@ -28,11 +28,12 @@ from pprl_kit._hash import hash_all
 from pprl_kit._metrics import count_true_pairs, precision_recall
 from pprl_kit._schema import PREPARERS
 from tests.helpers import (
-    HASH_SIZES,
+    HASHING,
     SITES,
     SYNTH_SECRET,
     call_kwargs,
     hash_both_sites,
+    hashed_field,
     linkage_names,
     linked_groups,
     members,
@@ -112,7 +113,7 @@ class TestQuality:
                 "name": [prepare("Mary Ann Example"), prepare(other)],
             }
         )
-        settled = settle({"name": 1}, HASH_SIZES)
+        settled = settle({"name": hashed_field(1)}, HASHING)
         first, second = hash_all(rows, SYNTH_SECRET, settled)
         assert first == second
 
@@ -129,7 +130,7 @@ class TestQuality:
         names = [*same, prepare("Ольга"), prepare("Olga"), prepare("Mary O Example")]
         ids = [str(i) for i in range(len(names))]
         rows = pd.DataFrame({"study_id": ids, "name": names})
-        settled = settle({"name": 1}, HASH_SIZES)
+        settled = settle({"name": hashed_field(1)}, HASHING)
         hashes = [h.to01() for h in hash_all(rows, SYNTH_SECRET, settled)]
         *marked, transliterated, plain, spaced = hashes
         assert len(set(marked)) == 1
@@ -153,7 +154,7 @@ class TestQuality:
         def hashed(settled: Encoding) -> bitarray:
             return hash_all(rows, SYNTH_SECRET, settled)[0]
 
-        unfolded = settle({"name": 1}, HASH_SIZES)
+        unfolded = settle({"name": hashed_field(1)}, HASHING)
         assert unfolded.xor_folds == 0
         longer = dataclasses.replace(
             unfolded, hash_length=unfolded.hash_length * 2**xor_folds
@@ -162,7 +163,9 @@ class TestQuality:
         for _ in range(xor_folds):
             middle = len(whole) // 2
             whole = whole[:middle] ^ whole[middle:]
-        folded = hashed(settle({"name": 1}, HASH_SIZES | {"xor_folds": xor_folds}))
+        folded = hashed(
+            settle({"name": hashed_field(1)}, HASHING | {"xor_folds": xor_folds})
+        )
         assert len(folded) == 1024
         assert folded == whole
         assert folded != hashed(unfolded)
@@ -175,7 +178,9 @@ class TestQuality:
         )
 
         def hashed(salt: str | None) -> list:
-            settled = settle({"name": 1}, HASH_SIZES | {"project_salt": salt})
+            settled = settle(
+                {"name": hashed_field(1)}, HASHING | {"project_salt": salt}
+            )
             return hash_all(rows, SYNTH_SECRET, settled)
 
         plain, salted, other = hashed(None), hashed("one"), hashed("two")
@@ -189,7 +194,7 @@ class TestQuality:
         its length.
         """
         prepare = PREPARERS["text"]
-        fields = {"name": 1, "zip": {"weight": 1, "type": "zip"}}
+        fields = {"name": hashed_field(1), "zip": hashed_field(1, "zip")}
         rows = pd.DataFrame(
             {
                 "study_id": ["1", "2", "3", "4"],
@@ -197,11 +202,13 @@ class TestQuality:
                 "zip": ["02101", "10001", "02101", ""],
             }
         )
-        unsalted = settle(fields, HASH_SIZES)
+        unsalted = settle(fields, HASHING)
         by_prefix = settle(
-            fields, HASH_SIZES | {"record_salt": {"field": "zip", "length": 3}}
+            fields, HASHING | {"record_salt": {"field": "zip", "length": 3}}
         )
-        by_zip = settle(fields, HASH_SIZES | {"record_salt": {"field": "zip"}})
+        by_zip = settle(
+            fields, HASHING | {"record_salt": {"field": "zip", "length": None}}
+        )
         salted = hash_all(rows, SYNTH_SECRET, by_prefix, 1, 2)
         plain = hash_all(rows, SYNTH_SECRET, unsalted)
 
@@ -229,14 +236,17 @@ class TestQuality:
 
     def test_record_salt_follows_the_project_salt(self) -> None:
         """The two salts work together: a different project salt gives other hashes."""
-        fields = {"name": 1, "zip": {"weight": 1, "type": "zip"}}
+        fields = {"name": hashed_field(1), "zip": hashed_field(1, "zip")}
         rows = pd.DataFrame(
             {"study_id": ["1"], "name": ["MARY SURNAME"], "zip": ["02101"]}
         )
 
         def hashed(salt: str | None) -> list:
-            salts = {"project_salt": salt, "record_salt": {"field": "zip"}}
-            settled = settle(fields, HASH_SIZES | salts)
+            salts = {
+                "project_salt": salt,
+                "record_salt": {"field": "zip", "length": None},
+            }
+            settled = settle(fields, HASHING | salts)
             return hash_all(rows, SYNTH_SECRET, settled)[0]
 
         assert hashed("one") != hashed("two")
@@ -250,7 +260,7 @@ class TestQuality:
                 "name": [prepare("Mary Surname"), prepare("Ann Surname")],
             }
         )
-        settled = settle({"name": 1}, HASH_SIZES)
+        settled = settle({"name": hashed_field(1)}, HASHING)
         first, second = hash_all(rows, SYNTH_SECRET, settled)
         assert first != second
 

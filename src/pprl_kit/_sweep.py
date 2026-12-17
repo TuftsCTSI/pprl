@@ -86,9 +86,9 @@ def _site(i: int) -> str:
 SWEEP_KEYS = (
     "hashes",
     "patients",
-    "id",
+    "patient_id",
     "fields",
-    *_encoding.SETTINGS,
+    "hashing",
     "thresholds",
     "output",
     "assessment",
@@ -127,13 +127,12 @@ def _weightings(ctx: ValidationContext, config: dict) -> list[dict] | None:
 
     Example config YAML:
         fields:
-          - {name: 0.50, dob: {weight: 0.25, type: date}, city: 0.25}
-          - {name: 0.45, dob: {weight: 0.20, type: date}, city: 0.35}
+          - name: {type: text, weight: 0.50, required: false}
+            dob: {type: date, weight: 0.50, required: false}
+          - name: {type: text, weight: 0.65, required: false}
+            dob: {type: date, weight: 0.35, required: false}
     """
-    if "fields" not in config:
-        ctx.fail(
-            Label.SETTINGS, msg.SWEEP_MISSING_KEY(key="fields", mode="patient files")
-        )
+    if "fields" not in config:  # Reported as a missing setting
         return None
     fields = config["fields"]
     weightings = fields if isinstance(fields, list) and fields else [fields]
@@ -254,13 +253,17 @@ def sweep(config_path: str) -> int:
 
     Config YAML for grid search mode (see _weightings):
         patients: ["site_a.csv", "site_b.csv"]
-        id: person_id
+        patient_id: person_id
         fields:
-          name: 0.50
-          dob: {weight: 0.25, type: date}
-          city: 0.25
-        hash_length: 1024
-        fill_ratio: 1.0
+          name: {type: text, weight: 0.50, required: false}
+          dob: {type: date, weight: 0.25, required: false}
+          city: {type: text, weight: 0.25, required: false}
+        hashing:
+          hash_length: 1024
+          fill_ratio: 1.0
+          xor_folds: 0
+          project_salt: null
+          record_salt: null
         thresholds: [0.80, 0.85, 0.90, 0.95, 0.975, 0.99]
         output: sweep_results.csv
         assessment: true
@@ -271,7 +274,7 @@ def sweep(config_path: str) -> int:
         output: sweep_results.csv
 
     With ``assessment: true`` (grid mode only), precision and recall treat
-    the ``id`` column as the ground truth. Records at different sites with
+    the ``patient_id`` column as the ground truth. Records at different sites with
     the same id are the same person. This
     holds for patient files that synth wrote with shared person ids. A
     threshold sweep cannot assess, because hash files have study_ids, which
@@ -346,6 +349,28 @@ def _run_sweep_hashes(config: dict, folder: Path) -> int:
 # ---------------------------------------------------------------------------
 
 
+def _check_hashed(
+    ctx: ValidationContext, config: dict
+) -> tuple[list[dict] | None, bool]:
+    """Check the settings that say how a grid sweep hashes, written as in project.yml.
+
+    Return the sets of fields (see _weightings), and whether `patient_id` is
+    usable. Every setting that the config leaves out is reported.
+    """
+    for key in ("patient_id", "fields", "hashing", "assessment"):
+        if key not in config:
+            ctx.fail(
+                Label.SETTINGS, msg.SWEEP_MISSING_KEY(key=key, mode="patient files")
+            )
+    grid = _weightings(ctx, config)
+    if "hashing" in config:
+        _encoding.check_settings(ctx, config["hashing"], grid or [])
+    id_ok = "patient_id" in config and all(
+        check_id_column(ctx, config["patient_id"], each) for each in (grid or [None])
+    )
+    return grid, id_ok
+
+
 def _check_grid_config(ctx: ValidationContext, config: dict, folder: Path) -> tuple:
     """Check every setting and input file of a grid sweep, recording problems in ctx.
 
@@ -365,19 +390,10 @@ def _check_grid_config(ctx: ValidationContext, config: dict, folder: Path) -> tu
     if problem:
         ctx.fail(Label.THRESHOLDS, problem)
     assessment = None
-    if "assessment" not in config:
-        ctx.fail(
-            Label.SETTINGS,
-            msg.SWEEP_MISSING_KEY(key="assessment", mode="patient files"),
-        )
-    else:
+    if "assessment" in config:
         assessment = check_true_false(ctx, config, "assessment")
     workers = check_workers(ctx, config.get("workers"))
-    grid = _weightings(ctx, config)
-    _encoding.check_settings(ctx, config, grid or [])
-    id_ok = all(
-        check_id_column(ctx, config.get("id"), each) for each in (grid or [None])
-    )
+    grid, id_ok = _check_hashed(ctx, config)
 
     out_path = None
     if config.get("output") is not None:
@@ -404,7 +420,7 @@ def _check_grid_config(ctx: ValidationContext, config: dict, folder: Path) -> tu
                     p,
                     fields,
                     ignore_other_columns=True,
-                    id_column=config["id"],
+                    id_column=config["patient_id"],
                     allow_unhashed=True,
                 )
     return frames, grid, assessment, workers, out_path
@@ -437,7 +453,7 @@ def _run_sweep_grid(config: dict, folder: Path) -> int:
     stoppable("link", _link.comparisons(sizes) * len(grid))
     secret = new_secret()
     thresholds = sorted(config["thresholds"])
-    id_column = config["id"]
+    id_column = config["patient_id"]
 
     n = None
     if assessment:
@@ -451,7 +467,7 @@ def _run_sweep_grid(config: dict, folder: Path) -> int:
             "label": _wording.supplied(_format_schema_label(fields)),
         }
         step(msg.STEP_PREPARING)
-        hash_files = _hashed(patients, id_column, secret, fields, config)
+        hash_files = _hashed(patients, id_column, secret, fields, config["hashing"])
         row_base = _schema_columns(fields) | _density_columns(hash_files)
         threshold_results = _sweep_thresholds(hash_files, thresholds, n, workers)
 
@@ -477,18 +493,18 @@ def _hashed(
     id_column: str,
     secret: str,
     fields: dict,
-    config: dict,
+    hashing: dict,
 ) -> list[HashFile]:
     """Hash each patient file's rows for one grid entry, in memory.
 
     ``patients`` holds each file's rows, as the checks read them. Hashing
-    uses the grid entry's weights and the hashing settings in ``config``.
+    uses the grid entry's weights and the ``hashing`` settings.
     Use the file's ids as study_ids, so the assessment can compare them.
     Leave out the rows that clean would not pass on to be hashed. The
     assessment counts their matches as missed, so it shows what a required
     field costs.
     """
-    settled = _encoding.settle(fields, config)
+    settled = _encoding.settle(fields, hashing)
     types = field_types(fields)
     ready = []
     for patient_rows in patients:

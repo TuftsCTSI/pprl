@@ -11,7 +11,7 @@ applies to it, as the coordinator wrote them in project.yml:
      "censor": [],
      "partitions": {},
      "compared": [{"partition": None,
-                   "compare": {"take_latest": {"column": "year"}}}]}
+                   "compare": {"latest": "year"}}]}
 
 ``keep`` lists the rules a row must meet to be kept. They are applied in
 order, so select can report how many rows each rule left out. The kinds of
@@ -654,7 +654,7 @@ def rendered_requirements(
     >>> rendered_requirements({
     ...     "partitions": {"kind": ["a", "b"]},
     ...     "compared": [{"partition": "a",
-    ...                   "compare": {"take_highest": {"column": "score"}}}],
+    ...                   "compare": {"highest": "score"}}],
     ... }, repr, " or ".join)
     ["'kind' must be one of 'a' or 'b'", "'score' must be a number where 'kind' is 'a'"]
     """

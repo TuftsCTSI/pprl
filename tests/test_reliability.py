@@ -61,7 +61,7 @@ from tests.helpers import (
     EXAMPLES,
     EXAMPLES_DIR,
     EXPECTED_DIR,
-    HASH_SIZES,
+    HASHING,
     PROJECT_SETTINGS,
     SITE_TABLES,
     SITES,
@@ -76,6 +76,7 @@ from tests.helpers import (
     groups_of,
     hash_both_sites,
     hash_rows,
+    hashed_field,
     linkage_names,
     linked_records,
     log_facts,
@@ -347,7 +348,7 @@ class TestReliability:
             secret=SYNTH_SECRET,
             fields=SYNTH_FIELDS,
             output="site_a.hashes.pprl",
-            hashing=HASH_SIZES,
+            hashing=HASHING,
             provenance=provenance("site_a"),
             **call_kwargs(tmp_path),
         )
@@ -484,11 +485,11 @@ class TestReliability:
         refused by the checks.
         """
         rows = pd.DataFrame({STUDY_ID: ["1"], "name": ["XQ ZV"]})
-        fields = {"name": 1}
+        fields = {"name": hashed_field(1)}
 
         def problems(length: int, folds: int) -> list:
             ctx = _ui.ValidationContext()
-            settings = {"hash_length": length, "fill_ratio": 1.0, "xor_folds": folds}
+            settings = HASHING | {"hash_length": length, "xor_folds": folds}
             check_settings(ctx, settings, [fields])
             return ctx.rows
 
@@ -501,7 +502,7 @@ class TestReliability:
                 folds += 1
             settled = settle(
                 fields,
-                {"hash_length": length, "fill_ratio": 1.0, "xor_folds": folds},
+                HASHING | {"hash_length": length, "xor_folds": folds},
             )
             (clk,) = hash_all(rows, SYNTH_SECRET, settled, workers=1)
             assert len(clk) == length
@@ -512,7 +513,7 @@ class TestReliability:
         assert problems(HASH_LENGTH_MIN // 2, 0)
         for length in (1000, HASH_LENGTH_MAX * 2):
             assert problems(length, 0), length
-            settled = settle(fields, {"hash_length": length, "fill_ratio": 1.0})
+            settled = settle(fields, HASHING | {"hash_length": length})
             with pytest.raises(ValueError, match="power of 2"):
                 hash_all(rows, SYNTH_SECRET, settled, workers=1)
 
@@ -543,7 +544,7 @@ class TestReliability:
             secret=SYNTH_SECRET,
             fields=SYNTH_FIELDS,
             output="site_a.hashes.pprl",
-            hashing=HASH_SIZES,
+            hashing=HASHING,
             provenance=provenance("site_a"),
             **call_kwargs(tmp_path),
         )
@@ -588,7 +589,7 @@ class TestReliability:
             secret=SYNTH_SECRET,
             fields=SYNTH_FIELDS,
             output="site_a.hashes.pprl",
-            hashing=HASH_SIZES,
+            hashing=HASHING,
             provenance=provenance("site_a"),
             **call_kwargs(tmp_path),
         )
@@ -605,7 +606,7 @@ class TestReliability:
                 secret=SYNTH_SECRET,
                 fields=SYNTH_FIELDS,
                 output="new.hashes.pprl",
-                hashing=HASH_SIZES,
+                hashing=HASHING,
                 provenance=provenance("site_a"),
                 **call_kwargs(tmp_path),
             )
@@ -854,9 +855,9 @@ class TestReliability:
             tmp_path / "sweep.yml",
             {
                 "patients": [f"sites/{site}/patients.csv" for site in SITES],
-                "id": SYNTH_ID,
+                "patient_id": SYNTH_ID,
                 "fields": SYNTH_FIELDS,
-                **HASH_SIZES,
+                "hashing": HASHING,
                 "thresholds": [0.90, 0.95],
                 "output": "assessed.csv",
                 "assessment": True,
@@ -893,14 +894,14 @@ class TestReliability:
         patients.loc[patients.index[:5], "dob"] = ""
         path.unlink()
         write_csv_frame(patients, path)
-        required = {"weight": 300, "type": "date", "required": True}
+        required = hashed_field(300, "date", required=True)
         write_yaml(
             tmp_path / "sweep.yml",
             {
                 "patients": [f"sites/{site}/patients.csv" for site in SITES],
-                "id": SYNTH_ID,
+                "patient_id": SYNTH_ID,
                 "fields": SYNTH_FIELDS | {"dob": required},
-                **HASH_SIZES,
+                "hashing": HASHING,
                 "thresholds": [0.95],
                 "output": "assessed.csv",
                 "assessment": True,
@@ -963,10 +964,9 @@ class TestReliability:
                 tmp_path / "sweep.yml",
                 {
                     "patients": [f"sites/{site}/patients.csv" for site in SITES],
-                    "id": SYNTH_ID,
+                    "patient_id": SYNTH_ID,
                     "fields": SYNTH_FIELDS,
-                    **HASH_SIZES,
-                    "xor_folds": folds,
+                    "hashing": HASHING | {"xor_folds": folds},
                     "thresholds": [0.95],
                     "output": f"assessed_{folds}.csv",
                     "assessment": True,
@@ -993,11 +993,13 @@ class TestReliability:
             tmp_path / "sweep.yml",
             {
                 "patients": [f"sites/{site}/patients.csv" for site in SITES],
-                "id": SYNTH_ID,
+                "patient_id": SYNTH_ID,
                 "fields": SYNTH_FIELDS,
-                **HASH_SIZES,
-                "project_salt": "a salt",
-                "record_salt": {"field": "zip", "length": 3},
+                "hashing": HASHING
+                | {
+                    "project_salt": "a salt",
+                    "record_salt": {"field": "zip", "length": 3},
+                },
                 "thresholds": [0.95],
                 "output": "assessed.csv",
                 "assessment": True,
@@ -1332,37 +1334,36 @@ class TestSelection:
                 "partition_by": "kind",
                 "partitions": {
                     "score": {
-                        "column": {
-                            "value": {
-                                "rank_by": [{"take_highest": {"column": "value"}}]
-                            },
-                            "day": {"tether": "value"},
+                        "columns": {
+                            "value": {"prefer": [{"highest": "value"}]},
+                            "day": {"same_row_as": "value"},
                         }
                     },
                     "level": {
-                        "column": {
+                        "columns": {
                             "value": {
-                                "rank_by": [
-                                    {"take_latest": {"column": "day"}},
+                                "prefer": [
+                                    {"latest": "day"},
                                     {
-                                        "take_top_ordinal": {
+                                        "top_ordinal": {
                                             "column": "value",
                                             "scale": ["low", "high"],
                                         }
                                     },
                                 ]
                             },
-                            "day": {"tether": "value"},
+                            "day": {"same_row_as": "value"},
                         }
                     },
                 },
                 "keep": [{"found_in": {"table": "people", "on": ["person_id"]}}],
+                "censor": [],
             },
             "people": {
                 "primary_key": ["person_id"],
-                "column": {
-                    "born": {"rank_by": [{"take_earliest": {"column": "born"}}]}
-                },
+                "keep": [],
+                "censor": [],
+                "columns": {"born": {"prefer": [{"earliest": "born"}]}},
             },
         }
         write_bundle(tmp_path, tables=site_tables(rules))
@@ -1596,8 +1597,8 @@ class TestSelection:
             "scores": scores,
         }
         fields = SYNTH_FIELDS | {
-            "name": {"weight": 0.45, "required": True},
-            "dob": {"weight": 0.25, "type": "date", "required": True},
+            "name": hashed_field(0.45, required=True),
+            "dob": hashed_field(0.25, "date", required=True),
         }
         make_workspace(tmp_path, tables=tables, fields=fields)
         ids = ["1", "2", "3", "4", "MRN-0451"]

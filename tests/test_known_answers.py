@@ -27,7 +27,7 @@ from pprl_kit._encoding import hash_from_text, hash_text
 from pprl_kit._hash import hash_all
 from pprl_kit._link import _candidate_pairs, _comparing, _solved, best_scores
 from pprl_kit._shared import STUDY_ID
-from tests.helpers import EXPECTED_DIR
+from tests.helpers import EXPECTED_DIR, HASHING
 
 pytestmark = pytest.mark.reliability
 
@@ -56,13 +56,20 @@ def test_hashes(workers: int, case: str) -> None:
 
     Hashed in worker processes, each record's hash is still in its place.
     """
-    fields = CLKHASH["fields"]
+    fields = {
+        name: spec if isinstance(spec, dict) else {"weight": spec}
+        for name, spec in CLKHASH["fields"].items()
+    }
+    # The answers give only the settings that a case uses.
+    hashing = HASHING | CLKHASH["cases"][case]["settings"]
+    if hashing["record_salt"] is not None:
+        hashing["record_salt"] = {"length": None} | hashing["record_salt"]
     rows = pd.DataFrame(CLKHASH["records"], columns=list(fields))
     rows.insert(0, STUDY_ID, [str(i) for i in range(len(rows))])
     hashed = hash_all(
         rows,
         CLKHASH["secret"],
-        _encoding.settle(fields, CLKHASH["cases"][case]["settings"]),
+        _encoding.settle(fields, hashing),
         workers,
         chunk_rows=3,
     )

@@ -48,13 +48,13 @@ class Role(StrEnum):
 ROLE_KEYS = {
     Role.SITE: (
         "site",
-        "id",
+        "patient_id",
         "fields",
         "hashing",
         "tables",
     ),
-    Role.LINK: ("sites", "threshold", "expected_overlap"),
-    Role.MERGE: ("id", "sites", "tables"),
+    Role.LINK: ("sites", "linkage"),
+    Role.MERGE: ("patient_id", "sites", "tables"),
     Role.RECIPIENT: (),
 }
 
@@ -98,7 +98,7 @@ class Member(StrEnum):
 
 # The id that pprl clean gives each patient in place of the site's own id. It
 # is a random shuffle of 1 to N, used only for the study. The project names
-# the site's id column (`id`), and that column never leaves the site.
+# the site's id column (`patient_id`), and that column never leaves the site.
 STUDY_ID = "study_id"
 # The columns that identify a record in a cleaned patient file. The site comes
 # from the workspace's bundle, never from the file.

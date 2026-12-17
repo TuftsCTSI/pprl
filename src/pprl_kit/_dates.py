@@ -1,8 +1,8 @@
 """Keep every check that pprl makes on a date in one place.
 
 A date must be a real date written yyyy-mm-dd, with no time. This holds for
-the dates that a project hashes, and for those that merge's ``take_latest``
-and ``take_earliest`` rules compare.
+the dates that a project hashes, and for those that merge's ``latest``
+and ``earliest`` rules compare.
 
 This module imports nothing from pprl, so any module can use it.
 """

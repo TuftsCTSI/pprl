@@ -40,7 +40,7 @@ from pprl_kit._workspace import read as read_workspace
 from pprl_kit.cli import main
 from tests.helpers import (
     EXAMPLES,
-    HASH_SIZES,
+    HASHING,
     MERGE_TABLES,
     PROJECT_SETTINGS,
     SOURCE_ROOT,
@@ -708,7 +708,7 @@ def build_inputs(folder: Path) -> None:
             secret=secret,
             fields=SYNTH_FIELDS,
             output=output,
-            hashing=HASH_SIZES,
+            hashing=HASHING,
             provenance=provenance(site),
             **call_kwargs(folder),
         )

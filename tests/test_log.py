@@ -45,7 +45,7 @@ from pprl_kit._ui import ANSI
 from pprl_kit._workers import worker_pool
 from tests.commands import run_text
 from tests.helpers import (
-    HASH_SIZES,
+    HASHING,
     PROJECT_SETTINGS,
     files_in,
     log_facts,
@@ -851,7 +851,7 @@ class TestWithheld:
         folder = tmp_path / "workspace"
         make_workspace(
             folder,
-            hashing=HASH_SIZES
+            hashing=HASHING
             | {
                 "xor_folds": 3,
                 "project_salt": CANARY,
@@ -888,11 +888,13 @@ class TestWithheld:
             folder / "project.yml",
             PROJECT_SETTINGS
             | {
-                "project_salt": 918273,
-                "record_salt": {"field": CANARY},
-                "xor_folds": -918273,
-                "hash_length": 918272,
-                "fill_ratio": 918.273,
+                "hashing": {
+                    "project_salt": 918273,
+                    "record_salt": {"field": CANARY, "length": 3},
+                    "xor_folds": -918273,
+                    "hash_length": 918272,
+                    "fill_ratio": 918.273,
+                },
             },
         )
         rc, output = run_in(folder, ["bundles"])
@@ -911,7 +913,7 @@ class TestWithheld:
             ("xor_folds", -918273, "`xor_folds` should be"),
             ("project_salt", 918273, "`project_salt` should be"),
             ("record_salt", {"field": "zip", "length": -918273}, "`record_salt`"),
-            ("record_salt", {"field": CANARY}, "not one of `fields`"),
+            ("record_salt", {"field": CANARY, "length": 3}, "not one of `fields`"),
         ],
     )
     def test_bad_bundle_hashing_settings(
@@ -924,7 +926,7 @@ class TestWithheld:
         """
         folder = tmp_path / "workspace"
         make_workspace(folder)
-        write_bundle(folder, hashing=HASH_SIZES | {setting: value})
+        write_bundle(folder, hashing=HASHING | {setting: value})
         assert synthesize_patients(folder, n=30) == 0
         rc, output = run_in(folder, ["hash"])
         assert rc == 1, output

@@ -117,7 +117,7 @@ MERGE_COLUMN_REPORT = Message(
 MERGE_DECIDED = Message("{count:,} by {criterion}")
 MERGE_BY_STRATEGY = Message("{strategy} on {column}")
 MERGE_BY_SITES = "the order of the sites"
-MERGE_TETHERED = Message("each from the row its {lead} came from")
+MERGE_SAME_ROW = Message("each from the row its {lead} came from")
 # A check of merge's own counts. Only a fault in pprl can make it fail.
 MERGE_INCONSISTENT = Message(
     "pprl's own check of the merged {table} failed: {check}. Nothing was written.",
@@ -693,6 +693,35 @@ CONFIG_RESERVED_KEYS = Message(
     "Remove those lines from {name}.",
     kind=SETTINGS,
 )
+# The blocks of settings, at the start of SETTINGS_MISSING and the others below.
+PLACE_PROJECT = Message("The config file {name}")
+PLACE_FIELD = Message("The field {field} in `fields`")
+PLACE_HASHING = "`hashing`"
+PLACE_RECORD_SALT = "`record_salt`"
+PLACE_LINKAGE = "`linkage`"
+PLACE_TABLE = Message("The table {table}")
+PLACE_PARTITION = Message(
+    "The entry for {value} under `partitions` of the table {table}"
+)
+PLACE_COLUMN = Message("The rule for {column}")
+BLOCK_INVALID = Message(
+    "{place} should be a block of settings, but is {value}. The settings are: "
+    "{allowed}.",
+    "Write each setting on a line of its own, indented below the block's name.",
+    kind=SETTINGS,
+)
+SETTINGS_MISSING = Message(
+    "{place} leaves out the {keys:setting(s)}.",
+    "Add each one, even if the project does not use it: write `0`, `null` or "
+    "`[]` for a setting to turn off.",
+    kind=SETTINGS,
+)
+SETTINGS_UNKNOWN = Message(
+    "{place} has the {keys:setting(s)}, which pprl does not read. It may have: "
+    "{allowed}.",
+    "Remove them, or correct their spelling.",
+    kind=SETTINGS,
+)
 CONFIG_MISSING_KEY = Message(
     "The config file has no `{key}` setting.",
     "Add `{key}:`.",
@@ -935,68 +964,53 @@ begin_section("Hashing: secret, fields and hashing settings")
 # ---------------------------------------------------------------------------
 
 _COPY_FIELDS = (
-    "Write each field to hash on a line of its own under `fields`, with its "
-    "weight, such as `name: 0.45`, or with its weight and type, such as "
-    "`dob: {{weight: 0.25, type: date}}`."
+    "Write each field to hash on a line of its own under `fields`, such as "
+    "`dob: {{type: date, weight: 0.25, required: false}}`."
 )
 
-FIELDS_MISSING = Message(
-    "The config file has no `fields`.", _COPY_FIELDS, kind=SETTINGS
+FIELDS_NOT_SETTINGS = Message(
+    "`fields` should be a block of fields to hash, each with its type, its "
+    "weight and whether it is required, but is {value}.",
+    _COPY_FIELDS,
+    kind=SETTINGS,
 )
 _USE_ID = (
-    "Set `id` to the name of the column of each site's patient file and "
-    "tables that holds the site's own id for each patient, such as `id: person_id`."
+    "Set `patient_id` to the name of the column of each site's patient file and "
+    "tables that holds the site's own id for each patient, such as "
+    "`patient_id: person_id`."
 )
-ID_COLUMN_MISSING = Message("The config file has no `id`.", _USE_ID, kind=SETTINGS)
 ID_COLUMN_INVALID = Message(
-    "`id` should be the name of a column, without spaces around it, but is {value}.",
+    "`patient_id` should be the name of a column, without spaces around it, but "
+    "is {value}.",
     _USE_ID,
     kind=SETTINGS,
 )
 ID_COLUMN_RESERVED = Message(
-    "`id` is {value}, a name pprl gives a column of its own.",
+    "`patient_id` is {value}, a name pprl gives a column of its own.",
     _USE_ID,
     kind=SETTINGS,
 )
 ID_COLUMN_IS_FIELD = Message(
-    "`id` is {value}, which is also one of `fields`.",
-    "Remove it from `fields`, since the id is never hashed, or set `id` to "
-    "another column.",
-    kind=SETTINGS,
-)
-FIELDS_NOT_SETTINGS = Message(
-    "`fields` should be a block of fields to hash, each with its weight, such "
-    "as `name: 0.5` or `dob: {{weight: 0.25, type: date}}`, but is {value}.",
-    _COPY_FIELDS,
-    kind=SETTINGS,
-)
-FIELD_NO_WEIGHT = Message(
-    "The field {field} in `fields` has no `weight`.",
-    "Give it a weight above 0, such as `{field}: 0.45`, or "
-    "`{field}: {{weight: 0.25, type: date}}` for a field that is not text.",
-    kind=SETTINGS,
-)
-FIELD_UNKNOWN_KEYS = Message(
-    "The field {field} in `fields` has the {keys:setting(s)}, which pprl does "
-    "not read. A field may have weight, type and required.",
-    "Remove them, or correct their spelling.",
+    "`patient_id` is {value}, which is also one of `fields`.",
+    "Remove it from `fields`, since the id is never hashed, or set `patient_id` "
+    "to another column.",
     kind=SETTINGS,
 )
 FIELD_BAD_TYPE = Message(
     "The field {field} in `fields` has the type {value}, but the types are {types}.",
-    "Give it one of those types, or leave `type` out for a field that is text.",
+    "Give it one of those types.",
     kind=SETTINGS,
 )
 FIELD_BAD_REQUIRED = Message(
     "`required` of the field {field} in `fields` should be true or false, but is "
     "{value}.",
     "Write `required: true` to link only patients with a value in the field, or "
-    "leave `required` out.",
+    "`required: false`.",
     kind=SETTINGS,
 )
 FIELD_BAD_WEIGHT = Message(
     "The weight of the field {field} should be a number above 0, but is {value}.",
-    "Give it a weight above 0, such as `{field}: 0.45`.",
+    "Give it a weight above 0, such as `weight: 0.45`.",
     kind=SETTINGS,
 )
 
@@ -1041,7 +1055,7 @@ FILL_RATIO_INVALID = Message(
 )
 XOR_FOLDS_INVALID = Message(
     "`xor_folds` should be a whole number of 0 or more, but is {value}.",
-    "Remove the line to leave hashes unfolded, or give a number such as "
+    "Write `xor_folds: 0` to leave hashes unfolded, or give a number such as "
     "`xor_folds: 1`.",
     kind=SETTINGS,
 )
@@ -1049,21 +1063,21 @@ XOR_FOLDS_TOO_MANY = Message(
     "`xor_folds` can be at most {most} with `hash_length: {length}`, but is "
     "{value}. Hashes are made {hi} bits long at most before folding, and each "
     "fold halves them.",
-    "Give the number of folds the project chose with pprl sweep, or remove the "
-    "line to leave hashes unfolded.",
+    "Give the number of folds the project chose with pprl sweep, or write "
+    "`xor_folds: 0` to leave hashes unfolded.",
     kind=SETTINGS,
 )
 PROJECT_SALT_INVALID = Message(
-    "`project_salt` should be text, but is {value}.",
-    "Remove the line to hash without one, or write it as text, in quotes if it "
-    "holds only digits.",
+    "`project_salt` should be text or `null`, but is {value}.",
+    "Write `project_salt: null` to hash without one, or write it as text, in "
+    "quotes if it holds only digits.",
     kind=SETTINGS,
 )
-RECORD_SALT_INVALID = Message(
-    "`record_salt` should be a block with a `field`, and perhaps a `length`, a "
-    "whole number of 1 or more, but is {value}.",
-    "Remove the lines to hash without one, or write it as "
-    "`record_salt: {{field: zip, length: 3}}`.",
+RECORD_SALT_LENGTH_INVALID = Message(
+    "The `length` of `record_salt` should be a whole number of 1 or more, or "
+    "`null`, but is {value}.",
+    "Give the number of characters to use, such as `length: 3`, or write "
+    "`length: null` to use the whole value.",
     kind=SETTINGS,
 )
 RECORD_SALT_NOT_A_FIELD = Message(
@@ -1120,8 +1134,9 @@ THRESHOLDS_INVALID = Message(
 )
 SWEEP_MISSING_KEY = Message(
     "The config file has no `{key}` setting, which a sweep over {mode} needs.",
-    "Add `{key}`: a sweep over patient files needs `fields`, written as in "
-    "project.yml, and `assessment: true` or `assessment: false`.",
+    "Add `{key}`: a sweep over patient files needs `patient_id`, `fields` and "
+    "`hashing`, written as in project.yml, and `assessment: true` or "
+    "`assessment: false`.",
 )
 SWEEP_PATIENTS_NOT_LIST = Message(
     "`patients` should list 2 or more patient files, but is {value}.",
@@ -1315,9 +1330,9 @@ begin_section("Merging")
 # ---------------------------------------------------------------------------
 
 _MERGE_RULES = (
-    "Give each table its `primary_key`, and under `column` a rule for each "
-    "other column: `rank_by`, a `tether` or `drop: true`, such as "
-    "`score: {{rank_by: [{{take_highest: {{column: score}}}}]}}`."
+    "Give each table its `primary_key`, and under `columns` a rule for each "
+    "other column: `prefer`, `same_row_as` or `drop: true`, such as "
+    "`score: {{prefer: [{{highest: score}}]}}`."
 )
 
 MERGE_OTHER_LINKAGE = Message(
@@ -1339,18 +1354,9 @@ SITE_TABLE_MISSING = Message(
     "{name} has no table {table}.",
     kind=ESCALATES,
 )
-TABLE_NOT_SETTINGS = Message(
-    "The table {table} should be a block of settings.", _MERGE_RULES, kind=SETTINGS
-)
-TABLE_UNKNOWN_KEYS = Message(
-    "The table {table} has the {keys:setting(s)}, which pprl does not read. A "
-    "table may have: {allowed}.",
-    "Remove them, or correct their spelling.",
-    kind=SETTINGS,
-)
 PRIMARY_KEY_INVALID = Message(
     "The table {table} needs a `primary_key` list that includes {column}, the "
-    "project's `id`.",
+    "project's `patient_id`.",
     "Add it, such as `primary_key: [{column}]`.",
     kind=SETTINGS,
 )
@@ -1360,9 +1366,9 @@ PRIMARY_KEY_NOT_IN_DATA = Message(
     "Correct the column names, or check the site files.",
     kind=SETTINGS,
 )
-COLUMN_AND_PARTITIONS = Message(
-    "The table {table} has both `column` and `partition_by`/`partitions`.",
-    "Use `column` for one set of rules, or `partition_by` with `partitions` "
+COLUMNS_AND_PARTITIONS = Message(
+    "The table {table} has both `columns` and `partition_by`/`partitions`.",
+    "Use `columns` for one set of rules, or `partition_by` with `partitions` "
     "for rules by partition, but not both.",
     kind=SETTINGS,
 )
@@ -1371,29 +1377,17 @@ PARTITION_BY_NOT_IN_KEY = Message(
     "Add {column} to `primary_key`, or partition by a column in it.",
     kind=SETTINGS,
 )
-PARTITIONS_MISSING = Message(
-    "The table {table} has `partition_by`, but no `partitions`.",
-    "Add a `partitions` block, with the column rules for each value of "
-    "`partition_by`, or remove `partition_by`.",
-    kind=SETTINGS,
-)
 PARTITIONS_NOT_SETTINGS = Message(
     "`partitions` of the table {table} should give the column rules for each "
-    "value of {column}.",
-    "Write `partitions` as a block with an entry for each value of {column}, "
-    "each with its rules under `column`.",
+    "value of the column that `partition_by` names.",
+    "Write `partitions` as a block with an entry for each value, each with its "
+    "rules under `columns`.",
     kind=SETTINGS,
 )
 PARTITIONS_REPEATED = Message(
     "`partitions` of the table {table} gives {values} more than once, once as "
     "text and once as a number or a date.",
     "Give each value of {column} one entry under `partitions`.",
-    kind=SETTINGS,
-)
-PARTITION_NOT_SETTINGS = Message(
-    "The entry for {value} under `partitions` of the table {table} should be a "
-    "block of settings, with its rules under `column`.",
-    "Write the entry for {value} as a block, with its rules under `column`.",
     kind=SETTINGS,
 )
 PARTITION_VALUES_EMPTY = Message(
@@ -1408,13 +1402,13 @@ PARTITIONS_UNDECLARED = Message(
     kind=SETTINGS,
 )
 COLUMNS_NOT_SETTINGS = Message(
-    "`column` of the table {table} should give each column its rule.",
+    "`columns` of the table {table} should give each column its rule.",
     _MERGE_RULES,
     kind=SETTINGS,
 )
 COLUMNS_UNDECLARED = Message(
-    "The table {table} has the {columns:column(s)} without a rule under `column`.",
-    "Give each a rule: `rank_by`, a `tether`, or `drop: true`.",
+    "The table {table} has the {columns:column(s)} without a rule under `columns`.",
+    "Give each a rule: `prefer`, `same_row_as` or `drop: true`.",
     kind=SETTINGS,
 )
 COLUMNS_NOT_IN_DATA = Message(
@@ -1423,44 +1417,41 @@ COLUMNS_NOT_IN_DATA = Message(
     "Remove those rules, or check the site files.",
     kind=SETTINGS,
 )
-COLUMN_RULE_NOT_SETTINGS = Message(
-    "The rule for {column} should be a block of settings, such as `{{drop: true}}`.",
-    _MERGE_RULES,
-    kind=SETTINGS,
-)
-COLUMN_RULE_UNKNOWN_KEYS = Message(
-    "The rule for {column} has the {keys:setting(s)}, which pprl does not read. "
-    "A rule may have: {allowed}.",
-    "Remove them, or correct their spelling.",
+COLUMN_RULE_INVALID = Message(
+    "The rule for {column} should have one of prefer, same_row_as and drop, or "
+    "prefer with drop, but has: {found}.",
+    "Write `prefer` to choose a site's value, `same_row_as` to take the value "
+    "from the row that another column's came from, or `drop: true` to leave the "
+    "column out of the merged table. A column with both `prefer` and `drop: true` "
+    "is left out, but still decides the row for the columns that name it in "
+    "`same_row_as`.",
     kind=SETTINGS,
 )
 COLUMN_BAD_DROP = Message(
-    "`drop` in the rule for {column} should be true or false, but is {value}.",
-    "Write `drop: true` to leave the column out of the merged table, or leave "
-    "`drop` out.",
+    "`drop` in the rule for {column} can only be true, but is {value}.",
+    "Write `drop: true` to leave the column out of the merged table, or give it "
+    "`prefer` or `same_row_as` instead.",
     kind=SETTINGS,
 )
-COLUMN_NO_RULE = Message(
-    "The rule for {column} says neither how to choose between sites nor to "
-    "drop the column.",
-    "Give it `rank_by`, a `tether`, or `drop: true`.",
+PREFER_NOT_LIST = Message(
+    "`prefer` for {column} should be a list of strategies.",
+    "Write each strategy on its own line under `prefer`, such as `- highest: score`.",
     kind=SETTINGS,
 )
-RANK_BY_NOT_LIST = Message(
-    "`rank_by` for {column} should be a list of strategies, each with its settings.",
-    "Write each strategy on its own line under `rank_by`, such as "
-    "`- take_highest: {{column: score}}`.",
-    kind=SETTINGS,
-)
-RANK_BY_ITEM = Message(
-    "Item {position} of `rank_by` for {column} should name one strategy, "
-    "with its settings.",
-    "Write it like `take_highest: {{column: score}}`.",
+PREFER_ITEM = Message(
+    "Item {position} of `prefer` for {column} should name one strategy.",
+    "Write it like `- highest: score`.",
     kind=SETTINGS,
 )
 STRATEGY_UNKNOWN = Message(
     "The rule for {column} uses the strategy {strategy}, which pprl does not have.",
     "Use one of: {strategies}.",
+    kind=SETTINGS,
+)
+STRATEGY_COLUMN = Message(
+    "{strategy} in the rule for {column} should give the name of the column that "
+    "it compares.",
+    "Write it like `{strategy}: {column}`.",
     kind=SETTINGS,
 )
 STRATEGY_SETTINGS = Message(
@@ -1470,41 +1461,30 @@ STRATEGY_SETTINGS = Message(
 )
 STRATEGY_NO_SETTINGS = Message(
     "{strategy} in the rule for {column} takes no settings.",
-    "Write it as `{strategy}: {{}}`.",
+    "Write it as `- {strategy}`.",
     kind=SETTINGS,
 )
-RANK_COLUMN_NOT_IN_DATA = Message(
+STRATEGY_COLUMN_NOT_IN_DATA = Message(
     "{strategy} in the rule for {column} compares {compared}, which the data "
     "does not have.",
     "Name a column of the table.",
     kind=SETTINGS,
 )
-TETHER_UNKNOWN = Message(
-    "{column} is tethered to {target}, which has no rule.",
-    "Tether it to a column that has `rank_by`.",
+SAME_ROW_UNKNOWN = Message(
+    "{column} takes its value from the same row as {target}, which has no rule.",
+    "Name a column that has `prefer`.",
     kind=SETTINGS,
 )
-TETHER_TARGET_NO_STRATEGY = Message(
-    "{column} is tethered to {target}, which has no `rank_by`.",
-    "Tether it to a column that has `rank_by`.",
-    kind=SETTINGS,
-)
-TETHER_WITH_STRATEGY = Message(
-    "{column} has both a `tether` and `rank_by`.",
-    "Keep one: a tethered column takes its value from the same row as the "
-    "column it is tethered to.",
-    kind=SETTINGS,
-)
-TETHER_CIRCULAR = Message(
-    "The tethers of {column} lead back to {column}.",
-    "Tether columns to a column with `rank_by`.",
+SAME_ROW_NO_PREFER = Message(
+    "{column} takes its value from the same row as {target}, which has no `prefer`.",
+    "Name a column that has `prefer`.",
     kind=SETTINGS,
 )
 # The values a strategy needs, in "{column} must be ..." and "... is not ...".
 NEEDS_NUMBER = "a number"
 NEEDS_DATE = "a date written yyyy-mm-dd"
 VALUES_NOT_NUMBERS = Message(
-    "take_highest needs numbers, but {column} has {count:value(s)} other than "
+    "highest needs numbers, but {column} has {count:value(s)} other than "
     "numbers, in {where}.",
     "Correct those values, or use another strategy.",
     kind=SETTINGS,
@@ -1516,13 +1496,13 @@ VALUES_NOT_DATES = Message(
     kind=SETTINGS,
 )
 SCALE_MISSING = Message(
-    "take_top_ordinal in the rule for {column} needs `scale`: a list of its "
+    "top_ordinal in the rule for {column} needs `scale`: a list of its "
     "values, lowest first.",
     "Write it like `scale: [low, medium, high]`.",
     kind=SETTINGS,
 )
 VALUES_NOT_IN_SCALE = Message(
-    "{column} has {count:value(s)} not on the `scale` of take_top_ordinal, in {where}.",
+    "{column} has {count:value(s)} not on the `scale` of top_ordinal, in {where}.",
     "Add every value the data uses to `scale`, or correct the data.",
     kind=SETTINGS,
 )
@@ -1791,7 +1771,9 @@ class Label:
     OWNER_KEY = Message("{owner} key")
     PRIVATE_KEY = "private key"
     FIELDS = "fields"
-    ID_COLUMN = "id"
+    ID_COLUMN = "patient_id"
+    HASHING = "hashing"
+    LINKAGE = "linkage"
     THRESHOLD = "threshold"
     EXPECTED_OVERLAP = "expected_overlap"
     HASH_LENGTH_SETTING = "hash_length"

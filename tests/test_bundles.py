@@ -6,6 +6,7 @@ the secret. A bundle is a pprl file without a checksum. pprl reads a bundle
 only once it is sure the bundle is complete and meant for its release.
 """
 
+import copy
 import tomllib
 import zlib
 from importlib.metadata import version
@@ -15,14 +16,17 @@ import pandas as pd
 import pytest
 import yaml
 
-from pprl_kit import _bundle, _locking, _pprl_file, _workspace
+from pprl_kit import _bundle, _locking, _pprl_file, _wording, _workspace
 from pprl_kit import _messages as msg
 from pprl_kit._io import load_yaml, read_text, write_text
 from pprl_kit._pprl_file import PprlFileError
+from pprl_kit._project import check_project
 from pprl_kit._shared import DISTRIBUTION, Role
+from pprl_kit._ui import ValidationContext
 from tests.helpers import (
     EXAMPLES,
-    HASH_SIZES,
+    HASHING,
+    LINKAGE,
     MERGE_TABLES,
     PROJECT_SETTINGS,
     SITE_TABLES,
@@ -52,6 +56,13 @@ if TYPE_CHECKING:
 
 SITES = ["site_a", "site_b", "site_c"]
 PROJECT = PROJECT_SETTINGS | {"sites": SITES}
+
+
+def _block(project: dict, path: tuple) -> dict:
+    """Return the block of ``project``'s settings at ``path``."""
+    for key in path:
+        project = project[key]
+    return project
 
 
 def _coordinator(folder: Path, **project: object) -> Marker:
@@ -115,17 +126,18 @@ class TestBundleContents:
             data = opened.members["settings"]
             assert "secret" not in data, f"{name} has no secret"
         link = bundles["link.bundle.pprl"]
-        assert link["threshold"] == 0.95
-        assert link["expected_overlap"] == 0.20
+        assert link["linkage"] == LINKAGE
         assert link["sites"] == ["site_a", "site_b", "site_c"]
         assert "tables" not in link, "The link agent sees no table"
-        assert "id" not in link, "The link agent never learns the sites' id column"
+        assert "patient_id" not in link, (
+            "The link agent never learns the sites' id column"
+        )
         merge = bundles["merge.bundle.pprl"]
         assert merge["sites"] == ["site_a", "site_b", "site_c"]
         assert merge["tables"] == MERGE_TABLES
-        assert all(b["id"] == "person_id" for b in site_bundles)
-        assert merge["id"] == "person_id"
-        assert "threshold" not in merge, "The merge agent does not link"
+        assert all(b["patient_id"] == "person_id" for b in site_bundles)
+        assert merge["patient_id"] == "person_id"
+        assert "linkage" not in merge, "The merge agent does not link"
         assert set(bundles["recipient.bundle.pprl"]) == common, (
             "The recipient's bundle holds no settings of its own"
         )
@@ -133,18 +145,14 @@ class TestBundleContents:
             "Each site's bundle gives the columns, primary key and "
             "selection rules of each table it sends"
         )
-        assert all(b["hashing"]["xor_folds"] == 0 for b in site_bundles), (
-            "Hashes are not folded unless project.yml says so"
-        )
         assert all(b["fields"] == SYNTH_FIELDS for b in site_bundles), (
-            "The fields' weights, as project.yml gives them"
+            "The fields, as project.yml gives them"
         )
 
     def test_hashing_settings_to_sites_only(self, tmp_path: Path) -> None:
         """project.yml's hashing settings reach each site, since only sites hash.
 
-        They are in the bundle's `hashing` settings, whole, and a setting that
-        the project leaves out has its default there.
+        They are there as project.yml writes them.
         """
         given = {
             "hash_length": 512,
@@ -153,30 +161,24 @@ class TestBundleContents:
             "project_salt": "a salt",
             "record_salt": {"field": "zip", "length": 3},
         }
-        plain = HASH_SIZES | {
-            "xor_folds": 0,
-            "project_salt": None,
-            "record_salt": None,
-        }
-        _coordinator(tmp_path / "given", **given)
-        _coordinator(tmp_path / "plain")
-        for project, expected in (("given", given), ("plain", plain)):
-            for path in _outbox(tmp_path / project).glob("*/*.pprl"):
-                bundle = _read(path)
-                site = bundle["role"] == "site"
-                assert bundle.get("hashing") == (expected if site else None), path
-                assert not set(bundle) & set(given), "In no other place"
+        _coordinator(tmp_path, hashing=given)
+        for path in _outbox(tmp_path).glob("*/*.pprl"):
+            bundle = _read(path)
+            site = bundle["role"] == "site"
+            assert bundle.get("hashing") == (given if site else None), path
+            assert not set(bundle) & set(given), "In no other place"
 
     def test_expected_overlap_to_link_agent_only(self, tmp_path: Path) -> None:
         """project.yml's expected_overlap reaches only the link agent.
 
         Neither agent's bundle says anything about how the sites hash.
         """
-        _coordinator(tmp_path, expected_overlap=0.35)
+        linkage = LINKAGE | {"expected_overlap": 0.35}
+        _coordinator(tmp_path, linkage=linkage)
         for path in _outbox(tmp_path).glob("*/*.pprl"):
             bundle = _read(path)
             agent = bundle["role"] == "link"
-            assert bundle.get("expected_overlap") == (0.35 if agent else None), path
+            assert bundle.get("linkage") == (linkage if agent else None), path
             if bundle["role"] != "site":
                 assert set(bundle) & set(_bundle.HASHING_KEYS) == set(), (
                     "Neither agent learns anything about hashing"
@@ -484,14 +486,16 @@ tables:
     primary_key: [person_id]
     keep:
       - one_of: {smoker: [yes, no]}
-    column:
-      smoker: {rank_by: [{take_first_site: {}}]}
+    censor: []
+    columns:
+      smoker: {prefer: [first_site]}
   scores:
     primary_key: [person_id]
     keep:
       - found_in: {table: visits, on: [person_id]}
-    column:
-      score: {rank_by: [{take_highest: {column: score}}]}
+    censor: []
+    columns:
+      score: {prefer: [{highest: score}]}
 """
         project = yaml.safe_dump({k: v for k, v in PROJECT.items() if k != "tables"})
         write_text(tmp_path / "project.yml", project + tables)
@@ -556,7 +560,7 @@ tables:
         The message never quotes it.
         """
         make_workspace(tmp_path, role="coordinator")
-        write_text(tmp_path / "project.yml", f"name: Example\nid: {value}\n")
+        write_text(tmp_path / "project.yml", f"name: Example\npatient_id: {value}\n")
         rc, output = run_in(tmp_path, ["bundles"])
         assert rc == 1, output
         assert shows(msg.CONFIG_NOT_YAML, output), output
@@ -565,13 +569,13 @@ tables:
     @pytest.mark.parametrize(
         ("written", "repeated"),
         [
-            ("threshold: 0.9\n", "threshold: 0.9\nthreshold: 0.9\n"),
+            ("  threshold: 0.95\n", "  threshold: 0.95\n  threshold: 0.95\n"),
             ("  scores:\n", "  scores: {primary_key: [person_id]}\n  scores:\n"),
             ("    keep: []\n", "    keep: [{not_empty: score}]\n    keep: []\n"),
-            ("{column: score}", "{column: note, column: score}"),
-            ("  name: 1\n", "  name: 2\n  'name': 1\n"),
+            ("{highest: score}", "{highest: note, highest: score}"),
+            ("{weight: 1,", "{weight: 2, 'weight': 1,"),
         ],
-        ids=["project", "tables", "table", "inline", "quoted"],
+        ids=["linkage", "tables", "table", "inline", "quoted"],
     )
     def test_repeated_key(self, tmp_path: Path, written: str, repeated: str) -> None:
         """A key given twice in the same settings is refused, at any level.
@@ -579,19 +583,22 @@ tables:
         Keeping either value would silently ignore the other, which could be
         a rule that leaves rows out.
         """
-        project = PROJECT | {"threshold": 0.9}
-        own = {k: v for k, v in project.items() if k not in ("tables", "fields")}
+        own = {k: v for k, v in PROJECT.items() if k not in ("tables", "fields")}
         text = yaml.safe_dump(own) + (
             "fields:\n"
-            "  name: 1\n"
+            "  name: {weight: 1, type: text, required: false}\n"
             "tables:\n"
             "  visits:\n"
             "    primary_key: [person_id]\n"
+            "    censor: []\n"
+            "    keep: [{not_empty: person_id}]\n"
+            "    columns: {}\n"
             "  scores:\n"
             "    primary_key: [person_id]\n"
+            "    censor: []\n"
             "    keep: []\n"
-            "    column:\n"
-            "      score: {rank_by: [{take_highest: {column: score}}]}\n"
+            "    columns:\n"
+            "      score: {prefer: [{highest: score}]}\n"
         )
         assert text.count(written) == 1, text
         for name, contents, code in (
@@ -606,19 +613,82 @@ tables:
             assert rc == code, f"{name}:\n{output}"
             assert _outbox(folder).exists() == (code == 0), name
 
+    def test_every_setting_required(self, tmp_path: Path) -> None:
+        """Pprl bundles names each setting that project.yml leaves out, at every level.
+
+        All of them are reported at once, with the block that each belongs in.
+        Alone, each is enough to refuse the file.
+        """
+        partitioned = {
+            "primary_key": ["person_id", "kind"],
+            "keep": [],
+            "censor": [],
+            "partition_by": "kind",
+            "partitions": {"a": {"columns": {}}},
+        }
+        scores = MERGE_TABLES["scores"] | {"keep": [], "censor": []}
+        salted = HASHING | {"record_salt": {"field": "zip", "length": None}}
+        whole = PROJECT | {
+            "hashing": salted,
+            "tables": {"scores": scores, "kinds": partitioned},
+        }
+        blocks = {
+            (): "The config file project.yml",
+            ("fields", "zip"): "The field zip in `fields`",
+            ("hashing",): "`hashing`",
+            ("hashing", "record_salt"): "`record_salt`",
+            ("linkage",): "`linkage`",
+            ("tables", "scores"): "The table scores",
+            ("tables", "kinds"): "The table kinds",
+            ("tables", "kinds", "partitions", "a"): (
+                "The entry for a under `partitions` of the table kinds"
+            ),
+        }
+
+        def problems(project: dict) -> list[str]:
+            ctx = ValidationContext()
+            check_project(ctx, project)
+            return [_wording.shown_text(detail) for _, detail in ctx.rows]
+
+        assert problems(whole) == []
+        for path, place in blocks.items():
+            for key in _block(whole, path):
+                project = copy.deepcopy(whole)
+                del _block(project, path)[key]
+                found = "\n".join(problems(project))
+                assert f"{place} leaves out the setting {key}." in found
+
+        ends = {
+            ("fields", "zip"): "type",
+            ("hashing", "record_salt"): "length",
+            ("linkage",): "threshold",
+            ("tables", "scores"): "keep",
+            ("tables", "kinds", "partitions", "a"): "columns",
+        }
+        project = copy.deepcopy(whole)
+        for path, key in ends.items():
+            del _block(project, path)[key]
+        make_workspace(tmp_path, role="coordinator")
+        write_text(tmp_path / "project.yml", yaml.safe_dump(project))
+        rc, output = run_in(tmp_path, ["bundles"])
+        assert rc == 1, output
+        shown = " ".join(output.split())
+        for path, key in ends.items():
+            assert f"{blocks[path]} leaves out the setting {key}." in shown, output
+
     @pytest.mark.parametrize(
         ("rules", "message"),
         [
             (
-                {"column": {"score": {"rank_by": [{"take_newest": {}}]}}},
+                {"columns": {"score": {"prefer": [{"newest": {}}]}}},
                 msg.STRATEGY_UNKNOWN,
             ),
             (
                 {
-                    "column": {
+                    "columns": {
                         "score": {
-                            "rank_by": [{"take_first_site": {}}],
-                            "drop": "no",
+                            "prefer": ["first_site"],
+                            "drop": False,
                         }
                     }
                 },
@@ -626,12 +696,12 @@ tables:
             ),
             (
                 {
-                    "column": {
-                        "score": {"tether": "note"},
-                        "note": {"tether": "score"},
+                    "columns": {
+                        "score": {"same_row_as": "note"},
+                        "note": {"same_row_as": "score"},
                     }
                 },
-                msg.TETHER_CIRCULAR,
+                msg.SAME_ROW_NO_PREFER,
             ),
             (
                 {"partition_by": "person_id", "partitions": ["a"]},
@@ -639,11 +709,11 @@ tables:
             ),
             (
                 {
-                    "column": {"score": {"drop": True}},
+                    "columns": {"score": {"drop": True}},
                     "partition_by": "person_id",
-                    "partitions": {"a": {"column": {"score": {"drop": True}}}},
+                    "partitions": {"a": {"columns": {"score": {"drop": True}}}},
                 },
-                msg.COLUMN_AND_PARTITIONS,
+                msg.COLUMNS_AND_PARTITIONS,
             ),
         ],
     )
@@ -652,7 +722,14 @@ tables:
     ) -> None:
         """Pprl bundles refuses merge rules that are wrong without any data."""
         make_workspace(tmp_path, role="coordinator")
-        tables = {"scores": {"primary_key": ["person_id"], **rules}}
+        tables = {
+            "scores": {
+                "primary_key": ["person_id"],
+                "keep": [],
+                "censor": [],
+                **rules,
+            }
+        }
         write_text(
             tmp_path / "project.yml", yaml.safe_dump(PROJECT | {"tables": tables})
         )

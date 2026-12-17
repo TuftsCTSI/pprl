@@ -1,9 +1,19 @@
-"""Read a table's merge rules, and define the strategies that ``rank_by`` names.
+"""Read a table's merge rules, and define the strategies that ``prefer`` names.
 
 A table's rules in project.yml give its ``primary_key``, and a rule for each
-column, either for the whole table (``column``) or for each value of a
-partition column (``partition_by`` and ``partitions``). The functions here
-read rules that _merge_checks has checked.
+column, either for the whole table (``columns``) or for each value of a
+partition column (``partition_by`` and ``partitions``). A column's rule is
+one of:
+
+* ``prefer: [<item>, ...]``: keep one site's value. Each item is a strategy,
+  and a tie under one goes to the next.
+* ``same_row_as: <column>``: take the value from the row that another column's
+  value came from. That column's rule must be ``prefer``.
+* ``drop: true``: leave the column out of the merged table. With ``prefer``,
+  the column is left out, but still decides the rows that other columns take
+  their values from.
+
+The functions here read rules that _merge_checks has checked.
 
 Each strategy is a class, listed in ``STRATEGIES``. The class defines the
 settings it takes, how it ranks rows, and which values it cannot compare,
@@ -40,7 +50,7 @@ def merged_columns(primary_key: list[str], rules: list[dict]) -> list[str]:
         columns += [
             name
             for name, spec in column_config.items()
-            if not spec.get("drop", False) and name not in columns
+            if "drop" not in spec and name not in columns
         ]
     return columns
 
@@ -50,7 +60,8 @@ def table_columns(config: dict) -> list:
 
     These are the primary key, then every column with a rule. A site's table
     has exactly these columns, with a study_id in place of the id.
-    >>> table_columns({"primary_key": ["person_id"], "column": {"score": {}}})
+
+    >>> table_columns({"primary_key": ["person_id"], "columns": {"score": {}}})
     ['person_id', 'score']
     """
     columns = list(config["primary_key"])
@@ -81,12 +92,12 @@ def column_rules(config: dict) -> list:
 
     Each entry is a dict, or {} where there are no rules.
 
-    >>> column_rules({"column": {"a": {}}, "partitions": {"p": {}}})
+    >>> column_rules({"columns": {"a": {}}, "partitions": {"p": {}}})
     [{'a': {}}, {}]
     """
 
     def block(settings: dict) -> dict:
-        rules = settings.get("column") if isinstance(settings, dict) else None
+        rules = settings.get("columns") if isinstance(settings, dict) else None
         return rules if isinstance(rules, dict) else {}
 
     partitions = config.get("partitions")
@@ -99,19 +110,34 @@ def has_value(series: pd.Series) -> pd.Series:
     return series.notna() & (series != "")
 
 
+# The settings of a strategy that takes only the column it compares.
+_ONE_COLUMN = ("column",)
+
+
 class Strategy:
-    """A ``rank_by`` strategy, identified by its name, with the settings it takes.
+    """A ``prefer`` strategy, identified by its name, with the settings it takes.
 
     It also has wording for values it cannot compare (``unreadable``, one of
     the VALUES_NOT_* messages) and, unless its settings list them, for the
-    values it needs (``needs``). Every strategy except take_first_site names
+    values it needs (``needs``). Every strategy except first_site names
     the ``column`` it compares.
     """
 
     name: str
-    settings: tuple[str, ...] = ("column",)
+    settings: tuple[str, ...] = _ONE_COLUMN
     unreadable: Message | None = None
     needs: str | None = None
+
+    def written(self, settings: dict) -> str | dict:
+        """Write the strategy with its ``settings`` as an item of a ``prefer``.
+
+        This is the opposite of ``strategy_of``.
+        """
+        if not self.settings:
+            return self.name
+        if self.settings == _ONE_COLUMN:
+            return {self.name: settings["column"]}
+        return {self.name: settings}
 
     def problem(
         self,
@@ -128,7 +154,7 @@ class Strategy:
         self,
         rows: pd.DataFrame,
         settings: dict,
-        site_order: list[str],  # noqa: ARG002 (take_first_site uses it)
+        site_order: list[str],  # noqa: ARG002 (first_site uses it)
     ) -> pd.Series:
         """Rank each of ``rows``. A higher rank wins.
 
@@ -153,10 +179,10 @@ class Strategy:
         return filled & ~self.comparable(values.where(filled), settings)
 
 
-class _TakeHighest(Strategy):
-    """``take_highest: {column: <column>}``: keep the largest number."""
+class _Highest(Strategy):
+    """``highest: <column>``: keep the largest number."""
 
-    name = "take_highest"
+    name = "highest"
     unreadable = msg.VALUES_NOT_NUMBERS
     needs = msg.NEEDS_NUMBER
 
@@ -169,10 +195,10 @@ class _TakeHighest(Strategy):
         return pd.to_numeric(values, errors="coerce").notna()
 
 
-class _TakeLatest(Strategy):
-    """``take_latest: {column: <column>}``: keep the latest date."""
+class _Latest(Strategy):
+    """``latest: <column>``: keep the latest date."""
 
-    name = "take_latest"
+    name = "latest"
     unreadable = msg.VALUES_NOT_DATES
     needs = msg.NEEDS_DATE
 
@@ -185,13 +211,13 @@ class _TakeLatest(Strategy):
         return are_dates(values)
 
 
-class _TakeEarliest(_TakeLatest):
-    """``take_earliest: {column: <column>}``: keep the earliest date.
+class _Earliest(_Latest):
+    """``earliest: <column>``: keep the earliest date.
 
     A row without a date still ranks below every dated row.
     """
 
-    name = "take_earliest"
+    name = "earliest"
 
     @override
     def ranked(self, values: pd.Series, settings: dict) -> pd.Series:
@@ -199,13 +225,13 @@ class _TakeEarliest(_TakeLatest):
         return -(dates - dates.min())
 
 
-class _TakeTopOrdinal(Strategy):
-    """``take_top_ordinal: {column: <column>, scale: [<value>, ...]}``.
+class _TopOrdinal(Strategy):
+    """``top_ordinal: {column: <column>, scale: [<value>, ...]}``.
 
     Keep the highest value on the scale. The scale lists values lowest first.
     """
 
-    name = "take_top_ordinal"
+    name = "top_ordinal"
     settings = ("column", "scale")
     unreadable = msg.VALUES_NOT_IN_SCALE
 
@@ -230,13 +256,13 @@ class _TakeTopOrdinal(Strategy):
         return values.isin(scale_of(settings))
 
 
-class _TakeFirstSite(Strategy):
-    """``take_first_site: {}``: keep the first site, in the order of ``sites``.
+class _FirstSite(Strategy):
+    """``first_site``, with no settings: keep the first site, in the order of ``sites``.
 
     This strategy compares no column.
     """
 
-    name = "take_first_site"
+    name = "first_site"
     settings = ()
 
     @override
@@ -251,66 +277,54 @@ class _TakeFirstSite(Strategy):
 STRATEGIES = {
     strategy.name: strategy
     for strategy in (
-        _TakeHighest(),
-        _TakeLatest(),
-        _TakeEarliest(),
-        _TakeTopOrdinal(),
-        _TakeFirstSite(),
+        _Highest(),
+        _Latest(),
+        _Earliest(),
+        _TopOrdinal(),
+        _FirstSite(),
     )
 }
 
 
 def scale_of(settings: dict) -> list[str]:
-    """Return a take_top_ordinal's scale as text, which is how every value is read."""
+    """Return a top_ordinal's scale as text, which is how every value is read."""
     return [str(v) for v in settings["scale"]]
 
 
-def strategy_of(item: dict) -> tuple[Strategy, dict]:
-    """Read a checked ``rank_by`` item, returning its strategy and settings.
+def strategy_of(item: str | dict) -> tuple[Strategy, dict]:
+    """Read a checked ``prefer`` item, returning its strategy and settings.
 
-    The strategy is one of STRATEGIES.
+    The strategy is one of STRATEGIES, and its settings are keyed by name.
+
+    >>> strategy, settings = strategy_of({"highest": "score"})
+    >>> strategy.name, settings
+    ('highest', {'column': 'score'})
     """
+    if isinstance(item, str):
+        return STRATEGIES[item], {}
     ((name, settings),) = item.items()
-    return STRATEGIES[name], settings
-
-
-def _settings_problem(
-    column: str, name: str, strategy: Strategy, settings: dict, columns: list[str]
-) -> str | None:
-    """Describe what is wrong with the ``settings`` of the strategy ``name``.
-
-    Return None if nothing is wrong (see ranking_problem).
-    """
-    if not strategy.settings:
-        if settings != {}:
-            return msg.STRATEGY_NO_SETTINGS(column=column, strategy=name)
-        return None
-    if not isinstance(settings, dict) or set(map(str, settings)) != set(
-        strategy.settings
-    ):
-        return msg.STRATEGY_SETTINGS(
-            column=column, strategy=name, settings=_wording.listed(strategy.settings)
-        )
-    compared = settings["column"]
-    if compared not in columns:
-        return msg.RANK_COLUMN_NOT_IN_DATA(
-            column=column, strategy=name, compared=compared
-        )
-    return strategy.problem(settings, column)
+    strategy = STRATEGIES[name]
+    if strategy.settings == _ONE_COLUMN:
+        settings = {"column": settings}
+    return strategy, settings
 
 
 def ranking_problem(
     column: str, position: int, item: object, columns: list[str]
 ) -> str | None:
-    """Describe what is wrong with an item of a ``rank_by``.
+    """Describe what is wrong with an item of a ``prefer``.
 
-    The item is at ``position`` in the ``rank_by`` of ``column``. Return None
+    The item is at ``position`` in the ``prefer`` of ``column``. Return None
     if nothing is wrong. A strategy that compares a column must compare one
     of ``columns``.
     """
-    if not isinstance(item, dict) or len(item) != 1:
-        return msg.RANK_BY_ITEM(column=column, position=position)
-    ((name, settings),) = item.items()
+    alone = isinstance(item, str)
+    if isinstance(item, dict) and len(item) == 1:
+        ((name, settings),) = item.items()
+    elif alone:
+        name, settings = item, None
+    else:
+        return msg.PREFER_ITEM(column=column, position=position)
     strategy = STRATEGIES.get(name)
     if strategy is None:
         return msg.STRATEGY_UNKNOWN(
@@ -318,4 +332,32 @@ def ranking_problem(
             strategy=_wording.shown(name),
             strategies=_wording.listed(STRATEGIES),
         )
-    return _settings_problem(column, name, strategy, settings, columns)
+    if strategy.settings:
+        return _settings_problem(column, strategy, settings, columns)
+    if not alone:
+        return msg.STRATEGY_NO_SETTINGS(column=column, strategy=name)
+    return None
+
+
+def _settings_problem(
+    column: str, strategy: Strategy, settings: object, columns: list[str]
+) -> str | None:
+    """Describe what is wrong with a ``strategy``'s settings, as an item gives them.
+
+    Return None if nothing is wrong (see ranking_problem).
+    """
+    name = strategy.name
+    if strategy.settings == _ONE_COLUMN:
+        if not isinstance(settings, str):
+            return msg.STRATEGY_COLUMN(column=column, strategy=name)
+        settings = {"column": settings}
+    if not isinstance(settings, dict) or set(settings) != set(strategy.settings):
+        return msg.STRATEGY_SETTINGS(
+            column=column, strategy=name, settings=_wording.listed(strategy.settings)
+        )
+    compared = settings["column"]
+    if compared not in columns:
+        return msg.STRATEGY_COLUMN_NOT_IN_DATA(
+            column=column, strategy=name, compared=_wording.shown(compared)
+        )
+    return strategy.problem(settings, column)

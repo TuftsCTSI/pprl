@@ -434,7 +434,9 @@ def _values(
         values |= _file_values(role, site, project)
     if role == Role.SITE:
         values |= {
-            "patient_columns": _patient_columns(project["id"], project["fields"]),
+            "patient_columns": _patient_columns(
+                project["patient_id"], project["fields"]
+            ),
             "site_tables": _site_tables(project["tables"]),
         }
     if role == Role.LINK:

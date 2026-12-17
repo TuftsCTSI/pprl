@@ -4,16 +4,25 @@ The coordinator writes project.yml in a new folder, and runs ``pprl init``
 there to make the folder their workspace:
 
     name: Study 2026
-    id: person_id                    # each site's id column
+    patient_id: person_id            # each site's id column
     sites: [site_a, site_b, site_c]  # also merge's tie-breaking order,
                                      # the definitive site first
-    fields: {name: 0.5, dob: {weight: 0.25, type: date}}
-    hash_length: 1024                # bits in each hash
-    fill_ratio: 1.0                  # bits set by all fields / hash_length
-    threshold: 0.80
-    expected_overlap: 0.20           # a guess at the share of the smaller
+    fields:                          # what is hashed
+      dob: {type: date, weight: 0.25, required: false}
+    hashing:
+      hash_length: 1024              # bits in each hash
+      fill_ratio: 1.0                # bits set by all fields / hash_length
+      xor_folds: 0
+      project_salt: null
+      record_salt: null
+    linkage:
+      threshold: 0.80
+      expected_overlap: 0.20         # a guess at the share of the smaller
                                      # site's records that link
     tables: {...}                    # each table's selection and merge rules
+
+It gives every setting, even one that the project does not use, so nothing
+about the project is left to a default.
 
 ``pprl invite`` then writes one invitation for each site, each agent and the
 recipient into the workspace's outbox, in the folder of the role it is for:
@@ -71,11 +80,17 @@ from ._inputs import (
     new_secret,
 )
 from ._io import display_name, for_writing_together
-from ._merge_checks import check_table, check_tables, site_comparisons
+from ._merge_checks import (
+    SELECTION_KEYS,
+    check_table,
+    check_tables,
+    site_comparisons,
+)
 from ._merge_rules import table_columns
 from ._messages import Label
 from ._pprl_file import PprlFileError, file_name
 from ._rules import check_site_tables
+from ._settings import form_problems
 from ._shared import (
     AGENTS,
     PROJECT_FILE,
@@ -98,19 +113,16 @@ if TYPE_CHECKING:
 
 PROJECT_KEYS = (
     "name",
-    "id",
+    "patient_id",
     "sites",
     "fields",
-    *_encoding.SETTINGS,
-    "threshold",
-    "expected_overlap",
+    "hashing",
+    "linkage",
     "tables",
 )
+LINKAGE_KEYS = ("threshold", "expected_overlap")
 # The roles other than the sites that get a bundle.
 BUNDLE_ROLES = (*AGENTS, Role.RECIPIENT)
-# The table settings that pprl select applies. Only the sites' bundles hold
-# them.
-SELECTION_KEYS = ("keep", "censor")
 
 
 def _check_name(ctx: ValidationContext, name: object) -> bool:
@@ -170,16 +182,19 @@ def site_tables(tables: dict) -> dict:
         name: {
             "columns": table_columns(rules),
             "primary_key": rules["primary_key"],
-            "keep": rules.get("keep", []),
-            "censor": rules.get("censor", []),
-            **site_comparisons(rules, rules.get("censor")),
+            "keep": rules["keep"],
+            "censor": rules["censor"],
+            **site_comparisons(rules, rules["censor"]),
         }
         for name, rules in tables.items()
     }
 
 
 def _merge_tables(tables: dict) -> dict:
-    """Return each table's merge rules, for the merge agent's bundle."""
+    """Return each table's merge rules, for the merge agent's bundle.
+
+    They are without the selection rules, which only the sites' bundles hold.
+    """
     return {
         name: {key: value for key, value in rules.items() if key not in SELECTION_KEYS}
         for name, rules in tables.items()
@@ -207,7 +222,6 @@ def _bundles(project: dict, sites: list[str], project_id: str) -> dict[str, dict
         settings = project | {
             "sites": sites,
             "site": site,
-            "hashing": _encoding.settings_in(project),
             "tables": tables.get(role),
         }
         bundles[site or role] = common | {
@@ -217,25 +231,64 @@ def _bundles(project: dict, sites: list[str], project_id: str) -> dict[str, dict
     return bundles
 
 
-def check_project(ctx: ValidationContext, project: dict) -> bool:
-    """Check every setting in project.yml. Return whether its sites are usable."""
-    _check_name(ctx, project.get("name"))
-    id_ok = check_id_column(ctx, project.get("id"), project.get("fields"))
-    sites_ok = check_sites(ctx, project.get("sites"), msg.SITES_NOT_LIST, 2)
-    check_fields(ctx, project.get("fields"))
-    _encoding.check_settings(ctx, project, [project.get("fields")])
-    check_number_in_range(
-        ctx, Label.THRESHOLD, msg.THRESHOLD_INVALID, project.get("threshold")
-    )
-    _check_expected_overlap(ctx, project.get("expected_overlap"))
-    id_column = project["id"] if id_ok else None
-    if check_tables(ctx, project.get("tables"), id_column):
-        check_site_tables(
-            ctx, site_tables(project["tables"]), id_column, Label.SELECTION
+def _check_linkage(ctx: ValidationContext, linkage: object) -> None:
+    """Check `linkage`, the block that holds every one of LINKAGE_KEYS."""
+    for problem in form_problems(msg.PLACE_LINKAGE, linkage, LINKAGE_KEYS):
+        ctx.fail(Label.LINKAGE, problem)
+    if not isinstance(linkage, dict):
+        return
+    if "threshold" in linkage:
+        check_number_in_range(
+            ctx, Label.THRESHOLD, msg.THRESHOLD_INVALID, linkage["threshold"]
         )
-        if id_column is not None:
-            for name, rules in _merge_tables(project["tables"]).items():
-                check_table(ctx, name, rules, id_column)
+    if "expected_overlap" in linkage:
+        _check_expected_overlap(ctx, linkage["expected_overlap"])
+
+
+def _check_project_tables(
+    ctx: ValidationContext, tables: object, id_column: str | None
+) -> None:
+    """Check each table's settings in `tables`: its form, then its rules.
+
+    A selection rule may look in another table, so those rules are checked
+    only once every table has the right form.
+    """
+    if not check_tables(ctx, tables):
+        return
+    tables = cast("dict[str, dict]", tables)
+    formed = [
+        check_table(ctx, name, rules, id_column, selection=True)
+        for name, rules in tables.items()
+    ]
+    if all(formed):
+        check_site_tables(ctx, site_tables(tables), id_column, Label.SELECTION)
+
+
+def check_project(ctx: ValidationContext, project: dict) -> bool:
+    """Check every setting in project.yml. Return whether its sites are usable.
+
+    Every setting that project.yml leaves out is reported, in every block.
+    """
+    place = msg.PLACE_PROJECT(name=PROJECT_FILE)
+    for problem in form_problems(place, project, PROJECT_KEYS):
+        ctx.fail(Label.CONFIG_FILE, problem)
+    if "name" in project:
+        _check_name(ctx, project["name"])
+    fields = project.get("fields")
+    id_column = None
+    if "patient_id" in project and check_id_column(ctx, project["patient_id"], fields):
+        id_column = project["patient_id"]
+    sites_ok = "sites" in project and check_sites(
+        ctx, project["sites"], msg.SITES_NOT_LIST, 2
+    )
+    if "fields" in project:
+        check_fields(ctx, fields)
+    if "hashing" in project:
+        _encoding.check_settings(ctx, project["hashing"], [fields])
+    if "linkage" in project:
+        _check_linkage(ctx, project["linkage"])
+    if "tables" in project:
+        _check_project_tables(ctx, project["tables"], id_column)
     return sites_ok
 
 

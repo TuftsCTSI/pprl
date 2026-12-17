@@ -22,11 +22,11 @@ from pprl_kit._pprl_file import file_name
 from pprl_kit._quality import SMALL
 from pprl_kit._ui import TEXT_COLUMN, held
 from tests.helpers import (
-    HASH_SIZES,
+    HASHING,
+    LINKAGE,
     SITES,
     SYNTH_FIELDS,
     SYNTH_SECRET,
-    THRESHOLD,
     call_kwargs,
     hash_both_sites,
     linkage_names,
@@ -50,7 +50,7 @@ if TYPE_CHECKING:
 pytestmark = pytest.mark.quality
 
 
-def _quality_found(threshold: float = THRESHOLD) -> dict:
+def _quality_found(threshold: float = LINKAGE["threshold"]) -> dict:
     """Make a linkage's ``quality``, with an estimate and a finding."""
     pair = {
         "sites": list(SITES),
@@ -600,7 +600,7 @@ class TestSameSecret:
                 secret=settings.get("secret", SYNTH_SECRET),
                 fields=settings.get("fields", SYNTH_FIELDS),
                 output=file_name("hashes", site),
-                hashing=HASH_SIZES | {"xor_folds": xor_folds},
+                hashing=HASHING | {"xor_folds": xor_folds},
                 provenance=provenance(site),
                 **call_kwargs(folder),
             )
@@ -639,10 +639,7 @@ class TestSameSecret:
         The check is about the secret only. A bundle set's header is what keeps
         the weights the same.
         """
-        fields = {
-            name: {**spec, "weight": 100} if isinstance(spec, dict) else 100
-            for name, spec in SYNTH_FIELDS.items()
-        }
+        fields = {name: spec | {"weight": 100} for name, spec in SYNTH_FIELDS.items()}
         correlation = self._correlation(cleaned, {"fields": fields})
         assert _encoding.same_secret(correlation), correlation
         assert correlation < self._correlation(cleaned, {}), correlation
@@ -650,10 +647,7 @@ class TestSameSecret:
     @pytest.mark.parametrize("xor_folds", [1, 2, 3])
     def test_folded(self, cleaned: Path, xor_folds: int) -> None:
         """With folds and new weights, the check still tells one secret from two."""
-        fields = {
-            name: {**spec, "weight": 100} if isinstance(spec, dict) else 100
-            for name, spec in SYNTH_FIELDS.items()
-        }
+        fields = {name: spec | {"weight": 100} for name, spec in SYNTH_FIELDS.items()}
         for other_site_hash, same in (
             ({}, True),
             ({"fields": fields}, True),
@@ -702,8 +696,8 @@ class TestSameSecret:
         other_secret = "fedcba9876543210" * 4
         for secret, record_salt, same in (
             (other_secret, None, False),
-            (SYNTH_SECRET, {"field": "zip"}, False),
-            (SYNTH_SECRET, {"field": "state"}, True),
+            (SYNTH_SECRET, {"field": "zip", "length": None}, False),
+            (SYNTH_SECRET, {"field": "state", "length": None}, True),
         ):
             for site, site_secret in zip(SITES, (SYNTH_SECRET, secret), strict=True):
                 assert (
@@ -712,7 +706,7 @@ class TestSameSecret:
                         secret=site_secret,
                         fields=SYNTH_FIELDS,
                         output=file_name("hashes", site),
-                        hashing=HASH_SIZES | {"record_salt": record_salt},
+                        hashing=HASHING | {"record_salt": record_salt},
                         provenance=provenance(site),
                         **call_kwargs(cleaned),
                     )

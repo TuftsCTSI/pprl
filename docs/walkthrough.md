@@ -30,18 +30,23 @@ Create `coordinator/project.yml`:
 
 ```yaml
 name: Walkthrough project
-id: person_id
+patient_id: person_id
 sites: [site_a, site_b]
 fields:
-  name: 0.45
-  city: 0.10
-  state: {weight: 0.05, type: state}
-  zip: {weight: 0.15, type: zip}
-  dob: {weight: 0.25, type: date}
-hash_length: 1024
-fill_ratio: 1.0
-threshold: 0.90
-expected_overlap: 0.20
+  name: {type: text, weight: 0.45, required: false}
+  city: {type: text, weight: 0.10, required: false}
+  state: {type: state, weight: 0.05, required: false}
+  zip: {type: zip, weight: 0.15, required: false}
+  dob: {type: date, weight: 0.25, required: false}
+hashing:
+  hash_length: 1024
+  fill_ratio: 1.0
+  xor_folds: 0
+  project_salt: null
+  record_salt: null
+linkage:
+  threshold: 0.90
+  expected_overlap: 0.20
 tables:
   observation_period:
     primary_key: [person_id]
@@ -49,26 +54,29 @@ tables:
       - not_empty: observation_period_start_date
       - not_empty: observation_period_end_date
     censor: [observation_period_id]
-    column:
+    columns:
       observation_period_id: {drop: true}
       observation_period_start_date:
-        rank_by: [{take_earliest: {column: observation_period_start_date}}]
+        prefer: [{earliest: observation_period_start_date}]
       observation_period_end_date:
-        rank_by: [{take_latest: {column: observation_period_end_date}}]
-      period_type_concept_id: {tether: observation_period_end_date}
+        prefer: [{latest: observation_period_end_date}]
+      period_type_concept_id: {same_row_as: observation_period_end_date}
 ```
+
+`pprl` has no defaults for these settings: it refuses a file that leaves one out.
 
 What these settings mean:
 
-- **`id`** names the column in each site's exports that holds the site's own patient id.
+- **`patient_id`** names the column in each site's exports that holds the site's own patient id.
 - **`sites`** lists the sites. Their order breaks ties when the merge agent merges a person's rows.
-- **`fields`** are the identifying details to hash, each with a weight. The fields share the hash's bits in proportion to their weights; in total they set `fill_ratio` × `hash_length` bits.
-- **`expected_overlap`** is the predicted proportion of the smaller site's records that will be linked.
-- **`hash_length`, `fill_ratio` and `threshold`**, along with the weights, are just example values here.
-- **`tables`** describes each clinical table the sites send. Each site's table must have the columns listed under `column`, plus the primary key. Any other column is ignored.
+- **`fields`** are the identifying details to hash, each with its type, its weight, and whether a patient must have a value in it to be linked. The fields share the hash's bits in proportion to their weights; in total they set `fill_ratio` × `hash_length` bits.
+- **`hashing`** says how records are hashed. `xor_folds`, `project_salt` and `record_salt` are not used here, so they are `0` and `null`.
+- **`linkage`** says how hashes are compared. `expected_overlap` is the predicted proportion of the smaller site's records that will be linked.
+- The weights, **`hash_length`**, **`fill_ratio`** and **`threshold`** are just example values here.
+- **`tables`** describes each clinical table the sites send. Each site's table must have the columns listed under `columns`, plus the primary key. Any other column is ignored.
   - **`keep`** says which rows belong in the study: here, periods with both a start and an end date.
   - **`censor`** lists columns that each site empties before anything leaves the site. `observation_period_id` is a site's own number, meaningless anywhere else.
-  - **`column`** tells the merge agent how to combine a person's rows from different sites. The merged period covers every site's: the earliest start date and the latest end date. `period_type_concept_id` is tethered to the end date, so it comes from the same row. `observation_period_id` is dropped from the merged table. The order of the rules sets the order of the merged table's columns.
+  - **`columns`** tells the merge agent how to combine a person's rows from different sites. The merged period covers every site's: the earliest start date and the latest end date. `period_type_concept_id` comes from the same row as the end date. `observation_period_id` is dropped from the merged table. The order of the rules sets the order of the merged table's columns.
 
 In `coordinator`, run:
 

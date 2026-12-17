@@ -309,7 +309,7 @@ COMMANDS = {
         ("selected",),
         lambda bundle: {
             "tables": bundle["tables"],
-            "id_column": bundle["id"],
+            "id_column": bundle["patient_id"],
             "exports": TABLES,
             "output": _files(bundle)["selected"],
         },
@@ -329,7 +329,7 @@ COMMANDS = {
         ("cleaned",),
         lambda bundle: {
             "patients": PATIENTS,
-            "id_column": bundle["id"],
+            "id_column": bundle["patient_id"],
             "fields": bundle["fields"],
             "selected": _files(bundle)["selected"],
             "output": _files(bundle)["cleaned"],
@@ -368,7 +368,7 @@ COMMANDS = {
         ("tables",),
         lambda bundle: {
             "tables": bundle["tables"],
-            "id_column": bundle["id"],
+            "id_column": bundle["patient_id"],
             "selected": _files(bundle)["selected"],
             "cleaned": _files(bundle)["cleaned"],
             "private_key": _files(bundle)["private_key"],
@@ -395,8 +395,8 @@ COMMANDS = {
             "hashes": FILES["hashes"].each(sites=bundle["sites"]),
             "private_key": _own("private_key", bundle),
             "bundle": _bundle_file(bundle),
-            "threshold": bundle["threshold"],
-            "expected_overlap": bundle["expected_overlap"],
+            "threshold": bundle["linkage"]["threshold"],
+            "expected_overlap": bundle["linkage"]["expected_overlap"],
             "outputs": [FILES["linkage"].written(site) for site in bundle["sites"]],
             "summary": True,
             "sites": bundle["sites"],
@@ -416,7 +416,7 @@ COMMANDS = {
         ("merged",),
         lambda bundle: {
             "sites": bundle["sites"],
-            "id_column": bundle["id"],
+            "id_column": bundle["patient_id"],
             "tables": bundle["tables"],
             "bundle": _bundle_file(bundle),
             "private_key": _own("private_key", bundle),

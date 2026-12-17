@@ -43,7 +43,7 @@ from pprl_kit._ui import held
 from pprl_kit.synth import synthesize
 from tests.commands import DESTROY_YES
 from tests.helpers import (
-    HASH_SIZES,
+    HASHING,
     PROJECT_SETTINGS,
     SITES,
     SYNTH_FIELDS,
@@ -179,7 +179,7 @@ class TestSecurity:
             f"All hashes must be fixed-length Bloom filters."
         )
 
-        expected_length = HASH_SIZES["hash_length"]
+        expected_length = HASHING["hash_length"]
         actual_length = bit_lengths.pop()
         assert actual_length == expected_length, (
             f"Hash length {actual_length} != expected {expected_length} bits."
@@ -196,10 +196,10 @@ class TestSecurity:
         min_density = min(bit_densities)
         max_density = max(bit_densities)
 
-        expected_density = 1 - math.exp(-HASH_SIZES["fill_ratio"])
+        expected_density = 1 - math.exp(-HASHING["fill_ratio"])
         assert abs(avg_density - expected_density) < 0.1, (
             f"Average bit density {avg_density:.3f}, but with fill ratio "
-            f"{HASH_SIZES['fill_ratio']} it should be about {expected_density:.3f}."
+            f"{HASHING['fill_ratio']} it should be about {expected_density:.3f}."
         )
 
         density_range = max_density - min_density
@@ -358,7 +358,7 @@ class TestSecurity:
             return _hash.hash_records(
                 secret=SYNTH_SECRET,
                 fields=SYNTH_FIELDS,
-                hashing=HASH_SIZES,
+                hashing=HASHING,
                 provenance=provenance("site_a"),
                 **config,
                 **call_kwargs(tmp_path),
@@ -655,22 +655,23 @@ class TestSecurity:
             )
             for s in ("a", "b")
         }
-        for strategy, settings in (
-            ("take_highest", {"column": "score"}),
-            ("take_latest", {"column": "date"}),
-            ("take_earliest", {"column": "date"}),
-            ("take_top_ordinal", {"column": "score", "scale": ["low", "high"]}),
+        scale = {"column": "score", "scale": ["low", "high"]}
+        for strategy, compared in (
+            ({"highest": "score"}, "score"),
+            ({"latest": "date"}, "date"),
+            ({"earliest": "date"}, "date"),
+            ({"top_ordinal": scale}, "score"),
         ):
             rules = {
-                "score": {"rank_by": [{strategy: settings}]},
+                "score": {"prefer": [strategy]},
                 "date": {"drop": True},
             }
-            if settings["column"] == "date":
-                rules["date"] = {"tether": "score"}
+            if compared == "date":
+                rules["date"] = {"same_row_as": "score"}
             folder = workspace(
                 tables,
                 role="merge",
-                tables={"scores": {"primary_key": ["person_id"], "column": rules}},
+                tables={"scores": {"primary_key": ["person_id"], "columns": rules}},
             )
             runs.append((folder, ["merge"]))
 
@@ -740,7 +741,7 @@ class TestSecurity:
             fields=SYNTH_FIELDS,
             secret=read_text(secret_file).strip(),
             output=output_name,
-            hashing=HASH_SIZES,
+            hashing=HASHING,
             provenance=provenance(site),
             **call_kwargs(tmp_path),
         )

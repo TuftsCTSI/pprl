@@ -13,9 +13,10 @@ the merged tables into one merged dataset file for the recipient, locked
 to the recipient's public key, which is in the merge agent's bundle, and
 signed with the merge agent's signing key.
 When several sites' records belong to the same person, strategies resolve
-the conflicts. A column's ``rank_by`` lists strategies in order, each
-comparing a column it names. A tie under one strategy goes to the next.
-Tethered columns take their values from the same row as their lead column.
+the conflicts. A column's ``prefer`` lists strategies in order, each
+comparing a column it names. A tie under one strategy goes to the next. A
+column with ``same_row_as`` follows another, its lead: it takes its values
+from the same rows.
 Partitioned tables apply different rules for each partition value. The
 rules are read, and their strategies defined, in _merge_rules, and checked
 in _merge_checks.
@@ -106,11 +107,11 @@ def merge(
         The sites, in tie-breaking order. Each site's tables are in the pprl
         file site_X.tables.pprl (in data_folder).
     id_column : str
-        The project's `id`. The merged tables use this name for each
+        The project's `patient_id`. The merged tables use this name for each
         person's new id, which replaces the person key from the sites'
         tables.
     tables : dict
-        Per-table merge configuration (primary keys, strategies, tethers).
+        Per-table merge configuration (primary keys and column rules).
     bundle : str
         Filename of the merge agent's bundle (in data_folder), which holds
         the recipient's public key.
@@ -570,10 +571,11 @@ def _merge_in_buckets(
             report.setdefault(part, PartCounts()).add(counts)
         return _sorted_by_key(result, primary_key, numeric)
 
-    rules = [config.get("column", {})]
-    if config.get("partition_by"):
+    if "columns" in config:
+        rules = [config["columns"]]
+    else:
         rules = [
-            spec.get("column", {})
+            spec["columns"]
             for value, spec in table_partitions(config).items()
             if value in scanned.facts.values  # noqa: PD011 (a set, not pandas)
         ]
@@ -599,7 +601,7 @@ def inconsistency(
       are each no more than the number of rows.
     - The values not kept are no more than the rows merged into others,
       since each merged row keeps one of its values if it has one. For a
-      tethered column, the limit also includes the rows with no value,
+      column that follows another, the limit also includes the rows with no value,
       because none of their values are kept.
     - Every row that differed has a recorded decision.
     """
@@ -642,7 +644,7 @@ def _how(counts: ColumnCounts) -> str:
     if not counts.conflicts:
         return ""
     if counts.lead is not None:
-        return f" ({msg.MERGE_TETHERED(lead=counts.lead)})"
+        return f" ({msg.MERGE_SAME_ROW(lead=counts.lead)})"
     decided = sorted(counts.decided.items(), key=lambda item: -item[1])
     return (
         " ("
@@ -759,16 +761,16 @@ def _sorted_by_key(
 # ---------------------------------------------------------------------------
 
 
-def _criteria(rank_by: list) -> list[tuple[Strategy, dict]]:
-    """Return ``rank_by`` as ``(strategy, settings)`` pairs, in order.
+def _criteria(prefer: list) -> list[tuple[Strategy, dict]]:
+    """Return ``prefer`` as ``(strategy, settings)`` pairs, in order.
 
     Each strategy is one of _merge_rules.STRATEGIES.
     """
-    return list(map(strategy_of, rank_by))
+    return list(map(strategy_of, prefer))
 
 
 # What decided a merged row's value when the sites' values differed: either
-# the strategy's position in its rank_by, or the order of the sites.
+# the strategy's position in its prefer, or the order of the sites.
 BY_SITES = "sites"
 
 
@@ -819,16 +821,16 @@ def _winners(
 
 
 def _lead_rules(column_config: dict) -> dict:
-    """List the columns that have ``rank_by``, each with the columns tethered to it."""
+    """List the columns that have ``prefer``, each with the columns that follow it."""
     return {
         name: {
-            "criteria": _criteria(spec["rank_by"]),
+            "criteria": _criteria(spec["prefer"]),
             "followers": [
-                f for f, fs in column_config.items() if fs.get("tether") == name
+                f for f, fs in column_config.items() if fs.get("same_row_as") == name
             ],
         }
         for name, spec in column_config.items()
-        if "rank_by" in spec and "tether" not in spec
+        if "prefer" in spec
     }
 
 
@@ -839,10 +841,10 @@ class ColumnCounts:
     - ``conflicts``: merged rows whose sites had different values.
     - ``changed``: sites' values that differ from the merged row's value.
     - ``empty``: merged rows with no value.
-    - ``decided``: for a column with rank_by, how many conflicts each
+    - ``decided``: for a column with prefer, how many conflicts each
       criterion decided, keyed by (strategy, the column it ranks by or None).
       The order of the sites is (BY_SITES, None).
-    - ``lead``: for a tethered column, the column whose row its value
+    - ``lead``: for a column that follows another, the column whose row its value
       comes from.
     """
 
@@ -930,7 +932,7 @@ def _counted(
     """Count what merging one column did.
 
     The column's rule is ``criteria``, and ``decided`` records what decided
-    each conflict. Alternatively, the column is tethered to ``lead``.
+    each conflict. Alternatively, the column follows ``lead``.
     ``merged`` holds each group's value.
     """
     filled = has_value(df[column])
@@ -997,21 +999,21 @@ def merge_table(
         has rows.
     """
     primary_key = table_config["primary_key"]
-    partition_by = table_config.get("partition_by")
     report = {}
-    if not partition_by:
-        column_config = table_config.get("column", {})
+    if "columns" in table_config:
+        column_config = table_config["columns"]
         result, report[None] = _merge_simple_table(
             df, column_config, primary_key, site_order, id_column
         )
         return result, report
 
+    partition_by = table_config["partition_by"]
     partition_results = []
     for partition_value, partition_spec in table_partitions(table_config).items():
         partition_df = df[df[partition_by] == partition_value]
         if len(partition_df) == 0:
             continue
-        column_config = partition_spec.get("column", {})
+        column_config = partition_spec["columns"]
         result, report[partition_value] = _merge_simple_table(
             partition_df, column_config, primary_key, site_order, id_column
         )
@@ -1042,7 +1044,7 @@ def _merge_simple_table(
     for lead, rule in _lead_rules(column_config).items():
         winners, decided = _winners(df, groups, lead, rule["criteria"], site_order)
         for column in (lead, *rule["followers"]):
-            if column_config[column].get("drop", False):
+            if "drop" in column_config[column]:
                 continue
             merged = pd.Series("", index=result.index, dtype=object)
             merged[winners.index] = df.loc[winners.to_numpy(), column].to_numpy()

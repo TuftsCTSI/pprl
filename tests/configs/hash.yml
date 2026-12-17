@@ -3,9 +3,12 @@ secret: fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210
 hashing:
   hash_length: 1024
   fill_ratio: 1.0
+  xor_folds: 0
+  project_salt: null
+  record_salt: null
 fields:
-  name: 500
-  city: 200
-  state: 200
-  zip: 200
-  dob: 300
+  name: {type: text, weight: 500, required: false}
+  city: {type: text, weight: 200, required: false}
+  state: {type: text, weight: 200, required: false}
+  zip: {type: text, weight: 200, required: false}
+  dob: {type: text, weight: 300, required: false}

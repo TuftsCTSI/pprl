@@ -159,7 +159,7 @@ def pack(
     tables : dict
         Each table's columns, primary key and rules, from the bundle.
     id_column : str
-        The name of the site's id column (the project's `id`).
+        The name of the site's id column (the project's `patient_id`).
     selected : str
         Filename of the selected tables file pprl select wrote.
     cleaned : str

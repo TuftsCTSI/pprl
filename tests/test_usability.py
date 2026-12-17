@@ -27,7 +27,7 @@ from pprl_kit._io import read_csv_frame, read_text, write_text
 from pprl_kit._ui import ANSI
 from tests import message_catalog
 from tests.helpers import (
-    HASH_SIZES,
+    HASHING,
     SYNTH_FIELDS,
     SYNTH_SECRET,
     assert_terminal_output_matches,
@@ -264,7 +264,7 @@ class TestUsability:
             secret=SYNTH_SECRET,
             fields=SYNTH_FIELDS,
             output="existing.hashes.pprl",
-            hashing=HASH_SIZES,
+            hashing=HASHING,
             provenance=provenance("site_a"),
             **call_kwargs(tmp_path),
         )
@@ -306,7 +306,7 @@ class TestUsability:
             secret=SYNTH_SECRET,
             fields=SYNTH_FIELDS,
             output="site_a.hashes.pprl",
-            hashing=HASH_SIZES,
+            hashing=HASHING,
             provenance=provenance("site_a"),
             **call_kwargs(tmp_path),
         )
@@ -318,7 +318,7 @@ class TestUsability:
             secret=SYNTH_SECRET,
             fields=SYNTH_FIELDS,
             output="site_a.hashes.pprl",
-            hashing=HASH_SIZES,
+            hashing=HASHING,
             provenance=provenance("site_a"),
             **call_kwargs(tmp_path),
         )
@@ -542,10 +542,10 @@ class TestLayout:
         pprl's users are asked to send the log. The user of the commands on the
         project is told how to correct the settings.
         """
-        message = msg.COLUMN_NO_RULE
+        message = msg.COLUMN_RULE_INVALID
         assert message.kind == _wording.SETTINGS
-        assert _wording.ESCALATE in message(column="score")
+        assert _wording.ESCALATE in message(column="score", found="none of them")
         with _wording.for_settings_writer():
-            shown = message(column="score")
+            shown = message(column="score", found="none of them")
         assert _wording.ESCALATE not in shown
-        assert "`rank_by`" in shown
+        assert "`prefer`" in shown

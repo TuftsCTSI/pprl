@@ -7,6 +7,7 @@ from anyascii import anyascii
 from . import _messages as msg
 from . import _wording
 from ._dates import is_date
+from ._settings import form_problems
 from ._shared import is_number
 
 # Compiled once, because preprocessing calls it for every value.
@@ -104,98 +105,84 @@ FORMATS = {
 # ---------------------------------------------------------------------------
 # Fields
 #
-# A project gives each field to be hashed a weight and a type. A field's
-# weight is its share of a hash. The coordinator chooses the weights with pprl
-# sweep and writes them in project.yml in the same terms. pprl bundles copies
-# them into each site's bundle.
+# A project gives each field to be hashed a type and a weight, and says whether
+# a record needs a value in it. A field's weight is its share of a hash. The
+# coordinator chooses the weights with pprl sweep and writes them in
+# project.yml in the same terms. pprl bundles copies them into each site's
+# bundle.
 # ---------------------------------------------------------------------------
 
-_FIELD_KEYS = frozenset({"weight", "type", "required"})
+FIELD_KEYS = ("type", "weight", "required")
 
 
-def field_types(fields: object) -> dict:
-    """Return each field's type. A field's type is "text" unless it says otherwise.
+def field_problems(fields: object) -> list[str]:
+    """List what is wrong with ``fields``, as messages.
 
-    Each field is written as ``name: weight``, or as
-    ``name: {weight: ..., type: ...}`` for a field that is not text. Every
-    weight must be a number above 0. A field may also be ``required: true``
-    (see ``required_fields``).
+    Each field is written as ``name: {type: ..., weight: ..., required: ...}``.
+    Its type is one of FIELD_TYPES, its weight a number above 0, and whether
+    it is required true or false.
 
-    Raise ValueError, with a message for the user, if ``fields`` does not
-    have this form.
-
-    >>> field_types({"name": 0.5, "dob": {"weight": 0.25, "type": "date"}})
-    {'name': 'text', 'dob': 'date'}
+    >>> field_problems({"dob": {"type": "date", "weight": 0.25, "required": False}})
+    []
     """
     if not isinstance(fields, dict) or not fields:
-        raise ValueError(
+        return [
             msg.FIELDS_NOT_SETTINGS(value=_wording.supplied(_wording.shown(fields)))
-        )
-    for name, config in fields.items():
-        if isinstance(config, dict):
-            unknown = sorted(map(str, config.keys() - _FIELD_KEYS))
-            if unknown:
-                raise ValueError(
-                    msg.FIELD_UNKNOWN_KEYS(
-                        field=_wording.supplied(name),
-                        keys=[_wording.supplied(key) for key in unknown],
-                    )
-                )
-            if "weight" not in config:
-                raise ValueError(msg.FIELD_NO_WEIGHT(field=_wording.supplied(name)))
-            if config.get("type", "text") not in FIELD_TYPES:
-                raise ValueError(
-                    msg.FIELD_BAD_TYPE(
-                        field=_wording.supplied(name),
-                        value=_wording.supplied(_wording.shown(config["type"])),
-                        types=_wording.listed(FIELD_TYPES),
-                    )
-                )
-            if not isinstance(config.get("required", False), bool):
-                raise ValueError(  # noqa: TRY004 (a bad setting)
-                    msg.FIELD_BAD_REQUIRED(
-                        field=_wording.supplied(name),
-                        value=_wording.supplied(_wording.shown(config["required"])),
-                    )
-                )
-        weight = _weight(config)
-        if not is_number(weight) or weight <= 0:
-            raise ValueError(
-                msg.FIELD_BAD_WEIGHT(
-                    field=_wording.supplied(name),
-                    value=_wording.supplied(_wording.shown(weight)),
-                )
+        ]
+    problems = []
+    for name, field in fields.items():
+        shown_name = _wording.supplied(name)
+        place = msg.PLACE_FIELD(field=shown_name)
+        problems += form_problems(place, field, FIELD_KEYS)
+        if isinstance(field, dict):
+            problems += _value_problems(shown_name, field)
+    return problems
+
+
+def _value_problems(name: str, field: dict) -> list[str]:
+    """List what is wrong with the settings that ``field`` gives, as messages."""
+
+    def shown(key: str) -> str:
+        return _wording.supplied(_wording.shown(field[key]))
+
+    problems = []
+    if "type" in field and field["type"] not in FIELD_TYPES:
+        problems.append(
+            msg.FIELD_BAD_TYPE(
+                field=name, value=shown("type"), types=_wording.listed(FIELD_TYPES)
             )
-    return {
-        name: config.get("type", "text") if isinstance(config, dict) else "text"
-        for name, config in fields.items()
-    }
+        )
+    if "weight" in field and not (is_number(field["weight"]) and field["weight"] > 0):
+        problems.append(msg.FIELD_BAD_WEIGHT(field=name, value=shown("weight")))
+    if "required" in field and not isinstance(field["required"], bool):
+        problems.append(msg.FIELD_BAD_REQUIRED(field=name, value=shown("required")))
+    return problems
+
+
+def field_types(fields: dict) -> dict:
+    """Return each field's type. ``fields`` must already be checked.
+
+    >>> field_types({"dob": {"type": "date", "weight": 0.25, "required": True}})
+    {'dob': 'date'}
+    """
+    return {name: field["type"] for name, field in fields.items()}
 
 
 def required_fields(fields: dict) -> list[str]:
     """List the fields that a record must have a value in to be hashed.
 
-    ``fields`` has the form ``field_types`` accepts. No field is required
-    unless it says so.
+    ``fields`` must already be checked.
 
-    >>> required_fields({"name": 0.5, "dob": {"weight": 0.25, "required": True}})
+    >>> required_fields({"dob": {"type": "date", "weight": 0.25, "required": True}})
     ['dob']
     """
-    return [
-        name
-        for name, config in fields.items()
-        if isinstance(config, dict) and config.get("required", False)
-    ]
-
-
-def _weight(config: dict) -> object:
-    return config.get("weight") if isinstance(config, dict) else config
+    return [name for name, field in fields.items() if field["required"]]
 
 
 def field_weights(fields: dict) -> dict:
-    """Return each field's weight. ``fields`` has the form ``field_types`` accepts.
+    """Return each field's weight. ``fields`` must already be checked.
 
-    >>> field_weights({"name": 0.5, "dob": {"weight": 0.25, "type": "date"}})
-    {'name': 0.5, 'dob': 0.25}
+    >>> field_weights({"dob": {"type": "date", "weight": 0.25, "required": True}})
+    {'dob': 0.25}
     """
-    return {name: _weight(config) for name, config in fields.items()}
+    return {name: field["weight"] for name, field in fields.items()}

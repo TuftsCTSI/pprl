@@ -218,23 +218,23 @@ SITE_TABLES = {
         "compared": [],
     },
 }
-_FIRST_SITE = {"rank_by": [{"take_first_site": {}}]}
+_FIRST_SITE = {"prefer": ["first_site"]}
 _BY_STATUS = {
-    "column": {
+    "columns": {
         "status": {
-            "rank_by": [{"take_top_ordinal": {"column": "status", "scale": [-1, 0, 1]}}]
+            "prefer": [{"top_ordinal": {"column": "status", "scale": [-1, 0, 1]}}]
         },
-        "value": {"tether": "status"},
+        "value": {"same_row_as": "status"},
     }
 }
 MERGE_TABLES = {
     "demographics": {
         "primary_key": ["person_id"],
-        "column": {"birth_year": _FIRST_SITE},
+        "columns": {"birth_year": _FIRST_SITE},
     },
     "residence": {
         "primary_key": ["person_id", "year"],
-        "column": {"age_group": _FIRST_SITE, "zip5": _FIRST_SITE},
+        "columns": {"age_group": _FIRST_SITE, "zip5": _FIRST_SITE},
     },
     "measures": {
         "primary_key": ["person_id", "measure", "year"],

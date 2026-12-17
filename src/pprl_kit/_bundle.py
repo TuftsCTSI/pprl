@@ -29,9 +29,9 @@ else can make one (see _locking). Its one member on disk, ``key``, holds the
 seal and the signature. Opened, it holds two members. ``settings``
 holds the project's name, the role, and the role's settings:
 
-    {"name": "Study 2026", "role": "site", "id": "person_id",
-     "fields": {"name": 0.5, "dob": {"weight": 0.3, "type": "date"}},
-     "tables": {"scores": ["person_id", "score"]}}
+    {"name": "Study 2026", "role": "site", "patient_id": "person_id",
+     "fields": {"dob": {"type": "date", "weight": 0.3, "required": false}, ...},
+     "hashing": {...}, "tables": {...}}
 
 ``key`` holds the keys the role needs (see KEY_MEMBERS): a site's, the
 project's secret and both agents' public keys; the link agent's, each

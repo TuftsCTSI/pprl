@@ -1,4 +1,4 @@
-"""Test merge: conflict resolution, tethers, partitions and person ids."""
+"""Test merge: conflict resolution, following columns, partitions and person ids."""
 
 import datetime as dt
 import hashlib
@@ -206,9 +206,14 @@ class MergeCase:
         return read_csv_frame(self.unlocked(output) / f"{name}.csv")
 
 
-def ranked(strategy: str, **settings: object) -> dict:
-    """Make a column rule that ranks by one strategy, with its settings."""
-    return {"rank_by": [{strategy: settings}]}
+def ranked(strategy: str, column: str) -> dict:
+    """Make a column rule with one strategy, which compares ``column``."""
+    return {"prefer": [{strategy: column}]}
+
+
+def on_scale(column: str, scale: list[str]) -> dict:
+    """Make a column rule that prefers the highest value of ``column`` on ``scale``."""
+    return {"prefer": [{"top_ordinal": {"column": column, "scale": scale}}]}
 
 
 def by_person(columns: dict, *key: str) -> dict:
@@ -216,7 +221,7 @@ def by_person(columns: dict, *key: str) -> dict:
 
     The primary key is person_id followed by ``key``.
     """
-    return {"primary_key": ["person_id", *key], "column": columns}
+    return {"primary_key": ["person_id", *key], "columns": columns}
 
 
 # ---------------------------------------------------------------------------
@@ -234,17 +239,17 @@ ONE_PERSON = (("1", "site_a", "p1"), ("1", "site_b", "p2"))
 class TestMergeStrategies:
     """Merge strategies resolve conflicts correctly."""
 
-    def test_take_highest_numeric(self, tmp_path: Path) -> None:
-        """take_highest selects the maximum numeric value."""
+    def test_highest_numeric(self, tmp_path: Path) -> None:
+        """Highest selects the maximum numeric value."""
         case = MergeCase(tmp_path).link(*ONE_PERSON)
         case.table("scores", "site_a", study_id="p1", score="5")
         case.table("scores", "site_b", study_id="p2", score="10")
-        rules = {"score": ranked("take_highest", column="score")}
+        rules = {"score": ranked("highest", "score")}
         assert case.run({"scores": by_person(rules)}) == 0
         assert case.output("scores")["score"].iloc[0] == "10"
 
-    def test_take_latest(self, tmp_path: Path) -> None:
-        """take_latest selects the value from the row with the most recent date."""
+    def test_latest(self, tmp_path: Path) -> None:
+        """Latest selects the value from the row with the most recent date."""
         case = MergeCase(tmp_path).link(*ONE_PERSON)
         case.table(
             "visits",
@@ -261,8 +266,8 @@ class TestMergeStrategies:
             visit_date="2024-06-15",
         )
         rules = {
-            "location": ranked("take_latest", column="visit_date"),
-            "visit_date": {"tether": "location"},
+            "location": ranked("latest", "visit_date"),
+            "visit_date": {"same_row_as": "location"},
         }
         assert case.run({"visits": by_person(rules)}) == 0
         result = case.output("visits")
@@ -270,7 +275,7 @@ class TestMergeStrategies:
         assert result["visit_date"].iloc[0] == "2024-06-15"
 
     def test_datetime_carried_along(self, tmp_path: Path) -> None:
-        """A column of times can't be compared, but a tether carries it unchanged."""
+        """A column of times can't be compared, but same_row_as carries it unchanged."""
         case = MergeCase(tmp_path).link(*ONE_PERSON)
         times = {"site_a": "2023-01-01 10:00:00Z", "site_b": "2024-06-15T09:30-05:00"}
         for (_, site, study_id), time in zip(ONE_PERSON, times.values(), strict=True):
@@ -278,14 +283,14 @@ class TestMergeStrategies:
                 "visits", site, study_id=study_id, visit_date=time[:10], visit_time=time
             )
         rules = {
-            "visit_date": ranked("take_latest", column="visit_date"),
-            "visit_time": {"tether": "visit_date"},
+            "visit_date": ranked("latest", "visit_date"),
+            "visit_time": {"same_row_as": "visit_date"},
         }
         assert case.run({"visits": by_person(rules)}) == 0
         assert case.output("visits")["visit_time"].iloc[0] == times["site_b"]
 
-    def test_take_earliest(self, tmp_path: Path) -> None:
-        """take_earliest selects the value from the row with the oldest date.
+    def test_earliest(self, tmp_path: Path) -> None:
+        """Earliest selects the value from the row with the oldest date.
 
         A row without a date still loses to any dated row.
         """
@@ -310,19 +315,19 @@ class TestMergeStrategies:
             date=["2023-01-01", "2025-01-01"],
         )
         rules = {
-            "value": ranked("take_earliest", column="date"),
-            "date": {"tether": "value"},
+            "value": ranked("earliest", "date"),
+            "date": {"same_row_as": "value"},
         }
         assert case.run({"vals": by_person(rules)}) == 0
         assert sorted(case.output("vals")["value"]) == ["dated", "early"]
 
-    def test_take_top_ordinal(self, tmp_path: Path) -> None:
-        """take_top_ordinal selects the highest-ranked value from the scale."""
+    def test_top_ordinal(self, tmp_path: Path) -> None:
+        """top_ordinal selects the highest-ranked value from the scale."""
         case = MergeCase(tmp_path).link(*ONE_PERSON)
         case.table("measures", "site_a", study_id="p1", status="not_met")
         case.table("measures", "site_b", study_id="p2", status="met")
         scale = ["missing", "not_met", "met"]
-        rules = {"status": ranked("take_top_ordinal", column="status", scale=scale)}
+        rules = {"status": on_scale("status", scale)}
         assert case.run({"measures": by_person(rules)}) == 0
         assert case.output("measures")["status"].iloc[0] == "met"
 
@@ -334,7 +339,7 @@ class TestMergeStrategies:
             sites, ["p1", "p2", "p3"], ["30", "35", "32"], strict=True
         ):
             case.link(("1", site, pid)).table("scores", site, study_id=pid, score=score)
-        rules = {"score": ranked("take_highest", column="score")}
+        rules = {"score": ranked("highest", "score")}
         assert case.run({"scores": by_person(rules)}) == 0
         assert case.output("scores")["score"].iloc[0] == "35"
 
@@ -357,8 +362,8 @@ class TestTieBreaking:
         case.table("data", "site_a", study_id="p1", value="10", label="from_a")
         case.table("data", "site_b", study_id="p2", value="10", label="from_b")
         rules = {
-            "value": ranked("take_highest", column="value"),
-            "label": {"tether": "value"},
+            "value": ranked("highest", "value"),
+            "label": {"same_row_as": "value"},
         }
         assert case.run({"data": by_person(rules)}, sites=sites) == 0
         return case.output("data")["label"].iloc[0]
@@ -386,21 +391,21 @@ class TestRankBy:
     """
 
     def _merge_status(
-        self, tmp_path: Path, rows: Iterable[tuple[str, str, str]], rank_by: list
+        self, tmp_path: Path, rows: Iterable[tuple[str, str, str]], prefer: list
     ) -> tuple[str, str]:
         """Merge one person's ``(site, status, date)`` rows; return the winner."""
         case = MergeCase(tmp_path, [site for site, _, _ in rows])
         for site, status, date in rows:
             case.link(("1", site, "p1"))
             case.table("results", site, study_id="p1", status=status, date=date)
-        rules = {"status": {"rank_by": rank_by}, "date": {"tether": "status"}}
+        rules = {"status": {"prefer": prefer}, "date": {"same_row_as": "status"}}
         assert case.run({"results": by_person(rules)}) == 0, "merge failed"
         result = case.output("results")
         return result["status"].iloc[0], result["date"].iloc[0]
 
     LATEST_THEN_VALUE: ClassVar = [
-        {"take_latest": {"column": "date"}},
-        {"take_top_ordinal": {"column": "status", "scale": ["-1", "0", "1"]}},
+        {"latest": "date"},
+        {"top_ordinal": {"column": "status", "scale": ["-1", "0", "1"]}},
     ]
 
     def test_later_strategy_breaks_ties(self, tmp_path: Path) -> None:
@@ -443,13 +448,13 @@ class TestRankBy:
         That column need not be the one it chooses a value for.
         """
         rows = [("a", "low", "2024-06-01"), ("b", "high", ""), ("c", "mid", "")]
-        rank_by = [{"take_latest": {"column": "date"}}]
-        assert self._merge_status(tmp_path, rows, rank_by) == ("low", "2024-06-01")
+        prefer = [{"latest": "date"}]
+        assert self._merge_status(tmp_path, rows, prefer) == ("low", "2024-06-01")
 
-    def test_take_first_site_fills_gaps(self, tmp_path: Path) -> None:
-        """take_first_site takes each value from the first site that has one.
+    def test_first_site_fills_gaps(self, tmp_path: Path) -> None:
+        """first_site takes each value from the first site that has one.
 
-        Sites are taken in the order of `sites`, and tethered columns come
+        Sites are taken in the order of `sites`, and columns that follow another come
         along with the value.
         """
         rows = {
@@ -461,17 +466,17 @@ class TestRankBy:
         for site, values in rows.items():
             case.link(("1", site, f"p_{site}"))
             case.table("places", site, study_id=f"p_{site}", **values)
-        first_site = ranked("take_first_site")
+        first_site = {"prefer": ["first_site"]}
         rules = {
             "label": first_site,
             "region": first_site,
-            "code": {"tether": "region"},
+            "code": {"same_row_as": "region"},
         }
         assert case.run({"places": by_person(rules)}) == 0, "merge failed"
         result = case.output("places").iloc[0]
         assert result["label"] == "from b", "The first site with a value wins"
         assert (result["region"], result["code"]) == ("from c", "c's code"), (
-            "A tethered column comes from its lead's site, even when an "
+            "A following column comes from its lead's site, even when an "
             "earlier site has a value for it"
         )
 
@@ -487,8 +492,8 @@ class TestRankBy:
 class TestTetheredColumns:
     """Tethered columns pull values from the same winning row."""
 
-    def test_tether_same_row_guarantee(self, tmp_path: Path) -> None:
-        """All tethered columns come from the lead's winning row."""
+    def test_same_row_guarantee(self, tmp_path: Path) -> None:
+        """All the columns that follow another come from the lead's winning row."""
         case = MergeCase(tmp_path).link(*ONE_PERSON)
         case.table(
             "geo",
@@ -508,12 +513,12 @@ class TestTetheredColumns:
             fips="06037",
             visit_date="2024-03-15",
         )
-        tethered = {"tether": "location_id"}
+        follows = {"same_row_as": "location_id"}
         rules = {
-            "location_id": ranked("take_latest", column="visit_date"),
-            "zip5": tethered,
-            "fips": tethered,
-            "visit_date": tethered,
+            "location_id": ranked("latest", "visit_date"),
+            "zip5": follows,
+            "fips": follows,
+            "visit_date": follows,
         }
         assert case.run({"geo": by_person(rules)}) == 0
         result = case.output("geo")
@@ -553,8 +558,8 @@ class TestPartitionedTables:
         )
 
         def partition(strategy: str, column: str) -> dict:
-            rules = {"status": ranked(strategy, column=column)}
-            return {"column": rules | {"mdate": {"tether": "status"}}}
+            rules = {"status": ranked(strategy, column)}
+            return {"columns": rules | {"mdate": {"same_row_as": "status"}}}
 
         rc = case.run(
             {
@@ -562,8 +567,8 @@ class TestPartitionedTables:
                     "primary_key": ["person_id", "metric_type"],
                     "partition_by": "metric_type",
                     "partitions": {
-                        "CVR": partition("take_highest", "status"),
-                        "PS": partition("take_latest", "mdate"),
+                        "CVR": partition("highest", "status"),
+                        "PS": partition("latest", "mdate"),
                     },
                 }
             }
@@ -586,13 +591,13 @@ class TestPartitionedTables:
         case = MergeCase(tmp_path).link(*ONE_PERSON)
         case.table("metrics", "site_a", study_id="p1", metric=value, status="3")
         case.table("metrics", "site_b", study_id="p2", metric=value, status="5")
-        rules = {"status": ranked("take_highest", column="status")}
+        rules = {"status": ranked("highest", "status")}
         rc = case.run(
             {
                 "metrics": {
                     "primary_key": ["person_id", "metric"],
                     "partition_by": "metric",
-                    "partitions": {key: {"column": rules}},
+                    "partitions": {key: {"columns": rules}},
                 }
             }
         )
@@ -617,7 +622,7 @@ class TestMissingValues:
         case = MergeCase(tmp_path).link(*ONE_PERSON)
         case.table("vals", "site_a", study_id="p1", score=score_a)
         case.table("vals", "site_b", study_id="p2", score=score_b)
-        rules = {"score": ranked("take_highest", column="score")}
+        rules = {"score": ranked("highest", "score")}
         assert case.run({"vals": by_person(rules)}) == 0
         return case.output("vals")["score"].iloc[0]
 
@@ -630,12 +635,12 @@ class TestMissingValues:
         assert self._highest(tmp_path, "", "") == ""
 
     LATEST: ClassVar = {
-        "value": ranked("take_latest", column="date"),
-        "date": {"tether": "value"},
+        "value": ranked("latest", "date"),
+        "date": {"same_row_as": "value"},
     }
 
-    def test_take_latest_keeps_values_without_dates(self, tmp_path: Path) -> None:
-        """take_latest keeps a value whose date is missing.
+    def test_latest_keeps_values_without_dates(self, tmp_path: Path) -> None:
+        """Latest keeps a value whose date is missing.
 
         This works the same way for a person with one record or several. A
         dated record counts as later than an undated one. Among undated
@@ -701,48 +706,49 @@ class TestValidationErrors:
         """Values outside the ordinal scale produce a validation error."""
         case = _one_site(tmp_path, "demo", status="INVALID")
         scale = ["Low", "Medium", "High"]
-        rules = {"status": ranked("take_top_ordinal", column="status", scale=scale)}
+        rules = {"status": on_scale("status", scale)}
         assert case.run({"demo": by_person(rules)}) == 1
 
     @pytest.mark.parametrize(
-        ("rank_by", "message"),
+        ("prefer", "message"),
         [
-            ([{"take_latest": {"column": "visit_date"}}], msg.RANK_COLUMN_NOT_IN_DATA),
-            ([{"take_top_ordinal": {"column": "status"}}], msg.STRATEGY_SETTINGS),
+            ([{"latest": "visit_date"}], msg.STRATEGY_COLUMN_NOT_IN_DATA),
+            ([{"top_ordinal": {"column": "status"}}], msg.STRATEGY_SETTINGS),
             (
-                [{"take_highest": {"column": "status", "scale": [1, 2]}}],
-                msg.STRATEGY_SETTINGS,
+                [{"highest": {"column": "status"}}],
+                msg.STRATEGY_COLUMN,
             ),
             (
-                [{"take_top_ordinal": {"column": "status", "scale": []}}],
+                [{"top_ordinal": {"column": "status", "scale": []}}],
                 msg.SCALE_MISSING,
             ),
-            ([{"take_first_site": {"column": "status"}}], msg.STRATEGY_NO_SETTINGS),
-            ([{"take_first_site": None}], msg.STRATEGY_NO_SETTINGS),
-            ([], msg.RANK_BY_NOT_LIST),
-            (["take_highest"], msg.RANK_BY_ITEM),
-            ([{"take_highest": {"column": "status"}}], msg.VALUES_NOT_NUMBERS),
+            ([{"first_site": {"column": "status"}}], msg.STRATEGY_NO_SETTINGS),
+            ([{"first_site": None}], msg.STRATEGY_NO_SETTINGS),
+            ([], msg.PREFER_NOT_LIST),
+            (["highest"], msg.STRATEGY_COLUMN),
+            ([["highest", "status"]], msg.PREFER_ITEM),
+            ([{"highest": "status"}], msg.VALUES_NOT_NUMBERS),
         ],
     )
-    def test_rank_by_mistakes(
+    def test_prefer_mistakes(
         self,
         tmp_path: Path,
         capsys: pytest.CaptureFixture[str],
-        rank_by: object,
+        prefer: object,
         message: Message,
     ) -> None:
-        """Each mistake in rank_by is reported, and nothing is merged."""
+        """Each mistake in prefer is reported, and nothing is merged."""
         case = _one_site(tmp_path, "demo", status="Low")
-        rc = case.run({"demo": by_person({"status": {"rank_by": rank_by}})})
+        rc = case.run({"demo": by_person({"status": {"prefer": prefer}})})
         assert rc == 1, "merge should refuse the config"
         assert _said(capsys, message), f"should say {message.text}"
         assert not (tmp_path / "output").exists(), "nothing should be written"
 
-    @pytest.mark.parametrize("strategy", ["take_latest", "take_earliest"])
+    @pytest.mark.parametrize("strategy", ["latest", "earliest"])
     def test_only_plain_dates_compared(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str], strategy: str
     ) -> None:
-        """take_latest and take_earliest refuse all but real dates and empty values."""
+        """Latest and earliest refuse all but real dates and empty values."""
         refused = [
             "2024-03-01 00:00:00",
             "2024-03-01T09:30:00Z",
@@ -761,7 +767,7 @@ class TestValidationErrors:
             *((str(i), "site_a", person) for i, person in enumerate(people))
         )
         case.table("visits", "site_a", study_id=people, visit_date=dates)
-        rules = {"visit_date": ranked(strategy, column="visit_date")}
+        rules = {"visit_date": ranked(strategy, "visit_date")}
         assert case.run({"visits": by_person(rules)}) == 1
         error = capsys.readouterr().err
         assert shows(msg.VALUES_NOT_DATES, error), error
@@ -771,24 +777,29 @@ class TestValidationErrors:
     @pytest.mark.parametrize(
         ("rules", "message"),
         [
-            ({"status": 3}, msg.COLUMN_RULE_NOT_SETTINGS),
+            ({"status": 3}, msg.BLOCK_INVALID),
             (
-                {"status": {"tether": "score"}, "score": {"tether": "status"}},
-                msg.TETHER_CIRCULAR,
+                {
+                    "status": {"same_row_as": "score"},
+                    "score": {"same_row_as": "status"},
+                },
+                msg.SAME_ROW_NO_PREFER,
             ),
             (
-                {"status": {"tether": "status"}, "score": {"drop": True}},
-                msg.TETHER_CIRCULAR,
+                {"status": {"same_row_as": "status"}, "score": {"drop": True}},
+                msg.SAME_ROW_NO_PREFER,
             ),
-            ({"status": "tether"}, msg.COLUMN_RULE_NOT_SETTINGS),
-            ({"status": {"tether": "score"}, "score": 3}, msg.COLUMN_RULE_NOT_SETTINGS),
+            ({"status": "same_row_as"}, msg.BLOCK_INVALID),
+            ({"status": {"same_row_as": "score"}, "score": 3}, msg.BLOCK_INVALID),
+            ({"status": {}, "score": {"drop": True}}, msg.COLUMN_RULE_INVALID),
             (
-                {"status": {"tether": "score"}, "score": 3},
-                msg.TETHER_TARGET_NO_STRATEGY,
+                {"status": {"drop": True, "same_row_as": "score"}},
+                msg.COLUMN_RULE_INVALID,
             ),
+            ({"status": {"drop": False}}, msg.COLUMN_BAD_DROP),
             (
-                {"status": {"tether": ["score"]}, "score": {"drop": True}},
-                msg.TETHER_UNKNOWN,
+                {"status": {"same_row_as": ["score"]}, "score": {"drop": True}},
+                msg.SAME_ROW_UNKNOWN,
             ),
         ],
     )
@@ -799,9 +810,9 @@ class TestValidationErrors:
         rules: dict,
         message: Message,
     ) -> None:
-        """A column rule that is not a mapping is reported, never a crash.
+        """A rule that does not say one thing to do with a column is reported.
 
-        The same holds for a tether that is not a column's name.
+        So is one that names no column that a value can be chosen for.
         """
         case = _one_site(tmp_path, "demo", status="Low", score="1")
         assert case.run({"demo": by_person(rules)}) == 1, (
@@ -826,7 +837,7 @@ class TestValidationErrors:
     ) -> None:
         """Each mistake in `sites` is reported, and nothing is merged."""
         case = _one_site(tmp_path, "demo")
-        rc = case.run({"demo": {"primary_key": ["person_id"]}}, sites=sites)
+        rc = case.run({"demo": by_person({})}, sites=sites)
         assert rc == 1, "merge should refuse the sites"
         assert _said(capsys, message), f"should say {message.text}"
         assert not (tmp_path / "output").exists(), "nothing should be written"
@@ -834,7 +845,7 @@ class TestValidationErrors:
     def test_undeclared_column(self, tmp_path: Path) -> None:
         """Columns present in data but not declared in config are an error."""
         case = _one_site(tmp_path, "data", known_col="x", surprise_col="y")
-        rules = {"known_col": ranked("take_highest", column="known_col")}
+        rules = {"known_col": ranked("highest", "known_col")}
         assert case.run({"data": by_person(rules)}) == 1
 
     def test_undeclared_partition_value(self, tmp_path: Path) -> None:
@@ -847,13 +858,13 @@ class TestValidationErrors:
             feature=["CVR", "UNKNOWN_FEAT"],
             status=["5", "3"],
         )
-        rules = {"status": ranked("take_highest", column="status")}
+        rules = {"status": ranked("highest", "status")}
         rc = case.run(
             {
                 "health": {
                     "primary_key": ["person_id", "feature"],
                     "partition_by": "feature",
-                    "partitions": {"CVR": {"column": rules}},
+                    "partitions": {"CVR": {"columns": rules}},
                 }
             }
         )
@@ -863,8 +874,8 @@ class TestValidationErrors:
         ("partitions", "message"),
         [
             (["CVR"], msg.PARTITIONS_NOT_SETTINGS),
-            ({"CVR": ["status"]}, msg.PARTITION_NOT_SETTINGS),
-            ({"CVR": None}, msg.PARTITION_NOT_SETTINGS),
+            ({"CVR": ["status"]}, msg.BLOCK_INVALID),
+            ({"CVR": None}, msg.BLOCK_INVALID),
         ],
     )
     def test_partitions_not_settings(
@@ -895,10 +906,10 @@ class TestValidationErrors:
         case = MergeCase(tmp_path, ["site_a"]).link(("1", "site_a", "p1"))
         assert case.run({"missing_table": {"primary_key": ["person_id"]}}) == 1
 
-    def test_tether_to_nonexistent_column(self, tmp_path: Path) -> None:
-        """A tether that refers to a nonexistent lead column is a validation error."""
+    def test_same_row_as_nonexistent_column(self, tmp_path: Path) -> None:
+        """A same_row_as that names a nonexistent column is a validation error."""
         case = _one_site(tmp_path, "data", col_a="x")
-        rules = {"col_a": {"tether": "nonexistent_lead"}}
+        rules = {"col_a": {"same_row_as": "nonexistent_lead"}}
         assert case.run({"data": by_person(rules)}) == 1
 
 
@@ -920,7 +931,7 @@ class TestPersonIdReassignment:
         )
         case.table("data", "site_a", study_id=["orig_001", "orig_002"], val=["1", "2"])
         case.table("data", "site_b", study_id="orig_999", val="3")
-        rules = {"val": ranked("take_highest", column="val")}
+        rules = {"val": ranked("highest", "val")}
         assert case.run({"data": by_person(rules)}) == 0
         result = case.output("data")
         original_ids = {"orig_001", "orig_999", "orig_002"}
@@ -948,7 +959,7 @@ class TestCompoundPrimaryKey:
         case.table(
             "yearly", "site_b", study_id=["p2"] * 2, year=years, score=["15", "18"]
         )
-        rules = {"score": ranked("take_highest", column="score")}
+        rules = {"score": ranked("highest", "score")}
         assert case.run({"yearly": by_person(rules, "year")}) == 0
         result = case.output("yearly")
         assert len(result) == 2
@@ -999,7 +1010,7 @@ class TestNewIds:
         for site in SITES:
             case.link(*((i, site, i) for i in study_ids))
             case.table("data", site, study_id=study_ids, val=list(range(n)))
-        tables = {"data": by_person({"val": ranked("take_highest", column="val")})}
+        tables = {"data": by_person({"val": ranked("highest", "val")})}
         runs = []
         for output in ("run1", "run2"):
             assert case.run(tables, output=output) == 0
@@ -1025,13 +1036,45 @@ class TestDropColumns:
         """A dropped column does not appear in the output CSV."""
         case = _one_site(tmp_path, "data", keep_col="7", drop_col="secret")
         rules = {
-            "keep_col": ranked("take_highest", column="keep_col"),
+            "keep_col": ranked("highest", "keep_col"),
             "drop_col": {"drop": True},
         }
         assert case.run({"data": by_person(rules)}) == 0
         result = case.output("data")
         assert "drop_col" not in result.columns
         assert "keep_col" in result.columns
+
+    def test_dropped_column_chooses_the_row(self, tmp_path: Path) -> None:
+        """A dropped column with prefer still decides the row that others come from.
+
+        The whole row is kept, even where one of its values is empty.
+        """
+        case = MergeCase(tmp_path).link(*ONE_PERSON)
+        case.table(
+            "visits",
+            "site_a",
+            study_id="p1",
+            day="2024-05-01",
+            clinic="",
+            city="Lowell",
+        )
+        case.table(
+            "visits",
+            "site_b",
+            study_id="p2",
+            day="2023-01-01",
+            clinic="North",
+            city="Salem",
+        )
+        rules = {
+            "day": ranked("latest", "day") | {"drop": True},
+            "clinic": {"same_row_as": "day"},
+            "city": {"same_row_as": "day"},
+        }
+        assert case.run({"visits": by_person(rules)}) == 0
+        result = case.output("visits")
+        assert list(result.columns) == ["person_id", "clinic", "city"]
+        assert list(result.loc[0, ["clinic", "city"]]) == ["", "Lowell"]
 
 
 # ---------------------------------------------------------------------------
@@ -1054,7 +1097,7 @@ class TestPeopleAcrossTables:
         This holds even when they have the same id.
         """
         case = self._case(tmp_path)
-        rules = {"score": ranked("take_highest", column="score")}
+        rules = {"score": ranked("highest", "score")}
         assert case.run({"person": by_person(rules)}) == 0
         assert sorted(case.output("person")["score"]) == ["1", "6", "7", "8"], (
             "site_a's person 2 and site_b's person 2 are not linked, so both stay"
@@ -1064,8 +1107,8 @@ class TestPeopleAcrossTables:
         """A person has the same person_id in every merged table."""
         case = self._case(tmp_path)
         tables = {
-            "person": by_person({"score": ranked("take_highest", column="score")}),
-            "visits": by_person({"visit": ranked("take_highest", column="visit")}),
+            "person": by_person({"score": ranked("highest", "score")}),
+            "visits": by_person({"visit": ranked("highest", "visit")}),
         }
         assert case.run(tables) == 0
         person, visits = case.output("person"), case.output("visits")
@@ -1078,8 +1121,8 @@ class TestPeopleAcrossTables:
         """If any table cannot be merged, no output is written."""
         case = self._case(tmp_path)
         tables = {
-            "person": by_person({"score": ranked("take_highest", column="score")}),
-            "visits": by_person({"visit": ranked("take_lowest", column="visit")}),
+            "person": by_person({"score": ranked("highest", "score")}),
+            "visits": by_person({"visit": ranked("lowest", "visit")}),
         }
         assert case.run(tables) == 1
         assert not (tmp_path / "output").exists()
@@ -1094,9 +1137,7 @@ class TestMergedFile:
     """
 
     SITES: ClassVar = ["site_a", "site_b", "site_c"]
-    RULES: ClassVar = {
-        "scores": by_person({"score": ranked("take_highest", column="score")})
-    }
+    RULES: ClassVar = {"scores": by_person({"score": ranked("highest", "score")})}
 
     def _case(self, tmp_path: Path) -> MergeCase:
         """Make a case of three sites, each with a scores table of two people."""
@@ -1219,9 +1260,7 @@ class TestLockedTables:
     pprl pack locks each tables file to the merge agent's public key.
     """
 
-    RULES: ClassVar = {
-        "scores": by_person({"score": ranked("take_highest", column="score")})
-    }
+    RULES: ClassVar = {"scores": by_person({"score": ranked("highest", "score")})}
 
     def _case(self, tmp_path: Path) -> MergeCase:
         """Make a case of two sites, each with a scores table of one person."""
@@ -1271,8 +1310,8 @@ class TestLockedTables:
         rules = {
             "scores": by_person(
                 {
-                    "score": ranked("take_highest", column="score"),
-                    "note": {"tether": "score"},
+                    "score": ranked("highest", "score"),
+                    "note": {"same_row_as": "score"},
                 }
             )
         }
@@ -1358,7 +1397,7 @@ class TestRuns:
     """
 
     def _merge(self, case: MergeCase) -> int:
-        rules = {"score": ranked("take_highest", column="score")}
+        rules = {"score": ranked("highest", "score")}
         for site in SITES:
             case.table("scores", site, study_id="1", score="5")
         return case.run({"scores": by_person(rules)})
@@ -1414,14 +1453,14 @@ class TestRuns:
 _SCALE = ["low", "medium", "high"]
 
 
-def _random_rank_by(rng: np.random.Generator) -> list:
+def _random_prefer(rng: np.random.Generator) -> list:
     """Draw one to three strategies, each comparing a column of the random table."""
     choices = [
-        {"take_highest": {"column": "score"}},
-        {"take_latest": {"column": "date"}},
-        {"take_earliest": {"column": "date"}},
-        {"take_top_ordinal": {"column": "level", "scale": _SCALE}},
-        {"take_first_site": {}},
+        {"highest": "score"},
+        {"latest": "date"},
+        {"earliest": "date"},
+        {"top_ordinal": {"column": "level", "scale": _SCALE}},
+        "first_site",
     ]
     picked = rng.choice(len(choices), size=rng.integers(1, 4), replace=False)
     return [choices[i] for i in picked]
@@ -1430,17 +1469,20 @@ def _random_rank_by(rng: np.random.Generator) -> list:
 def _random_rules(rng: np.random.Generator) -> dict:
     """Draw rules for score, date, level and note.
 
-    Two of the columns are ranked, note is tethered to one of them, and
-    level is sometimes dropped.
+    Two of the columns are ranked, note follows one of them, and
+    level is sometimes dropped. So is date, which still decides the rows for
+    the columns that follow it.
     """
-    rules = {
-        "score": {"rank_by": _random_rank_by(rng)},
-        "date": {"rank_by": _random_rank_by(rng)},
-        "level": {"tether": "date"},
-        "note": {"tether": "score" if rng.random() < 0.5 else "date"},
+    rules: dict[str, dict] = {
+        "score": {"prefer": _random_prefer(rng)},
+        "date": {"prefer": _random_prefer(rng)},
+        "level": {"same_row_as": "date"},
+        "note": {"same_row_as": "score" if rng.random() < 0.5 else "date"},
     }
     if rng.random() < 0.3:
         rules["level"] = {"drop": True}
+    if rng.random() < 0.3:
+        rules["date"] = rules["date"] | {"drop": True}
     return rules
 
 
@@ -1470,6 +1512,34 @@ def _random_table(rng: np.random.Generator, sites: list[str]) -> pd.DataFrame:
     )
 
 
+def _earlier_rules(config: dict) -> dict:
+    """Write a table's merge rules in the form that the earlier merge reads."""
+
+    def item(strategy: str | dict) -> dict:
+        if isinstance(strategy, str):
+            return {f"take_{strategy}": {}}
+        ((name, settings),) = strategy.items()
+        if isinstance(settings, str):
+            settings = {"column": settings}
+        return {f"take_{name}": settings}
+
+    def rule(settings: dict) -> dict:
+        if "prefer" in settings:
+            kept = {k: v for k, v in settings.items() if k != "prefer"}
+            return {"rank_by": [item(s) for s in settings["prefer"]]} | kept
+        if "same_row_as" in settings:
+            return {"tether": settings["same_row_as"]}
+        return settings
+
+    def part(settings: dict) -> dict:
+        return {"column": {c: rule(r) for c, r in settings["columns"].items()}}
+
+    if "columns" in config:
+        return {"primary_key": config["primary_key"], **part(config)}
+    parts = {value: part(spec) for value, spec in config["partitions"].items()}
+    return config | {"partitions": parts}
+
+
 @pytest.mark.reliability
 class TestAgainstReference:
     """Merge compared with the earlier merge, which worked one group at a time."""
@@ -1488,15 +1558,17 @@ class TestAgainstReference:
         key = ["person_id", "visit"]
         if seed % 2:  # A simple table, without the partition column
             table = table.drop(columns="kind")
-            config = {"primary_key": key, "column": _random_rules(rng)}
+            config = {"primary_key": key, "columns": _random_rules(rng)}
         else:
             config = {
                 "primary_key": [*key, "kind"],
                 "partition_by": "kind",
-                "partitions": {k: {"column": _random_rules(rng)} for k in "abc"},
+                "partitions": {k: {"columns": _random_rules(rng)} for k in "abc"},
             }
         merged, _ = merge_table(table, config, order, "person_id")
-        expected = merge_reference.merge_table(table, config, order, "person_id")
+        expected = merge_reference.merge_table(
+            table, _earlier_rules(config), order, "person_id"
+        )
         pd.testing.assert_frame_equal(  # Compare text: pandas may infer other types
             merged.reset_index(drop=True),
             expected.reset_index(drop=True),
@@ -1517,15 +1589,15 @@ def _rows(*rows: tuple[str, ...]) -> pd.DataFrame:
 
 _RULES = {
     "primary_key": ["person_id"],
-    "column": {
+    "columns": {
         "score": {
-            "rank_by": [
-                {"take_latest": {"column": "date"}},
-                {"take_highest": {"column": "score"}},
+            "prefer": [
+                {"latest": "date"},
+                {"highest": "score"},
             ]
         },
-        "date": {"tether": "score"},
-        "note": {"tether": "score"},
+        "date": {"same_row_as": "score"},
+        "note": {"same_row_as": "score"},
     },
 }
 
@@ -1557,9 +1629,9 @@ class TestMergeReport:
         score, date, note = (part.columns[c] for c in ("score", "date", "note"))
         assert (score.conflicts, score.changed, score.empty) == (3, 3, 1)
         assert score.decided == {
-            ("take_latest", "date"): 1,
-            ("take_highest", "score"): 2,
-        }, "score 6 and 8: no date, so take_highest decides"
+            ("latest", "date"): 1,
+            ("highest", "score"): 2,
+        }, "score 6 and 8: no date, so highest decides"
         assert score.lead is None
         assert note.lead == "score"
         assert (date.conflicts, date.changed, date.empty) == (1, 1, 2)
@@ -1589,25 +1661,25 @@ class TestMergeReport:
 
         A ranked column's value changes only in rows counted as decided by the
         order of the sites. The exception is a column ranked by
-        take_first_site, which also compares the sites.
+        first_site, which also compares the sites.
         """
         rng = np.random.default_rng(seed)
         table = _random_table(rng, ["site_a", "site_b"]).drop(columns="kind")
-        config = {"primary_key": ["person_id", "visit"], "column": _random_rules(rng)}
+        config = {"primary_key": ["person_id", "visit"], "columns": _random_rules(rng)}
         first, report = merge_table(table, config, ["site_a", "site_b"], "person_id")
         second, _ = merge_table(table, config, ["site_b", "site_a"], "person_id")
         for column, counts in report[None].columns.items():
-            rank_by = config["column"][column].get("rank_by", [])
-            if counts.lead or any("take_first_site" in item for item in rank_by):
+            prefer = config["columns"][column].get("prefer", [])
+            if counts.lead or "first_site" in prefer:
                 continue
             by_sites = counts.decided.get((BY_SITES, None), 0)
             differ = int((first[column] != second[column]).sum())
             assert differ <= by_sites, (column, differ, by_sites)
 
-    def test_tethered_without_lead(self) -> None:
-        """A tethered column whose lead is empty keeps no value.
+    def test_follower_without_lead(self) -> None:
+        """A column that follows an empty one keeps no value.
 
-        If the lead column is empty in a row, the tethered value in that row is
+        If the lead column is empty in a row, the following value in that row is
         not kept, because no row wins. The merged row has no value, which
         merge's checks allow.
         """
@@ -1652,9 +1724,7 @@ class TestMergeReport:
         case.table("scores", "site_a", study_id="p1", score="5")
         case.table("scores", "site_b", study_id="p2", score="9")
         monkeypatch.setattr(_merge, "inconsistency", lambda *_: "a test's fault")
-        rc = case.run(
-            {"scores": by_person({"score": ranked("take_highest", column="score")})}
-        )
+        rc = case.run({"scores": by_person({"score": ranked("highest", "score")})})
         assert rc == 1
         assert not (tmp_path / "output").exists()
 
@@ -1673,7 +1743,7 @@ class TestMergeReport:
                 test=["a", "b"],
                 value=[value] * 2,
             )
-        rule = {"column": {"value": ranked("take_highest", column="value")}}
+        rule = {"columns": {"value": ranked("highest", "value")}}
         log = tmp_path / "merge.log"
         with _ui.run_log(log, "merge", "pprl merge"):
             rc = case.run(
@@ -1693,7 +1763,7 @@ class TestMergeReport:
         for message in (order, counts):
             assert shows(message, logged), logged
             assert not shows(message, output), output
-        assert "value: 2 merged rows where the sites differed (2 by take_highest" in (
+        assert "value: 2 merged rows where the sites differed (2 by highest" in (
             logged
         ), logged
 
@@ -1747,12 +1817,12 @@ class TestBuckets:
         key = ["person_id", "visit"]
         if seed % 2:  # A simple table, without the partition column
             table = table.drop(columns="kind")
-            config = {"primary_key": key, "column": _random_rules(rng)}
+            config = {"primary_key": key, "columns": _random_rules(rng)}
         else:
             config = {
                 "primary_key": [*key, "kind"],
                 "partition_by": "kind",
-                "partitions": {k: {"column": _random_rules(rng)} for k in "abc"},
+                "partitions": {k: {"columns": _random_rules(rng)} for k in "abc"},
             }
         case = _at_sites(MergeCase(tmp_path, sites), table)
         merged = {}

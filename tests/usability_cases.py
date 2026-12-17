@@ -24,6 +24,8 @@ from pprl_kit import _messages as msg
 from pprl_kit._io import read_strings_csv, read_text, write_text
 from pprl_kit._shared import Member
 from tests.helpers import (
+    HASHING,
+    LINKAGE,
     MERGE_TABLES,
     PROJECT_SETTINGS,
     SITE_TABLES,
@@ -32,6 +34,7 @@ from tests.helpers import (
     TEST_PROJECT,
     TEST_SET,
     coordinator_key_file,
+    hashed_field,
     other_public_key,
     owner_key_files,
     packed_tables,
@@ -134,7 +137,7 @@ def config_cases(command: str, **expect: dict | None) -> list[Case]:
         "repeated-key": (
             "repeated-key",
             "gave the same key twice",
-            {"config_text": "name: Example\nid: person_id\nname: Another\n"},
+            {"config_text": "name: Example\npatient_id: person_id\nname: Another\n"},
         ),
         "not-mapping": (
             "config-not-mapping",
@@ -244,10 +247,19 @@ BUNDLES_WROTE = (
 def _scores_rules(**selection: object) -> dict:
     """Make `tables` for project.yml: the scores table, with ``selection``.
 
-    ``selection`` gives the table's `keep` and `censor`.
+    ``selection`` gives any of the table's settings, such as `keep`.
     """
-    return {"scores": MERGE_TABLES["scores"] | selection}
+    rules = MERGE_TABLES["scores"] | {"keep": [], "censor": []}
+    return {"scores": rules | selection}
 
+
+# A table with only a primary key, as project.yml gives it.
+NO_RULES: dict[str, object] = {
+    "primary_key": ["person_id"],
+    "keep": [],
+    "censor": [],
+    "columns": {},
+}
 
 BUNDLES = [
     *config_cases("bundles", missing=None, outside=None, absolute=None),
@@ -259,21 +271,36 @@ BUNDLES = [
         config_text=DROP,
     ),
     *(
-        Case("bundles", "missing-key", f"left out {what}", says, config={key: DROP})
-        for key, what, says in (
-            ("name", "the project's name", (msg.PROJECT_NAME_INVALID, "is missing")),
-            ("id", "the id column", msg.ID_COLUMN_MISSING),
-            ("sites", "sites", (msg.SITES_NOT_LIST, "is missing")),
-            ("fields", "fields", msg.FIELDS_MISSING),
-            ("hash_length", "the hash length", msg.HASH_LENGTH_INVALID),
-            ("fill_ratio", "the fill ratio", msg.FILL_RATIO_INVALID),
-            ("threshold", "threshold", msg.THRESHOLD_INVALID),
+        Case(
+            "bundles",
+            "missing-key",
+            f"left out {what}",
+            (msg.SETTINGS_MISSING, f"{place} leaves out the setting {key}."),
+            config=config,
+        )
+        for what, place, key, config in (
             (
-                "expected_overlap",
-                "the expected overlap",
-                (msg.EXPECTED_OVERLAP_INVALID, "is missing"),
+                "the id column",
+                "The config file project.yml",
+                "patient_id",
+                {"patient_id": DROP},
             ),
-            ("tables", "the merge rules", msg.TABLES_NOT_SETTINGS),
+            (
+                "a field's type, for a field that is text",
+                "The field name in `fields`",
+                "type",
+                {"fields": FIELDS | {"name": {"weight": 1, "required": False}}},
+            ),
+            (
+                "the rule for what merge does with a table's columns",
+                "The table scores",
+                "columns",
+                {
+                    "tables": {
+                        "scores": {"primary_key": [SYNTH_ID], "keep": [], "censor": []}
+                    }
+                },
+            ),
         )
     ),
     Case(
@@ -295,98 +322,100 @@ BUNDLES = [
         "out-of-range",
         "gave a threshold above 1",
         msg.THRESHOLD_INVALID,
-        config={"threshold": 1.5},
+        config={"linkage": LINKAGE | {"threshold": 1.5}},
     ),
     Case(
         "bundles",
         "out-of-range",
         "gave an expected overlap of 0",
         (msg.EXPECTED_OVERLAP_INVALID, "is 0."),
-        config={"expected_overlap": 0},
+        config={"linkage": LINKAGE | {"expected_overlap": 0}},
     ),
     Case(
         "bundles",
         "out-of-range",
         "gave an expected overlap above 1",
         (msg.EXPECTED_OVERLAP_INVALID, "is 1.5"),
-        config={"expected_overlap": 1.5},
+        config={"linkage": LINKAGE | {"expected_overlap": 1.5}},
     ),
     Case(
         "bundles",
         "wrong-type",
         "gave the expected overlap as a percentage, in text",
         (msg.EXPECTED_OVERLAP_INVALID, "is 20%"),
-        config={"expected_overlap": "20%"},
+        config={"linkage": LINKAGE | {"expected_overlap": "20%"}},
     ),
     Case(
         "bundles",
         "out-of-range",
         "gave a hash length that is not a whole number of bytes",
         (msg.HASH_LENGTH_INVALID, "is 1020"),
-        config={"hash_length": 1020},
+        config={"hashing": HASHING | {"hash_length": 1020}},
     ),
     Case(
         "bundles",
         "out-of-range",
         "gave a hash length that is a multiple of 8, but not a power of 2",
         (msg.HASH_LENGTH_INVALID, "is 1000"),
-        config={"hash_length": 1000},
+        config={"hashing": HASHING | {"hash_length": 1000}},
     ),
     Case(
         "bundles",
         "out-of-range",
         "gave a hash length too short for its fields",
         (msg.HASH_LENGTH_INVALID, "is 32"),
-        config={"hash_length": 32},
+        config={"hashing": HASHING | {"hash_length": 32}},
     ),
     Case(
         "bundles",
         "out-of-range",
         "gave a fill ratio of 0",
         (msg.FILL_RATIO_INVALID, "is 0"),
-        config={"fill_ratio": 0},
+        config={"hashing": HASHING | {"fill_ratio": 0}},
     ),
     Case(
         "bundles",
         "wrong-type",
         "gave the fill ratio as text",
         (msg.FILL_RATIO_INVALID, "is full"),
-        config={"fill_ratio": "full"},
+        config={"hashing": HASHING | {"fill_ratio": "full"}},
     ),
     Case(
         "bundles",
         "out-of-range",
         "asked for a negative number of XOR folds",
         msg.XOR_FOLDS_INVALID,
-        config={"xor_folds": -1},
+        config={"hashing": HASHING | {"xor_folds": -1}},
     ),
     Case(
         "bundles",
         "out-of-range",
         "asked for more XOR folds than the hash length allows",
         (msg.XOR_FOLDS_TOO_MANY, "at most 6"),
-        config={"hash_length": 1024, "xor_folds": 7},
+        config={"hashing": HASHING | {"xor_folds": 7}},
     ),
     Case(
         "bundles",
         "wrong-type",
         "gave a project salt that is not text",
         msg.PROJECT_SALT_INVALID,
-        config={"project_salt": 1234},
+        config={"hashing": HASHING | {"project_salt": 1234}},
     ),
     Case(
         "bundles",
         "out-of-range",
         "gave a record salt of no length",
-        msg.RECORD_SALT_INVALID,
-        config={"record_salt": {"field": "zip", "length": 0}},
+        (msg.RECORD_SALT_LENGTH_INVALID, "is 0"),
+        config={"hashing": HASHING | {"record_salt": {"field": "zip", "length": 0}}},
     ),
     Case(
         "bundles",
         "out-of-range",
         "gave a record salt of a column that is not hashed",
         msg.RECORD_SALT_NOT_A_FIELD,
-        config={"record_salt": {"field": "shoe_size"}},
+        config={
+            "hashing": HASHING | {"record_salt": {"field": "shoe_size", "length": None}}
+        },
     ),
     *(
         Case("bundles", input_key, did, says, config=config)
@@ -405,75 +434,78 @@ BUNDLES = [
             ),
             (
                 "wrong-type",
-                "gave a field without its weight",
-                (msg.FIELD_NO_WEIGHT, "The field dob"),
-                {"fields": FIELDS | {"dob": {"type": "date"}}},
+                "gave a field as its weight alone",
+                (msg.BLOCK_INVALID, "The field name in `fields`", "is 0.45"),
+                {"fields": FIELDS | {"name": 0.45}},
             ),
             (
                 "wrong-type",
                 "gave a field's weight as a word",
                 (msg.FIELD_BAD_WEIGHT, "The weight of the field name"),
-                {"fields": FIELDS | {"name": "high"}},
+                {"fields": FIELDS | {"name": hashed_field(1) | {"weight": "high"}}},
             ),
             (
                 "out-of-range",
                 "gave a field a weight of 0",
                 (msg.FIELD_BAD_WEIGHT, "The weight of the field city"),
-                {"fields": FIELDS | {"city": 0}},
+                {"fields": FIELDS | {"city": hashed_field(0)}},
             ),
             (
                 "out-of-range",
                 "gave a field a weight that is not a number (.nan)",
                 (msg.FIELD_BAD_WEIGHT, "The weight of the field city"),
-                {"fields": FIELDS | {"city": float("nan")}},
+                {"fields": FIELDS | {"city": hashed_field(float("nan"))}},
             ),
             (
                 "out-of-range",
                 "gave a field an infinite weight (.inf)",
                 (msg.FIELD_BAD_WEIGHT, "The weight of the field city"),
-                {"fields": FIELDS | {"city": float("inf")}},
+                {"fields": FIELDS | {"city": hashed_field(float("inf"))}},
             ),
             (
                 "unknown-key",
                 "gave a field its bits, as an earlier release did",
-                (msg.FIELD_UNKNOWN_KEYS, "The field dob"),
-                {"fields": FIELDS | {"dob": {"bits": 300, "type": "date"}}},
+                (msg.SETTINGS_UNKNOWN, "The field dob"),
+                {"fields": FIELDS | {"dob": hashed_field(300, "date") | {"bits": 300}}},
             ),
             (
                 "unknown-choice",
                 "gave a field a type that does not exist",
                 (msg.FIELD_BAD_TYPE, "The field dob"),
-                {"fields": FIELDS | {"dob": {"weight": 300, "type": "day"}}},
+                {"fields": FIELDS | {"dob": hashed_field(300, "day")}},
             ),
             (
                 "wrong-type",
                 "made a field required with a word other than true",
                 (msg.FIELD_BAD_REQUIRED, "the field dob"),
-                {"fields": FIELDS | {"dob": {"weight": 0.25, "required": "always"}}},
+                {
+                    "fields": FIELDS
+                    | {"dob": hashed_field(0.25) | {"required": "always"}}
+                },
             ),
             (
                 "wrong-type",
                 "gave the id as a list of columns",
                 msg.ID_COLUMN_INVALID,
-                {"id": ["person_id", "visit_id"]},
+                {"patient_id": ["person_id", "visit_id"]},
             ),
             (
                 "project",
                 "named a field as the id column",
-                (msg.ID_COLUMN_IS_FIELD, "`id` is name"),
-                {"id": "name"},
+                (msg.ID_COLUMN_IS_FIELD, "`patient_id` is name"),
+                {"patient_id": "name"},
             ),
             (
                 "project",
                 "named pprl's own study_id as the id column",
-                (msg.ID_COLUMN_RESERVED, "`id` is study_id"),
-                {"id": "study_id"},
+                (msg.ID_COLUMN_RESERVED, "`patient_id` is study_id"),
+                {"patient_id": "study_id"},
             ),
             (
                 "project",
                 "gave a table a primary key without the id column",
                 (msg.PRIMARY_KEY_INVALID, "includes person_id"),
-                {"tables": {"scores": {"primary_key": ["score"]}}},
+                {"tables": _scores_rules(primary_key=["score"])},
             ),
             (
                 "project",
@@ -507,7 +539,7 @@ BUNDLES = [
                     "tables": _scores_rules(
                         keep=[{"found_in": {"table": "visits", "on": ["score"]}}]
                     )
-                    | {"visits": {"primary_key": ["person_id"]}}
+                    | {"visits": NO_RULES}
                 },
             ),
             (
@@ -529,8 +561,8 @@ BUNDLES = [
                         keep=[{"found_in": {"table": "visits", "on": ["person_id"]}}]
                     )
                     | {
-                        "visits": {
-                            "primary_key": ["person_id"],
+                        "visits": NO_RULES
+                        | {
                             "keep": [
                                 {"found_in": {"table": "scores", "on": ["person_id"]}}
                             ],
@@ -560,9 +592,9 @@ BUNDLES = [
                 ],
             )
             | {
-                "visits": {
-                    "primary_key": ["person_id"],
-                    "column": {"ward": {"rank_by": [{"take_first_site": {}}]}},
+                "visits": NO_RULES
+                | {
+                    "columns": {"ward": {"prefer": ["first_site"]}},
                     "censor": ["ward"],
                 }
             }
@@ -574,7 +606,7 @@ BUNDLES = [
         "every-choice",
         "hashed dob as text instead of a date",
         BUNDLES_WROTE,
-        config={"fields": FIELDS | {"dob": {"weight": 300, "type": "text"}}},
+        config={"fields": FIELDS | {"dob": hashed_field(300)}},
         accepted=True,
     ),
     Case(
@@ -960,7 +992,7 @@ def _bundle_bytes(folder: Path) -> bytes:
             "project": {"id": TEST_PROJECT, "name": PROJECT_SETTINGS["name"]},
             "bundle_set": TEST_SET,
             "role": "merge",
-            "id": SYNTH_ID,
+            "patient_id": SYNTH_ID,
             "sites": list(SITES),
             "tables": MERGE_TABLES,
         },
@@ -1093,7 +1125,7 @@ SELECT = [
     Case(
         "select",
         "bad-format",
-        "gave a value other than a number, which take_highest needs",
+        "gave a value other than a number, which highest needs",
         (msg.SELECT_VALUES_BAD, "row 3", "run pprl select again"),
         **exported("person_id,score\n1,5\n2,high\n3,\n"),
     ),
@@ -1187,7 +1219,7 @@ SELECT = [
 # clean
 # ---------------------------------------------------------------------------
 
-DOB_REQUIRED = FIELDS | {"dob": {"weight": 0.25, "type": "date", "required": True}}
+DOB_REQUIRED = FIELDS | {"dob": hashed_field(0.25, "date", required=True)}
 ALL_CLEAR = "Wrote site_a.clean.pprl, with a new study_id"
 
 
@@ -1970,14 +2002,21 @@ SWEPT = "0.950        8"  # The results table's row at threshold 0.95
 GRID = {
     "hashes": DROP,
     "patients": ["patients_a.csv", "patients_b.csv"],
-    "id": "person_id",
+    "patient_id": "person_id",
     "assessment": False,
-    "fields": {"name": 0.5, "dob": {"weight": 0.25, "type": "date"}, "city": 0.25},
-    "hash_length": 1024,
-    "fill_ratio": 1.0,
+    "fields": {
+        "name": hashed_field(0.5),
+        "dob": hashed_field(0.25, "date"),
+        "city": hashed_field(0.25),
+    },
+    "hashing": HASHING,
 }
 
-ALSO_WEIGHTS = {"name": 0.45, "dob": {"weight": 0.2, "type": "date"}, "city": 0.35}
+ALSO_WEIGHTS = {
+    "name": hashed_field(0.45),
+    "dob": hashed_field(0.2, "date"),
+    "city": hashed_field(0.35),
+}
 
 SWEEP = [
     *config_cases("sweep", missing=None, outside=None, absolute=None),
@@ -2128,8 +2167,8 @@ SWEEP = [
         "sweep",
         "missing-key",
         "left out the id column in a schema sweep",
-        msg.ID_COLUMN_MISSING,
-        config=GRID | {"id": DROP},
+        (msg.SWEEP_MISSING_KEY, "`patient_id`"),
+        config=GRID | {"patient_id": DROP},
     ),
     Case(
         "sweep",
@@ -2168,15 +2207,16 @@ SWEEP = [
         "sweep",
         "missing-key",
         "left out the hash length in a schema sweep",
-        (msg.HASH_LENGTH_INVALID, "is missing"),
-        config=GRID | {"hash_length": DROP},
+        (msg.SETTINGS_MISSING, "`hashing` leaves out the setting hash_length."),
+        config=GRID
+        | {"hashing": {k: v for k, v in HASHING.items() if k != "hash_length"}},
     ),
     Case(
         "sweep",
         "out-of-range",
         "gave a fill ratio above the limit in a schema sweep",
         (msg.FILL_RATIO_INVALID, "is 5"),
-        config=GRID | {"fill_ratio": 5},
+        config=GRID | {"hashing": HASHING | {"fill_ratio": 5}},
     ),
     Case(
         "sweep",
@@ -2195,7 +2235,7 @@ SWEEP = [
         config=GRID
         | {
             "patients": ["zips.csv", "patients_b.csv"],
-            "fields": {"name": 0.5, "zip": {"weight": 0.5, "type": "zip"}},
+            "fields": {"name": hashed_field(0.5), "zip": hashed_field(0.5, "zip")},
         },
     ),
 ]
@@ -2214,7 +2254,7 @@ def scores_config(score: dict) -> dict:
         "tables": {
             "scores": {
                 "primary_key": ["person_id"],
-                "column": {"score": score},
+                "columns": {"score": score},
             }
         }
     }
@@ -2284,29 +2324,29 @@ MERGE = [
         "merge",
         "merge-config",
         "asked for a strategy that does not exist",
-        (msg.STRATEGY_UNKNOWN, "take_lowest"),
-        bundle=scores_config({"rank_by": [{"take_lowest": {"column": "score"}}]}),
+        (msg.STRATEGY_UNKNOWN, "lowest"),
+        bundle=scores_config({"prefer": [{"lowest": "score"}]}),
     ),
     Case(
         "merge",
         "merge-config",
-        "used take_highest",
+        "used highest",
         MERGED,
-        bundle=scores_config({"rank_by": [{"take_highest": {"column": "score"}}]}),
+        bundle=scores_config({"prefer": [{"highest": "score"}]}),
         accepted=True,
     ),
     Case(
         "merge",
         "merge-config",
-        "used take_first_site",
+        "used first_site",
         MERGED,
-        bundle=scores_config({"rank_by": [{"take_first_site": {}}]}),
+        bundle=scores_config({"prefer": ["first_site"]}),
         accepted=True,
     ),
     Case(
         "merge",
         "merge-config",
-        "used take_latest",
+        "used latest",
         MERGED,
         files={
             **site_table("site_a", lambda df: df.assign(date="2024-01-01")),
@@ -2316,9 +2356,9 @@ MERGE = [
             "tables": {
                 "scores": {
                     "primary_key": ["person_id"],
-                    "column": {
-                        "score": {"rank_by": [{"take_latest": {"column": "date"}}]},
-                        "date": {"tether": "score"},
+                    "columns": {
+                        "score": {"prefer": [{"latest": "date"}]},
+                        "date": {"same_row_as": "score"},
                     },
                 }
             }
@@ -2328,13 +2368,13 @@ MERGE = [
     Case(
         "merge",
         "merge-config",
-        "used take_top_ordinal",
+        "used top_ordinal",
         MERGED,
         bundle=scores_config(
             {
-                "rank_by": [
+                "prefer": [
                     {
-                        "take_top_ordinal": {
+                        "top_ordinal": {
                             "column": "score",
                             "scale": [str(n) for n in range(40)],
                         }
@@ -2397,41 +2437,37 @@ MERGE = [
     Case(
         "merge",
         "merge-config",
-        "gave take_top_ordinal a scale that misses some values",
+        "gave top_ordinal a scale that misses some values",
         (msg.VALUES_NOT_IN_SCALE, "site_a.tables.pprl, table scores"),
         bundle=scores_config(
-            {
-                "rank_by": [
-                    {"take_top_ordinal": {"column": "score", "scale": ["Low", "High"]}}
-                ]
-            }
+            {"prefer": [{"top_ordinal": {"column": "score", "scale": ["Low", "High"]}}]}
         ),
     ),
     Case(
         "merge",
         "merge-config",
-        "gave take_latest no column to compare",
-        msg.STRATEGY_SETTINGS,
-        bundle=scores_config({"rank_by": [{"take_latest": {}}]}),
+        "gave latest no column to compare",
+        msg.STRATEGY_COLUMN,
+        bundle=scores_config({"prefer": [{"latest": {}}]}),
     ),
     Case(
         "merge",
         "merge-config",
-        "wrote rank_by as one strategy, not a list",
-        msg.RANK_BY_NOT_LIST,
-        bundle=scores_config({"rank_by": {"take_highest": {"column": "score"}}}),
+        "wrote prefer as one strategy, not a list",
+        msg.PREFER_NOT_LIST,
+        bundle=scores_config({"prefer": {"highest": "score"}}),
     ),
     Case(
         "merge",
         "merge-config",
-        "named two strategies in one item of rank_by",
-        (msg.RANK_BY_ITEM, "Item 1"),
+        "named two strategies in one item of prefer",
+        (msg.PREFER_ITEM, "Item 1"),
         bundle=scores_config(
             {
-                "rank_by": [
+                "prefer": [
                     {
-                        "take_highest": {"column": "score"},
-                        "take_latest": {"column": "score"},
+                        "highest": "score",
+                        "latest": "score",
                     }
                 ]
             }
@@ -2440,14 +2476,14 @@ MERGE = [
     Case(
         "merge",
         "merge-config",
-        "tethered score to a column that does not exist",
-        (msg.TETHER_UNKNOWN, "nonexistent"),
-        bundle=scores_config({"tether": "nonexistent"}),
+        "took score from the row of a column that does not exist",
+        (msg.SAME_ROW_UNKNOWN, "nonexistent"),
+        bundle=scores_config({"same_row_as": "nonexistent"}),
     ),
     Case(
         "merge",
         "merge-config",
-        "used take_highest on text",
+        "used highest on text",
         (msg.VALUES_NOT_NUMBERS, "in site_a.tables.pprl, table scores."),
         files=site_table("site_a", lambda df: df.assign(score="text")),
     ),
@@ -2455,15 +2491,15 @@ MERGE = [
         "merge",
         "merge-config",
         "declared a column with no rule",
-        msg.COLUMN_NO_RULE,
+        (msg.COLUMN_RULE_INVALID, "none of them"),
         bundle=scores_config({}),
     ),
     Case(
         "merge",
         "merge-config",
         "gave a column rule an unknown key",
-        (msg.COLUMN_RULE_UNKNOWN_KEYS, "strategy"),
-        bundle=scores_config({"strategy": "take_highest"}),
+        (msg.SETTINGS_UNKNOWN, "strategy"),
+        bundle=scores_config({"strategy": "highest"}),
     ),
     Case(
         "merge",
@@ -2474,8 +2510,8 @@ MERGE = [
             "tables": {
                 "scores": {
                     "primary_key": ["person_id"],
-                    "column": {
-                        "score": {"rank_by": [{"take_highest": {"column": "score"}}]},
+                    "columns": {
+                        "score": {"prefer": [{"highest": "score"}]},
                         "ward": {"drop": True},
                     },
                 }
@@ -2486,13 +2522,13 @@ MERGE = [
         "merge",
         "merge-config",
         "gave a table an unknown key",
-        (msg.TABLE_UNKNOWN_KEYS, "columns"),
-        bundle={"tables": {"scores": {"primary_key": ["person_id"], "columns": {}}}},
+        (msg.SETTINGS_UNKNOWN, "has the setting column,"),
+        bundle={"tables": {"scores": {"primary_key": ["person_id"], "column": {}}}},
     ),
     Case(
         "merge",
         "bad-format",
-        "used take_latest on dates written mm/dd/yyyy",
+        "used latest on dates written mm/dd/yyyy",
         (msg.VALUES_NOT_DATES, "in site_a.tables.pprl, table scores."),
         files={
             **site_table("site_a", lambda df: df.assign(date="01/02/2024")),
@@ -2502,9 +2538,9 @@ MERGE = [
             "tables": {
                 "scores": {
                     "primary_key": ["person_id"],
-                    "column": {
-                        "score": {"rank_by": [{"take_latest": {"column": "date"}}]},
-                        "date": {"tether": "score"},
+                    "columns": {
+                        "score": {"prefer": [{"latest": "date"}]},
+                        "date": {"same_row_as": "score"},
                     },
                 }
             }
@@ -2515,7 +2551,7 @@ MERGE = [
         "merge-config",
         "left out primary_key",
         msg.PRIMARY_KEY_INVALID,
-        bundle={"tables": {"scores": {"column": {"score": {"drop": True}}}}},
+        bundle={"tables": {"scores": {"columns": {"score": {"drop": True}}}}},
     ),
     Case(
         "merge",

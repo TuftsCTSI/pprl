@@ -202,7 +202,7 @@ def hash_records(
         return 1
     # These are None only after a failure, which conclude has reported.
     fields, rows, secret = present(fields), present(rows), present(secret)
-    output_file_path = present(output_file_path)
+    output_file_path, hashing = present(output_file_path), present(hashing)
     settled = _encoding.settle(fields, hashing)
 
     stoppable("hash", len(rows))

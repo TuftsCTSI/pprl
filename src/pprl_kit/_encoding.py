@@ -2,9 +2,9 @@
 
 This is the only module that knows how pprl hashes. The others use:
 
-- The settings: ``SETTINGS``, ``settings_in``, ``check_settings`` and
-  ``settle``. A project's settings travel as one dict, its `hashing`
-  settings, and only this module reads what is in it.
+- The settings: ``check_settings`` and ``settle``. A project's settings
+  travel as one dict, its `hashing` settings, and only this module reads what
+  is in it.
 - Encoding: ``keyed_records`` and ``encode_chunk``.
 - A hash as text: ``hash_text``, ``hash_from_text`` and ``hash_bits``.
 - Comparing: ``similar_pairs`` and ``highest_similarities``, which score
@@ -20,15 +20,15 @@ Its settings, which the coordinator writes in project.yml, are:
 
 - `hash_length`, the number of bits in each hash, and `fill_ratio`, the bits
   that all fields together set, divided by `hash_length` (see
-  ``_field_bits``). pprl has no defaults for either: like the weights, a
-  project chooses its own, with pprl sweep.
-- `xor_folds`, to fold the hashes (see ``settle``). Folded hashes score
+  ``_field_bits``). Like the weights, a project chooses its own, with pprl
+  sweep.
+- `xor_folds`, to fold the hashes, or 0 (see ``settle``). Folded hashes score
   lower, so they need their own threshold.
 - `project_salt`, to use the same salt for every record (see ``settle``), and
   `record_salt`, to salt each record by its own value of a field (see
-  ``_record_salt_values``).
+  ``_record_salt_values``). Either is null if it is not used.
 
-The last three are not used unless project.yml sets them. Everything else is
+project.yml gives every one of them: pprl has no defaults. Everything else is
 fixed here and is not a setting: the key derivation (HKDF-SHA256, with a
 fixed label naming the protocol) and the encoding (keyed BLAKE2b). No log
 holds any of the settings.
@@ -46,6 +46,7 @@ from . import _messages as msg
 from . import _wording
 from ._messages import Label
 from ._schema import field_weights
+from ._settings import form_problems
 from ._shared import RECORD_COLUMNS, is_number, is_text, is_whole_number
 from .derived.data61 import clkhash
 
@@ -56,16 +57,8 @@ if TYPE_CHECKING:
 
     from ._ui import ValidationContext
 
-# Each setting, and its value if a project leaves it out. None stands for no
-# value, which check_settings refuses for a setting that has no default.
-_DEFAULTS = {
-    "hash_length": None,
-    "fill_ratio": None,
-    "xor_folds": 0,
-    "project_salt": None,
-    "record_salt": None,
-}
-SETTINGS = tuple(_DEFAULTS)
+SETTINGS = ("hash_length", "fill_ratio", "xor_folds", "project_salt", "record_salt")
+RECORD_SALT_KEYS = ("field", "length")
 
 # The limits of `hash_length` and `fill_ratio`. A hash's length is a power of
 # 2, and so is the length it is hashed into before folding, hash_length × 2 **
@@ -101,35 +94,27 @@ _BIT_CHUNK = 10_000
 # ---------------------------------------------------------------------------
 
 
-def settings_in(config: object) -> dict:
-    """Return the hashing settings in ``config``, with defaults for the rest.
-
-    ``config`` is project.yml's settings, a sweep's, or a bundle's `hashing`
-    settings. Other keys are left out. A config that is not a dict holds none.
-
-    >>> settings_in({"name": "Study", "hash_length": 1024, "fill_ratio": 1.0})
-    ... # doctest: +NORMALIZE_WHITESPACE
-    {'hash_length': 1024, 'fill_ratio': 1.0, 'xor_folds': 0,
-     'project_salt': None, 'record_salt': None}
-    """
-    given = config if isinstance(config, dict) else {}
-    return {key: given.get(key, default) for key, default in _DEFAULTS.items()}
-
-
-def check_settings(ctx: ValidationContext, config: object, weightings: list) -> None:
-    """Check every hashing setting in ``config`` (see ``settings_in``).
+def check_settings(ctx: ValidationContext, hashing: object, weightings: list) -> None:
+    """Check `hashing`, the block that holds every one of SETTINGS.
 
     ``weightings`` lists each set of fields that the settings are used with.
     A set may be unusable; check_fields reports that.
     """
-    settings = settings_in(config)
+    for problem in form_problems(msg.PLACE_HASHING, hashing, SETTINGS):
+        ctx.fail(Label.HASHING, problem)
+    if not isinstance(hashing, dict):
+        return
     weightings = [fields for fields in weightings if isinstance(fields, dict)]
-    length = settings["hash_length"]
-    _check_hash_length(ctx, length, weightings)
-    _check_fill_ratio(ctx, settings["fill_ratio"])
-    _check_xor_folds(ctx, settings["xor_folds"], length)
-    _check_project_salt(ctx, settings["project_salt"])
-    _check_record_salt(ctx, settings["record_salt"], weightings)
+    if "hash_length" in hashing:
+        _check_hash_length(ctx, hashing["hash_length"], weightings)
+    if "fill_ratio" in hashing:
+        _check_fill_ratio(ctx, hashing["fill_ratio"])
+    if "xor_folds" in hashing:
+        _check_xor_folds(ctx, hashing["xor_folds"], hashing.get("hash_length"))
+    if "project_salt" in hashing:
+        _check_project_salt(ctx, hashing["project_salt"])
+    if "record_salt" in hashing:
+        _check_record_salt(ctx, hashing["record_salt"], weightings)
 
 
 def _check_hash_length(ctx: ValidationContext, value: object, weightings: list) -> None:
@@ -202,7 +187,7 @@ def _check_xor_folds(
 
 
 def _check_project_salt(ctx: ValidationContext, value: object) -> None:
-    """Check `project_salt`, which must be text if given."""
+    """Check `project_salt`, which must be text, or None."""
     if value is not None and not is_text(value):
         ctx.fail(
             Label.PROJECT_SALT,
@@ -211,30 +196,30 @@ def _check_project_salt(ctx: ValidationContext, value: object) -> None:
 
 
 def _check_record_salt(ctx: ValidationContext, value: object, weightings: list) -> None:
-    """Check `record_salt`, if there is one.
+    """Check `record_salt`, which must be None or a block of RECORD_SALT_KEYS.
 
-    Its ``field`` must be in every one of ``weightings``, and its ``length``
-    must be valid if given.
+    Its ``field`` must be in every one of ``weightings``. Its ``length`` must
+    be a whole number above 0, or None for the field's whole value.
     """
     if value is None:
         return
-    well_formed = (
-        isinstance(value, dict)
-        and "field" in value
-        and value.keys() <= {"field", "length"}
-        and is_whole_number(value.get("length", 1))
-        and value.get("length", 1) >= 1
-    )
-    if not well_formed:
+    for problem in form_problems(msg.PLACE_RECORD_SALT, value, RECORD_SALT_KEYS):
+        ctx.fail(Label.RECORD_SALT, problem)
+    if not isinstance(value, dict):
+        return
+    field, length = value.get("field"), value.get("length")
+    if "field" in value and not (
+        is_text(field) and all(field in fields for fields in weightings)
+    ):
         ctx.fail(
             Label.RECORD_SALT,
-            msg.RECORD_SALT_INVALID(value=_wording.supplied(_wording.shown(value))),
+            msg.RECORD_SALT_NOT_A_FIELD(value=_wording.supplied(_wording.shown(field))),
         )
-    elif any(value["field"] not in fields for fields in weightings):
+    if length is not None and not (is_whole_number(length) and length >= 1):
         ctx.fail(
             Label.RECORD_SALT,
-            msg.RECORD_SALT_NOT_A_FIELD(
-                value=_wording.supplied(_wording.shown(value["field"]))
+            msg.RECORD_SALT_LENGTH_INVALID(
+                value=_wording.supplied(_wording.shown(length))
             ),
         )
 
@@ -243,10 +228,9 @@ def _field_bits(fields: dict, hash_length: int, fill_ratio: float) -> dict:
     """Return the number of bits for each field.
 
     Each field gets a share of ``fill_ratio`` × ``hash_length`` in proportion
-    to its weight, and at least 1 bit. ``fields`` has the form
-    ``field_types`` accepts.
+    to its weight, and at least 1 bit.
 
-    >>> fields = {"name": 0.5, "dob": {"weight": 0.25, "type": "date"}}
+    >>> fields = {"name": {"weight": 0.5}, "dob": {"weight": 0.25}}
     >>> _field_bits(fields, 1024, 1.0)
     {'name': 683, 'dob': 341}
     """
@@ -277,36 +261,37 @@ class Encoding:
     record_salt: dict | None = None
 
 
-def settle(fields: dict, config: object) -> Encoding:
+def settle(fields: dict, hashing: dict) -> Encoding:
     """Settle how records are hashed, from ``fields`` and the hashing settings.
 
-    ``fields`` and the settings in ``config`` (see ``settings_in``) must
-    already be checked. Each field's bits come from `hash_length` and
+    ``fields`` and ``hashing``, which holds every one of SETTINGS, must already
+    be checked. Each field's bits come from `hash_length` and
     `fill_ratio` (see ``_field_bits``).
 
     Records are hashed into `hash_length` × 2 ** `xor_folds` bits, which are
     then folded down to `hash_length`. This way each field gets the same
     number of bits however many folds there are.
 
-    `project_salt`, if given, becomes HKDF's salt, as UTF-8.
+    `project_salt`, if not None, becomes HKDF's salt, as UTF-8.
 
-    >>> sizes = {"hash_length": 512, "fill_ratio": 1.5}
-    >>> settled = settle({"name": 1, "dob": 2}, sizes)
+    >>> hashing = {"hash_length": 512, "fill_ratio": 1.5, "xor_folds": 0,
+    ...            "project_salt": None, "record_salt": None}
+    >>> fields = {"name": {"weight": 1}, "dob": {"weight": 2}}
+    >>> settled = settle(fields, hashing)
     >>> settled.fields, settled.bits, settled.salt
     (('name', 'dob'), (256, 512), None)
-    >>> settle({"name": 1}, sizes | {"project_salt": "a"}).salt
+    >>> settle(fields, hashing | {"project_salt": "a"}).salt
     b'a'
     """
-    settings = settings_in(config)
-    bits = _field_bits(fields, settings["hash_length"], settings["fill_ratio"])
-    salt = settings["project_salt"]
+    bits = _field_bits(fields, hashing["hash_length"], hashing["fill_ratio"])
+    salt = hashing["project_salt"]
     return Encoding(
         fields=tuple(bits),
         bits=tuple(bits.values()),
-        hash_length=settings["hash_length"],
-        xor_folds=settings["xor_folds"],
+        hash_length=hashing["hash_length"],
+        xor_folds=hashing["xor_folds"],
         salt=None if salt is None else salt.encode("utf-8"),
-        record_salt=settings["record_salt"],
+        record_salt=hashing["record_salt"],
     )
 
 
@@ -364,7 +349,7 @@ def _record_salt_values(rows: pd.DataFrame, record_salt: dict) -> pd.Series:
     """Return each row's salt value for a project's `record_salt` setting.
 
     The value is the row's ``field``, as ``check_patients`` prepared it,
-    shortened to ``length`` characters if a length is given.
+    shortened to ``length`` characters, or whole if that is None.
 
     Only records with the same salt value can match. If two sites' records
     of the same patient have different values, the match is lost. A record
@@ -374,10 +359,10 @@ def _record_salt_values(rows: pd.DataFrame, record_salt: dict) -> pd.Series:
     >>> rows = pd.DataFrame({"zip": ["02101", "", "10001"]})
     >>> list(_record_salt_values(rows, {"field": "zip", "length": 3}))
     ['021', '', '100']
-    >>> list(_record_salt_values(rows, {"field": "zip"}))
+    >>> list(_record_salt_values(rows, {"field": "zip", "length": None}))
     ['02101', '', '10001']
     """
-    return rows[record_salt["field"]].str[: record_salt.get("length")]
+    return rows[record_salt["field"]].str[: record_salt["length"]]
 
 
 def encode_chunk(

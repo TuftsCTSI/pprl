@@ -28,6 +28,7 @@ from ._names import SITE, check_names
 from ._schema import (
     FORMATS,
     PREPARERS,
+    field_problems,
     field_types,
     required_fields,
 )
@@ -444,12 +445,12 @@ def new_secret() -> str:
 
 def check_fields(ctx: ValidationContext, fields: object) -> dict | None:
     """Check the fields to hash. Return each field's type, or None."""
-    if fields is None:
-        ctx.fail(Label.FIELDS, msg.FIELDS_MISSING())
+    problems = field_problems(fields)
+    for problem in problems:
+        ctx.fail(Label.FIELDS, problem)
+    if problems or not isinstance(fields, dict):
         return None
-    with ctx.attempt(Label.FIELDS, ValueError):
-        return field_types(fields)
-    return None
+    return field_types(fields)
 
 
 # Column names that pprl uses in its own files. A site's id column may not use
@@ -460,13 +461,10 @@ RESERVED_COLUMNS = frozenset({STUDY_ID, "group_id", "site", "hash"})
 def check_id_column(
     ctx: ValidationContext, id_column: object, fields: object = None
 ) -> bool:
-    """Check the project's `id`, the column that holds a site's own id.
+    """Check `patient_id`, the column that holds a site's own id.
 
     It may not be a column name that pprl uses, and may not be a field.
     """
-    if id_column is None:
-        ctx.fail(Label.ID_COLUMN, msg.ID_COLUMN_MISSING())
-        return False
     if (
         not isinstance(id_column, str)
         or not id_column

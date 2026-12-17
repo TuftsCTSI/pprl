@@ -208,7 +208,7 @@ def select(
     tables : dict
         Each table's columns, primary key and rules, from the bundle.
     id_column : str
-        The name of the site's id column (the project's `id`).
+        The name of the site's id column (the project's `patient_id`).
     exports : str
         The folder of the site's tables, each <table>.csv (in data_folder).
     output : str

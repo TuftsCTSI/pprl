@@ -20,7 +20,7 @@ import zlib
 from dataclasses import dataclass, field
 from importlib.metadata import version
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import pandas as pd
 import pytest
@@ -32,7 +32,6 @@ from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 from pprl_kit import (
     _bundle,
-    _encoding,
     _facts,
     _hash,
     _link,
@@ -92,24 +91,30 @@ UPDATE_FIXTURES = os.environ.get("UPDATE_FIXTURES", "").lower() in ("1", "true",
 # The weights and fill ratio give the fields 500, 200, 200, 200 and 300 bits.
 SYNTH_ID = "person_id"
 SYNTH_FIELDS = {
-    "name": 500,
-    "city": 200,
-    "state": {"weight": 200, "type": "state"},
-    "zip": {"weight": 200, "type": "zip"},
-    "dob": {"weight": 300, "type": "date"},
+    "name": {"type": "text", "weight": 500, "required": False},
+    "city": {"type": "text", "weight": 200, "required": False},
+    "state": {"type": "state", "weight": 200, "required": False},
+    "zip": {"type": "zip", "weight": 200, "required": False},
+    "dob": {"type": "date", "weight": 300, "required": False},
 }
 SYNTH_SECRET = "0123456789abcdef" * 4  # 64 hex characters, like a real secret
 
 
-# The test project's hash length and fill ratio. A real project chooses its own.
-HASH_SIZES = {"hash_length": 1024, "fill_ratio": 1.0}
+# The test project's hashing settings. A real project chooses its own.
+HASHING: dict[str, Any] = {
+    "hash_length": 1024,
+    "fill_ratio": 1.0,
+    "xor_folds": 0,
+    "project_salt": None,
+    "record_salt": None,
+}
 # The merge agent's merge rules for the scores table that each site has in the
 # usability grid's inputs.
 MERGE_TABLES: dict[str, dict] = {
     "scores": {
         "primary_key": ["person_id"],
-        "column": {
-            "score": {"rank_by": [{"take_highest": {"column": "score"}}]},
+        "columns": {
+            "score": {"prefer": [{"highest": "score"}]},
         },
     }
 }
@@ -123,9 +128,7 @@ SITE_TABLES = {
         "keep": [],
         "censor": [],
         "partitions": {},
-        "compared": [
-            {"partition": None, "compare": {"take_highest": {"column": "score"}}}
-        ],
+        "compared": [{"partition": None, "compare": {"highest": "score"}}],
     }
 }
 
@@ -133,20 +136,20 @@ SITE_TABLES = {
 # The sites of a test project, and its link agent's threshold and expected
 # overlap.
 SITES = ("site_a", "site_b")
-THRESHOLD = 0.95
-EXPECTED_OVERLAP = 0.20
+LINKAGE = {"threshold": 0.95, "expected_overlap": 0.20}
 
 # A test project's project.yml, as the coordinator writes it for pprl bundles
 # (see ``coordinator_workspace``).
 PROJECT_SETTINGS = {
     "name": "Test project",
-    "id": SYNTH_ID,
+    "patient_id": SYNTH_ID,
     "sites": list(SITES),
     "fields": SYNTH_FIELDS,
-    **HASH_SIZES,
-    "threshold": THRESHOLD,
-    "expected_overlap": EXPECTED_OVERLAP,
-    "tables": MERGE_TABLES,
+    "hashing": HASHING,
+    "linkage": LINKAGE,
+    "tables": {
+        name: rules | {"keep": [], "censor": []} for name, rules in MERGE_TABLES.items()
+    },
 }
 
 
@@ -184,23 +187,27 @@ def key_provenance(site: str | None = None) -> dict:
     return {"project": TEST_PROJECT, "bundle_set": None, "site": site}
 
 
+def hashed_field(weight: float, kind: str = "text", *, required: bool = False) -> dict:
+    """Return the settings of one field to hash, as project.yml gives them."""
+    return {"type": kind, "weight": weight, "required": required}
+
+
 def role_settings(role: str, site: str | None = None) -> dict:
     """Return the test settings of ``role``'s bundle, for ``site`` if a site's."""
     return {
         "site": {
             "site": site,
-            "id": SYNTH_ID,
+            "patient_id": SYNTH_ID,
             "fields": SYNTH_FIELDS,
-            "hashing": _encoding.settings_in(HASH_SIZES),
+            "hashing": HASHING,
             "tables": SITE_TABLES,
         },
         "link": {
             "sites": list(SITES),
-            "threshold": THRESHOLD,
-            "expected_overlap": EXPECTED_OVERLAP,
+            "linkage": LINKAGE,
         },
         "merge": {
-            "id": SYNTH_ID,
+            "patient_id": SYNTH_ID,
             "sites": list(SITES),
             "tables": MERGE_TABLES,
         },
@@ -1500,7 +1507,7 @@ def hash_both_sites(
             secret=secret if secret is not None else SYNTH_SECRET,
             fields=fields if fields is not None else SYNTH_FIELDS,
             output=file_name("hashes", site),
-            hashing=HASH_SIZES,
+            hashing=HASHING,
             provenance=provenance(site),
             **call_kwargs(tmp_path),
         )

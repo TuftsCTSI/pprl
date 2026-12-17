@@ -111,7 +111,7 @@ def clean(
     patients : str
         Filename of the raw patient CSV (in data_folder).
     id_column : str
-        The name of the site's id column (the project's `id`).
+        The name of the site's id column (the project's `patient_id`).
     fields : dict
         The fields the file will be hashed with, and their types.
     selected : str
