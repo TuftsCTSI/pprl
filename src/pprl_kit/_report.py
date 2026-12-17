@@ -11,19 +11,17 @@ for readers inside and outside the organization. It is sent to no role: the
 coordinator moves it to the project's records. The coordinator's ``pprl
 destroy`` keeps it.
 
-Each count from 1 to _masking.SMALL is masked, and so is each count that
-would give one away (see _masking). The report names each count as _facts
-does, and every count it doesn't show is passed to _masking as unseen. A
-total the report adds up itself is a count of its own, related to its parts.
+Every count is exact, however small, as in the logs and receipts it comes from.
+The report says so, since the rules for some data limit who may see a small
+count.
 
 A receipt that was not received never stops the report. Each section that
-needs it says so. Where a declared relation makes a count equal to one
-that another role logged (link logs each site's records; merge logs the
-patients that each site packed rows for), the report shows that count,
-marked ‡. A receipt is not used, and the report lists it, if it is from
-another project, from another release, from a workspace whose bundle is
-not of the set that the coordinator's last ``pprl bundles`` wrote, or from
-a workspace whose key is not the public key that the coordinator saved for
+needs it says so. Where another role logged the same count (link logs each
+site's records; merge logs the patients that each site packed rows for), the
+report shows that count, marked ‡. A receipt is not used, and the report lists
+it, if it is from another project, from another release, from a workspace whose
+bundle is not of the set that the coordinator's last ``pprl bundles`` wrote, or
+from a workspace whose key is not the public key that the coordinator saved for
 its owner.
 
 The report holds no identifier, hash or supplied text: its names come from
@@ -44,7 +42,6 @@ from ._destroy import REPORT
 from ._guides import TEMPLATES, pdf
 from ._histogram import histogram_svg
 from ._io import display_name, for_writing, read_text
-from ._masking import SMALL, Masked, Relation, adds_up, mask
 from ._messages import Label
 from ._pprl_file import PprlFileError, read
 from ._project import BUNDLE_ROLES, PROJECT_KEYS
@@ -64,7 +61,6 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
     from pathlib import Path
 
-    from ._masking import Name
     from ._workspace import Marker
 
 # A receipt as the coordinator saves it: its owner, then any _2.
@@ -208,36 +204,16 @@ def _known(roles: dict[str, _Role]) -> dict[str, dict]:
     }
 
 
-def _equal(relation: Relation) -> tuple[Name, Name] | None:
-    """Return the two counts that ``relation`` says are equal, or None."""
-    if relation.at_least or len(relation.terms) != 2:  # noqa: PLR2004 (a pair)
-        return None
-    first, second = relation.terms
-    if relation.terms[first] + relation.terms[second] != 0:
-        return None
-    return first, second
+def _filled(counts: dict, known: dict[str, dict], missing: list[str]) -> set:
+    """Fill in the counts of the sites in ``missing`` that another role logged.
 
-
-def _filled(counts: dict, relations: list[Relation], missing: list[str]) -> set:
-    """Fill in the counts of the roles in ``missing`` that another role logged.
-
-    A count is filled in from a relation that makes it equal to a known
-    count. Return the names of the counts filled in.
+    Return the names of the counts filled in.
     """
     via = set()
-    changed = True
-    while changed:
-        changed = False
-        for relation in relations:
-            pair = _equal(relation)
-            if pair is None:
-                continue
-            for name, other in (pair, pair[::-1]):
-                owner = name[0] if isinstance(name, tuple) else None
-                if name not in counts and other in counts and owner in missing:
-                    counts[name] = counts[other]
-                    via.add(name)
-                    changed = True
+    for name, other in _facts.equal_counts(known):
+        if name[0] in missing and other in counts:
+            counts[name] = counts[other]
+            via.add(name)
     return via
 
 
@@ -256,55 +232,48 @@ def _number(value: int) -> str:
 
 
 class _Cells:
-    """Write each count as a table's cell, masked.
+    """Write each count as a table's cell."""
 
-    Without ``masked``, it only notes the counts asked for, which are the
-    counts the report shows; every cell is empty.
-    """
+    def __init__(self, counts: dict, via: set) -> None:
+        self._counts, self._via = counts, via
 
-    def __init__(
-        self,
-        counts: dict,
-        via: set,
-        totals: dict,
-        masked: Masked | None = None,
-    ) -> None:
-        self.counts, self.via, self.totals, self.masked = counts, via, totals, masked
-        self.shown: set = set()
+    def add(self, name: tuple, parts: list[tuple]) -> tuple:
+        """Count the sum of ``parts``, if all are known, as ``name``."""
+        if all(part in self._counts for part in parts):
+            self._counts[name] = sum(self._counts[part] for part in parts)
+            if self._via.intersection(parts):
+                self._via.add(name)
+        return name
 
-    def count(self, name: Name) -> str:
-        """Write the count ``name``: its value, or how it is masked."""
-        self.shown.add(name)
-        if self.masked is None:
-            return '""'
-        if name not in self.counts:
+    def value(self, name: tuple) -> int | None:
+        """Return the count ``name``, or None if it was not received."""
+        return self._counts.get(name)
+
+    def count(self, name: tuple) -> str:
+        """Write the count ``name``."""
+        value = self.value(name)
+        if value is None:
             return "missing"
-        if name in self.masked.small:
-            return "small"
-        if name in self.masked.derived:
-            return "hidden"
-        cell = _number(self.counts[name])
-        return f"via({cell})" if name in self.via else cell
+        cell = _number(value)
+        return f"via({cell})" if name in self._via else cell
 
-    def value(self, name: Name) -> int | None:
-        """Return the count ``name`` if the report shows it, or None."""
-        self.shown.add(name)
-        if self.masked is None or name not in self.counts:
-            return None
-        return self.masked.shown(name)
+    def _ratio(self, part: tuple, whole: tuple) -> float | None:
+        """Return ``part`` as a share of ``whole``.
 
-    def share(self, part: Name, whole: Name) -> str:
-        """Write ``part`` as a share of ``whole``, or nothing if either is masked."""
-        self.shown.update((part, whole))
-        if self.masked is None or not {part, whole} <= set(self.counts):
-            return '""'
-        found = self.masked.share(part, whole)
-        return '""' if found is None else _literal(f"{found:.1%}")
+        Return None if either was not received, or if ``whole`` is 0.
+        """
+        value, total = self.value(part), self.value(whole)
+        return value / total if value is not None and total else None
 
-    def total(self, name: tuple, parts: list) -> str:
-        """Write the sum of ``parts``, as a count of its own named ``name``."""
-        self.totals[name] = parts
-        return self.count(name)
+    def share(self, part: tuple, whole: tuple) -> str:
+        """Write ``part`` as a share of ``whole``, or nothing if it has none."""
+        ratio = self._ratio(part, whole)
+        return '""' if ratio is None else _literal(f"{ratio:.1%}")
+
+    def above(self, part: tuple, limit: float, whole: tuple) -> bool:
+        """Whether ``part`` is above ``limit`` as a share of ``whole``."""
+        ratio = self._ratio(part, whole)
+        return ratio is not None and ratio > limit
 
 
 def _table(columns: str, header: list[str], rows: list[list[str]], **extra: str) -> str:
@@ -395,13 +364,13 @@ def _clean(data: _Data, cells: _Cells) -> str:
     rows = []
     for site in data.sites:
         names = [(site, "not_hashed", reason) for reason in reasons]
-        not_hashed = (_OWN, "not_hashed", site)
+        not_hashed = cells.add((_OWN, "not_hashed", site), names)
         rows.append(
             [
                 _literal(site),
                 cells.count((site, "cohort")),
                 cells.count((site, "kept")),
-                cells.total(not_hashed, names),
+                cells.count(not_hashed),
                 cells.share(not_hashed, (site, "cohort")),
                 *(cells.count(name) for name in names),
             ]
@@ -414,12 +383,17 @@ def _clean(data: _Data, cells: _Cells) -> str:
     )
 
 
+def _records(data: _Data, cells: _Cells) -> tuple:
+    """Add up the records that every site hashed."""
+    return cells.add((_OWN, "records"), [(s, "records") for s in data.sites])
+
+
 def _hash(data: _Data, cells: _Cells) -> str:
     rows = [[_literal(s), cells.count((s, "records"))] for s in data.sites]
     rows.append(
         [
             _literal(msg.REPORT_TOTAL),
-            cells.total((_OWN, "records"), [(s, "records") for s in data.sites]),
+            cells.count(_records(data, cells)),
         ]
     )
     return _table("(auto, 1fr)", ["[Site]", "[Records hashed]"], rows)
@@ -448,33 +422,20 @@ def _link(data: _Data, cells: _Cells) -> str:
         sites = pair["sites"]
         smaller = min(sites, key=lambda s: pair["records"][s])
         linked = (*name, "linked")
-        share = cells.share(linked, (*name, "records", smaller))
-        shown = cells.value(linked)
-        records = cells.value((*name, "records", smaller))
-        most = bool(
-            shown is not None
-            and records
-            and (shown == 0 or shown > _quality.MOST_LINKED * records)
+        records = (*name, "records", smaller)
+        share = cells.share(linked, records)
+        most = cells.above(linked, _quality.MOST_LINKED, records) or bool(
+            cells.value(linked) == 0 and cells.value(records)
         )
         weak, pairs = (*name, "weak"), (*name, "linked_pairs")
-        weak_shown, pairs_shown = cells.value(weak), cells.value(pairs)
-        mostly_weak = bool(
-            weak_shown is not None
-            and pairs_shown
-            and weak_shown > _quality.MOSTLY_WEAK * pairs_shown
-        )
+        mostly_weak = cells.above(weak, _quality.MOSTLY_WEAK, pairs)
         false = (*name, "false", "estimate")
         if pair["false"]["estimate"] is None:
             false_cell = f"flag({_literal(msg.REPORT_MOSTLY_FALSE_PAIRS)})"
         else:
-            false_shown = cells.value(false)
             false_cell = _flagged(
                 cells.count(false),
-                outside=bool(
-                    false_shown is not None
-                    and pairs_shown
-                    and false_shown > _quality.MANY_FALSE * pairs_shown
-                ),
+                outside=cells.above(false, _quality.MANY_FALSE, pairs),
             )
         rows.append(
             [
@@ -483,9 +444,11 @@ def _link(data: _Data, cells: _Cells) -> str:
                 _flagged(share, outside=most),
                 _flagged(cells.count(weak), outside=mostly_weak),
                 _flagged(cells.share(weak, pairs), outside=mostly_weak),
-                cells.total(
-                    (_OWN, "near", n),
-                    [(*name, "near", site, "estimate") for site in sites],
+                cells.count(
+                    cells.add(
+                        (_OWN, "near", n),
+                        [(*name, "near", site, "estimate") for site in sites],
+                    )
                 ),
                 false_cell,
                 _same_secret(pair),
@@ -528,8 +491,8 @@ def _link(data: _Data, cells: _Cells) -> str:
         ),
     ]
     by_sites = list(linkage["groups_by_sites"])
-    found = (_OWN, "found")
     groups = [(*summary, "groups_by_sites", k) for k in by_sites]
+    found = cells.add((_OWN, "found"), groups)
     rows = [
         [
             _literal(msg.REPORT_AT_SITES(count=int(k))),
@@ -538,7 +501,7 @@ def _link(data: _Data, cells: _Cells) -> str:
         ]
         for k, group in zip(by_sites, groups, strict=True)
     ]
-    rows.append([_literal(msg.REPORT_TOTAL), cells.total(found, groups), "[]"])
+    rows.append([_literal(msg.REPORT_TOTAL), cells.count(found), "[]"])
     parts.append(
         _table("(auto, 1fr, 1fr)", ["[Found at]", "[Patients]", "[Share]"], rows)
     )
@@ -546,26 +509,17 @@ def _link(data: _Data, cells: _Cells) -> str:
     parts.append(
         _fine(
             msg.REPORT_RARE_COMBINATIONS(
-                limit=SMALL,
+                limit=_quality.SMALL,
                 combinations=f"#{cells.count((*rare, 'combinations'))}",
                 groups=f"#{cells.count((*rare, 'groups'))}",
             )
         )
     )
-    bins = [(*summary, "best", i) for i in range(len(linkage["best"]))]
-    for name in bins:
-        cells.count(name)
-    hidden = [
-        i
-        for i, name in enumerate(bins)
-        if cells.masked is not None and cells.masked.hidden(name)
-    ]
     parts.append(
         "#block(breakable: false)[\n"
         "*Best scores.* Each sampled record's best score at each other site. "
-        f"Line: threshold {threshold:.2f}. Band: {low:.2f} to {high:.2f}. "
-        "Dotted: a count not shown.\n\n"
-        f"#histogram({_literal(histogram_svg(linkage, hidden))})\n]"
+        f"Line: threshold {threshold:.2f}. Band: {low:.2f} to {high:.2f}.\n\n"
+        f"#histogram({_literal(histogram_svg(linkage))})\n]"
     )
     return "\n\n".join(parts)
 
@@ -685,8 +639,8 @@ def _merged(data: _Data, cells: _Cells) -> str:
     merge = data.known.get("merge", {})
     parts = []
     if "people_by_sites" in merge:
-        people = (_OWN, "people")
         names = [("merge", "people_by_sites", k) for k in merge["people_by_sites"]]
+        people = cells.add((_OWN, "people"), names)
         rows = [
             [
                 _literal(msg.REPORT_AT_SITES(count=int(name[-1]))),
@@ -695,7 +649,7 @@ def _merged(data: _Data, cells: _Cells) -> str:
             ]
             for name in names
         ]
-        rows.append([_literal(msg.REPORT_TOTAL), cells.total(people, names), "[]"])
+        rows.append([_literal(msg.REPORT_TOTAL), cells.count(people), "[]"])
         parts.append(
             _table("(auto, 1fr, 1fr)", ["[Rows from]", "[Patients]", "[Share]"], rows)
         )
@@ -886,30 +840,32 @@ def _overview(data: _Data, cells: _Cells) -> str:
     rows = [
         [
             "[Records hashed]",
-            cells.total((_OWN, "records"), [(s, "records") for s in data.sites]),
+            cells.count(_records(data, cells)),
         ],
         [
             "[Patients not hashed, so not linked]",
-            cells.total(
-                (_OWN, "not_hashed"),
-                [
-                    (s, "not_hashed", reason)
-                    for s in data.sites
-                    for reason in msg.REPORT_NOT_HASHED
-                ],
+            cells.count(
+                cells.add(
+                    (_OWN, "not_hashed"),
+                    [
+                        (s, "not_hashed", reason)
+                        for s in data.sites
+                        for reason in msg.REPORT_NOT_HASHED
+                    ],
+                )
             ),
         ],
         [
             "[Patients found by linking]",
-            cells.total((_OWN, "found"), groups) if groups else "missing",
+            cells.count(cells.add((_OWN, "found"), groups)) if groups else "missing",
         ],
         [
             "[Patients found at two or more sites]",
-            cells.total((_OWN, "several"), several) if groups else "missing",
+            cells.count(cells.add((_OWN, "several"), several)) if groups else "missing",
         ],
         [
             "[Patients in the merged dataset]",
-            cells.total((_OWN, "people"), people) if people else "missing",
+            cells.count(cells.add((_OWN, "people"), people)) if people else "missing",
         ],
         [
             "[Tables in the merged dataset]",
@@ -927,7 +883,7 @@ def _write_sections(data: _Data, cells: _Cells) -> dict[str, str]:
     return written
 
 
-def _summary(data: _Data, masked: Masked) -> dict[str, str]:
+def _summary(data: _Data) -> dict[str, str]:
     """Write the values of the block that opens the report."""
     received = data.received
     used = [_COORDINATOR, *(o for o in (*data.sites, *_OTHERS) if o in received.used)]
@@ -940,14 +896,6 @@ def _summary(data: _Data, masked: Masked) -> dict[str, str]:
         "unused": f"[Not used], flag({_literal('; '.join(received.unused))}),"
         if received.unused
         else "",
-        "masked": _literal(
-            msg.REPORT_MASKED(
-                count=len(masked.small) + len(masked.derived),
-                small=len(masked.small),
-                limit=SMALL,
-                derived=len(masked.derived),
-            )
-        ),
     }
 
 
@@ -1009,35 +957,14 @@ def build(
     data = _Data(project, sites, _known(received.used), received, coordinator)
 
     counts = _facts.counts(data.known)
-    by_patient = [
-        table
-        for table, settings in (project.get("tables") or {}).items()
-        if (settings or {}).get("primary_key") == [project.get("id")]
-    ]
-    relations = _facts.relations(data.known, by_patient)
-    via = _filled(counts, relations, received.not_received)
-    totals: dict = {}
-    noted = _Cells(counts, via, totals)
-    _write_sections(data, noted)
-    for name, parts in totals.items():
-        if all(part in counts for part in parts):
-            counts[name] = sum(counts[part] for part in parts)
-            relations.append(adds_up(name, parts))
-            if via.intersection(parts):
-                via.add(name)
-    relations = [
-        r for r in relations if set(r.terms) <= set(counts) and r.holds(counts)
-    ]
-    shown = {name for name in noted.shown if name in counts}
-    masked = mask(counts, relations, unseen=set(counts) - shown)
-    sections = _write_sections(data, _Cells(counts, via, totals, masked))
+    via = _filled(counts, data.known, received.not_received)
+    sections = _write_sections(data, _Cells(counts, via))
     values = {
         "title": _literal(msg.REPORT_TITLE(project=project["name"])),
         "generated": _literal(generated.strftime("%Y-%m-%d %H:%M")),
         "release": _literal(RELEASE),
-        "small_limit": str(SMALL),
         "via_used": "true" if via else "false",
-        **_summary(data, masked),
+        **_summary(data),
         "timeline": _timeline(data),
         "zone": _literal(_zone(data, generated)),
         "code_ran": _code_ran(data),

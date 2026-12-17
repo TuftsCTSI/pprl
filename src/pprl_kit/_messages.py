@@ -481,9 +481,6 @@ WROTE_REPORT = Message("Wrote the final report, {name}.")
 # its template, templates/report.typ.
 REPORT_TITLE = Message("{project}: final report")
 REPORT_NONE = "none"
-REPORT_MASKED = Message(
-    "{count:,} ({small:,} from 1 to {limit}, {derived:,} by subtraction)"
-)
 # Why a receipt the coordinator saved was not used.
 REPORT_UNUSED = {
     "other project": Message("{owner}, from another project or bundle set"),

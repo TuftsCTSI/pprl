@@ -170,7 +170,6 @@ _FILE_CHANGES = {
 # The objects that have a method of the same name as one of these calls but are
 # not files: text, dates, tables, lists and shared memory.
 _NOT_FILES = {
-    ("_masking.py", "due.remove"),
     ("_link.py", "memory.unlink"),
     ("_sweep.py", "patient_rows[id_column].rename"),
 }

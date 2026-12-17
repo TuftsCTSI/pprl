@@ -12,21 +12,14 @@ are one bin wide, and the rest _COARSE bins wide.
 
 pprl report draws it as SVG for the coordinator's report, from the link
 agent's receipt (see ``histogram_svg``). The threshold is drawn as a line,
-and the review band is shaded. A bin whose count the report masks is drawn
-as a dotted outline, as tall as a count of _masking.SMALL. pprl writes the
-SVG itself from a few rectangles, lines and labels, so it needs no plotting
-library.
+and the review band is shaded. pprl writes the SVG itself from a few rectangles,
+lines and labels, so it needs no plotting library.
 """
 
 import math
-from typing import TYPE_CHECKING
 
 from . import _messages as msg
 from . import _quality
-from ._masking import SMALL
-
-if TYPE_CHECKING:
-    from collections.abc import Collection
 
 # The figure's size and the margins around its axes, in pixels.
 WIDTH, HEIGHT = 720, 300
@@ -144,20 +137,15 @@ def _bar(count: int, decades: int) -> str:
     return "█" * (eighths // 8) + _EIGHTHS[eighths % 8].strip()
 
 
-def histogram_svg(quality: dict, hidden: Collection[int] = ()) -> str:
-    """Draw an SVG histogram of a linkage's best scores, from its ``quality``.
-
-    The bins in ``hidden``, by position, are drawn as dotted outlines as
-    tall as a count of SMALL, whatever their counts.
-    """
+def histogram_svg(quality: dict) -> str:
+    """Draw an SVG histogram of a linkage's best scores, from its ``quality``."""
     counts = [int(count) for count in quality["best"]]
     band_low, band_high = (float(edge) for edge in quality["review_band"])
     threshold = float(quality["threshold"])
     low = _lowest(band_low, counts)
     left, top = LEFT, TOP
     width, height = WIDTH - LEFT - RIGHT, HEIGHT - TOP - BOTTOM
-    # The scale comes from the counts shown, so it gives none of the others away.
-    decades = _decades([c for i, c in enumerate(counts) if i not in hidden])
+    decades = _decades(counts)
 
     def x(score: float) -> float:
         return left + width * (score - low) / (1.0 - low)
@@ -185,13 +173,7 @@ def histogram_svg(quality: dict, hidden: Collection[int] = ()) -> str:
             continue
         wide = x(edge + _quality.BIN) - x(edge) - 1
         bar = f'x="{x(edge) + 0.5:.1f}" width="{wide:.1f}"'
-        if i in hidden:
-            parts.append(
-                f'<rect {bar} y="{y(SMALL):.1f}" height="{bottom - y(SMALL):.1f}" '
-                f'fill="none" stroke="{INK}" stroke-width="0.8" '
-                'stroke-dasharray="1.5 1.5"/>'
-            )
-        elif count:
+        if count:
             parts.append(
                 f'<rect {bar} y="{y(count):.1f}" height="{bottom - y(count):.1f}" '
                 f'fill="{BAR_COLOR}"/>'

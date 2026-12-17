@@ -20,9 +20,7 @@
 // A step's command, beside a section's plain title.
 #let pprl-step(body) = text(fill: muted, weight: "regular", size: 0.8em, body)
 #let code(body) = text(size: 0.9em, raw(body))
-// How a count that is not shown looks.
-#let small = text(fill: muted)[≤$small_limit]
-#let hidden = text(fill: muted)[hidden#super[†]]
+// How a count that was not received looks.
 #let missing = text(fill: muted, style: "italic")[not received]
 // A count from another role's receipt, because its own was not received.
 #let via(n) = [#n#super[‡]]
@@ -54,13 +52,12 @@
   [Receipts used#h(1em)], $used,
   [Not received#h(1em)], $not_received,
   $unused
-  [Counts masked#h(1em)], $masked,
 )
 
 $overview
 
 #fine[
-  #small: a count from 1 to $small_limit. #hidden: a count that could be worked out from a count of $small_limit or fewer. #missing: in a receipt that was not received.#if $via_used [ #super[‡]: taken from another role's receipt, because the receipt that holds it was not received.] #flag[Bold]: outside the limit in the table's note. The report holds counts only, with no identifier, hash or value from any record.
+  #missing: in a receipt that was not received.#if $via_used [ #super[‡]: taken from another role's receipt, because the receipt that holds it was not received.] #flag[Bold]: outside the limit in the table's note. The report contains exact counts, so review your project's rules before sharing it.
 ]
 
 == Choosing rows #pprl-step[pprl select]

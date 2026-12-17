@@ -131,7 +131,6 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | {name} already exists, and pprl never replaces a file or folder. | To write it again, first delete the earlier report. |
 | Wrote the final report, {name}. |  |
 | {project}: final report |  |
-| {count:,} ({small:,} from 1 to {limit}, {derived:,} by subtraction) |  |
 | {count:site(s)} |  |
 | {table} {n}, {rule} |  |
 | Combinations of sites shared by {limit} or fewer linked patients: {combinations}, holding {groups} patients. |  |

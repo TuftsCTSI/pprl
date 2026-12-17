@@ -26,7 +26,7 @@ of sites, the summary holds what falls around the threshold:
   coordinator to review against the project settings.
 
 Across every site, the summary also counts the rare combinations of sites:
-those that SMALL or fewer linked groups have records at (see _masking and
+those that SMALL or fewer linked groups have records at (see
 ``rare_combinations``). Whoever sees which sites each person key has rows
 from could tie a person key to a group at a rare combination, so the
 summary says how many there are.
@@ -49,7 +49,6 @@ import numpy as np
 
 from . import _encoding
 from . import _messages as msg
-from ._masking import SMALL
 from ._ui import info_block, note_user, ok_user, warn_user
 
 if TYPE_CHECKING:
@@ -63,6 +62,8 @@ SAMPLE = 20_000  # How many records per site get their best score found
 MOST_LINKED = 0.95
 MANY_FALSE = 0.10
 MOSTLY_WEAK = 0.5
+# A combination of sites is rare if this many linked groups or fewer have it.
+SMALL = 10
 # How many steps false_pairs uses when searching for its answer.
 _FALSE_STEPS = 4_000
 

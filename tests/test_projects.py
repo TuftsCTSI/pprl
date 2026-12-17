@@ -22,7 +22,6 @@ from pprl_kit import (
     _bundle,
     _facts,
     _locking,
-    _masking,
     _pprl_file,
     _report,
     _system,
@@ -433,14 +432,11 @@ def _counted_in_receipts(folder: Path, people: int) -> None:
         (RELEASE, _system.code_fingerprint())
     }, "Every role ran the same code, which the data line identifies"
     assert all(f["install"] and f["packages"] for f in ran), ran
-    _related_in_receipts(folder)
+    _equal_in_receipts(folder)
 
 
-def _related_in_receipts(folder: Path) -> None:
-    """Check that the counts in the receipts meet every relation declared for them.
-
-    Every count a relation names is in a receipt, and masking accepts them.
-    """
+def _equal_in_receipts(folder: Path) -> None:
+    """Check that the counts that the report takes to be equal are, in the receipts."""
     known = {
         role: {
             key: value
@@ -450,19 +446,10 @@ def _related_in_receipts(folder: Path) -> None:
         for role in (*SITES, "link", "merge", "recipient")
     }
     counted = _facts.counts(known)
-    by_patient = [
-        table
-        for table, rules in MERGE_TABLES.items()
-        if rules["primary_key"] == [SYNTH_ID]
-    ]
-    assert by_patient, "A table with one row for each patient"
-    relations = _facts.relations(known, by_patient)
-    for relation in relations:
-        assert set(relation.terms) <= set(counted), relation
-        assert relation.holds(counted), relation
-    masked = _masking.mask(counted, relations)
-    small = {name for name, count in counted.items() if 1 <= count <= _masking.SMALL}
-    assert masked.small == small, masked
+    pairs = _facts.equal_counts(known)
+    assert {name[1] for name, _ in pairs} == {"records", "packed"}, pairs
+    for name, other in pairs:
+        assert counted[name] == counted[other], (name, other)
 
 
 def _report_source(coordinator: Path) -> str:
