@@ -1,4 +1,4 @@
-#set document(title: [Example project: guide for the recipient], author: "pprl")
+#set document(title: [Example project: guide for Rae Example], author: "pprl")
 #set page(paper: "us-letter", margin: 0.75in, numbering: "1 of 1")
 #set text(font: "Libertinus Serif", size: 10.5pt, lang: "en")
 #set par(justify: false, spacing: 0.75em)
@@ -66,17 +66,16 @@
   text(size: 0.9em, fill: muted, body)
 }
 
-= Example project: guide for the recipient
+= Example project: guide for Rae Example
 
-#text(fill: muted)[pprl-kit 5.0.0. Questions: Jo Example (#link("mailto:jo@example.org")[jo\@example.org]).]
+#text(fill: muted)[pprl-kit 5.0.0.
+Questions: Jo Example (#link("mailto:jo@example.org")[jo\@example.org]).]
 
 #line(length: 100%, stroke: 0.5pt + luma(200))
 
-You are *the recipient* of Example project: you receive the merged dataset of its sites, site\_a and site\_b, and move it to storage approved for it.
-
 == The whole process
 
-Each row is a step of the project. Your own role's lane is highlighted, and the steps you take no part in are faded.
+Each row is a step of the project. Your lane is highlighted, and the steps you take no part in are faded.
 
 #diagram(```svg
 <svg xmlns="http://www.w3.org/2000/svg" class="pprl-process" role="img" viewBox="0 0 950 1202" width="950" height="1202" aria-labelledby="process-title process-desc">
@@ -370,7 +369,7 @@ Each row is a step of the project. Your own role's lane is highlighted, and the 
 
 #pagebreak(weak: true)
 
-Write to Jo Example (#link("mailto:jo@example.org")[jo\@example.org]) if anything is unclear. To troubleshoot an issue, you can send Jo Example your #file("recipient.log");.
+Write to Jo Example (#link("mailto:jo@example.org")[jo\@example.org]) if anything is unclear. To troubleshoot an issue, you can send Jo Example your #file("recipient.log"); by encrypted email.
 
 #note[
 - Send files only when this guide says to, and only to the person it names.
@@ -381,7 +380,8 @@ Write to Jo Example (#link("mailto:jo@example.org")[jo\@example.org]) if anythin
 
 == #step[A.] Install uv
 
-uv is used to install Python and any required packages. Use one of the methods on the installation page, #link("https://docs.astral.sh/uv/getting-started/installation/"). If you encounter any issue, write to Jo Example (#link("mailto:jo@example.org")[jo\@example.org]).
+uv is used to install Python and any required packages. Use one of the methods on the installation page, #link("https://docs.astral.sh/uv/getting-started/installation/").
+If you encounter any issue, write to Jo Example (#link("mailto:jo@example.org")[jo\@example.org]).
 
 == #step[B.] Install pprl-kit 5.0.0
 
@@ -432,4 +432,5 @@ Send your receipt to Jo Example by encrypted email.
 Follow uv's own instructions: #link("https://docs.astral.sh/uv/getting-started/installation/#uninstallation")
 
 
-#generated-by[This guide was generated at 2026\-11\-16 08:30:00 UTC\-05:00 for Example project by pprl guides, for pprl-kit 5.0.0. If anything in it does not match what pprl shows you, stop, and write to Jo Example (#link("mailto:jo@example.org")[jo\@example.org]).]
+#generated-by[This guide was generated at 2026\-11\-16 08:30:00 UTC\-05:00 for Example project by pprl guides, for pprl-kit 5.0.0. If anything in it does not match what pprl shows you, stop.
+Write to Jo Example (#link("mailto:jo@example.org")[jo\@example.org]).]

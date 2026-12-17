@@ -6,9 +6,10 @@ project's settings (project.yml) and the deployment's details, then compiles
 it to PDF/A with Typst. A guide is a checklist: its steps each have a box to
 tick, and say only what to do and how to tell it worked. The rules that hold
 for every step are said once, before the first, in the same words for every
-role. A step that is an exception to a rule says so itself. The process
-diagram follows the guide's opening paragraph. The text of each step is
-stored once, whichever guides have it.
+role. A step that is an exception to a rule says so itself. Each guide is
+addressed to its reader by name, and starts with the process diagram. The
+text of each step is stored once, whichever guides have it, and the project's
+protocol decides which guides those are.
 The coordinator writes those details in deployment.yml, next to
 project.yml:
 
@@ -95,8 +96,16 @@ CONTACT_ROLES = (Role.COORDINATOR, *AGENTS, Role.RECIPIENT)
 FIRST_STEPS = ("install_uv", "install")
 LAST_STEPS = ("uninstall", "remove_uv")
 TEMPLATES = Path(__file__).parent / "templates"
-# The text that several steps share, which each places as the value part_<name>.
-STEP_PARTS = ("workspace", "destroy")
+# The text that a guide or its steps place within their own, as the value
+# part_<name>: the text that several steps share, and the text on whom to ask,
+# which is empty in the guide of the coordinator, whom everyone else asks.
+SHARED_PARTS = ("workspace", "destroy")
+QUESTIONS_PARTS = (
+    "questions_heading",
+    "questions",
+    "questions_install",
+    "questions_end",
+)
 # Where every guide sends the reader to install uv, and to remove it.
 UV_INSTALL_URL = "https://docs.astral.sh/uv/getting-started/installation/"
 UV_UNINSTALL_URL = f"{UV_INSTALL_URL}#uninstallation"
@@ -380,7 +389,6 @@ def _values(
     A command is a Typst string, which the template shows on a line of its
     own or in a sentence.
     """
-    sites = project["sites"]
     requirement = deployment.get("wheel") or f"{DISTRIBUTION}=={release}"
     contacts = deployment["contacts"]
     contact = contacts[Role.COORDINATOR]
@@ -390,9 +398,7 @@ def _values(
         "generated": _e(
             f"{generated:{GENERATED_FORMAT}} {_wording.utc_offset(generated)}"
         ),
-        "role_title": _e(
-            msg.owner(role, site) if role == Role.SITE else msg.SENT_TO[role]
-        ),
+        "reader": _e(contacts[owner_name(role, site)]["name"]),
         # The coordinator, whom every role writes to with questions
         "contact_name": _e(contact["name"]),
         "contact": _person(contact),
@@ -412,17 +418,10 @@ def _values(
         "log": code(log_name(role, site), "file"),
         "marker": code(MARKER_NAME, "file"),
         "outbox": code(f"{OUTBOX}/", "file"),
-        "sites": _listed(_e(s) for s in sites),
-        "site_count": len(sites),
         **{
             f"step_{name}": letter
             for name, letter in step_letters(steps, owner_name(role, site)).items()
         },
-        "install_help": (
-            ""
-            if role == Role.COORDINATOR
-            else f" If you encounter any issue, write to {_person(contact)}."
-        ),
         "diagram": f"#diagram(```svg\n{draw(steps, role)}```.text)",
     }
     if role != Role.COORDINATOR:
@@ -435,7 +434,6 @@ def _values(
         values |= _file_values(role, site, project)
     if role == Role.SITE:
         values |= {
-            "site": _e(site),
             "patient_columns": _patient_columns(project["id"], project["fields"]),
             "site_tables": _site_tables(project["tables"]),
         }
@@ -466,14 +464,21 @@ def _fragment(name: str, values: dict) -> str:
     return Template(read_text(TEMPLATES / name)).substitute(values).rstrip("\n")
 
 
+def _parts(steps: Protocol, person: str, values: dict) -> dict[str, str]:
+    """Render the text placed within ``person``'s guide, keyed as part_<name>."""
+    asks = Role.COORDINATOR not in steps.participants[person].roles
+    shown = {*SHARED_PARTS, *(QUESTIONS_PARTS if asks else ())}
+    return {
+        f"part_{name}": _fragment(f"parts/{name}.typ", values) if name in shown else ""
+        for name in (*SHARED_PARTS, *QUESTIONS_PARTS)
+    }
+
+
 def _step_texts(steps: Protocol, person: str, values: dict) -> list[str]:
     """Render each step of ``person``'s guide, in order.
 
     Its heading shows its letter, then the project's steps that it covers.
     """
-    values = values | {
-        f"part_{name}": _fragment(f"parts/{name}.typ", values) for name in STEP_PARTS
-    }
     letters = step_letters(steps, person)
     return [
         _fragment(
@@ -582,16 +587,16 @@ def render(
     values = _values(
         project, deployment, release, role, site, steps=steps, generated=generated
     )
-    parts = [f"opening_{role}", "process"]
-    if role != Role.COORDINATOR:
-        parts.append("questions")
-    parts.append("rules")
+    person = owner_name(role, site)
+    values |= _parts(steps, person, values)
     body = [
-        *(_fragment(f"parts/{name}.typ", values) for name in parts),
-        *_step_texts(steps, owner_name(role, site), values),
+        _fragment("parts/process.typ", values),
+        values["part_questions"],
+        _fragment("parts/rules.typ", values),
+        *_step_texts(steps, person, values),
     ]
     page = Template(read_text(TEMPLATES / "base.typ"))
-    return page.substitute(values | {"body": "\n\n".join(body) + "\n"})
+    return page.substitute(values | {"body": "\n\n".join(filter(None, body)) + "\n"})
 
 
 def pdf(source: str, generated: datetime) -> bytes:

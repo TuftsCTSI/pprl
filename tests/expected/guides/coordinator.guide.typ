@@ -1,4 +1,4 @@
-#set document(title: [Example project: guide for the coordinator], author: "pprl")
+#set document(title: [Example project: guide for Jo Example], author: "pprl")
 #set page(paper: "us-letter", margin: 0.75in, numbering: "1 of 1")
 #set text(font: "Libertinus Serif", size: 10.5pt, lang: "en")
 #set par(justify: false, spacing: 0.75em)
@@ -66,17 +66,16 @@
   text(size: 0.9em, fill: muted, body)
 }
 
-= Example project: guide for the coordinator
+= Example project: guide for Jo Example
 
-#text(fill: muted)[pprl-kit 5.0.0. Questions: Jo Example (#link("mailto:jo@example.org")[jo\@example.org]).]
+#text(fill: muted)[pprl-kit 5.0.0.
+]
 
 #line(length: 100%, stroke: 0.5pt + luma(200))
 
-You are *the coordinator* of Example project: you choose its settings and prepare files for each role. Users may reach out to you for technical assistance during the process.
-
 == The whole process
 
-Each row is a step of the project. Your own role's lane is highlighted, and the steps you take no part in are faded.
+Each row is a step of the project. Your lane is highlighted, and the steps you take no part in are faded.
 
 #diagram(```svg
 <svg xmlns="http://www.w3.org/2000/svg" class="pprl-process" role="img" viewBox="0 0 950 1202" width="950" height="1202" aria-labelledby="process-title process-desc">
@@ -458,4 +457,5 @@ This deletes every file in your workspace and writes a receipt, #file("outbox/co
 Follow uv's own instructions: #link("https://docs.astral.sh/uv/getting-started/installation/#uninstallation")
 
 
-#generated-by[This guide was generated at 2026\-11\-16 08:30:00 UTC\-05:00 for Example project by pprl guides, for pprl-kit 5.0.0. If anything in it does not match what pprl shows you, stop, and write to Jo Example (#link("mailto:jo@example.org")[jo\@example.org]).]
+#generated-by[This guide was generated at 2026\-11\-16 08:30:00 UTC\-05:00 for Example project by pprl guides, for pprl-kit 5.0.0. If anything in it does not match what pprl shows you, stop.
+]

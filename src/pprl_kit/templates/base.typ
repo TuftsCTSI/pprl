@@ -1,4 +1,4 @@
-#set document(title: [$project: guide for $role_title], author: "pprl")
+#set document(title: [$project: guide for $reader], author: "pprl")
 #set page(paper: "us-letter", margin: 0.75in, numbering: "1 of 1")
 #set text(font: "Libertinus Serif", size: 10.5pt, lang: "en")
 #set par(justify: false, spacing: 0.75em)
@@ -66,12 +66,14 @@
   text(size: 0.9em, fill: muted, body)
 }
 
-= $project: guide for $role_title
+= $project: guide for $reader
 
-#text(fill: muted)[pprl-kit $release. Questions: $contact.]
+#text(fill: muted)[pprl-kit $release.
+$part_questions_heading]
 
 #line(length: 100%, stroke: 0.5pt + luma(200))
 
 $body
 
-#generated-by[This guide was generated at $generated for $project by pprl guides, for pprl-kit $release. If anything in it does not match what pprl shows you, stop, and write to $contact.]
+#generated-by[This guide was generated at $generated for $project by pprl guides, for pprl-kit $release. If anything in it does not match what pprl shows you, stop.
+$part_questions_end]
