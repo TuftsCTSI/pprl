@@ -24,7 +24,7 @@ import pytest
 import yaml
 from bitarray import bitarray
 
-from pprl_kit import _clean, _hash, _link, _pprl_file, _ui
+from pprl_kit import _hash, _link, _pprl_file, _ui
 from pprl_kit import _messages as msg
 from pprl_kit._config import read_config
 from pprl_kit._encoding import (
@@ -597,20 +597,8 @@ class TestReliability:
         assert list(hashes.columns) == ["study_id", "hash"]
 
         raw = read_csv_frame(tmp_path / "patients.csv")
-        write_csv_frame(raw.assign(ward="7"), tmp_path / "extra.csv")
         write_cleaned(raw.assign(ward="7"), tmp_path / "extra.clean.pprl", "site_a")
         before = files_in(tmp_path)
-        assert (
-            _clean.clean(
-                patients="extra.csv",
-                id_column=SYNTH_ID,
-                fields=SYNTH_FIELDS,
-                output="new.clean.pprl",
-                provenance=provenance("site_a"),
-                **call_kwargs(tmp_path),
-            )
-            == 1
-        ), "clean refuses an undeclared column"
         assert (
             _hash.hash_records(
                 patients="extra.clean.pprl",
@@ -1335,7 +1323,7 @@ class TestSelection:
         A partition's rules apply only to its own rows. Rows that are left out
         and empty values pass, but a primary key is never empty. One
         problem hides no other, in the same table or another, not even a
-        malformed row, a bad id or an extra column.
+        malformed row or a bad id.
         """
         make_workspace(tmp_path)
         rules = {
@@ -1416,11 +1404,7 @@ class TestSelection:
             "1 row whose born is not a date written yyyy-mm-dd: row 2 (",
         ):
             assert text in output, f"{text} in:\n{output}"
-        for message in (
-            msg.EXPORT_IDS_INVALID,
-            msg.RAGGED_ROWS,
-            msg.UNEXPECTED_COLUMNS,
-        ):
+        for message in (msg.EXPORT_IDS_INVALID, msg.RAGGED_ROWS):
             assert shows(message, output), message.text
         assert not shows(msg.SELECT_KEY_REPEATED, output), output
         assert not (tmp_path / "site_a.selected.pprl").exists()
@@ -1497,10 +1481,61 @@ class TestSelection:
         written = cleaned[["person_id", "name", "city", "state", "zip", "dob"]]
         assert sorted(written.to_numpy().tolist()) == rows
 
+    def test_unused_columns_ignored(self, tmp_path: Path) -> None:
+        """Select and clean name an export's unused columns, and write none of them.
+
+        Such a column may have the name of one of pprl's own columns, no
+        name, or another's name. The files written hold the same columns and
+        rows as without it, and the log does not hold its name. A repeated or
+        spaced name is still refused in a column that the project uses.
+        """
+        unused = ["study_id", "Ward A", " Ward A", "group_id", "__row__", ""]
+        plain, wide = tmp_path / "plain", tmp_path / "wide"
+        for folder in (plain, wide):
+            folder.mkdir()
+            self._site(folder)
+        exports = ("tables/residence.csv", "patients.csv")
+        for name in exports:
+            header, *rows = read_text(wide / name).splitlines()
+            lines = [",".join([header, *unused])]
+            lines += [",".join([row, *["Unused7"] * len(unused)]) for row in rows]
+            write_text(wide / name, "\n".join(lines) + "\n", replace=True)
+        for command, name in zip(("select", "clean"), exports, strict=True):
+            assert run_in(plain, [command])[0] == 0
+            rc, output = run_in(wide, [command])
+            assert rc == 0, output
+            assert shows(msg.IGNORED_COLUMNS, output), output
+            named = "study_id, Ward A, group_id, __row__"
+            assert f"the columns {named} of {name}" in " ".join(output.split()), output
+        for name, member in (
+            ("site_a.selected.pprl", "residence"),
+            ("site_a.clean.pprl", "patients"),
+        ):
+            expected, found = (members(f / name, member) for f in (plain, wide))
+            assert list(found.columns) == list(expected.columns)
+            # Clean numbers the patients at random, so their order differs.
+            expected, found = (
+                sorted(df.drop(columns="study_id", errors="ignore").to_numpy().tolist())
+                for df in (expected, found)
+            )
+            assert found == expected, name
+        assert "Ward A" not in read_text(wide / "site_a.log")
+
+        (wide / "site_a.clean.pprl").unlink()
+        text = read_text(wide / "patients.csv")
+        for header, message in (
+            (text.replace("Ward A", "name", 1), msg.DUPLICATE_COLUMNS),
+            (text.replace(",city,", ", city,", 1), msg.SPACED_COLUMNS),
+        ):
+            write_text(wide / "patients.csv", header, replace=True)
+            rc, output = run_in(wide, ["clean"])
+            assert rc == 1, output
+            assert shows(message, output), output
+
     def test_every_problem_at_once(self, tmp_path: Path) -> None:
         """Select and clean report every problem in a file in one run.
 
-        No problem hides another: not the encoding, a wrong column, a
+        No problem hides another: not the encoding, a missing column, a
         malformed row, or an id that hides whose row it is. Nothing is
         written.
         """
@@ -1515,7 +1550,6 @@ class TestSelection:
             msg.FILE_NOT_UTF8,
             msg.RAGGED_ROWS,
             msg.MISSING_COLUMNS,
-            msg.UNEXPECTED_COLUMNS,
             msg.EXPORT_IDS_INVALID,
         ):
             assert shows(message, output), message.text
@@ -1537,7 +1571,6 @@ class TestSelection:
             (msg.BLANK_ROWS, "row 5"),
             (msg.RAGGED_ROWS, "row 4"),
             (msg.MISSING_COLUMNS, "city"),
-            (msg.UNEXPECTED_COLUMNS, "ward"),
             (msg.EXPORT_IDS_INVALID, "row 3"),
             (msg.EXPORT_DUPLICATE_IDS, "rows 2, 3"),
             (msg.EXPORT_BAD_FORMAT, "rows 2, 6"),

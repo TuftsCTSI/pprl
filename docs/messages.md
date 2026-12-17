@@ -226,7 +226,8 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | Message | [IDEA] |
 | --- | --- |
 | {name} is missing the {columns:column(s)}. Its columns are: {found}. | Make the first row of the file match the column names in your guide, capitals included. |
-| {name} has the {columns:column(s)}, which pprl does not use. | Remove them from the file. |
+| Ignored the {columns:column(s)} of {name}, which this project does not use. |  |
+| {name} has the {columns:column(s)}, which pprl does not use. | Use the file pprl wrote, unchanged. |
 | {name} uses {count:value(s)} of {column} on more than one row: {rows:row(s)}. | Use the file pprl wrote, unchanged. |
 | {name} uses {count:value(s)} of {column} on more than one row: {rows:row(s)} (the header is row 1). | Correct the export, so that each patient has one row, then run pprl clean again. |
 | The {column} column of {name} has {count:value(s)} not {format}: {rows:row(s)}. | Use the file pprl wrote, unchanged. |

@@ -1114,9 +1114,10 @@ SELECT = [
     Case(
         "select",
         "extra-columns",
-        "gave a table with a column the bundle does not name",
-        (msg.UNEXPECTED_COLUMNS, "ward"),
+        "gave a table with a column the bundle does not name (ignored)",
+        (msg.IGNORED_COLUMNS, "the column ward of tables/scores.csv"),
         files={"tables/scores.csv": with_column("tables/scores.csv")},
+        accepted=True,
     ),
     Case(
         "select",
@@ -1302,9 +1303,10 @@ CLEAN = [
     Case(
         "clean",
         "extra-columns",
-        "gave a patient file with a column that is not a field",
-        (msg.UNEXPECTED_COLUMNS, "ward"),
+        "gave a patient file with a column that is not a field (ignored)",
+        (msg.IGNORED_COLUMNS, "the column ward of patients.csv"),
         files={"patients.csv": with_column("patients_a.csv")},
+        accepted=True,
     ),
     Case(
         "clean",
@@ -2757,19 +2759,27 @@ SAVED_CASES = [
             lambda text: text.replace(",", ";"),
             msg.WRONG_SEPARATOR,
         ),
-        (
-            "column-names",
-            (
-                "gave a file with two empty columns at the right, as a spreadsheet "
-                "can leave"
-            ),
-            lambda text: text.replace("\n", ",,\n"),
-            (msg.UNNAMED_COLUMNS, "2 columns without a name"),
-        ),
     )
 ]
 
 COLUMN_NAME_CASES = [
+    Case(
+        "clean",
+        "column-names",
+        "gave a file with two empty columns at the right, as a spreadsheet can "
+        "leave (ignored)",
+        msg.WROTE_CLEANED,
+        **raw_file(patients(JOHN, JANE).replace("\n", ",,\n")),
+        accepted=True,
+    ),
+    Case(
+        "inspect",
+        "column-names",
+        "gave a file with two empty columns at the right",
+        (msg.UNNAMED_COLUMNS, "2 columns without a name"),
+        files={"odd.csv": patients(JOHN).replace("\n", ",,\n")},
+        argv=("inspect", "odd.csv"),
+    ),
     Case(
         "clean",
         "column-names",

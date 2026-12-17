@@ -65,7 +65,7 @@ What these settings mean:
 - **`fields`** are the identifying details to hash, each with a weight. The fields share the hash's bits in proportion to their weights; in total they set `fill_ratio` × `hash_length` bits.
 - **`expected_overlap`** is the predicted proportion of the smaller site's records that will be linked.
 - **`hash_length`, `fill_ratio` and `threshold`**, along with the weights, are just example values here.
-- **`tables`** describes each clinical table the sites send. Each site's table must have exactly the columns listed under `column`, plus the primary key.
+- **`tables`** describes each clinical table the sites send. Each site's table must have the columns listed under `column`, plus the primary key. Any other column is ignored.
   - **`keep`** says which rows belong in the study: here, periods with both a start and an end date.
   - **`censor`** lists columns that each site empties before anything leaves the site. `observation_period_id` is a site's own number, meaningless anywhere else.
   - **`column`** tells the merge agent how to combine a person's rows from different sites. The merged period covers every site's: the earliest start date and the latest end date. `period_type_concept_id` is tethered to the end date, so it comes from the same row. `observation_period_id` is dropped from the merged table. The order of the rules sets the order of the merged table's columns.
@@ -290,7 +290,7 @@ pprl select
 
 `select` decides who is in the study, so it comes first.
 
-- It checks that each table has exactly the columns the bundle names, and that no two rows share a primary key.
+- It checks that each table has the columns the bundle names, and that no two rows share a primary key.
 - It checks that `merge` will be able to compare the values it needs to. Here, the start and end dates must be dates written yyyy-mm-dd, or empty.
 - It keeps only the rows the project's `keep` rules allow, and reports how many rows each rule left out. Here, it keeps all 1,000 rows at each site: every synthetic period has both dates.
 - It empties the censored column, `observation_period_id`.

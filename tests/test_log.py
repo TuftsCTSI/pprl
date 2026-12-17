@@ -812,8 +812,8 @@ class TestWithheld:
         make_workspace(folder)
         write_text(
             folder / "patients.csv",
-            f"person_id,name,city,state,zip,dob,{CANARY}\n"
-            "1,Jo Surname,Boston,MA,02101,1990-01-01,x\n",
+            f"person_id,name,city,state,zip,{CANARY}\n"  # In place of dob
+            "1,Jo Surname,Boston,MA,02101,1990-01-01\n",
         )
         write_text(folder / f"{CANARY}.csv", f"a,{CANARY}\n1,2\n")
         write_text(folder / "spaced.csv", f"a, {CANARY}\n1,2\n")

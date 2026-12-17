@@ -407,7 +407,9 @@ Send your public key, #file("outbox/coordinator/site_a.public_key.pprl");, to Jo
 
 Prepare a script that writes a CSV for each table below to #file("tables/"); in your workspace. These files are permanently deleted at the end of the project (step N).
 
-- #file("tables/scores.csv");: exactly the columns #code("person_id"); and #code("score");; one row for each #code("person_id");. Only rows where #code("score"); is not empty are kept. #code("score"); must be a number.
+- #file("tables/scores.csv");: the columns #code("person_id"); and #code("score");; one row for each #code("person_id");. Only rows where #code("score"); is not empty are kept. #code("score"); must be a number.
+
+Name each column exactly as above. Other columns are ignored.
 
 Leave an unknown value empty, except in a column that identifies a row.
 
@@ -419,7 +421,9 @@ If it reports any critical issues, fix them in your script, then rerun your scri
 
 == #step[G.] Export your patient file #pprl-step[(PPRL step 11)]
 
-Prepare a script that writes #file("patients.csv"); to your workspace, from the same records as your tables. This file is permanently deleted at the end of the project (step N). It should contain the following columns:
+Prepare a script that exports your patients, from the same records as your tables, to a secure place outside your workspace, then copies the export to #file("patients.csv"); in your workspace. The copy is permanently deleted at the end of the project (step N).
+
+Name each column below exactly as it is here. Other columns are ignored.
 
 #table(
   columns: 2,

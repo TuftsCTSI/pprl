@@ -7,8 +7,10 @@ and writes them to one pprl file, which stays in the workspace. pprl clean
 then prepares only the patients those rows belong to, so no other patient
 is hashed. pprl pack later packs the rows that select kept.
 
-* If a table is missing, is not a well-formed table, or does not have
-  exactly its expected columns, select stops and writes nothing.
+* If a table is missing, is not a well-formed table, or lacks an expected
+  column, select stops and writes nothing.
+* select ignores any other column, so that a site's export can gain one. It
+  names those columns, and writes none of their values.
 * select also stops if any row's id is blank or has spaces around it. Ids
   are compared exactly as they are written, here and in pprl clean, so
   select never repairs one. The message names the row numbers.
@@ -51,10 +53,12 @@ from . import _messages as msg
 from . import _pprl_file, _wording
 from ._inputs import (
     badly_written,
-    check_exact_columns,
+    check_columns,
     check_id_column,
     check_output,
+    ignored_columns,
     log_csv,
+    note_ignored_columns,
 )
 from ._io import (
     FIRST_DATA_ROW,
@@ -107,11 +111,12 @@ _ESCAPE = r"\\x[0-9a-f]{2}"
 
 
 def _report(exported: dict[str, _Table]) -> None:
-    """Show, for each table, the rows kept and what each rule left out.
+    """Show, for each table, the columns ignored, and the rows kept and left out.
 
     Log the censored columns.
     """
     for name, table in exported.items():
+        note_ignored_columns(table.path, table.ignored)
         note_user(
             msg.SELECT_TABLE_REPORT(
                 table=name, kept=table.kept_buckets.rows, rows=table.rows
@@ -291,6 +296,7 @@ class _Table:
     - the export's path and the table's settings
     - its rows in buckets on disk, each with its row number in the export
     - the kept rows once selected, in buckets of their own
+    - the export's columns that the project does not use
     - how many rows the export has, and how many each rule left out
     - the rows that repeat a primary key
     - what merge needs of the kept rows, each with the rows that lack it
@@ -301,6 +307,7 @@ class _Table:
     settings: dict
     buckets: Buckets
     kept_buckets: Buckets
+    ignored: list[str] = field(default_factory=list)
     rows: int = 0
     left_out: list = field(default_factory=list)
     repeated: _wording.Some = field(default_factory=_wording.Some)
@@ -351,7 +358,7 @@ def _read_table(
 ) -> _Table | None:
     """Read a site's table ``name`` one chunk at a time, and return a _Table or None.
 
-    The table must have exactly its expected columns, and every id must be
+    The table must have every expected column, and every id must be
     written as badly_written requires. As rows are read, they are written
     into buckets in ``working``, each with its row number.
 
@@ -376,11 +383,11 @@ def _read_table(
     header, has_columns = None, False
     bad_ids = _wording.Some()
     with ctx.attempt(label, ValueError) as attempt:
-        for chunk in csv_chunks(path, on_read=advance):
+        for chunk in csv_chunks(path, needed=columns, on_read=advance):
             if header is None:
                 header = chunk.columns
-                has_columns = set(columns) <= set(header)
-                check_exact_columns(
+                table.ignored = ignored_columns(header, columns)
+                has_columns = check_columns(
                     ctx,
                     Label.TABLE_COLUMNS(table=name),
                     chunk,

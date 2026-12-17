@@ -38,10 +38,10 @@ from ._shared import (
     is_whole_number,
     repeated,
 )
-from ._ui import ValidationContext, info_log
+from ._ui import ValidationContext, info_log, note_user
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable
+    from collections.abc import Callable, Collection, Iterable
 
     from ._pprl_file import PprlFile
 
@@ -186,6 +186,7 @@ def check_csv(
     *,
     need_rows: bool = False,
     supplied: bool = False,
+    needed: Collection[str] | None = None,
 ) -> tuple[pd.DataFrame | None, bool]:
     """Read the CSV file at ``path`` (from check_input), recording problems in ctx.
 
@@ -194,13 +195,14 @@ def check_csv(
     for checking (see csv_chunks).
 
     With ``need_rows``, a file with a header but no rows fails. ``supplied``
-    means the user named the file (see check_input).
+    means the user named the file (see check_input). ``needed`` gives the
+    columns that the caller will use, if not all of them (see csv_chunks).
     """
     if path is None:
         return None, False
     chunks = []
     with ctx.attempt(label, ValueError) as attempt:
-        for chunk in csv_chunks(path, supplied=supplied):
+        for chunk in csv_chunks(path, supplied=supplied, needed=needed):
             chunks.append(chunk)  # noqa: PERF402 (keeps the chunks before a problem)
     df = pd.concat(chunks) if chunks else None
     if attempt.failed or df is None:
@@ -264,7 +266,7 @@ def check_columns(
     ctx: ValidationContext,
     label: str,
     df: pd.DataFrame | None,
-    required: tuple[str, ...],
+    required: Iterable[str],
     path: Path | str | None,
 ) -> bool:
     """Check that every required column exists in df.
@@ -278,6 +280,27 @@ def check_columns(
         ctx.fail(label, _missing_columns(df, missing, path))
         return False
     return True
+
+
+def ignored_columns(found: Iterable[str], used: Collection[str]) -> list[str]:
+    """List the columns of a site's export that the project does not use.
+
+    ``found`` gives the export's columns, and ``used`` those the project uses.
+    """
+    return [column for column in found if column not in used]
+
+
+def note_ignored_columns(path: Path | str, columns: list[str]) -> None:
+    """Name the ``columns`` of the export at ``path`` that were ignored, if any.
+
+    Their names are text the user supplied, which the log withholds.
+    """
+    if columns:
+        note_user(
+            msg.IGNORED_COLUMNS(
+                name=display_name(path), columns=[_wording.supplied(c) for c in columns]
+            )
+        )
 
 
 def _file_name(path: Path | str | None) -> str:
@@ -569,24 +592,6 @@ def check_exact_columns(
     return not (missing or unexpected)
 
 
-def check_patient_columns(
-    ctx: ValidationContext,
-    df: pd.DataFrame,
-    id_column: str,
-    types: dict,
-    path: Path | str | None,
-    *,
-    ignore_other_columns: bool = False,
-) -> bool:
-    """Check that a patient file has exactly ``id_column`` and the fields.
-
-    With ``ignore_other_columns``, other columns are allowed too.
-    """
-    if ignore_other_columns:
-        df = df[[c for c in df.columns if c in {id_column, *types}]]
-    return check_exact_columns(ctx, Label.COLUMNS, df, [id_column, *types], path)
-
-
 def check_patients(
     ctx: ValidationContext,
     df: pd.DataFrame | None,
@@ -619,8 +624,9 @@ def check_patients(
 
     if df is None:
         return None
-    columns_ok = types is not None and check_patient_columns(
-        ctx, df, id_column, types, name, ignore_other_columns=ignore_other_columns
+    check = check_columns if ignore_other_columns else check_exact_columns
+    columns_ok = types is not None and check(
+        ctx, Label.COLUMNS, df, [id_column, *types], name
     )
     if id_column in df.columns:
         check_ids(ctx, Label.IDS, df, name, id_column)

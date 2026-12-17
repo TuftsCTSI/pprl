@@ -11,8 +11,10 @@ types of the fields, so every site prepares its data the same way:
   rejects the file if any row's id is blank or has spaces around it, or if
   no row's id is one of the study's patients.
 * It rejects the file, writing nothing, if the file is not a well-formed
-  table saved as UTF-8, or if it does not have exactly the columns the
-  bundle names: the project's id column and the fields.
+  table saved as UTF-8, or if it lacks a column the bundle names: the
+  project's id column and the fields.
+* It ignores any other column, so that a site can use one export for several
+  projects. It names those columns, and writes none of their values.
 * It rejects the file if a row of a study patient has an id that is also on
   another row, or a date, ZIP or state that is not written as its type
   requires. An empty value passes. The same problem in another patient's
@@ -47,15 +49,17 @@ from . import _locking, _pprl_file, _wording
 from . import _messages as msg
 from ._inputs import (
     badly_written,
+    check_columns,
     check_csv,
     check_fields,
     check_formats,
     check_id_column,
     check_input,
     check_output,
-    check_patient_columns,
     check_pprl_input,
     find_unhashed,
+    ignored_columns,
+    note_ignored_columns,
     prepared_fields,
 )
 from ._io import (
@@ -153,11 +157,17 @@ def clean(
         )
         if selected_file and id_ok and isinstance(id_column, str):
             study = _study(ctx, selected_file, id_column)
-    df, whole = check_csv(ctx, Label.PATIENTS_CONTENT, path, need_rows=True)
-    if df is not None and id_ok and types and fields and id_column is not None:
+    columns = [id_column, *types] if id_ok and types and id_column else None
+    df, whole = check_csv(
+        ctx, Label.PATIENTS_CONTENT, path, need_rows=True, needed=columns
+    )
+    ignored = []
+    if df is not None and columns and fields and id_column is not None:
         stoppable("clean", len(df))
         step(msg.STEP_CLEANING)
-        check_patient_columns(ctx, df, id_column, types, path)
+        check_columns(ctx, Label.COLUMNS, df, columns, path)
+        ignored = ignored_columns(df.columns, columns)
+        df = df.drop(columns=ignored)
         _check_ids(ctx, df, id_column, path)
         # A selected file that can't be used says nothing of who is in the study.
         if selected is None or study is not None:
@@ -200,6 +210,7 @@ def clean(
         "output": display_name(output_path),
         "id": id_column,
     }
+    note_ignored_columns(path, ignored)
     if not_selected:
         info_log(msg.CLEAN_NOT_SELECTED(count=not_selected, **names))
     _report(names, len(no_row), unhashed)

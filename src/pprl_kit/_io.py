@@ -32,7 +32,14 @@ from . import _wording
 from ._shared import repeated
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Generator, Iterable, Iterator, Sequence
+    from collections.abc import (
+        Callable,
+        Collection,
+        Generator,
+        Iterable,
+        Iterator,
+        Sequence,
+    )
     from typing import IO, BinaryIO, TextIO
 
     import pandas as pd
@@ -746,6 +753,7 @@ def csv_chunks(
     chunk_rows: int = CHUNK_ROWS,
     *,
     supplied: bool = False,
+    needed: Collection[str] | None = None,
     on_read: Callable[[int], None] | None = None,
 ) -> Iterator[pd.DataFrame]:
     """Read a CSV file's rows as DataFrames of up to ``chunk_rows`` rows each.
@@ -761,12 +769,15 @@ def csv_chunks(
     until the last one has been read without a problem.
 
     If the user ``supplied`` the file's name, messages mark it that way (see
-    display_name). ``on_read``, if given, is called with each chunk and told
-    how many bytes were read since the last call.
+    display_name). ``needed`` gives the columns that the caller will use, or is
+    None if it will use them all. A problem with the name of any other column
+    is ignored, and a column without a name is left out. ``on_read``, if
+    given, is called with each chunk and told how many bytes were read since
+    the last call.
     """
     name = display_name(file_path, supplied=supplied)
     utf8 = _is_utf8(file_path, name)
-    return _chunks(file_path, name, chunk_rows, on_read, utf8=utf8)
+    return _chunks(file_path, name, chunk_rows, on_read, utf8=utf8, needed=needed)
 
 
 def _is_utf8(path: Path | str, name: str) -> bool:
@@ -801,6 +812,7 @@ def _chunks(
     on_read: Callable[[int], None] | None,
     *,
     utf8: bool,
+    needed: Collection[str] | None,
 ) -> Iterator[pd.DataFrame]:
     r"""Read the rows of a CSV file in chunks, then raise its problems, if any.
 
@@ -812,7 +824,7 @@ def _chunks(
     errors = "strict" if utf8 else "backslashreplace"
     with for_reading(path, encoding="utf-8-sig", newline="", errors=errors) as fh:
         told = 0
-        for chunk in _table(fh, name, chunk_rows, problems):
+        for chunk in _table(fh, name, chunk_rows, problems, needed):
             if on_read is not None:
                 position = fh.buffer.tell()
                 on_read(position - told)
@@ -833,7 +845,11 @@ def _rows(fh: TextIO, name: str, problems: list[str]) -> Iterator[list[str]]:
 
 
 def _table(
-    fh: TextIO, name: str, chunk_rows: int, problems: list[str]
+    fh: TextIO,
+    name: str,
+    chunk_rows: int,
+    problems: list[str],
+    needed: Collection[str] | None,
 ) -> Iterator[pd.DataFrame]:
     """Turn a CSV file into chunks of DataFrames, adding to ``problems``.
 
@@ -842,7 +858,7 @@ def _table(
     lines = _rows(fh, name, problems)
     header = next(lines, None)
     if header is not None:  # If it is None, _rows has added the problem.
-        problems += _header_problems(header, name)
+        problems += _header_problems(header, name, needed)
     if header is None or _is_blank(header) or _is_unseparated(header):
         return
     columns = _columns(header)
@@ -914,8 +930,13 @@ def _columns(header: list[str]) -> dict[str, int]:
     return columns
 
 
-def _header_problems(header: list[str], name: str) -> list[str]:
+def _header_problems(
+    header: list[str], name: str, needed: Collection[str] | None
+) -> list[str]:
     """Check that every column has its own name, written exactly.
+
+    If ``needed`` is not None, check only the names of those columns, and that
+    some column has a name.
 
     A column's name is text the user supplied, which the log withholds.
     """
@@ -925,9 +946,11 @@ def _header_problems(header: list[str], name: str) -> list[str]:
         return [msg.WRONG_SEPARATOR(name=name)]
     problems = []
     named = [column for column in header if column.strip()]
-    if len(named) < len(header):
+    if len(named) < len(header) and (needed is None or not named):
         unnamed = len(header) - len(named)
         problems.append(msg.UNNAMED_COLUMNS(name=name, count=unnamed))
+    if needed is not None:
+        named = [column for column in named if column.strip() in needed]
     if spaced := [column for column in named if column != column.strip()]:
         columns = [_wording.supplied(f'"{column}"') for column in spaced]
         problems.append(msg.SPACED_COLUMNS(name=name, columns=columns))

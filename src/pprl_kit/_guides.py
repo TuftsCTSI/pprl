@@ -307,7 +307,7 @@ def _site_tables(tables: dict) -> str:
         listed = _listed(code(c) for c in settings["columns"])
         key = _listed(code(c) for c in settings["primary_key"])
         text = (
-            f"- {code(f'{folder}{name}.csv', 'file')}: exactly the columns "
+            f"- {code(f'{folder}{name}.csv', 'file')}: the columns "
             f"{listed}; one row for each {key}."
         )
         if settings["keep"]:

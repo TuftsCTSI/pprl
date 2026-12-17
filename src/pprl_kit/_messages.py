@@ -864,11 +864,14 @@ MISSING_COLUMNS = Message(
     "Make the first row of the file match the column names in your guide, capitals "
     "included.",
 )
-UNEXPECTED_COLUMNS = Message(
-    "{name} has the {columns:column(s)}, which pprl does not use.",
-    "Remove them from the file.",
+IGNORED_COLUMNS = Message(
+    "Ignored the {columns:column(s)} of {name}, which this project does not use.",
 )
 _USE_AS_WRITTEN = "Use the file pprl wrote, unchanged."
+UNEXPECTED_COLUMNS = Message(
+    "{name} has the {columns:column(s)}, which pprl does not use.",
+    _USE_AS_WRITTEN,
+)
 DUPLICATE_IDS = Message(
     "{name} uses {count:value(s)} of {column} on more than one row: {rows:row(s)}.",
     _USE_AS_WRITTEN,
