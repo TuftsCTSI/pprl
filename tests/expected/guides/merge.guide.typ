@@ -76,7 +76,7 @@ You are *the merge agent* of Example project: you merge the tables of its sites,
 
 == The whole process
 
-Before the first step, each pair\'s channel is set up and tested. Each row is a step of the project. Your own role's lane is highlighted, and the steps you take no part in are faded.
+Each row is a step of the project. Your own role's lane is highlighted, and the steps you take no part in are faded.
 
 #diagram(```svg
 <svg xmlns="http://www.w3.org/2000/svg" class="pprl-process" role="img" viewBox="0 0 950 1202" width="950" height="1202" aria-labelledby="process-title process-desc">
@@ -370,8 +370,6 @@ Before the first step, each pair\'s channel is set up and tested. Each row is a 
 
 #pagebreak(weak: true)
 
-Before the project, set up a secure channel with each site participant, and one with the recipient. Check with each that both have access.
-
 Write to Jo Example (#link("mailto:jo@example.org")[jo\@example.org]) if anything is unclear. To troubleshoot an issue, you can send Jo Example your #file("merge.log");.
 
 #note[
@@ -421,7 +419,7 @@ Send #file("outbox/recipient/merged.pprl"); to Rae Example (#link("mailto:rae@ex
 
 == #step[G.] At the end of the project #pprl-step[(PPRL steps 24 to 26)]
 
-When Jo Example says that the process is complete, delete any files you shared or received, and each channel you set up, then run:
+When Jo Example says that the process is complete, delete any files you shared or received, then run:
 
 #cmd("pprl destroy")
 

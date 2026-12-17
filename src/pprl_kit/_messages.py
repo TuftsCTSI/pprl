@@ -193,7 +193,7 @@ UNEXPECTED = Message(
 UNEXPECTED_UNLOGGED = Message(
     "pprl stopped because of an unexpected problem (incident {code}, pprl-kit "
     "{version}): {trace}.",
-    "Send this message to the coordinator over a secure channel.",
+    "Send this message to the coordinator by encrypted email.",
 )
 
 # ---------------------------------------------------------------------------

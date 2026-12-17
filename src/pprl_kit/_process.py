@@ -103,21 +103,12 @@ class Protocol:
 
 
 @cache
-def _process() -> dict:
+def definitions() -> list[dict]:
+    """Return every step that process.yml defines, in order, as it is there."""
     process = load_yaml(PROCESS_FILE)
     if not isinstance(process, dict):  # Never: process.yml is part of pprl.
         raise TypeError(PROCESS_FILE)
-    return process
-
-
-def definitions() -> list[dict]:
-    """Return every step that process.yml defines, in order, as it is there."""
-    return _process()["steps"]
-
-
-def before() -> str:
-    """Return the sentence that comes before the diagram: what precedes step 1."""
-    return _process()["before"]
+    return process["steps"]
 
 
 def separate_roles(sites: list[str]) -> dict:

@@ -56,8 +56,8 @@ def begin_section(section: str) -> None:
 # What a user should do about a problem that only the coordinator can fix, or
 # one they can't see how to fix. Every fix that escalates ends with this.
 ESCALATE = (
-    "Send your log (the .log file in this folder) to the coordinator over a "
-    "secure channel."
+    "Send your log (the .log file in this folder) to the coordinator by "
+    "encrypted email."
 )
 
 # The kinds of fix (see Message).

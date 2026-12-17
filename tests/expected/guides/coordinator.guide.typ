@@ -76,7 +76,7 @@ You are *the coordinator* of Example project: you choose its settings and prepar
 
 == The whole process
 
-Before the first step, each pair\'s channel is set up and tested. Each row is a step of the project. Your own role's lane is highlighted, and the steps you take no part in are faded.
+Each row is a step of the project. Your own role's lane is highlighted, and the steps you take no part in are faded.
 
 #diagram(```svg
 <svg xmlns="http://www.w3.org/2000/svg" class="pprl-process" role="img" viewBox="0 0 950 1202" width="950" height="1202" aria-labelledby="process-title process-desc">
@@ -369,8 +369,6 @@ Before the first step, each pair\'s channel is set up and tested. Each row is a 
 ```.text)
 
 #pagebreak(weak: true)
-
-Before the project, ask the link agent, Lee Example (#link("mailto:lee@example.org")[lee\@example.org]), to set up a secure channel with each site participant, and the merge agent, Max Example (#link("mailto:max@example.org")[max\@example.org]), to set up one with each site participant and one with the recipient, Rae Example (#link("mailto:rae@example.org")[rae\@example.org]). Each pair checks that both have access.
 
 #note[
 - Send files only when this guide says to, and only to the person it names.

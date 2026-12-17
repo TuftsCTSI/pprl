@@ -33,9 +33,6 @@
 # Roles are coordinator, site (each site participant), link (the link
 # agent), merge (the merge agent) and recipient.
 
-# The sentence shown just before the diagram, in the guides
-before: "Before the first step, each pair's channel is set up and tested."
-
 steps:
   - name: coordinator_init
     kind: command

@@ -33,7 +33,7 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | {count:,} by {criterion} |  |
 | {strategy} on {column} |  |
 | each from the row its {lead} came from |  |
-| pprl's own check of the merged {table} failed: {check}. Nothing was written. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
+| pprl's own check of the merged {table} failed: {check}. Nothing was written. | Send your log (the .log file in this folder) to the coordinator by encrypted email. |
 | Wrote the merged tables, locked to the recipient's public key, to {name}. |  |
 | Wrote the dataset to the folder {output}: {individuals:individual(s)} at {sites:site(s)}. |  |
 | Linked at {count:threshold(s)}. |  |
@@ -49,17 +49,17 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | {command} was given more than it reads: {extra}. | Write it as {example}. |
 | pprl could not read the command line ({detail}). | Run pprl on its own to see every command. |
 | pprl stopped: the computer ran out of memory. Nothing it was writing was kept. | Close other programs, then run the command again. |
-| pprl stopped: the system ended one of its processes, probably because the computer ran out of memory. Nothing it was writing was kept. | Close other programs, then run the command again. Send your log (the .log file in this folder) to the coordinator over a secure channel. |
+| pprl stopped: the system ended one of its processes, probably because the computer ran out of memory. Nothing it was writing was kept. | Close other programs, then run the command again. Send your log (the .log file in this folder) to the coordinator by encrypted email. |
 | pprl stopped: the drive is full. Nothing it was writing was kept. | Free some space, then run the command again. |
-| pprl stopped because of an unexpected problem: {kind} in {place} (incident {code}, pprl-kit {version}). Nothing it was writing was kept. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
-| pprl stopped because of an unexpected problem (incident {code}, pprl-kit {version}): {trace}. | Send this message to the coordinator over a secure channel. |
+| pprl stopped because of an unexpected problem: {kind} in {place} (incident {code}, pprl-kit {version}). Nothing it was writing was kept. | Send your log (the .log file in this folder) to the coordinator by encrypted email. |
+| pprl stopped because of an unexpected problem (incident {code}, pprl-kit {version}): {trace}. | Send this message to the coordinator by encrypted email. |
 
 ## Workspace
 
 | Message | [IDEA] |
 | --- | --- |
 | This folder is not a pprl workspace. | Open a terminal in your workspace folder, or run pprl init in a new folder holding your bundle. |
-| pprl-workspace.yml in this folder is damaged. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
+| pprl-workspace.yml in this folder is damaged. | Send your log (the .log file in this folder) to the coordinator by encrypted email. |
 | This workspace uses pprl-kit {release}, but this is pprl-kit {version}. | Install the release your guide names. |
 
 ## Creating a workspace (pprl init)
@@ -96,12 +96,12 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | --- | --- |
 | `name` should be the project's name, such as Study 2026, but is {value}. | Write the project's name after `name:` in project.yml. |
 | `sites` should list 2 or more site names, but is {value}. | Write them as a list, such as `sites: [site_a, site_b]`; the first is the one whose values merge prefers. |
-| A {what} name should be text, which these are not: {names}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Write each name in quotes, such as "1".) |
-| A {what} name may contain only the letters A to Z (in either case), digits and underscores, which rules out: {names}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Use a name such as {example}.) |
-| A {what} name may have at most {longest} characters, which rules out: {names}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Shorten each name.) |
-| Windows keeps some names for devices, and allows no file to have them, which rules out these {what} names: {names}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Use a name such as {example}.) |
-| A {what} may not have the name of a role, since its files would be named as the role's: {names}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Use any name but {taken}.) |
-| More than one {what} has the same name, ignoring upper and lower case: {names}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Give each {what} a name of its own, and list it once.) |
+| A {what} name should be text, which these are not: {names}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Write each name in quotes, such as "1".) |
+| A {what} name may contain only the letters A to Z (in either case), digits and underscores, which rules out: {names}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Use a name such as {example}.) |
+| A {what} name may have at most {longest} characters, which rules out: {names}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Shorten each name.) |
+| Windows keeps some names for devices, and allows no file to have them, which rules out these {what} names: {names}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Use a name such as {example}.) |
+| A {what} may not have the name of a role, since its files would be named as the role's: {names}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Use any name but {taken}.) |
+| More than one {what} has the same name, ignoring upper and lower case: {names}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Give each {what} a name of its own, and list it once.) |
 | {name} already exists, and pprl never replaces a file or folder. | To write new invitations, first delete every earlier one. |
 | Wrote {names}. |  |
 | {name} already exists, and pprl never replaces a file or folder. | To write new bundles, first delete every earlier one. |
@@ -174,16 +174,16 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 
 | Message | [IDEA] |
 | --- | --- |
-| Cannot find the config file {name} in this workspace. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Put it in this workspace, with exactly that name.) |
-| The config file {name} is empty. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Write each setting on a line of its own, as its name, a colon and its value, such as `threshold: 0.80`.) |
-| The config file {name} cannot be read: its layout is wrong near line {line}, column {column}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Correct that line; each setting is one line, such as `threshold: 0.80`.) |
-| The config file {name} cannot be read: line {line} gives a setting that line {first} already gives. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Keep only one of them.) |
-| The config file {name} does not hold settings. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Write each setting on a line of its own, as its name, a colon and its value, such as `threshold: 0.80`.) |
-| The config file {name} has the {keys:setting(s)}, which this command does not read. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Remove them, or correct their spelling. The settings it reads are: {allowed}.) |
-| The config file {name} sets {keys}, which only pprl itself may set. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Remove those lines from {name}.) |
-| The config file has no `{key}` setting. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Add `{key}:`.) |
-| `{key}` should be one file name, but is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Write a single file name, such as `{key}: site_a.csv`.) |
-| `{key}` should be true or false, but is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Write `{key}: true` or `{key}: false`.) |
+| Cannot find the config file {name} in this workspace. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Put it in this workspace, with exactly that name.) |
+| The config file {name} is empty. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Write each setting on a line of its own, as its name, a colon and its value, such as `threshold: 0.80`.) |
+| The config file {name} cannot be read: its layout is wrong near line {line}, column {column}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Correct that line; each setting is one line, such as `threshold: 0.80`.) |
+| The config file {name} cannot be read: line {line} gives a setting that line {first} already gives. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Keep only one of them.) |
+| The config file {name} does not hold settings. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Write each setting on a line of its own, as its name, a colon and its value, such as `threshold: 0.80`.) |
+| The config file {name} has the {keys:setting(s)}, which this command does not read. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Remove them, or correct their spelling. The settings it reads are: {allowed}.) |
+| The config file {name} sets {keys}, which only pprl itself may set. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Remove those lines from {name}.) |
+| The config file has no `{key}` setting. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Add `{key}:`.) |
+| `{key}` should be one file name, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Write a single file name, such as `{key}: site_a.csv`.) |
+| `{key}` should be true or false, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Write `{key}: true` or `{key}: false`.) |
 
 ## Files and folders
 
@@ -211,15 +211,15 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | {name} is not a pprl file. | If you received it, download it again, and use it without opening it. If pprl wrote it here, delete it, and run again the command that writes it. |
 | {name} is damaged: it is not whole, or not as pprl wrote it. | If you received it, download it again, and use it without opening it. If pprl wrote it here, delete it, and run again the command that writes it. |
 | {name} unpacks to far more than any file of its size that pprl writes. | If you received it, download it again, and use it without opening it. If pprl wrote it here, delete it, and run again the command that writes it. |
-| {name} is a bundle, not the file your guide names. | Delete it from this workspace, and wherever you shared it, now. Send your log (the .log file in this folder) to the coordinator over a secure channel. |
+| {name} is a bundle, not the file your guide names. | Delete it from this workspace, and wherever you shared it, now. Send your log (the .log file in this folder) to the coordinator by encrypted email. |
 | {name} is a {found}, not a {expected}. | Use the file your guide names, saved under that name. |
-| {name} was written by pprl-kit {release}, but this is pprl-kit {version}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
+| {name} was written by pprl-kit {release}, but this is pprl-kit {version}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. |
 | {name} is from another project. | Use the file sent for this project. |
-| {name} was made with other bundles than this workspace's: an earlier set, or another project's. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
+| {name} was made with other bundles than this workspace's: an earlier set, or another project's. | Send your log (the .log file in this folder) to the coordinator by encrypted email. |
 | {name} holds the records of {found}, not {site}. | Use {site}'s own file, saved under the name your guide gives. |
 | {name} was not locked to this workspace's public key. | Ask the coordinator to check that the public key in {site}'s bundle is this workspace's, and then ask the {site} participant for a new {file}, sent over a secure channel. |
 | {name} was not locked to this workspace's public key. | Ask the coordinator to check that the public key for {site} in the link agent's bundle is this workspace's, and then ask the link agent for a new linkage file, sent over a secure channel. |
-| {name} and {linkage} come from different runs of pprl clean at {site}: the study_ids would join the wrong patients' records. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
+| {name} and {linkage} come from different runs of pprl clean at {site}: the study_ids would join the wrong patients' records. | Send your log (the .log file in this folder) to the coordinator by encrypted email. |
 
 ## File contents
 
@@ -240,41 +240,41 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 
 | Message | [IDEA] |
 | --- | --- |
-| The config file has no `fields`. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Write each field to hash on a line of its own under `fields`, with its weight, such as `name: 0.45`, or with its weight and type, such as `dob: {{weight: 0.25, type: date}}`.) |
-| The config file has no `id`. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Set `id` to the name of the column of each site's patient file and tables that holds the site's own id for each patient, such as `id: person_id`.) |
-| `id` should be the name of a column, without spaces around it, but is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Set `id` to the name of the column of each site's patient file and tables that holds the site's own id for each patient, such as `id: person_id`.) |
-| `id` is {value}, a name pprl gives a column of its own. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Set `id` to the name of the column of each site's patient file and tables that holds the site's own id for each patient, such as `id: person_id`.) |
-| `id` is {value}, which is also one of `fields`. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Remove it from `fields`, since the id is never hashed, or set `id` to another column.) |
-| `fields` should be a block of fields to hash, each with its weight, such as `name: 0.5` or `dob: {{weight: 0.25, type: date}}`, but is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Write each field to hash on a line of its own under `fields`, with its weight, such as `name: 0.45`, or with its weight and type, such as `dob: {{weight: 0.25, type: date}}`.) |
-| The field {field} in `fields` has no `weight`. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Give it a weight above 0, such as `{field}: 0.45`, or `{field}: {{weight: 0.25, type: date}}` for a field that is not text.) |
-| The field {field} in `fields` has the {keys:setting(s)}, which pprl does not read. A field may have weight, type and required. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Remove them, or correct their spelling.) |
-| The field {field} in `fields` has the type {value}, but the types are {types}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Give it one of those types, or leave `type` out for a field that is text.) |
-| `required` of the field {field} in `fields` should be true or false, but is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Write `required: true` to link only patients with a value in the field, or leave `required` out.) |
-| The weight of the field {field} should be a number above 0, but is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Give it a weight above 0, such as `{field}: 0.45`.) |
+| The config file has no `fields`. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Write each field to hash on a line of its own under `fields`, with its weight, such as `name: 0.45`, or with its weight and type, such as `dob: {{weight: 0.25, type: date}}`.) |
+| The config file has no `id`. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Set `id` to the name of the column of each site's patient file and tables that holds the site's own id for each patient, such as `id: person_id`.) |
+| `id` should be the name of a column, without spaces around it, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Set `id` to the name of the column of each site's patient file and tables that holds the site's own id for each patient, such as `id: person_id`.) |
+| `id` is {value}, a name pprl gives a column of its own. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Set `id` to the name of the column of each site's patient file and tables that holds the site's own id for each patient, such as `id: person_id`.) |
+| `id` is {value}, which is also one of `fields`. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Remove it from `fields`, since the id is never hashed, or set `id` to another column.) |
+| `fields` should be a block of fields to hash, each with its weight, such as `name: 0.5` or `dob: {{weight: 0.25, type: date}}`, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Write each field to hash on a line of its own under `fields`, with its weight, such as `name: 0.45`, or with its weight and type, such as `dob: {{weight: 0.25, type: date}}`.) |
+| The field {field} in `fields` has no `weight`. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Give it a weight above 0, such as `{field}: 0.45`, or `{field}: {{weight: 0.25, type: date}}` for a field that is not text.) |
+| The field {field} in `fields` has the {keys:setting(s)}, which pprl does not read. A field may have weight, type and required. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Remove them, or correct their spelling.) |
+| The field {field} in `fields` has the type {value}, but the types are {types}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Give it one of those types, or leave `type` out for a field that is text.) |
+| `required` of the field {field} in `fields` should be true or false, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Write `required: true` to link only patients with a value in the field, or leave `required` out.) |
+| The weight of the field {field} should be a number above 0, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Give it a weight above 0, such as `{field}: 0.45`.) |
 
 ## Linkage
 
 | Message | [IDEA] |
 | --- | --- |
-| `hashes` should list 2 or more hash files, but is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: List every site's hash file, such as `hashes: [site_a.hashes.pprl, site_b.hashes.pprl]`.) |
-| `outputs` should list one linkage file for each hash file, but is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: List each site's linkage file, in the order of `hashes`, such as `outputs: [site_a.linkage.pprl, site_b.linkage.pprl]`.) |
-| `threshold` should be a number from 0.0 to 1.0, but is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Give a number such as `threshold: 0.80`.) |
-| `expected_overlap` should be a number above 0, up to 1, but is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Give your guess at the share of the smaller site's records that link, such as `expected_overlap: 0.20`.) |
-| `hash_length` should be a power of 2 from {lo} to {hi}, such as 512, 1024 or 2048, with at least 8 bits for each field, but is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Give the number of bits the project chose with pprl sweep, such as `hash_length: 1024`.) |
-| `fill_ratio` should be a number above 0, up to {hi}, but is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Give the fill ratio the project chose with pprl sweep, such as `fill_ratio: 1.0`.) |
-| `xor_folds` should be a whole number of 0 or more, but is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Remove the line to leave hashes unfolded, or give a number such as `xor_folds: 1`.) |
-| `xor_folds` can be at most {most} with `hash_length: {length}`, but is {value}. Hashes are made {hi} bits long at most before folding, and each fold halves them. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Give the number of folds the project chose with pprl sweep, or remove the line to leave hashes unfolded.) |
-| `project_salt` should be text, but is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Remove the line to hash without one, or write it as text, in quotes if it holds only digits.) |
-| `record_salt` should be a block with a `field`, and perhaps a `length`, a whole number of 1 or more, but is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Remove the lines to hash without one, or write it as `record_salt: {{field: zip, length: 3}}`.) |
-| The `field` of `record_salt` is {value}, which is not one of `fields`. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Name one of the fields to hash.) |
-| `workers` should be a whole number of 1 or more, but is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Remove the line to use every processor, or give a number such as `workers: 4`.) |
-| More than one hash file comes from {sites}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
-| {name} has hashes (the hash column) that cannot be read. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
-| {name} has hashes of different lengths, which pprl hash never writes. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
+| `hashes` should list 2 or more hash files, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: List every site's hash file, such as `hashes: [site_a.hashes.pprl, site_b.hashes.pprl]`.) |
+| `outputs` should list one linkage file for each hash file, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: List each site's linkage file, in the order of `hashes`, such as `outputs: [site_a.linkage.pprl, site_b.linkage.pprl]`.) |
+| `threshold` should be a number from 0.0 to 1.0, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Give a number such as `threshold: 0.80`.) |
+| `expected_overlap` should be a number above 0, up to 1, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Give your guess at the share of the smaller site's records that link, such as `expected_overlap: 0.20`.) |
+| `hash_length` should be a power of 2 from {lo} to {hi}, such as 512, 1024 or 2048, with at least 8 bits for each field, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Give the number of bits the project chose with pprl sweep, such as `hash_length: 1024`.) |
+| `fill_ratio` should be a number above 0, up to {hi}, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Give the fill ratio the project chose with pprl sweep, such as `fill_ratio: 1.0`.) |
+| `xor_folds` should be a whole number of 0 or more, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Remove the line to leave hashes unfolded, or give a number such as `xor_folds: 1`.) |
+| `xor_folds` can be at most {most} with `hash_length: {length}`, but is {value}. Hashes are made {hi} bits long at most before folding, and each fold halves them. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Give the number of folds the project chose with pprl sweep, or remove the line to leave hashes unfolded.) |
+| `project_salt` should be text, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Remove the line to hash without one, or write it as text, in quotes if it holds only digits.) |
+| `record_salt` should be a block with a `field`, and perhaps a `length`, a whole number of 1 or more, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Remove the lines to hash without one, or write it as `record_salt: {{field: zip, length: 3}}`.) |
+| The `field` of `record_salt` is {value}, which is not one of `fields`. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Name one of the fields to hash.) |
+| `workers` should be a whole number of 1 or more, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Remove the line to use every processor, or give a number such as `workers: 4`.) |
+| More than one hash file comes from {sites}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. |
+| {name} has hashes (the hash column) that cannot be read. | Send your log (the .log file in this folder) to the coordinator by encrypted email. |
+| {name} has hashes of different lengths, which pprl hash never writes. | Send your log (the .log file in this folder) to the coordinator by encrypted email. |
 | {name} is not locked to the link agent's public key, as pprl hash locks it. | Ask the {site} participant for the hash file that pprl hash wrote to outbox/link/, sent over a secure channel. |
 | {name} is not locked to this site's public key, as pprl link locks it. | Ask the link agent for the linkage file that pprl link wrote to outbox/{site}/, sent over a secure channel. |
-| {name} is locked to the link agent's public key, so only pprl link can read its hashes. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
-| The hash files have different lengths: {details}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
+| {name} is locked to the link agent's public key, so only pprl link can read its hashes. | Send your log (the .log file in this folder) to the coordinator by encrypted email. |
+| The hash files have different lengths: {details}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. |
 
 ## Threshold and weight sweeps
 
@@ -302,17 +302,17 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 
 | Message | [IDEA] |
 | --- | --- |
-| `tables` in the bundle should give each table's columns, primary key, rules, and what merge compares. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Correct `tables` in project.yml, then run pprl bundles again.) |
-| `tables` in the bundle has the {tables:table(s)} without the column {column} in its primary key. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Correct `tables` in project.yml, then run pprl bundles again.) |
-| `keep` of the table {table} should be a list of rules, but is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Write each rule on a line of its own under `keep`, as one of `- not_empty: score`, `- one_of: {{year: ["2023", "2024"]}}` or `- found_in: {{table: visits, on: [person_id]}}`.) |
-| Rule {n} of the table {table}'s `keep` {problem}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Write each rule on a line of its own under `keep`, as one of `- not_empty: score`, `- one_of: {{year: ["2023", "2024"]}}` or `- found_in: {{table: visits, on: [person_id]}}`.) |
-| The `found_in` rules of {tables} look in each other's tables, in a loop. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Let each table look only in tables that do not look back in it.) |
-| `censor` of the table {table} should list some of its columns, none in its `primary_key`, but is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: List the columns to empty, such as `censor: [notes, comments]`.) |
+| `tables` in the bundle should give each table's columns, primary key, rules, and what merge compares. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Correct `tables` in project.yml, then run pprl bundles again.) |
+| `tables` in the bundle has the {tables:table(s)} without the column {column} in its primary key. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Correct `tables` in project.yml, then run pprl bundles again.) |
+| `keep` of the table {table} should be a list of rules, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Write each rule on a line of its own under `keep`, as one of `- not_empty: score`, `- one_of: {{year: ["2023", "2024"]}}` or `- found_in: {{table: visits, on: [person_id]}}`.) |
+| Rule {n} of the table {table}'s `keep` {problem}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Write each rule on a line of its own under `keep`, as one of `- not_empty: score`, `- one_of: {{year: ["2023", "2024"]}}` or `- found_in: {{table: visits, on: [person_id]}}`.) |
+| The `found_in` rules of {tables} look in each other's tables, in a loop. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Let each table look only in tables that do not look back in it.) |
+| `censor` of the table {table} should list some of its columns, none in its `primary_key`, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: List the columns to empty, such as `censor: [notes, comments]`.) |
 | Cannot find {name} in this workspace. | Save each table your guide names in the folder {folder}, with that name. |
 | {count:row(s)} of {name} that the project's rules keep share their {columns} with another: {rows:row(s)} (the header is row 1). | Correct the export, then run pprl select again. |
 | {name} has {count:row(s)} whose {column} is empty, though it helps to identify the row: {rows:row(s)} (the header is row 1). | Give every row a value there in the export, then run pprl select again. |
 | {name} has {count:row(s)} whose {column} is not {needs}{where}: {rows:row(s)} (the header is row 1). | Correct the export, leaving any unknown value empty, then run pprl select again. |
-| {name} has {count:row(s)} whose {column} is not one of {values}{where}: {rows:row(s)} (the header is row 1). | Correct the export, then run pprl select again. If its values are already right, the project's rules need to list them. Send your log (the .log file in this folder) to the coordinator over a secure channel. |
+| {name} has {count:row(s)} whose {column} is not one of {values}{where}: {rows:row(s)} (the header is row 1). | Correct the export, then run pprl select again. If its values are already right, the project's rules need to list them. Send your log (the .log file in this folder) to the coordinator by encrypted email. |
 |  (where {column} is {value}) |  |
 | No table has a row that the project's rules keep, so nobody is in the study. | Check that the exports hold the rows your guide describes, then run pprl select again. |
 
@@ -320,54 +320,54 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 
 | Message | [IDEA] |
 | --- | --- |
-| {cleaned} was not made from {selected}: pprl select ran again after pprl clean. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
-| {linkage} was not linked from {hashes}, the hashes this site sent: it is from another run of pprl link, or pprl hash ran again after the hashes were sent. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
-| {linkage} does not give each study_id in {cleaned} exactly one group id, as pprl link writes it. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
-| {count:row(s)} of the tables in {selected} are of patients whom {cleaned} does not list, though pprl clean lists every one. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
-| {count:row(s)} of the table {table} in {name} do not meet the project's rules for it, so pprl select did not write them. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
+| {cleaned} was not made from {selected}: pprl select ran again after pprl clean. | Send your log (the .log file in this folder) to the coordinator by encrypted email. |
+| {linkage} was not linked from {hashes}, the hashes this site sent: it is from another run of pprl link, or pprl hash ran again after the hashes were sent. | Send your log (the .log file in this folder) to the coordinator by encrypted email. |
+| {linkage} does not give each study_id in {cleaned} exactly one group id, as pprl link writes it. | Send your log (the .log file in this folder) to the coordinator by encrypted email. |
+| {count:row(s)} of the tables in {selected} are of patients whom {cleaned} does not list, though pprl clean lists every one. | Send your log (the .log file in this folder) to the coordinator by encrypted email. |
+| {count:row(s)} of the table {table} in {name} do not meet the project's rules for it, so pprl select did not write them. | Send your log (the .log file in this folder) to the coordinator by encrypted email. |
 | Wrote the selected tables to {output}, with person keys in place of {id}. |  |
 
 ## Merging
 
 | Message | [IDEA] |
 | --- | --- |
-| The tables of {sites} were packed with linkage files from another run of pprl link than {first}'s: their person keys would join the wrong records. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
-| `sites` should list the sites to merge, such as [site_a, site_b], but is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: List each site's folder name, in the order that breaks ties.) |
-| `tables` should describe each table to merge, but is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Give each table its `primary_key`, and under `column` a rule for each other column: `rank_by`, a `tether` or `drop: true`, such as `score: {{rank_by: [{{take_highest: {{column: score}}}}]}}`.) |
-| {name} has no table {table}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. |
-| The table {table} should be a block of settings. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Give each table its `primary_key`, and under `column` a rule for each other column: `rank_by`, a `tether` or `drop: true`, such as `score: {{rank_by: [{{take_highest: {{column: score}}}}]}}`.) |
-| The table {table} has the {keys:setting(s)}, which pprl does not read. A table may have: {allowed}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Remove them, or correct their spelling.) |
-| The table {table} needs a `primary_key` list that includes {column}, the project's `id`. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Add it, such as `primary_key: [{column}]`.) |
-| `primary_key` of the table {table} names the {columns:column(s)}, which the data does not have. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Correct the column names, or check the site files.) |
-| The table {table} has both `column` and `partition_by`/`partitions`. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Use `column` for one set of rules, or `partition_by` with `partitions` for rules by partition, but not both.) |
-| `partition_by` of the table {table} is {column}, which is not in `primary_key`. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Add {column} to `primary_key`, or partition by a column in it.) |
-| The table {table} has `partition_by`, but no `partitions`. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Add a `partitions` block, with the column rules for each value of `partition_by`, or remove `partition_by`.) |
-| `partitions` of the table {table} should give the column rules for each value of {column}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Write `partitions` as a block with an entry for each value of {column}, each with its rules under `column`.) |
-| `partitions` of the table {table} gives {values} more than once, once as text and once as a number or a date. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Give each value of {column} one entry under `partitions`.) |
-| The entry for {value} under `partitions` of the table {table} should be a block of settings, with its rules under `column`. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Write the entry for {value} as a block, with its rules under `column`.) |
-| The table {table} has {count:row(s)} with an empty {column}, in no partition. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Fill in {column} in the site files.) |
-| The table {table} has {count:value(s)} of {column} with no entry under `partitions`. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Add an entry under `partitions` for every {column} value in the data.) |
-| `column` of the table {table} should give each column its rule. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Give each table its `primary_key`, and under `column` a rule for each other column: `rank_by`, a `tether` or `drop: true`, such as `score: {{rank_by: [{{take_highest: {{column: score}}}}]}}`.) |
-| The table {table} has the {columns:column(s)} without a rule under `column`. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Give each a rule: `rank_by`, a `tether`, or `drop: true`.) |
-| The table {table} has rules for the {columns:column(s)}, which the data does not have. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Remove those rules, or check the site files.) |
-| The rule for {column} should be a block of settings, such as `{{drop: true}}`. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Give each table its `primary_key`, and under `column` a rule for each other column: `rank_by`, a `tether` or `drop: true`, such as `score: {{rank_by: [{{take_highest: {{column: score}}}}]}}`.) |
-| The rule for {column} has the {keys:setting(s)}, which pprl does not read. A rule may have: {allowed}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Remove them, or correct their spelling.) |
-| `drop` in the rule for {column} should be true or false, but is {value}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Write `drop: true` to leave the column out of the merged table, or leave `drop` out.) |
-| The rule for {column} says neither how to choose between sites nor to drop the column. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Give it `rank_by`, a `tether`, or `drop: true`.) |
-| `rank_by` for {column} should be a list of strategies, each with its settings. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Write each strategy on its own line under `rank_by`, such as `- take_highest: {{column: score}}`.) |
-| Item {position} of `rank_by` for {column} should name one strategy, with its settings. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Write it like `take_highest: {{column: score}}`.) |
-| The rule for {column} uses the strategy {strategy}, which pprl does not have. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Use one of: {strategies}.) |
-| {strategy} in the rule for {column} needs exactly these settings: {settings}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Add any that are missing, and remove any others.) |
-| {strategy} in the rule for {column} takes no settings. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Write it as `{strategy}: {{}}`.) |
-| {strategy} in the rule for {column} compares {compared}, which the data does not have. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Name a column of the table.) |
-| {column} is tethered to {target}, which has no rule. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Tether it to a column that has `rank_by`.) |
-| {column} is tethered to {target}, which has no `rank_by`. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Tether it to a column that has `rank_by`.) |
-| {column} has both a `tether` and `rank_by`. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Keep one: a tethered column takes its value from the same row as the column it is tethered to.) |
-| The tethers of {column} lead back to {column}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Tether columns to a column with `rank_by`.) |
-| take_highest needs numbers, but {column} has {count:value(s)} other than numbers, in {where}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Correct those values, or use another strategy.) |
-| {strategy} needs dates, but {column} has {count:value(s)} other than dates written yyyy-mm-dd, in {where}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Write each date as yyyy-mm-dd, without a time, in the site files.) |
-| take_top_ordinal in the rule for {column} needs `scale`: a list of its values, lowest first. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Write it like `scale: [low, medium, high]`.) |
-| {column} has {count:value(s)} not on the `scale` of take_top_ordinal, in {where}. | Send your log (the .log file in this folder) to the coordinator over a secure channel. (For the coordinator: Add every value the data uses to `scale`, or correct the data.) |
+| The tables of {sites} were packed with linkage files from another run of pprl link than {first}'s: their person keys would join the wrong records. | Send your log (the .log file in this folder) to the coordinator by encrypted email. |
+| `sites` should list the sites to merge, such as [site_a, site_b], but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: List each site's folder name, in the order that breaks ties.) |
+| `tables` should describe each table to merge, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Give each table its `primary_key`, and under `column` a rule for each other column: `rank_by`, a `tether` or `drop: true`, such as `score: {{rank_by: [{{take_highest: {{column: score}}}}]}}`.) |
+| {name} has no table {table}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. |
+| The table {table} should be a block of settings. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Give each table its `primary_key`, and under `column` a rule for each other column: `rank_by`, a `tether` or `drop: true`, such as `score: {{rank_by: [{{take_highest: {{column: score}}}}]}}`.) |
+| The table {table} has the {keys:setting(s)}, which pprl does not read. A table may have: {allowed}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Remove them, or correct their spelling.) |
+| The table {table} needs a `primary_key` list that includes {column}, the project's `id`. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Add it, such as `primary_key: [{column}]`.) |
+| `primary_key` of the table {table} names the {columns:column(s)}, which the data does not have. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Correct the column names, or check the site files.) |
+| The table {table} has both `column` and `partition_by`/`partitions`. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Use `column` for one set of rules, or `partition_by` with `partitions` for rules by partition, but not both.) |
+| `partition_by` of the table {table} is {column}, which is not in `primary_key`. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Add {column} to `primary_key`, or partition by a column in it.) |
+| The table {table} has `partition_by`, but no `partitions`. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Add a `partitions` block, with the column rules for each value of `partition_by`, or remove `partition_by`.) |
+| `partitions` of the table {table} should give the column rules for each value of {column}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Write `partitions` as a block with an entry for each value of {column}, each with its rules under `column`.) |
+| `partitions` of the table {table} gives {values} more than once, once as text and once as a number or a date. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Give each value of {column} one entry under `partitions`.) |
+| The entry for {value} under `partitions` of the table {table} should be a block of settings, with its rules under `column`. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Write the entry for {value} as a block, with its rules under `column`.) |
+| The table {table} has {count:row(s)} with an empty {column}, in no partition. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Fill in {column} in the site files.) |
+| The table {table} has {count:value(s)} of {column} with no entry under `partitions`. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Add an entry under `partitions` for every {column} value in the data.) |
+| `column` of the table {table} should give each column its rule. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Give each table its `primary_key`, and under `column` a rule for each other column: `rank_by`, a `tether` or `drop: true`, such as `score: {{rank_by: [{{take_highest: {{column: score}}}}]}}`.) |
+| The table {table} has the {columns:column(s)} without a rule under `column`. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Give each a rule: `rank_by`, a `tether`, or `drop: true`.) |
+| The table {table} has rules for the {columns:column(s)}, which the data does not have. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Remove those rules, or check the site files.) |
+| The rule for {column} should be a block of settings, such as `{{drop: true}}`. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Give each table its `primary_key`, and under `column` a rule for each other column: `rank_by`, a `tether` or `drop: true`, such as `score: {{rank_by: [{{take_highest: {{column: score}}}}]}}`.) |
+| The rule for {column} has the {keys:setting(s)}, which pprl does not read. A rule may have: {allowed}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Remove them, or correct their spelling.) |
+| `drop` in the rule for {column} should be true or false, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Write `drop: true` to leave the column out of the merged table, or leave `drop` out.) |
+| The rule for {column} says neither how to choose between sites nor to drop the column. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Give it `rank_by`, a `tether`, or `drop: true`.) |
+| `rank_by` for {column} should be a list of strategies, each with its settings. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Write each strategy on its own line under `rank_by`, such as `- take_highest: {{column: score}}`.) |
+| Item {position} of `rank_by` for {column} should name one strategy, with its settings. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Write it like `take_highest: {{column: score}}`.) |
+| The rule for {column} uses the strategy {strategy}, which pprl does not have. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Use one of: {strategies}.) |
+| {strategy} in the rule for {column} needs exactly these settings: {settings}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Add any that are missing, and remove any others.) |
+| {strategy} in the rule for {column} takes no settings. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Write it as `{strategy}: {{}}`.) |
+| {strategy} in the rule for {column} compares {compared}, which the data does not have. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Name a column of the table.) |
+| {column} is tethered to {target}, which has no rule. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Tether it to a column that has `rank_by`.) |
+| {column} is tethered to {target}, which has no `rank_by`. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Tether it to a column that has `rank_by`.) |
+| {column} has both a `tether` and `rank_by`. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Keep one: a tethered column takes its value from the same row as the column it is tethered to.) |
+| The tethers of {column} lead back to {column}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Tether columns to a column with `rank_by`.) |
+| take_highest needs numbers, but {column} has {count:value(s)} other than numbers, in {where}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Correct those values, or use another strategy.) |
+| {strategy} needs dates, but {column} has {count:value(s)} other than dates written yyyy-mm-dd, in {where}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Write each date as yyyy-mm-dd, without a time, in the site files.) |
+| take_top_ordinal in the rule for {column} needs `scale`: a list of its values, lowest first. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Write it like `scale: [low, medium, high]`.) |
+| {column} has {count:value(s)} not on the `scale` of take_top_ordinal, in {where}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Add every value the data uses to `scale`, or correct the data.) |
 | {name}, table {table} |  |
 
 ## Unpacking the merged dataset

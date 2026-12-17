@@ -76,7 +76,7 @@ You are *the site\_a participant* of Example project: you run pprl for site\_a, 
 
 == The whole process
 
-Before the first step, each pair\'s channel is set up and tested. Each row is a step of the project. Your own role's lane is highlighted, and the steps you take no part in are faded.
+Each row is a step of the project. Your own role's lane is highlighted, and the steps you take no part in are faded.
 
 #diagram(```svg
 <svg xmlns="http://www.w3.org/2000/svg" class="pprl-process" role="img" viewBox="0 0 950 1202" width="950" height="1202" aria-labelledby="process-title process-desc">

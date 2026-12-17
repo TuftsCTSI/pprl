@@ -1,1 +1,0 @@
-Before the project, ask the link agent, $contact_link, to set up a secure channel with each site participant, and the merge agent, $contact_merge, to set up one with each site participant and one with the recipient, $contact_recipient. Each pair checks that both have access.

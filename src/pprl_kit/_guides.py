@@ -52,7 +52,7 @@ from ._destroy import RECEIPTS, REPORT, receipt_name
 from ._diagram import draw
 from ._io import display_name, for_writing, for_writing_together, read_text
 from ._messages import Label
-from ._process import MERGED_DATASET, Protocol, before, protocol, separate_roles
+from ._process import MERGED_DATASET, Protocol, protocol, separate_roles
 from ._project import (
     BUNDLE_ROLES,
     PROJECT_KEYS,
@@ -97,8 +97,6 @@ LAST_STEPS = ("uninstall", "remove_uv")
 TEMPLATES = Path(__file__).parent / "templates"
 # The text that several steps share, which each places as the value part_<name>.
 STEP_PARTS = ("workspace", "destroy")
-# The roles whose guides say to set up secure channels, and to delete them.
-CHANNEL_ROLES = (Role.COORDINATOR, *AGENTS)
 # Where every guide sends the reader to install uv, and to remove it.
 UV_INSTALL_URL = "https://docs.astral.sh/uv/getting-started/installation/"
 UV_UNINSTALL_URL = f"{UV_INSTALL_URL}#uninstallation"
@@ -426,8 +424,6 @@ def _values(
             else f" If you encounter any issue, write to {_person(contact)}."
         ),
         "diagram": f"#diagram(```svg\n{draw(steps, role)}```.text)",
-        "before_diagram": _e(before()),
-        "channels_too": ", and each channel you set up" if role in AGENTS else "",
     }
     if role != Role.COORDINATOR:
         values["bundle"] = code(bundle_name(role, site), "file")
@@ -587,8 +583,6 @@ def render(
         project, deployment, release, role, site, steps=steps, generated=generated
     )
     parts = [f"opening_{role}", "process"]
-    if role in CHANNEL_ROLES:
-        parts.append(f"channels_{role}")
     if role != Role.COORDINATOR:
         parts.append("questions")
     parts.append("rules")
