@@ -84,6 +84,7 @@ pprl_kit = [
   "py.typed",
   "templates/*.typ",
   "templates/parts/*.typ",
+  "templates/steps/*.typ",
 ]
 
 [tool.pprl]

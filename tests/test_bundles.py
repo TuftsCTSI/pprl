@@ -666,6 +666,6 @@ tables:
         config = tomllib.loads(read_text(SOURCE_ROOT / "pyproject.toml"))
         data = config["tool"]["setuptools"]["package-data"]["pprl_kit"]
         templates = SOURCE_ROOT / "src" / "pprl_kit" / "templates"
-        for pattern in ("*.typ", "parts/*.typ"):
+        for pattern in ("*.typ", "parts/*.typ", "steps/*.typ"):
             assert f"templates/{pattern}" in data, data
             assert list(templates.glob(pattern)), pattern

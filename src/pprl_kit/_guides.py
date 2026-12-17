@@ -1,15 +1,14 @@
 """Check deployment.yml, and render the guides that ``pprl guides`` writes from it.
 
-Each role follows a guide, which is one PDF file. pprl renders each guide
-from the role's template, in Typst's markup, using the project's settings
-(project.yml) and the deployment's details, then compiles it to PDF/A with
-Typst. A guide is a checklist: its steps each have a box to tick, and say
-only what to do and how to tell it worked. The rules that hold for every
-step are said once, before the first, in the same words for every role. A
-step that is an exception to a rule says so itself. The process diagram
-follows the guide's opening paragraph. Text that every guide holds, such as
-the install step, is written once, as a part in templates/parts/, which each
-role's template places, or base.typ itself.
+Each role follows a guide, which is one PDF file. pprl puts each guide
+together from the text of each of its steps, in Typst's markup, using the
+project's settings (project.yml) and the deployment's details, then compiles
+it to PDF/A with Typst. A guide is a checklist: its steps each have a box to
+tick, and say only what to do and how to tell it worked. The rules that hold
+for every step are said once, before the first, in the same words for every
+role. A step that is an exception to a rule says so itself. The process
+diagram follows the guide's opening paragraph. The text of each step is
+stored once, whichever guides have it.
 The coordinator writes those details in deployment.yml, next to
 project.yml:
 
@@ -96,17 +95,10 @@ CONTACT_ROLES = (Role.COORDINATOR, *AGENTS, Role.RECIPIENT)
 FIRST_STEPS = ("install_uv", "install")
 LAST_STEPS = ("uninstall", "remove_uv")
 TEMPLATES = Path(__file__).parent / "templates"
-# The parts shared by the guides, in templates/parts/. Each renders as the
-# value part_<name>, which a role's template places.
-PARTS = (
-    "install",
-    "rules",
-    "workspace",
-    "destroy",
-    "uninstall",
-    "questions",
-    "process",
-)
+# The text that several steps share, which each places as the value part_<name>.
+STEP_PARTS = ("workspace", "destroy")
+# The roles whose guides say to set up secure channels, and to delete them.
+CHANNEL_ROLES = (Role.COORDINATOR, *AGENTS)
 # Where every guide sends the reader to install uv, and to remove it.
 UV_INSTALL_URL = "https://docs.astral.sh/uv/getting-started/installation/"
 UV_UNINSTALL_URL = f"{UV_INSTALL_URL}#uninstallation"
@@ -119,7 +111,7 @@ UNINSTALL_PPRL = f"uv tool uninstall {DISTRIBUTION}"
 UV_COMMANDS = (UV_VERSION, UV_UPDATE_SHELL, UNINSTALL_PPRL)
 # How every guide installs pprl: the release from PyPI, unless deployment.yml
 # gives a wheel. uv picks the one wheel that PyPI holds for the release, and
-# refuses it on a computer that its platform tags leave out (see _platforms).
+# refuses it on a computer that its platform tags leave out.
 # PyPI never replaces a file it holds, so the release names one wheel.
 INSTALL = "uv tool install --compile-bytecode {requirement}"
 # How a guide shows when it was generated: local time, then its offset from UTC.
@@ -364,27 +356,15 @@ def pprl_steps(numbers: Iterable[int]) -> str:
     return f"(PPRL steps {_listed(map(str, [*rest, last]))})"
 
 
-def step_numbers(steps: Protocol, person: str) -> dict[str, str]:
-    """Return the letter of each step of a guide, from A, and the steps it covers.
-
-    Each step's letter is keyed by step_<name>, and the project's steps it
-    covers, ready to follow its heading, by pprl_<name>.
+def step_letters(steps: Protocol, person: str) -> dict[str, str]:
+    """Return the letter of each step of ``person``'s guide, from A.
 
     >>> separate = protocol(MERGED_DATASET, separate_roles(["site_a", "site_b"]))
-    >>> agent = step_numbers(separate, "merge")
-    >>> agent["step_merge"], agent["step_end"], agent["pprl_merge"]
-    ('E', 'G', ' #pprl-step[(PPRL steps 18 and 19)]')
-    >>> site = step_numbers(separate, "site_a")
-    >>> site["step_end"], site["pprl_install"]
-    ('N', '')
+    >>> letters = step_letters(separate, "merge")
+    >>> letters["install_uv"], letters["merge"], letters["end"]
+    ('A', 'E', 'G')
     """
-    values = {}
-    for letter, (name, held) in zip(
-        string.ascii_uppercase, guide_steps(steps, person).items(), strict=False
-    ):
-        values[f"step_{name}"] = letter
-        values[f"pprl_{name}"] = f" #pprl-step[{pprl_steps(held)}]" if held else ""
-    return values
+    return dict(zip(guide_steps(steps, person), string.ascii_uppercase, strict=False))
 
 
 def _values(
@@ -394,6 +374,7 @@ def _values(
     role: str,
     site: str | None = None,
     *,
+    steps: Protocol,
     generated: datetime,
 ) -> dict:
     """Return every placeholder value a template may use, escaped or as Typst.
@@ -404,7 +385,6 @@ def _values(
     sites = project["sites"]
     requirement = deployment.get("wheel") or f"{DISTRIBUTION}=={release}"
     contacts = deployment["contacts"]
-    steps = protocol(MERGED_DATASET, separate_roles(sites))
     contact = contacts[Role.COORDINATOR]
     values = {
         "project": _e(project["name"]),
@@ -436,7 +416,10 @@ def _values(
         "outbox": code(f"{OUTBOX}/", "file"),
         "sites": _listed(_e(s) for s in sites),
         "site_count": len(sites),
-        **step_numbers(steps, owner_name(role, site)),
+        **{
+            f"step_{name}": letter
+            for name, letter in step_letters(steps, owner_name(role, site)).items()
+        },
         "install_help": (
             ""
             if role == Role.COORDINATOR
@@ -444,6 +427,7 @@ def _values(
         ),
         "diagram": f"#diagram(```svg\n{draw(steps, role)}```.text)",
         "before_diagram": _e(before()),
+        "channels_too": ", and each channel you set up" if role in AGENTS else "",
     }
     if role != Role.COORDINATOR:
         values["bundle"] = code(bundle_name(role, site), "file")
@@ -486,12 +470,26 @@ def _fragment(name: str, values: dict) -> str:
     return Template(read_text(TEMPLATES / name)).substitute(values).rstrip("\n")
 
 
-def _parts(values: dict) -> dict:
-    """Render every part, with ``values``.
+def _step_texts(steps: Protocol, person: str, values: dict) -> list[str]:
+    """Render each step of ``person``'s guide, in order.
 
-    Return each as the value that a template places it by.
+    Its heading shows its letter, then the project's steps that it covers.
     """
-    return {f"part_{name}": _fragment(f"parts/{name}.typ", values) for name in PARTS}
+    values = values | {
+        f"part_{name}": _fragment(f"parts/{name}.typ", values) for name in STEP_PARTS
+    }
+    letters = step_letters(steps, person)
+    return [
+        _fragment(
+            f"steps/{name}.typ",
+            values
+            | {
+                "letter": letters[name],
+                "covers": f" #pprl-step[{pprl_steps(covered)}]" if covered else "",
+            },
+        )
+        for name, covered in guide_steps(steps, person).items()
+    ]
 
 
 def _file_values(role: str, site: str | None, project: dict) -> dict:
@@ -584,12 +582,22 @@ def render(
 
     ``generated`` is when ``pprl guides`` ran, which the guide shows.
     """
-    values = _values(project, deployment, release, role, site, generated=generated)
-    values |= _parts(values)
-    body = Template(read_text(TEMPLATES / f"{role}.typ"))
-    body = body.substitute(values)
+    steps = protocol(MERGED_DATASET, separate_roles(project["sites"]))
+    values = _values(
+        project, deployment, release, role, site, steps=steps, generated=generated
+    )
+    parts = [f"opening_{role}", "process"]
+    if role in CHANNEL_ROLES:
+        parts.append(f"channels_{role}")
+    if role != Role.COORDINATOR:
+        parts.append("questions")
+    parts.append("rules")
+    body = [
+        *(_fragment(f"parts/{name}.typ", values) for name in parts),
+        *_step_texts(steps, owner_name(role, site), values),
+    ]
     page = Template(read_text(TEMPLATES / "base.typ"))
-    return page.substitute(values | {"body": body})
+    return page.substitute(values | {"body": "\n\n".join(body) + "\n"})
 
 
 def pdf(source: str, generated: datetime) -> bytes:

@@ -1,6 +1,6 @@
 """Test the guides.
 
-Each role follows its guide, which pprl guides renders from a template. So
+Each role follows its guide, which pprl guides renders from templates. So
 every command, file and folder that a guide names is checked here against
 the code. Each command must be one its role can run, in the order the role
 runs them. Each file must have the name that pprl reads or writes it by. The
@@ -28,7 +28,9 @@ from pprl_kit._config import read_config
 from pprl_kit._destroy import RECEIPTS, REPORT, receipt_name
 from pprl_kit._guides import (
     DEPLOYMENT_FILE,
+    FIRST_STEPS,
     GUIDE_ROLES,
+    LAST_STEPS,
     TEMPLATES,
     UNINSTALL_PPRL,
     UV_COMMANDS,
@@ -41,7 +43,13 @@ from pprl_kit._guides import (
     render,
 )
 from pprl_kit._io import read_text
-from pprl_kit._process import MERGED_DATASET, Protocol, protocol, separate_roles
+from pprl_kit._process import (
+    MERGED_DATASET,
+    Protocol,
+    definitions,
+    protocol,
+    separate_roles,
+)
 from pprl_kit._project import BUNDLE_ROLES, roles_sent_to
 from pprl_kit._shared import OUTBOX, PROJECT_FILE, RELEASE, log_name, outbox, owner_name
 from pprl_kit._workspace import MARKER_NAME
@@ -285,7 +293,7 @@ class TestGuides:
     def test_walkthrough_cites_guides(self, guides: dict) -> None:
         """The walkthrough's steps are the process's, citing the guides correctly.
 
-        docs/walkthrough.md has one step for each step of the project, under
+        It has one step for each step of the project, under
         its number. Each has a Guide line that names, for each role the step
         involves, the guide and its step that holds the process step. Each
         pprl command the walkthrough step runs that is a step of the project
@@ -440,6 +448,13 @@ class TestGuides:
         text = read_text(TEMPLATES / template)
         written = [m.group() for m in _STEP_WRITTEN.finditer(text)]
         assert not written, f"{template} writes step numbers: {written}"
+
+    def test_no_unused_step_text(self) -> None:
+        """Every stored step is in some guide, so a step that is dropped goes too."""
+        used = {*FIRST_STEPS, *LAST_STEPS}
+        used.update(name for step in definitions() for name in step["guide"].values())
+        stored = {path.stem for path in (TEMPLATES / "steps").iterdir()}
+        assert not stored - used, f"In no guide: {sorted(stored - used)}"
 
     @pytest.mark.parametrize("name", list(_example()[1]))
     def test_guide_matches_code(self, guides: dict, name: str) -> None:
