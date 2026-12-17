@@ -8,7 +8,7 @@ $part_rules
 
 $part_install
 
-== #step[$step_workspace.] Your workspace and the project's settings$pprl_workspace
+== #step[$step_coordinator_workspace.] Your workspace and the project's settings$pprl_coordinator_workspace
 
 $part_workspace
 
@@ -48,7 +48,7 @@ Send each bundle by encrypted email:
 $bundle_sends
 )
 
-== #step[$step_end.] At the end of the project$pprl_end
+== #step[$step_coordinator_end.] At the end of the project$pprl_coordinator_end
 
 When the recipient confirms that the merged dataset is stored, tell every role that the process is complete. Each user destroys their workspace and sends you the receipt. Once you have all receipts saved in your workspace, run:
 

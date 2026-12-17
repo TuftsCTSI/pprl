@@ -26,8 +26,6 @@ from pprl_kit._commands import (
 )
 from pprl_kit._config import read_config
 from pprl_kit._destroy import RECEIPTS, REPORT, receipt_name
-from pprl_kit._diagram import step_roles
-from pprl_kit._diagram import steps as process_steps
 from pprl_kit._guides import (
     DEPLOYMENT_FILE,
     GUIDE_ROLES,
@@ -43,6 +41,7 @@ from pprl_kit._guides import (
     render,
 )
 from pprl_kit._io import read_text
+from pprl_kit._process import MERGED_DATASET, Protocol, protocol, separate_roles
 from pprl_kit._project import BUNDLE_ROLES, roles_sent_to
 from pprl_kit._shared import OUTBOX, PROJECT_FILE, RELEASE, log_name, outbox, owner_name
 from pprl_kit._workspace import MARKER_NAME
@@ -136,6 +135,11 @@ def _example() -> tuple[dict, dict]:
         **{guide_name(role): (role, None) for role in (*BUNDLE_ROLES, "coordinator")},
     }
     return project, roles
+
+
+def _protocol(project: dict) -> Protocol:
+    """Return the protocol of the example project, with every role separate."""
+    return protocol(MERGED_DATASET, separate_roles(project["sites"]))
 
 
 def _known_files(project: dict, role: str, site: str) -> set[str]:
@@ -281,25 +285,22 @@ class TestGuides:
     def test_walkthrough_cites_guides(self, guides: dict) -> None:
         """The walkthrough's steps are the process's, citing the guides correctly.
 
-        docs/walkthrough.md has one step for each step of process.yml, under
+        docs/walkthrough.md has one step for each step of the project, under
         its number. Each has a Guide line that names, for each role the step
         involves, the guide and its step that holds the process step. Each
-        pprl command the walkthrough step runs that is a step of process.yml
+        pprl command the walkthrough step runs that is a step of the project
         is in a guide step it names. Commands outside the process, such as
         those that make the walkthrough's synthetic data, need no guide.
         """
         project = read_config(EXAMPLES / PROJECT_FILE)
-        process_commands = {
-            step["text"] for step in process_steps() if step["kind"] == "command"
-        }
+        process = _protocol(project)
+        process_commands = {s.text for s in process.steps if s.kind == "command"}
         steps = read_text(WALKTHROUGH).split("\n## Step ")[1:]
         numbers = [step.split(".", 1)[0] for step in steps]
-        expected = [str(n) for n in range(1, len(process_steps()) + 1)]
+        expected = [str(step.number) for step in process.steps]
         assert numbers == expected, f"The walkthrough's steps are {numbers}"
         problems = []
-        for number, (step, process) in enumerate(
-            zip(steps, process_steps(), strict=True), 1
-        ):
+        for step, process_step in zip(steps, process.steps, strict=True):
             heading = step.splitlines()[0]
             cited = _CITED.search(step)
             if cited is None:
@@ -319,13 +320,13 @@ class TestGuides:
                 if name not in guides:
                     problems.append(f"Step {heading}: no {who} guide")
                     continue
-                held = guide_steps(role)
+                held = guide_steps(process, owner_name(role, site))
                 holding = [
                     letter
                     for letter, numbers in zip(
                         string.ascii_uppercase, held.values(), strict=False
                     )
-                    if number in numbers
+                    if process_step.number in numbers
                 ]
                 if letters != holding:
                     problems.append(
@@ -333,7 +334,7 @@ class TestGuides:
                     )
                 sections = _guide_steps(guides[name])
                 shown += "".join(sections.get(letter, "") for letter in letters)
-            if missing := set(step_roles(process)) - roles:
+            if missing := set(process_step.involved) - roles:
                 problems.append(f"Step {heading}: no guide for {sorted(missing)}")
             problems += [
                 f"Step {heading}: {command!r} is in none of the steps it names"
@@ -373,10 +374,9 @@ class TestGuides:
     @pytest.mark.parametrize("name", list(_example()[1]))
     def test_steps_numbered(self, guides: dict, name: str) -> None:
         """A guide's steps are lettered from A, one for each of its role's steps."""
-        _, roles = _example()
-        role, _ = roles[name]
+        project, roles = _example()
         letters = list(_guide_steps(guides[name]))
-        steps = guide_steps(role)
+        steps = guide_steps(_protocol(project), owner_name(*roles[name]))
         expected = list(string.ascii_uppercase[: len(steps)])
         assert letters == expected, f"{name} letters its steps {letters}"
 
@@ -385,19 +385,17 @@ class TestGuides:
         """A guide's steps hold, in order, each process step that involves its role.
 
         Each heading gives the process steps its step holds, and together
-        they are every step of process.yml that involves the role, each once,
+        they are every step of the project that involves the role, each once,
         in order.
         """
-        _, roles = _example()
-        role, _ = roles[name]
+        project, roles = _example()
+        person = owner_name(*roles[name])
         shown = []
         for _, held in _HEADING.findall(guides[name]):
             for part in re.split(r", | and ", held) if held else []:
                 first, _, last = part.partition(" to ")
                 shown += range(int(first), int(last or first) + 1)
-        expected = [
-            n for n, step in enumerate(process_steps(), 1) if role in step_roles(step)
-        ]
+        expected = [s.number for s in _protocol(project).steps if person in s.people]
         assert shown == expected, f"{name} holds process steps {shown}"
 
     @pytest.mark.parametrize("name", list(_example()[1]))

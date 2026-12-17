@@ -1,98 +1,297 @@
-# The steps of a project, in the order they happen. A step's number is its
-# place in this list, and the diagram in the README and in every guide
-# shows each step under that number. A step's name is how the code refers
-# to it.
+# The steps of every project, in the order they happen, and the only
+# definition of them. Which of them a project has, and who does each, follows
+# from its output and from who holds its roles. The steps it has are numbered
+# in this order, and the diagrams and guides show each under its number.
 #
-# Each step has a kind:
-#   command   a pprl command, run by each of its roles
-#   action    anything else that a role does as a step of its own
-#   transfer  a file or a message sent from each role in "from" to each
-#             role in "to", by email or through the pair's channel
+# Each step has these fields:
+#   name     how the code refers to the step
+#   kind     command   a pprl command
+#            action    anything else that someone does as a step of its own
+#            transfer  a file or a message sent from each role in "from" to
+#                      each role in "to"
+#   outputs  the outputs of the projects that have the step
+#   roles    who does it, for a command or an action
+#   from, to, method
+#            who sends and receives, and whether by email or through the
+#            pair's channel, for a transfer
+#   guide    for each role in the step, the step of its guide that covers it.
+#            A guide step's name stands for one text, whichever guides have it.
+#   text     what the diagram shows
+# and these, if they apply:
+#   file     the file a transfer carries, if the commands define it, by the
+#            name they give it (a key of FILES)
+#   makes    the sensitive items that the step makes
+#   deletes  the sensitive items that each role in the step deletes its last
+#            readable copy of, if it has one
+#   carries  for each role that a transfer takes sensitive items to, the items
+#   keeps    the items carried that the sender can still read. Every transfer
+#            that carries any has it.
+#   only_if_also
+#            the step is only for someone who also holds this role
+#   unless_also
+#            the step is not for someone who also holds this role
 # Roles are coordinator, site (each site participant), link (the link
 # agent), merge (the merge agent) and recipient.
 
-# The sentence shown just before the diagram, in the README and the guides
+# The sentence shown just before the diagram, in the guides
 before: "Before the first step, each pair's channel is set up and tested."
 
 steps:
-  - {name: coordinator_init, kind: command, roles: [coordinator], text: pprl init}
-  - {name: invite, kind: command, roles: [coordinator], text: pprl invite}
-  - {name: guides, kind: command, roles: [coordinator], text: pprl guides}
+  - name: coordinator_init
+    kind: command
+    outputs: [merged_dataset]
+    roles: [coordinator]
+    guide: {coordinator: coordinator_workspace}
+    text: pprl init
+  - name: invite
+    kind: command
+    outputs: [merged_dataset]
+    roles: [coordinator]
+    guide: {coordinator: invite}
+    text: pprl invite
+  - name: guides
+    kind: command
+    outputs: [merged_dataset]
+    roles: [coordinator]
+    guide: {coordinator: invite}
+    text: pprl guides
   - name: send_invitations
     kind: transfer
+    outputs: [merged_dataset]
     from: [coordinator]
     to: [site, link, merge, recipient]
     method: email
+    guide:
+      coordinator: send_invitations
+      site: workspace
+      link: workspace
+      merge: workspace
+      recipient: workspace
     text: Invitation and guide
-  - {name: init, kind: command, roles: [site, link, merge, recipient], text: pprl init}
-  - name: public_key
+  - name: init
+    kind: command
+    outputs: [merged_dataset]
+    roles: [site, link, merge, recipient]
+    unless_also: coordinator
+    guide:
+      site: workspace
+      link: workspace
+      merge: workspace
+      recipient: workspace
+    text: pprl init
+  - name: send_public_keys
     kind: transfer
+    outputs: [merged_dataset]
     from: [site, link, merge, recipient]
     to: [coordinator]
     method: email
+    file: public_key
+    guide:
+      site: bundle
+      link: bundle
+      merge: bundle
+      recipient: bundle
+      coordinator: bundles
     text: Public key
-  - {name: bundles, kind: command, roles: [coordinator], text: pprl bundles}
+  - name: bundles
+    kind: command
+    outputs: [merged_dataset]
+    roles: [coordinator]
+    guide: {coordinator: bundles}
+    makes: [secret]
+    text: pprl bundles
   - name: send_bundles
     kind: transfer
+    outputs: [merged_dataset]
     from: [coordinator]
     to: [site, link, merge, recipient]
     method: email
+    guide:
+      coordinator: bundles
+      site: bundle
+      link: bundle
+      merge: bundle
+      recipient: bundle
+    carries: {site: [secret]}
+    keeps: []
     text: Bundle
-  - {name: export_tables, kind: action, roles: [site], text: Export tables}
-  - {name: select, kind: command, roles: [site], text: pprl select}
-  - {name: export_patients, kind: action, roles: [site], text: Export identifiers}
-  - {name: clean, kind: command, roles: [site], text: pprl clean}
-  - {name: hash, kind: command, roles: [site], text: pprl hash}
-  - name: hashes
+  - name: export_tables
+    kind: action
+    outputs: [merged_dataset]
+    roles: [site]
+    guide: {site: export_tables}
+    makes: [clinical rows]
+    text: Export tables
+  - name: select
+    kind: command
+    outputs: [merged_dataset]
+    roles: [site]
+    guide: {site: select}
+    text: pprl select
+  - name: export_patients
+    kind: action
+    outputs: [merged_dataset]
+    roles: [site]
+    guide: {site: export_patients}
+    makes: [identifiers]
+    text: Export identifiers
+  - name: clean
+    kind: command
+    outputs: [merged_dataset]
+    roles: [site]
+    guide: {site: clean}
+    text: pprl clean
+  - name: hash
+    kind: command
+    outputs: [merged_dataset]
+    roles: [site]
+    guide: {site: hash}
+    makes: [hashes]
+    text: pprl hash
+  - name: send_hashes
     kind: transfer
+    outputs: [merged_dataset]
     from: [site]
     to: [link]
     method: channel
+    file: hashes
+    guide: {site: send_hashes, link: link}
+    carries: {link: [hashes]}
+    keeps: []
     text: Hash file
-  - {name: link, kind: command, roles: [link], text: pprl link}
-  - name: linkage
+  - name: link
+    kind: command
+    outputs: [merged_dataset]
+    roles: [link]
+    guide: {link: link}
+    makes: [group ids]
+    deletes: [hashes]
+    text: pprl link
+  - name: delete_hashes
+    kind: action
+    outputs: [merged_dataset]
+    roles: [link]
+    only_if_also: merge
+    guide: {link: delete_hashes}
+    text: Delete the hash files
+  - name: send_linkage
     kind: transfer
+    outputs: [merged_dataset]
     from: [link]
     to: [site]
     method: channel
+    file: linkage
+    guide: {link: send_linkage, site: wait_linkage}
+    carries: {site: [group ids]}
+    keeps: []
     text: Linkage file
-  - {name: pack, kind: command, roles: [site], text: pprl pack}
-  - name: tables
+  - name: pack
+    kind: command
+    outputs: [merged_dataset]
+    roles: [site]
+    guide: {site: pack}
+    makes: [person keys]
+    text: pprl pack
+  - name: send_tables
     kind: transfer
+    outputs: [merged_dataset]
     from: [site]
     to: [merge]
     method: channel
+    file: tables
+    guide: {site: send_tables, merge: merge}
+    carries: {merge: [clinical rows, person keys]}
+    keeps: [clinical rows]
     text: Tables file
-  - {name: merge, kind: command, roles: [merge], text: pprl merge}
-  - name: merged
+  - name: merge
+    kind: command
+    outputs: [merged_dataset]
+    roles: [merge]
+    guide: {merge: merge}
+    makes: [merged tables]
+    text: pprl merge
+  - name: send_merged
     kind: transfer
+    outputs: [merged_dataset]
     from: [merge]
     to: [recipient]
     method: channel
+    file: merged
+    guide: {merge: send_merged, recipient: unpack}
+    carries: {recipient: [merged tables]}
+    keeps: []
     text: Merge file
-  - {name: unpack, kind: command, roles: [recipient], text: pprl unpack}
-  - {name: store, kind: action, roles: [recipient], text: Move to approved storage}
-  - name: confirmation
+  - name: unpack
+    kind: command
+    outputs: [merged_dataset]
+    roles: [recipient]
+    guide: {recipient: unpack}
+    text: pprl unpack
+  - name: store
+    kind: action
+    outputs: [merged_dataset]
+    roles: [recipient]
+    guide: {recipient: store}
+    text: Move to approved storage
+  - name: confirm_stored
     kind: transfer
+    outputs: [merged_dataset]
     from: [recipient]
     to: [coordinator]
     method: email
+    guide: {recipient: store, coordinator: coordinator_end}
     text: Confirmation
   - name: end
     kind: transfer
+    outputs: [merged_dataset]
     from: [coordinator]
     to: [site, link, merge, recipient]
     method: email
+    guide:
+      coordinator: coordinator_end
+      site: end
+      link: end
+      merge: end
+      recipient: end
     text: Signal to wrap up
-  - {name: destroy, kind: command, roles: [site, link, merge, recipient], text: pprl destroy}
-  - name: receipts
+  - name: destroy
+    kind: command
+    outputs: [merged_dataset]
+    roles: [site, link, merge, recipient]
+    unless_also: coordinator
+    guide: {site: end, link: end, merge: end, recipient: end}
+    deletes:
+      - secret
+      - clinical rows
+      - identifiers
+      - group ids
+      - person keys
+      - merged tables
+    text: pprl destroy
+  - name: send_receipts
     kind: transfer
+    outputs: [merged_dataset]
     from: [site, link, merge, recipient]
     to: [coordinator]
     method: email
+    guide:
+      site: end
+      link: end
+      merge: end
+      recipient: end
+      coordinator: coordinator_end
     text: Receipt
-  - {name: report, kind: command, roles: [coordinator], text: pprl report}
+  - name: report
+    kind: command
+    outputs: [merged_dataset]
+    roles: [coordinator]
+    guide: {coordinator: coordinator_end}
+    text: pprl report
   - name: coordinator_destroy
     kind: command
+    outputs: [merged_dataset]
     roles: [coordinator]
+    guide: {coordinator: coordinator_end}
+    # What the coordinator has if they are also a site participant
+    deletes: [secret, clinical rows, identifiers, group ids]
     text: pprl destroy

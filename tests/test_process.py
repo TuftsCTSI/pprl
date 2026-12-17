@@ -1,72 +1,216 @@
-"""Test the steps of a project, in process.yml."""
+"""Test the steps of a project: process.yml, the protocols it gives, and diagrams."""
 
 import pytest
 
 from pprl_kit import _commands
-from pprl_kit._diagram import KINDS, METHODS, ROLES, step_roles, steps
+from pprl_kit._commands import FILES
+from pprl_kit._diagram import draw
+from pprl_kit._process import (
+    KINDS,
+    MERGED_DATASET,
+    METHODS,
+    OUTPUTS,
+    Protocol,
+    definitions,
+    protocol,
+    separate_roles,
+)
+from pprl_kit._shared import Role
 from pprl_kit.cli import PROJECT_COMMANDS
+from tests.helpers import SOURCE_ROOT, assert_text_matches
 from tests.test_guides import EVERY_ROLE
 
 pytestmark = pytest.mark.maintainability
 
-# The files that go through a channel: between a site participant and an
-# agent, and from the merge agent to the recipient
-_CHANNEL_FILES = {"hash file", "linkage file", "tables file", "merge file"}
+SEPARATE = separate_roles(["site_a", "site_b", "site_c"])
+_COORDINATOR_SITE = {"coordinator": "site_a"}
+_LINK_MERGE = {"link": "both", "merge": "both"}
+_MERGE_RECIPIENT = {"merge": "both", "recipient": "both"}
+# Every way that a merged dataset project may combine its roles: the roles that
+# differ from SEPARATE, and the steps that the project gains and loses by it
+COMBINATIONS = {
+    "separate": ({}, set(), set()),
+    "merge and recipient": (_MERGE_RECIPIENT, set(), {"send_merged"}),
+    "coordinator and site": (_COORDINATOR_SITE, set(), set()),
+    "link and merge": (_LINK_MERGE, {"delete_hashes"}, set()),
+    "coordinator and site, merge and recipient": (
+        _COORDINATOR_SITE | _MERGE_RECIPIENT,
+        set(),
+        {"send_merged"},
+    ),
+    "coordinator and site, link and merge": (
+        _COORDINATOR_SITE | _LINK_MERGE,
+        {"delete_hashes"},
+        set(),
+    ),
+}
+_COMMON_FIELDS = {"name", "kind", "outputs", "guide", "text"}
+_CONDITIONS = {"only_if_also", "unless_also"}
+
+
+def _combined(name: str) -> Protocol:
+    """Return the protocol of a project with one of COMBINATIONS."""
+    return protocol(MERGED_DATASET, SEPARATE | COMBINATIONS[name][0])
 
 
 class TestProcess:
-    """process.yml: the steps of a project, in order."""
+    """process.yml: the steps of every project, in order."""
 
     def test_fields(self) -> None:
-        """Every step has a unique name, and each kind, role and method is known."""
-        names = [step["name"] for step in steps()]
+        """Every step has a unique name, and only the fields and values of its kind."""
+        names = [step["name"] for step in definitions()]
         assert len(names) == len(set(names)), "Step names repeat"
-        for step in steps():
+        for step in definitions():
             name, kind = step["name"], step["kind"]
             assert kind in KINDS, f"{name}: kind {kind}"
-            assert isinstance(step["text"], str), name
+            assert step["outputs"], f"{name} is in no project"
+            assert set(step["outputs"]) <= set(OUTPUTS), name
             if kind == "transfer":
-                expected = {"name", "kind", "text", "from", "to", "method"}
+                needed = _COMMON_FIELDS | {"from", "to", "method"}
+                optional = _CONDITIONS | {"file", "carries", "keeps"}
+                involved = [*step["from"], *step["to"]]
                 assert step["method"] in METHODS, f"{name}: method"
-                assert not set(step["from"]) & set(step["to"]), name
+                assert ("carries" in step) == ("keeps" in step), name
+                carried = step.get("carries", {})
+                assert set(carried) <= set(step["to"]), name
+                items = {item for held in carried.values() for item in held}
+                assert set(step.get("keeps", [])) <= items, name
             else:
-                expected = {"name", "kind", "text", "roles"}
-            assert set(step) == expected, name
-            assert step_roles(step), f"{name} involves no role"
-            assert all(r in ROLES for r in step.get("roles", [])), name
-            assert all(r in ROLES for r in step.get("from", [])), name
-            assert all(r in ROLES for r in step.get("to", [])), name
+                needed = _COMMON_FIELDS | {"roles"}
+                optional = _CONDITIONS | {"makes", "deletes"}
+                involved = step["roles"]
+            assert needed <= set(step) <= needed | optional, name
+            assert involved, f"{name} involves no role"
+            assert len(involved) == len(set(involved)), f"{name} repeats a role"
+            others = [step[key] for key in _CONDITIONS if key in step]
+            assert {*involved, *others} <= set(Role), name
+            assert set(step["guide"]) == set(involved), f"{name}: guide"
 
-    def test_methods(self) -> None:
-        """A file sent through a channel goes by channel, and every other by email."""
-        for step in steps():
-            if step["kind"] == "transfer":
-                by_channel = step["text"].lower() in _CHANNEL_FILES
-                expected = "channel" if by_channel else "email"
-                assert step["method"] == expected, step["name"]
+    def test_files(self) -> None:
+        """Each file that the commands send has one transfer, between the same roles.
+
+        It goes through the pair's channel, unless it is for the coordinator.
+        Everything else goes by email.
+        """
+        sent = {}
+        for step in definitions():
+            if step["kind"] != "transfer":
+                continue
+            name, key = step["name"], step.get("file")
+            by_channel = key is not None and step["to"] != ["coordinator"]
+            assert step["method"] == ("channel" if by_channel else "email"), name
+            if key is not None:
+                assert key not in sent, f"{name} sends {key} again"
+                sent[key] = step
+                assert step["to"] == [FILES[key].sent_to_role], name
+                writers = [
+                    c.role for c in _commands.COMMANDS.values() if key in c.writes
+                ]
+                assert step["from"] == (writers or list(_commands.ROLE_FILES)), name
+        assert set(sent) == {key for key, file in FILES.items() if file.sent_to}
 
     def test_commands(self) -> None:
         """Each command is one its roles can run, and each role's come in order.
 
         Every role has a pprl init step and a pprl destroy step.
         """
-        run: dict[str, list[str]] = {role: [] for role in ROLES}
-        for step in steps():
-            if step["kind"] != "command":
+        run: dict[str, list[str]] = {role: [] for role in Role}
+        for step in protocol(MERGED_DATASET, SEPARATE).steps:
+            if step.kind != "command":
                 continue
-            words = step["text"].split()
-            assert words[:1] == ["pprl"], step["name"]
-            assert len(words) == 2, step["name"]
-            for role in step["roles"]:
+            words = step.text.split()
+            assert words[:1] == ["pprl"], step.name
+            assert len(words) == 2, step.name
+            for role in step.roles:
                 allowed = EVERY_ROLE | {
                     n for n, c in _commands.COMMANDS.items() if c.role == role
                 }
                 if role == "coordinator":
                     allowed = EVERY_ROLE | set(PROJECT_COMMANDS)
-                assert words[1] in allowed, f"{role} cannot run {step['text']}"
+                assert words[1] in allowed, f"{role} cannot run {step.text}"
                 run[role].append(words[1])
         for role, commands in run.items():
             assert commands[0] == "init", f"{role} starts with {commands[0]}"
             assert commands[-1] == "destroy", f"{role} ends with {commands[-1]}"
             own = [n for n, c in _commands.COMMANDS.items() if c.role == role]
             assert [c for c in commands if c in own] == own, f"{role} runs {own}"
+
+
+@pytest.mark.parametrize("combination", COMBINATIONS)
+class TestProtocol:
+    """The protocol of a project, however its roles are combined."""
+
+    def test_steps(self, combination: str) -> None:
+        """A combination adds and leaves out only its own steps, numbered in order."""
+        _, gained, lost = COMBINATIONS[combination]
+        steps = _combined(combination).steps
+        names = {step.name for step in steps}
+        assert names == {step.name for step in _combined("separate").steps} - lost | (
+            gained
+        )
+        assert [step.number for step in steps] == list(range(1, len(steps) + 1))
+
+    def test_participants(self, combination: str) -> None:
+        """Each participant has one workspace to make and one to destroy.
+
+        Nobody sends themselves anything, and everyone else gets one of each
+        file from the coordinator.
+        """
+        project = _combined(combination)
+        for step in project.steps:
+            assert all(sender != to for sender, to in step.sends), step.name
+            assert {p for send in step.sends for p in send} <= set(step.people)
+        commands = [step for step in project.steps if step.kind == "command"]
+        others = []
+        for person, who in project.participants.items():
+            run = [step.text for step in commands if person in step.people]
+            assert run.count("pprl init") == 1, f"{person} runs {run}"
+            assert run.count("pprl destroy") == 1, f"{person} runs {run}"
+            if Role.COORDINATOR not in who.roles:
+                others.append(person)
+        for name in ("send_invitations", "send_bundles", "end"):
+            assert sorted(to for _, to in project.step(name).sends) == sorted(others)
+        for name in ("send_public_keys", "send_receipts"):
+            assert sorted(by for by, _ in project.step(name).sends) == sorted(others)
+
+    def test_guides(self, combination: str) -> None:
+        """A participant's guide covers each of their steps once, in order."""
+        project = _combined(combination)
+        for person in project.participants:
+            own = [step for step in project.steps if person in step.people]
+            for step in own:
+                covering = {step.guide[role] for role in step.people[person]}
+                assert len(covering) == 1, f"{person}, {step.name}: {covering}"
+            covered = [n for held in project.guide(person).values() for n in held]
+            assert covered == [step.number for step in own], person
+
+    def test_items(self, combination: str) -> None:
+        """Everyone who can read a sensitive item had it first, and then deletes it."""
+        project = _combined(combination)
+        readers: dict[str, set[str]] = {}
+        for step in project.steps:
+            for item in step.makes:
+                assert item not in readers, f"{step.name} makes the {item} again"
+                readers[item] = set(step.people)
+            for role, items in step.carries.items():
+                senders = {sender for sender, _ in step.sends}
+                to = {p for p, roles in step.people.items() if role in roles}
+                for item in items:
+                    assert senders <= readers[item], f"{step.name} lacks the {item}"
+                    # A sender who also holds the receiving role has a copy too.
+                    keep = {p for p in senders if role in project.participants[p].roles}
+                    gone = set() if item in step.keeps else senders - keep
+                    readers[item] = readers[item] - gone | to
+            for item in step.deletes:
+                readers[item] -= set(step.people)
+        left = {item: people for item, people in readers.items() if people}
+        assert not left, f"Never deleted: {left}"
+
+
+@pytest.mark.parametrize(
+    ("name", "scheme"), [("process", "light"), ("process-dark", "dark")]
+)
+def test_readme_diagrams_current(name: str, scheme: str) -> None:
+    """The README's diagrams match what the code draws now."""
+    drawn = draw(protocol(MERGED_DATASET, SEPARATE), scheme=scheme)
+    assert_text_matches(drawn, SOURCE_ROOT / "docs" / f"{name}.svg", f"diagram {name}")

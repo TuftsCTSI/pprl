@@ -1,6 +1,6 @@
-"""Draw the steps of a project, from process.yml, as SVG diagrams.
+"""Draw the steps of a project as SVG diagrams.
 
-process.yml lists the steps of a project in order, and a step's number is
+A project's protocol lists its steps in order, and a step's number is
 its place in the list. A diagram has one lane for each role (the
 coordinator, each site participant, the link agent, the merge agent and the
 recipient) and one row for each step, read from top to bottom. A pprl
@@ -36,21 +36,14 @@ theme.
 
 import html
 import re
-from dataclasses import dataclass
-from functools import cache
 from itertools import batched, pairwise
-from pathlib import Path
 from typing import TYPE_CHECKING
-
-from ._io import load_yaml
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
 
-PROCESS_FILE = Path(__file__).parent / "process.yml"
-ROLES = ("coordinator", "site", "link", "merge", "recipient")
-KINDS = ("command", "action", "transfer")
-METHODS = ("email", "channel")
+    from ._process import Protocol, Step
+
 # How each lane is headed, and how a step's description names its role.
 LANE_NAMES = {
     "coordinator": "Coordinator",
@@ -72,62 +65,17 @@ METHOD_WORDS = {
 }
 
 
-@dataclass(frozen=True)
-class Item:
-    """A potentially sensitive item, and its way through the process.
-
-    ``made`` is the step that makes it, and ``sent`` the step that sends it,
-    if any, with its receiver. ``kept`` says whether its sender can still read
-    it. ``ends`` is the step that deletes it, if not pprl destroy.
-    ``lanes`` is how far right of each lane's middle its line runs.
-    """
-
-    made: str
-    lanes: dict[str, int]
-    sent: tuple[str, str] | None = None
-    kept: bool = False
-    ends: str | None = None
-
-
-# Every item, by name: the data itself, and not the file that carries it, which
-# has its step's name.
-ITEMS = {
-    "secret": Item(
-        made="bundles",
-        lanes={"coordinator": 0, "site": -8},
-        sent=("send_bundles", "site"),
-    ),
-    "clinical rows": Item(
-        made="export_tables",
-        lanes={"site": 8, "merge": -8},
-        sent=("tables", "merge"),
-        kept=True,
-    ),
-    "identifiers": Item(
-        made="export_patients",
-        lanes={"site": 0},
-    ),
-    "hashes": Item(
-        made="hash",
-        lanes={"site": 24, "link": 0},
-        sent=("hashes", "link"),
-        ends="link",
-    ),
-    "group ids": Item(
-        made="link",
-        lanes={"link": 0, "site": 16},
-        sent=("linkage", "site"),
-    ),
-    "person keys": Item(
-        made="pack",
-        lanes={"site": 24, "merge": 0},
-        sent=("tables", "merge"),
-    ),
-    "merged tables": Item(
-        made="merge",
-        lanes={"merge": 16, "recipient": 0},
-        sent=("merged", "recipient"),
-    ),
+# How far right of the middle of each lane a sensitive item's line runs, in the
+# lanes of the roles that can read it. The items are the data itself, and not
+# the files that carry it, which have their steps' names.
+ITEM_LANES: dict[str, dict[str, int]] = {
+    "secret": {"coordinator": 0, "site": -8},
+    "clinical rows": {"site": 8, "merge": -8},
+    "identifiers": {"site": 0},
+    "hashes": {"site": 24, "link": 0},
+    "group ids": {"link": 0, "site": 16},
+    "person keys": {"site": 24, "merge": 0},
+    "merged tables": {"merge": 16, "recipient": 0},
 }
 
 
@@ -248,34 +196,6 @@ RULES = """\
 .pprl-process .item text { font-weight: 700; }"""
 
 
-@cache
-def _process() -> dict:
-    process = load_yaml(PROCESS_FILE)
-    if not isinstance(process, dict):  # Never: process.yml is part of pprl.
-        raise TypeError(PROCESS_FILE)
-    return process
-
-
-def steps() -> list[dict]:
-    """Return the steps of a project, in order: step N is ``steps()[N - 1]``."""
-    return _process()["steps"]
-
-
-def before() -> str:
-    """Return the sentence that comes before the diagram: what precedes step 1."""
-    return _process()["before"]
-
-
-def step_roles(step: dict) -> list[str]:
-    """List every role that runs a step, sends in it or receives in it.
-
-    >>> step_roles(steps()[3])
-    ['coordinator', 'site', 'link', 'merge', 'recipient']
-    """
-    named = step.get("roles", []) + step.get("from", []) + step.get("to", [])
-    return [role for role in ROLES if role in named]
-
-
 def text_width(text: str) -> float:
     """Estimate how wide a text is drawn, at the diagram's font size."""
     return len(text) * CHAR_WIDTH
@@ -291,31 +211,18 @@ def label_gap(text: str) -> float:
     return text_width(text) + 2 * LABEL_PADDING
 
 
-def description(step: dict) -> str:
+def description(step: Step) -> str:
     """Describe a step in words."""
-    if step["kind"] == "transfer":
-        senders = " and ".join(ROLE_WORDS[r] for r in step["from"])
-        receivers = " and ".join(ROLE_WORDS[r] for r in step["to"])
+    if step.method:
+        senders = " and ".join(ROLE_WORDS[r] for r in step.senders)
+        receivers = " and ".join(ROLE_WORDS[r] for r in step.receivers)
         text = (
-            f"{step['text']}, {METHOD_WORDS[step['method']]}, "
-            f"from {senders} to {receivers}"
+            f"{step.text}, {METHOD_WORDS[step.method]}, from {senders} to {receivers}"
         )
     else:
-        who = " and ".join(ROLE_WORDS[r] for r in step["roles"])
-        text = f"{who[0].upper()}{who[1:]}: {step['text']}"
+        who = " and ".join(ROLE_WORDS[r] for r in step.roles)
+        text = f"{who[0].upper()}{who[1:]}: {step.text}"
     return f"{text}."
-
-
-def faded_steps(highlight: str) -> set[int]:
-    """Return the numbers of the steps a role's diagram fades.
-
-    These are the steps that don't involve the role. In a step that does,
-    ``draw`` fades the arrows and pills of every other role.
-
-    >>> sorted(faded_steps("coordinator"))[:4]
-    [5, 9, 10, 11]
-    """
-    return {n for n, step in enumerate(steps(), 1) if highlight not in step_roles(step)}
 
 
 def _escaped(value: object) -> str:
@@ -376,26 +283,26 @@ def _wide(start: float, tip: float, y: float, height: float) -> str:
     )
 
 
-def _fade(step: dict, highlight: str | None, *roles: str) -> str:
+def _fade(step: Step, highlight: str | None, *roles: str) -> str:
     """Return the class that fades a mark of ``roles``, if it is to be faded.
 
     It is if the highlighted role has a part in the step, but not in the
     mark. If the role has no part in the step, the whole row is faded.
     """
-    own = highlight in step_roles(step) and highlight not in roles
+    own = highlight in step.involved and highlight not in roles
     return " faded" if own else ""
 
 
-def _pill(role: str, step: dict, middle: float, highlight: str | None) -> str:
+def _pill(role: str, step: Step, middle: float, highlight: str | None) -> str:
     """Draw a step's pill in ``role``'s lane."""
-    width = pill_width(step["text"])
+    width = pill_width(step.text)
     x = LANE_X[role]
     return (
-        f'<g class="pill {step["kind"]}{_fade(step, highlight, role)}" '
+        f'<g class="pill {step.kind}{_fade(step, highlight, role)}" '
         f'data-role="{role}">'
         f'<rect x="{_n(x - width / 2)}" y="{_n(middle - PILL_HEIGHT / 2)}" '
         f'width="{_n(width)}" height="{PILL_HEIGHT}" rx="{PILL_HEIGHT / 2:g}"/>'
-        f"{_text(x, middle, step['text'])}</g>"
+        f"{_text(x, middle, step.text)}</g>"
     )
 
 
@@ -407,16 +314,16 @@ def _pill_sample(kind: str, x: float, y: float) -> str:
     )
 
 
-def _covered(role: str, step: dict) -> int:
+def _covered(role: str, step: Step) -> int:
     """Return how much of ``role``'s lane a pill or wide arrow covers in a row."""
-    if step["kind"] != "transfer":
-        return PILL_HEIGHT if role in step["roles"] else 0
-    low, high = sorted(LANE_X[r] for r in (step["from"][0], step["to"][0]))
-    wide = step["method"] == "channel"
+    if not step.method:
+        return PILL_HEIGHT if role in step.roles else 0
+    low, high = sorted(LANE_X[r] for r in (step.senders[0], step.receivers[0]))
+    wide = step.method == "channel"
     return ARROW_HEIGHT if wide and low < LANE_X[role] < high else 0
 
 
-def _lifelines(highlight: str | None) -> list[str]:
+def _lifelines(protocol: Protocol, highlight: str | None) -> list[str]:
     """Draw each lane's line down, broken where a pill or wide arrow covers it.
 
     A line would show through one that is faded.
@@ -425,12 +332,12 @@ def _lifelines(highlight: str | None) -> list[str]:
     for role, x in LANE_X.items():
         own = " own" if role == highlight else ""
         ends: list[float] = [HEADER_TOP + HEADER_HEIGHT]
-        for n, step in enumerate(steps(), 1):
+        for step in protocol.steps:
             covered = _covered(role, step)
             if covered:
-                above = row_top(n) + (ROW - covered) / 2
+                above = row_top(step.number) + (ROW - covered) / 2
                 ends += [above, above + covered]
-        ends.append(row_top(len(steps()) + 1))
+        ends.append(row_top(len(protocol.steps) + 1))
         parts += [
             f'<line class="lifeline{own}" data-role="{role}" x1="{x}" '
             f'y1="{_n(top)}" x2="{x}" y2="{_n(bottom)}"/>'
@@ -439,31 +346,15 @@ def _lifelines(highlight: str | None) -> list[str]:
     return parts
 
 
-@cache
-def _numbers() -> dict[str, int]:
-    """Return each step's number, by the step's name."""
-    return {step["name"]: n for n, step in enumerate(steps(), 1)}
-
-
-def _middle(name: str) -> float:
+def _middle(step: Step) -> float:
     """Return the middle of a step's row."""
-    return row_top(_numbers()[name]) + ROW / 2
+    return row_top(step.number) + ROW / 2
 
 
-def _step(name: str) -> dict:
-    return steps()[_numbers()[name] - 1]
-
-
-def holds(step: str, receiver: str) -> list[str]:
-    """List the items in the file that a step sends ``receiver``, rightmost line first.
-
-    >>> holds("tables", "merge")
-    ['person keys', 'clinical rows']
-    >>> holds("send_bundles", "link")
-    []
-    """
-    found = [name for name, item in ITEMS.items() if item.sent == (step, receiver)]
-    return sorted(found, key=lambda name: -ITEMS[name].lanes[receiver])
+def _holds(step: Step, receiver: str) -> list[str]:
+    """List the items that a step sends ``receiver``, rightmost line first."""
+    items = step.carries.get(receiver, ())
+    return sorted(items, key=lambda name: -ITEM_LANES[name][receiver])
 
 
 def _edge(role: str, side: int, around: Iterable[str], margin: float) -> float:
@@ -472,70 +363,82 @@ def _edge(role: str, side: int, around: Iterable[str], margin: float) -> float:
     It stops ``margin`` short of the lane's outermost line on that side, of
     the items in ``around``.
     """
-    furthest = max([0, *(side * ITEMS[name].lanes[role] for name in around)])
+    furthest = max([0, *(side * ITEM_LANES[name][role] for name in around)])
     return LANE_X[role] + side * (furthest + margin)
 
 
-def _in_lane(role: str, step: int) -> list[str]:
-    """List the items whose lines run through ``role``'s lane in row ``step``."""
-    top = row_top(step)
+def _in_lane(protocol: Protocol, role: str, step: Step) -> list[str]:
+    """List the items whose lines run through ``role``'s lane in a step's row."""
+    top = row_top(step.number)
     return [
         name
-        for name, item in ITEMS.items()
-        if role in item.lanes
-        for points in lines(name)
+        for name, lanes in ITEM_LANES.items()
+        if role in lanes
+        for points in _lines(protocol, name)
         for (x1, y1), (x2, y2) in pairwise(points)
-        if x1 == x2 == LANE_X[role] + item.lanes[role] and y1 < top + ROW and y2 > top
+        if x1 == x2 == LANE_X[role] + lanes[role] and y1 < top + ROW and y2 > top
     ]
 
 
-def _arrows(step: dict) -> list[tuple[str, str, float]]:
+def _arrows(step: Step) -> list[tuple[str, str, float]]:
     """Return each arrow of a transfer: its sender, its receiver, and how far down.
 
     The longest is on top if they run right, so that no item's line under one
     crosses another, and at the bottom if they run left.
     """
     pairs = sorted(
-        ((f, t) for f in step["from"] for t in step["to"]),
+        ((f, t) for f in step.senders for t in step.receivers),
         key=lambda pair: LANE_X[pair[0]] - LANE_X[pair[1]],
     )
-    top = _middle(step["name"]) - (len(pairs) - 1) * THIN_GAP / 2
+    top = _middle(step) - (len(pairs) - 1) * THIN_GAP / 2
     return [(*pair, top + n * THIN_GAP) for n, pair in enumerate(pairs)]
 
 
-def _line_ys(step: str, receiver: str) -> dict[str, float]:
+def _line_ys(step: Step, receiver: str) -> dict[str, float]:
     """Return how far down each item's line crosses, in the file for ``receiver``."""
-    found = _step(step)
-    [y] = [y for _, to, y in _arrows(found) if to == receiver]
-    y += LINES_DROP if found["method"] == "channel" else UNDER
-    names = holds(step, receiver)
+    [y] = [y for _, to, y in _arrows(step) if to == receiver]
+    y += LINES_DROP if step.method == "channel" else UNDER
+    names = _holds(step, receiver)
     top = y - (len(names) - 1) * ITEM_GAP / 2
     return {name: top + n * ITEM_GAP for n, name in enumerate(names)}
 
 
-def lines(name: str) -> list[list[tuple[float, float]]]:
+def _made(protocol: Protocol, name: str) -> Step:
+    """Return the step that makes an item."""
+    [made] = [step for step in protocol.steps if name in step.makes]
+    return made
+
+
+def _kept(protocol: Protocol, name: str) -> bool:
+    """Tell whether an item is sent to someone and its sender can still read it."""
+    return any(name in step.keeps for step in protocol.steps)
+
+
+def _lines(protocol: Protocol, name: str) -> list[list[tuple[float, float]]]:
     """Return the corners of each of an item's lines, from its ring to a bar.
 
     There is one line for each role that can read the item in the end.
     """
-    item = ITEMS[name]
-    [maker] = _step(item.made)["roles"]
+    lanes = ITEM_LANES[name]
+    made = _made(protocol, name)
+    [maker] = made.roles
 
     def ending(role: str) -> float:
-        own = [s["name"] for s in steps() if role in s.get("roles", [])]
-        return _middle(item.ends or own[-1]) - PILL_HEIGHT / 2
+        [end] = [s for s in protocol.steps if name in s.deletes and role in s.roles]
+        return _middle(end) - PILL_HEIGHT / 2
 
     start = (
-        LANE_X[maker] + item.lanes[maker],
-        _middle(item.made) + PILL_HEIGHT / 2 + RING_DROP,
+        LANE_X[maker] + lanes[maker],
+        _middle(made) + PILL_HEIGHT / 2 + RING_DROP,
     )
     found: list[list[tuple[float, float]]] = []
-    if item.sent:
-        step, receiver = item.sent
-        y = _line_ys(step, receiver)[name]
-        x = LANE_X[receiver] + item.lanes[receiver]
-        found.append([start, (start[0], y), (x, y), (x, ending(receiver))])
-    if item.kept or not item.sent:
+    for step in protocol.steps:
+        for receiver, items in step.carries.items():
+            if name in items:
+                y = _line_ys(step, receiver)[name]
+                x = LANE_X[receiver] + lanes[receiver]
+                found.append([start, (start[0], y), (x, y), (x, ending(receiver))])
+    if not found or _kept(protocol, name):
         found.append([start, (start[0], ending(maker))])
     return found
 
@@ -563,17 +466,17 @@ def _colour(item: str) -> str:
 
 
 def _arrow(
-    step: dict, sender: str, receiver: str, highlight: str | None, parts: Iterable[str]
+    step: Step, sender: str, receiver: str, highlight: str | None, parts: Iterable[str]
 ) -> str:
     """Draw an arrow made of ``parts``."""
     fade = _fade(step, highlight, sender, receiver)
     return (
-        f'<g class="arrow {step["method"]}{fade}" '
+        f'<g class="arrow {step.method}{fade}" '
         f'data-from="{sender}" data-to="{receiver}">{"".join(parts)}</g>'
     )
 
 
-def _transfer(n: int, step: dict, highlight: str | None) -> list[str]:
+def _transfer(protocol: Protocol, step: Step, highlight: str | None) -> list[str]:
     """Draw a transfer's arrows and its one label.
 
     A wide arrow holds its label, and if no role is highlighted, the lines of
@@ -582,11 +485,12 @@ def _transfer(n: int, step: dict, highlight: str | None) -> list[str]:
     """
     arrows = _arrows(step)
     direction = _direction(*arrows[0][:2])
-    by_channel = step["method"] == "channel"
+    by_channel = step.method == "channel"
     margin = WIDE_MARGIN if by_channel else THIN_MARGIN
 
     def edge(role: str, side: int) -> float:
-        return _edge(role, side, [] if highlight else _in_lane(role, n), margin)
+        around = [] if highlight else _in_lane(protocol, role, step)
+        return _edge(role, side, around, margin)
 
     ends = [(edge(f, direction), edge(t, -direction)) for f, t, _ in arrows]
     if by_channel:
@@ -595,10 +499,10 @@ def _transfer(n: int, step: dict, highlight: str | None) -> list[str]:
         rise = 0 if highlight else LABEL_RISE
         parts = [
             _wide(start, tip, y, ARROW_HEIGHT),
-            _text(x, y - rise, step["text"], kind="label"),
+            _text(x, y - rise, step.text, kind="label"),
         ]
         if not highlight:
-            for item, at in _line_ys(step["name"], receiver).items():
+            for item, at in _line_ys(step, receiver).items():
                 across = f"M {_n(start)} {_n(at)} H {_n(tip)}"
                 parts.append(
                     f'<g class="item" data-item="{item}">'
@@ -610,11 +514,11 @@ def _transfer(n: int, step: dict, highlight: str | None) -> list[str]:
         _arrow(step, sender, receiver, highlight, [_thin(start, tip, y)])
         for (sender, receiver, y), (start, tip) in zip(arrows, ends, strict=True)
     ]
-    width = label_gap(step["text"])
+    width = label_gap(step.text)
     starts = [start for start, _ in ends]
     nearest = max(starts) if direction == 1 else min(starts)
     x = nearest + direction * (LABEL_OFFSET + width / 2)
-    shaded = "" if n % 2 else " shaded"
+    shaded = "" if step.number % 2 else " shaded"
     top, bottom = arrows[0][2] - THIN, arrows[-1][2] + THIN
     return [
         *drawn,
@@ -622,7 +526,7 @@ def _transfer(n: int, step: dict, highlight: str | None) -> list[str]:
             f'<rect class="label-back{shaded}" x="{_n(x - width / 2)}" '
             f'y="{_n(top)}" width="{_n(width)}" height="{_n(bottom - top)}"/>'
         ),
-        _text(x, _middle(step["name"]), step["text"], kind="label"),
+        _text(x, _middle(step), step.text, kind="label"),
     ]
 
 
@@ -640,22 +544,23 @@ def _bar(x: float, y: float, colour: str) -> str:
     )
 
 
-def _item_lines() -> list[str]:
+def _item_lines(protocol: Protocol) -> list[str]:
     """Draw every item's lines, which the rows go on top of.
 
     Only a line that branches off, where the sender keeps the item, crosses
     another. A gap shows the other passing under it, which needs the reverse
-    of the order of ITEMS, so that the line on top is the later.
+    of the order of ITEM_LANES, so that the line on top is the later.
     """
     parts = []
-    for name, item in reversed(ITEMS.items()):
-        found = lines(name)
+    for name in reversed(ITEM_LANES):
+        found = _lines(protocol, name)
+        kept = _kept(protocol, name)
         d = " ".join(_path(points) for points in found)
         gaps = " ".join(
             f"M {_n(x1)} {_n(y1)} H {_n(x2)}"
             for points in found
             for (x1, y1), (x2, y2) in pairwise(points)
-            if item.kept and y1 == y2
+            if kept and y1 == y2
         )
         parts.append(
             f'<g class="item" data-item="{name}">'
@@ -665,16 +570,16 @@ def _item_lines() -> list[str]:
     return parts
 
 
-def _item_marks() -> list[str]:
+def _item_marks(protocol: Protocol) -> list[str]:
     """Draw each item's ring, name and bars, which go on top of the rows."""
     parts = []
-    for name, item in ITEMS.items():
+    for name in ITEM_LANES:
         colour = _colour(name)
-        found = lines(name)
-        made = _step(item.made)
-        [maker] = made["roles"]
-        x = LANE_X[maker] + pill_width(made["text"]) / 2 + 7
-        y = _middle(item.made)
+        found = _lines(protocol, name)
+        made = _made(protocol, name)
+        [maker] = made.roles
+        x = LANE_X[maker] + pill_width(made.text) / 2 + 7
+        y = _middle(made)
         parts += [
             f'<g class="item" data-item="{name}">',
             _ring(*found[0][0], colour),
@@ -684,9 +589,9 @@ def _item_marks() -> list[str]:
     return parts
 
 
-def _key(highlight: str | None) -> list[str]:
-    """Draw the key, with the items' marks if no role is highlighted."""
-    y = row_top(len(steps()) + 1) + KEY_HEIGHT / 2
+def _key(top: float, highlight: str | None) -> list[str]:
+    """Draw the key, ``top`` down, with the items' marks if no role is highlighted."""
+    y = top + KEY_HEIGHT / 2
     parts = [
         f'<g class="arrow channel">{_wide(40, 72, y, 10)}</g>',
         _text(80, y, "Secure channel"),
@@ -714,18 +619,12 @@ def _key(highlight: str | None) -> list[str]:
     return ['<g class="key">', *parts, "</g>"]
 
 
-def _described(step: dict) -> str:
+def _described(step: Step) -> str:
     """Describe a step in words, with the items it makes, or that its files hold."""
-    sentences = [description(step)]
-    sentences += [
-        f"Makes the {name}."
-        for name, item in ITEMS.items()
-        if item.made == step["name"]
-    ]
-    for receiver in step.get("to", []):
-        items = holds(step["name"], receiver)
-        if items:
-            sentences.append(f"To {ROLE_WORDS[receiver]}: the {', the '.join(items)}.")
+    sentences = [description(step), *(f"Makes the {name}." for name in step.makes)]
+    for receiver in step.carries:
+        items = ", the ".join(_holds(step, receiver))
+        sentences.append(f"To {ROLE_WORDS[receiver]}: the {items}.")
     return " ".join(sentences)
 
 
@@ -737,10 +636,13 @@ def _coloured(svg: str, colours: Mapping[str, str]) -> str:
     return re.sub(r"var\((--[a-z-]+)\)", lambda m: colours[m.group(1)], svg)
 
 
-def draw(highlight: str | None = None, scheme: str = "light") -> str:
-    """Draw the process as SVG, in ``scheme``, light or dark.
+def draw(
+    protocol: Protocol, highlight: str | None = None, scheme: str = "light"
+) -> str:
+    """Draw a protocol as SVG, in ``scheme``, light or dark.
 
-    With a role to highlight, it is that role's guide's diagram, and with
+    Each lane is a role's, held by a person of its own, and the sites share
+    one. With a role to highlight, it is that role's guide's diagram, and with
     none, the README's, which adds the items.
     """
     if highlight:
@@ -748,8 +650,9 @@ def draw(highlight: str | None = None, scheme: str = "light") -> str:
     else:
         title = "with what each file holds"
     describe = description if highlight else _described
-    height = _n(row_top(len(steps()) + 1) + KEY_HEIGHT)
-    desc = "\n".join(f"{n}. {describe(step)}" for n, step in enumerate(steps(), 1))
+    bottom = row_top(len(protocol.steps) + 1)
+    height = _n(bottom + KEY_HEIGHT)
+    desc = "\n".join(f"{step.number}. {describe(step)}" for step in protocol.steps)
     heading = HEADER_TOP + HEADER_HEIGHT // 2
     parts = [
         (
@@ -772,29 +675,28 @@ def draw(highlight: str | None = None, scheme: str = "light") -> str:
             f"{_text(x, heading, LANE_NAMES[role])}</g>"
         )
     parts.append('<g class="bands">')
-    for n in range(1, len(steps()) + 1):
+    for n in range(1, len(protocol.steps) + 1):
         shaded = "" if n % 2 else " shaded"
         parts.append(
             f'<rect class="band{shaded}" data-step="{n}" x="0" '
             f'y="{_n(row_top(n))}" width="{WIDTH}" height="{ROW}"/>'
         )
-    parts += ["</g>", *_lifelines(highlight)]
+    parts += ["</g>", *_lifelines(protocol, highlight)]
     if not highlight:
-        parts += _item_lines()
-    faded = faded_steps(highlight) if highlight else set()
-    for n, step in enumerate(steps(), 1):
-        middle = row_top(n) + ROW / 2
-        fade = " faded" if n in faded else ""
+        parts += _item_lines(protocol)
+    for step in protocol.steps:
+        n, middle = step.number, _middle(step)
+        fade = " faded" if highlight and highlight not in step.involved else ""
         parts += [
             f'<g class="row{fade}" data-step="{n}">',
             _text(NUMBER_X, middle, str(n), kind="number"),
         ]
-        if step["kind"] == "transfer":
-            parts += _transfer(n, step, highlight)
+        if step.method:
+            parts += _transfer(protocol, step, highlight)
         else:
-            parts += [_pill(role, step, middle, highlight) for role in step["roles"]]
+            parts += [_pill(role, step, middle, highlight) for role in step.roles]
         parts.append("</g>")
     if not highlight:
-        parts += _item_marks()
-    parts += [*_key(highlight), "</svg>"]
+        parts += _item_marks(protocol)
+    parts += [*_key(bottom, highlight), "</svg>"]
     return _coloured("\n".join(parts) + "\n", COLOURS[scheme])

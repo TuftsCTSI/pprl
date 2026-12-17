@@ -50,10 +50,10 @@ from ._bundle import bundle_name, invitation_name
 from ._commands import FILES, ROLE_FILES, SITE
 from ._config import load_config
 from ._destroy import RECEIPTS, REPORT, receipt_name
-from ._diagram import before, draw
-from ._diagram import steps as process_steps
+from ._diagram import draw
 from ._io import display_name, for_writing, for_writing_together, read_text
 from ._messages import Label
+from ._process import MERGED_DATASET, Protocol, before, protocol, separate_roles
 from ._project import (
     BUNDLE_ROLES,
     PROJECT_KEYS,
@@ -81,7 +81,7 @@ from ._ui import ValidationContext, add_work, advance, finish_progress, ok_user
 from ._workspace import MARKER_NAME
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Callable, Iterable
     from datetime import datetime
 
 DEPLOYMENT_FILE = "deployment.yml"
@@ -91,77 +91,10 @@ DEPLOYMENT_KEYS = ("contacts", "wheel")
 GUIDE_ROLES = (*BUNDLE_ROLES, Role.COORDINATOR)
 # The roles other than the sites that each name a contact in deployment.yml.
 CONTACT_ROLES = (Role.COORDINATOR, *AGENTS, Role.RECIPIENT)
-# Each role's steps, in the order its guide shows them, each with the steps
-# of the process (process.yml) that it holds, by name. A guide letters its
-# steps from A, and gives each the numbers of the process steps it holds. A
-# template refers to a step only as $step_<name>, which is the step's letter.
-GUIDE_STEPS: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
-    Role.SITE: (
-        ("install_uv", ()),
-        ("install", ()),
-        ("workspace", ("send_invitations", "init")),
-        ("bundle", ("public_key", "send_bundles")),
-        ("export_tables", ("export_tables",)),
-        ("select", ("select",)),
-        ("export_patients", ("export_patients",)),
-        ("clean", ("clean",)),
-        ("hash", ("hash",)),
-        ("send_hashes", ("hashes",)),
-        ("wait_linkage", ("linkage",)),
-        ("pack", ("pack",)),
-        ("send_tables", ("tables",)),
-        ("end", ("end", "destroy", "receipts")),
-        ("uninstall", ()),
-        ("remove_uv", ()),
-    ),
-    Role.LINK: (
-        ("install_uv", ()),
-        ("install", ()),
-        ("workspace", ("send_invitations", "init")),
-        ("bundle", ("public_key", "send_bundles")),
-        ("link", ("hashes", "link")),
-        ("send_linkage", ("linkage",)),
-        ("end", ("end", "destroy", "receipts")),
-        ("uninstall", ()),
-        ("remove_uv", ()),
-    ),
-    Role.MERGE: (
-        ("install_uv", ()),
-        ("install", ()),
-        ("workspace", ("send_invitations", "init")),
-        ("bundle", ("public_key", "send_bundles")),
-        ("merge", ("tables", "merge")),
-        ("send_merged", ("merged",)),
-        ("end", ("end", "destroy", "receipts")),
-        ("uninstall", ()),
-        ("remove_uv", ()),
-    ),
-    Role.RECIPIENT: (
-        ("install_uv", ()),
-        ("install", ()),
-        ("workspace", ("send_invitations", "init")),
-        ("bundle", ("public_key", "send_bundles")),
-        ("unpack", ("merged", "unpack")),
-        ("store", ("store", "confirmation")),
-        ("end", ("end", "destroy", "receipts")),
-        ("uninstall", ()),
-        ("remove_uv", ()),
-    ),
-    Role.COORDINATOR: (
-        ("install_uv", ()),
-        ("install", ()),
-        ("workspace", ("coordinator_init",)),
-        ("invite", ("invite", "guides")),
-        ("send_invitations", ("send_invitations",)),
-        ("bundles", ("public_key", "bundles", "send_bundles")),
-        (
-            "end",
-            ("confirmation", "end", "receipts", "report", "coordinator_destroy"),
-        ),
-        ("uninstall", ()),
-        ("remove_uv", ()),
-    ),
-}
+# The steps that every guide begins and ends with, which are not part of a
+# project's protocol.
+FIRST_STEPS = ("install_uv", "install")
+LAST_STEPS = ("uninstall", "remove_uv")
 TEMPLATES = Path(__file__).parent / "templates"
 # The parts shared by the guides, in templates/parts/. Each renders as the
 # value part_<name>, which a role's template places.
@@ -397,14 +330,22 @@ def _site_tables(tables: dict) -> str:
     return "\n".join(items)
 
 
-def guide_steps(role: str) -> dict[str, tuple[int, ...]]:
-    """Return a role's steps, in order, each with the process steps it holds.
+def guide_steps(steps: Protocol, person: str) -> dict[str, tuple[int, ...]]:
+    """Return the steps of ``person``'s guide, in order, with those each covers.
 
-    >>> guide_steps(Role.COORDINATOR)["bundles"]
+    A guide letters its steps from A, and gives each the numbers of the
+    project's steps that it covers. A template refers to a step only as
+    $step_<name>, which is the step's letter.
+
+    >>> separate = protocol(MERGED_DATASET, separate_roles(["site_a", "site_b"]))
+    >>> guide_steps(separate, "coordinator")["bundles"]
     (6, 7, 8)
     """
-    numbers = {step["name"]: n for n, step in enumerate(process_steps(), 1)}
-    return {name: tuple(numbers[p] for p in held) for name, held in GUIDE_STEPS[role]}
+    return {
+        **dict.fromkeys(FIRST_STEPS, ()),
+        **steps.guide(person),
+        **dict.fromkeys(LAST_STEPS, ()),
+    }
 
 
 def pprl_steps(numbers: Iterable[int]) -> str:
@@ -423,22 +364,23 @@ def pprl_steps(numbers: Iterable[int]) -> str:
     return f"(PPRL steps {_listed(map(str, [*rest, last]))})"
 
 
-def step_numbers(role: str) -> dict[str, str]:
-    """Return each of a role's steps' letter, from A, and its process steps.
+def step_numbers(steps: Protocol, person: str) -> dict[str, str]:
+    """Return the letter of each step of a guide, from A, and the steps it covers.
 
-    Each step's letter is keyed by step_<name>, and the process steps it
-    holds, ready to follow its heading, by pprl_<name>.
+    Each step's letter is keyed by step_<name>, and the project's steps it
+    covers, ready to follow its heading, by pprl_<name>.
 
-    >>> agent = step_numbers(Role.MERGE)
+    >>> separate = protocol(MERGED_DATASET, separate_roles(["site_a", "site_b"]))
+    >>> agent = step_numbers(separate, "merge")
     >>> agent["step_merge"], agent["step_end"], agent["pprl_merge"]
     ('E', 'G', ' #pprl-step[(PPRL steps 18 and 19)]')
-    >>> site = step_numbers(Role.SITE)
+    >>> site = step_numbers(separate, "site_a")
     >>> site["step_end"], site["pprl_install"]
     ('N', '')
     """
     values = {}
     for letter, (name, held) in zip(
-        string.ascii_uppercase, guide_steps(role).items(), strict=False
+        string.ascii_uppercase, guide_steps(steps, person).items(), strict=False
     ):
         values[f"step_{name}"] = letter
         values[f"pprl_{name}"] = f" #pprl-step[{pprl_steps(held)}]" if held else ""
@@ -462,6 +404,7 @@ def _values(
     sites = project["sites"]
     requirement = deployment.get("wheel") or f"{DISTRIBUTION}=={release}"
     contacts = deployment["contacts"]
+    steps = protocol(MERGED_DATASET, separate_roles(sites))
     contact = contacts[Role.COORDINATOR]
     values = {
         "project": _e(project["name"]),
@@ -493,13 +436,13 @@ def _values(
         "outbox": code(f"{OUTBOX}/", "file"),
         "sites": _listed(_e(s) for s in sites),
         "site_count": len(sites),
-        **step_numbers(role),
+        **step_numbers(steps, owner_name(role, site)),
         "install_help": (
             ""
             if role == Role.COORDINATOR
             else f" If you encounter any issue, write to {_person(contact)}."
         ),
-        "diagram": f"#diagram(```svg\n{draw(role)}```.text)",
+        "diagram": f"#diagram(```svg\n{draw(steps, role)}```.text)",
         "before_diagram": _e(before()),
     }
     if role != Role.COORDINATOR:
@@ -517,9 +460,11 @@ def _values(
             "site_tables": _site_tables(project["tables"]),
         }
     if role == Role.LINK:
-        values["linkage_sends"] = _sends("linkage", sites, contacts)
+        values["linkage_sends"] = _sends(
+            "linkage", steps.receivers("send_linkage"), contacts
+        )
     if role == Role.COORDINATOR:
-        values |= _coordinator_values(sites, contacts)
+        values |= _coordinator_values(steps, contacts)
         values |= {
             command: _literal(f"pprl {command}")
             for command in (
@@ -600,26 +545,29 @@ def _sends(key: str, sites: list[str], contacts: dict) -> str:
     )
 
 
-def _coordinator_values(sites: list[str], contacts: dict) -> dict:
+def _coordinator_values(steps: Protocol, contacts: dict) -> dict:
     """List which files the coordinator's guide sends to whom, by name alone."""
 
-    def send(who: str, contact: str, what: str) -> str:
-        return _cells(_e(who), _person(contacts[contact]), what)
+    def sends(step: str, *names: Callable[[str, str | None], str]) -> str:
+        """Give each receiver in ``step`` a row, with the files that ``names`` name."""
+        rows = []
+        for person in steps.receivers(step):
+            site = steps.participants[person].site
+            [role] = steps.participants[person].roles
+            who = msg.owner(role, site) if site else msg.SENT_TO[role]
+            files = _listed(code(name(role, site), "file") for name in names)
+            rows.append(_cells(_e(who), _person(contacts[person]), files))
+        return "\n".join(rows)
 
-    invitations, bundles = [], []
-    for role, site in roles_sent_to(sites):
-        folder = site or role
-        who = msg.owner(role, site) if site else msg.SENT_TO[role]
-        files = [invitation_name(role, site), guide_name(role, site)]
-        invitations.append(send(who, folder, _listed(code(f, "file") for f in files)))
-        bundles.append(send(who, folder, code(bundle_name(role, site), "file")))
-    owners = [*sites, *map(str, BUNDLE_ROLES)]
+    keys = [
+        FILES["public_key"].named(p) for p, _ in steps.step("send_public_keys").sends
+    ]
     return {
         "project_file": code(PROJECT_FILE, "file"),
         "deployment_file": code(DEPLOYMENT_FILE, "file"),
-        "keys": _listed(code(FILES["public_key"].named(o), "file") for o in owners),
-        "invitation_sends": "\n".join(invitations),
-        "bundle_sends": "\n".join(bundles),
+        "keys": _listed(code(key, "file") for key in keys),
+        "invitation_sends": sends("send_invitations", invitation_name, guide_name),
+        "bundle_sends": sends("send_bundles", bundle_name),
     }
 
 
