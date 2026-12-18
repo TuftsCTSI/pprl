@@ -258,7 +258,6 @@ class TestSelectInBuckets:
                     "columns": ["person_id", "sex"],
                     "primary_key": ["person_id"],
                     "keep": [{"found_in": {"table": "years", "on": ["person_id"]}}],
-                    "censor": ["sex"],
                     "partitions": {},
                     "compared": [],
                 },
@@ -266,7 +265,6 @@ class TestSelectInBuckets:
                     "columns": ["person_id", "year"],
                     "primary_key": ["person_id", "year"],
                     "keep": [{"one_of": {"year": ["2023", "2024", "2025"]}}],
-                    "censor": [],
                     "partitions": {},
                     "compared": [],
                 },
@@ -292,7 +290,6 @@ class TestSelectInBuckets:
         assert set(people["person_id"]) == set(years["person_id"]) & {
             f"p{i}" for i in range(200)
         }, "Only the people with a row of the study's years"
-        assert set(people["sex"]) == {""}, "Censored"
         assert set(selected["many"][Member.COHORT]["person_id"]) == set(
             years["person_id"]
         )

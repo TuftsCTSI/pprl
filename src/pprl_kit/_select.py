@@ -27,7 +27,6 @@ is hashed. pprl pack later packs the rows that select kept.
   rules look in, can't be read or lacks a column.
 * Each table's rules are applied in order, and select reports how many rows
   each rule left out. Rows that are left out are not written anywhere.
-* A censored column is emptied in every kept row.
 
 A table can be far larger than memory (tens of millions of rows), so select
 never holds a whole table in memory. It reads each table in chunks, checks
@@ -84,7 +83,6 @@ from ._ui import (
     advance,
     fact,
     finish_progress,
-    info_log,
     note_user,
     ok_user,
     show,
@@ -111,10 +109,7 @@ _ESCAPE = r"\\x[0-9a-f]{2}"
 
 
 def _report(exported: dict[str, _Table]) -> None:
-    """Show, for each table, the columns ignored, and the rows kept and left out.
-
-    Log the censored columns.
-    """
+    """Show, for each table, the columns ignored, and the rows kept and left out."""
     for name, table in exported.items():
         note_ignored_columns(table.path, table.ignored)
         note_user(
@@ -124,10 +119,6 @@ def _report(exported: dict[str, _Table]) -> None:
         )
         for rule, left_out in zip(table.settings["keep"], table.left_out, strict=True):
             show(msg.SELECT_RULE_REPORT(count=left_out, rule=described(rule)))
-        if table.settings["censor"]:
-            info_log(
-                msg.SELECT_CENSORED(columns=_wording.listed(table.settings["censor"]))
-            )
 
 
 def _read_tables(
@@ -449,8 +440,6 @@ def _select(
             meets = kept(rule, rows, keys)
             table.left_out[n] += int((~meets).sum())
             rows = rows[meets]
-        for column in settings["censor"]:
-            rows[column] = ""
         _note_rows(table.repeated, rows, repeats_key(settings, rows))
         for requirement, found in table.unmet:
             bad = requirement.bad(rows)

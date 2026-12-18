@@ -194,7 +194,6 @@ class TestBundleContents:
         """
         rules = {
             "keep": [{"not_empty": "score"}, {"one_of": {"score": ["5", "7"]}}],
-            "censor": [],
         }
         _coordinator(tmp_path, tables={"scores": MERGE_TABLES["scores"] | rules})
         sites = [_read(_bundle_path(tmp_path, f"{site}.bundle.pprl")) for site in SITES]
@@ -538,14 +537,12 @@ tables:
     primary_key: [person_id]
     keep:
       - one_of: {smoker: [yes, no]}
-    censor: []
     columns:
       smoker: {prefer: [first_site]}
   scores:
     primary_key: [person_id]
     keep:
       - found_in: {table: visits, on: [person_id]}
-    censor: []
     columns:
       score: {prefer: [{highest: score}]}
 """
@@ -642,12 +639,10 @@ tables:
             "tables:\n"
             "  visits:\n"
             "    primary_key: [person_id]\n"
-            "    censor: []\n"
             "    keep: [{not_empty: person_id}]\n"
             "    columns: {}\n"
             "  scores:\n"
             "    primary_key: [person_id]\n"
-            "    censor: []\n"
             "    keep: []\n"
             "    columns:\n"
             "      score: {prefer: [{highest: score}]}\n"
@@ -674,11 +669,10 @@ tables:
         partitioned = {
             "primary_key": ["person_id", "kind"],
             "keep": [],
-            "censor": [],
             "partition_by": "kind",
             "partitions": {"a": {"columns": {}}},
         }
-        scores = MERGE_TABLES["scores"] | {"keep": [], "censor": []}
+        scores = MERGE_TABLES["scores"] | {"keep": []}
         salted = HASHING | {"record_salt": {"field": "zip", "length": None}}
         whole = PROJECT | {
             "hashing": salted,
@@ -778,7 +772,6 @@ tables:
             "scores": {
                 "primary_key": ["person_id"],
                 "keep": [],
-                "censor": [],
                 **rules,
             }
         }

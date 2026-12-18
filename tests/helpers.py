@@ -128,7 +128,6 @@ SITE_TABLES = {
         "columns": ["person_id", "score"],
         "primary_key": ["person_id"],
         "keep": [],
-        "censor": [],
         "partitions": {},
         "compared": [{"partition": None, "compare": {"highest": "score"}}],
     }
@@ -189,9 +188,7 @@ PROJECT_SETTINGS = {
     "fields": SYNTH_FIELDS,
     "hashing": HASHING,
     "linkage": LINKAGE,
-    "tables": {
-        name: rules | {"keep": [], "censor": []} for name, rules in MERGE_TABLES.items()
-    },
+    "tables": {name: rules | {"keep": []} for name, rules in MERGE_TABLES.items()},
 }
 
 

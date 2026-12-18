@@ -226,9 +226,6 @@ def _site_tables(tables: dict) -> str:
         if settings["keep"]:
             kept = _listed(rendered(rule, code, _listed) for rule in settings["keep"])
             text += f" Only rows where {kept} are kept."
-        if settings["censor"]:
-            censored = _listed(code(c) for c in settings["censor"])
-            text += f" pprl empties {censored} in every row."
         for requirement in rendered_requirements(settings, code, _listed):
             text += f" {requirement}."
         items.append(text)

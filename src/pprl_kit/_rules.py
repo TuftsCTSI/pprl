@@ -8,7 +8,6 @@ applies to it, as the coordinator wrote them in project.yml:
      "primary_key": ["person_id", "year"],
      "keep": [{"not_empty": "neighborhood"},
               {"one_of": {"year": ["2023", "2024", "2025"]}}],
-     "censor": [],
      "partitions": {},
      "compared": [{"partition": None,
                    "compare": {"latest": "year"}}]}
@@ -24,9 +23,8 @@ rule are:
   select kept it, has a row with the same values in these columns. The id
   column must be one of them.
 
-``censor`` lists columns whose values select empties in every row. Each
-table's primary key must be unique among the kept rows, with a value in
-each of its columns.
+Each table's primary key must be unique among the kept rows, with a value
+in each of its columns.
 
 ``partitions`` and ``compared`` say what merge will compare, so that select
 can refuse a value that merge could not use (see ``requirements``).
@@ -72,7 +70,6 @@ SETTINGS_KEYS = (
     "columns",
     "primary_key",
     "keep",
-    "censor",
     "partitions",
     "compared",
 )
@@ -358,7 +355,7 @@ def _comparisons_well_formed(settings: dict) -> bool:
 def _table_problems(name: str, tables: dict, id_column: str | None) -> list[str]:
     """List the problems with the rules of the table ``name``, as messages."""
     settings = tables[name]
-    columns, keep, censor = settings["columns"], settings["keep"], settings["censor"]
+    keep = settings["keep"]
     if not isinstance(keep, list):
         return [msg.KEEP_INVALID(table=name, value=_wording.shown(keep))]
     problems = []
@@ -366,11 +363,6 @@ def _table_problems(name: str, tables: dict, id_column: str | None) -> list[str]
         problem = _rule_problem(rule, name, tables, id_column)
         if problem:
             problems.append(msg.RULE_INVALID(n=n, table=name, problem=problem))
-    if not (
-        isinstance(censor, list)
-        and all(c in columns and c not in settings["primary_key"] for c in censor)
-    ):
-        problems.append(msg.CENSOR_INVALID(table=name, value=_wording.shown(censor)))
     return problems
 
 
@@ -525,7 +517,7 @@ class Requirement:
 
 
 def requirements(settings: dict) -> list[Requirement]:
-    """List what merge needs of a table's kept rows, once they are censored.
+    """List what merge needs of a table's kept rows.
 
     Every primary key column has a value: rows whose key is incomplete could
     be merged with rows they have nothing to do with. The partition column
@@ -610,14 +602,12 @@ def repeats_key(settings: dict, rows: pd.DataFrame) -> pd.Series:
 def violations(settings: dict, rows: pd.DataFrame, keys: Callable) -> int:
     """Count the ``rows`` that a table's settings would not have let select write.
 
-    Such a row fails a rule, has a value in a censored column, shares its
-    primary key with another row, or lacks what merge needs.
+    Such a row fails a rule, shares its primary key with another row, or
+    lacks what merge needs.
     """
     bad = pd.Series(data=False, index=rows.index)
     for rule in settings["keep"]:
         bad |= ~kept(rule, rows, keys)
-    for column in settings["censor"]:
-        bad |= rows[column] != ""
     bad |= repeats_key(settings, rows)
     for requirement in requirements(settings):
         bad |= requirement.bad(rows)

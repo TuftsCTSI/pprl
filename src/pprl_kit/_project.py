@@ -238,8 +238,7 @@ def site_tables(tables: dict) -> dict:
             "columns": table_columns(rules),
             "primary_key": rules["primary_key"],
             "keep": rules["keep"],
-            "censor": rules["censor"],
-            **site_comparisons(rules, rules["censor"]),
+            **site_comparisons(rules),
         }
         for name, rules in tables.items()
     }

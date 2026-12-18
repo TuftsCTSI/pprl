@@ -61,9 +61,7 @@ tables:
     keep:
       - not_empty: observation_period_start_date
       - not_empty: observation_period_end_date
-    censor: [observation_period_id]
     columns:
-      observation_period_id: {drop: true}
       observation_period_start_date:
         prefer: [{earliest: observation_period_start_date}]
       observation_period_end_date:
@@ -86,8 +84,7 @@ What these settings mean:
 - The weights, **`hash_length`**, **`fill_ratio`** and **`threshold`** are just example values here.
 - **`tables`** describes each clinical table the sites send. Each site's table must have the columns listed under `columns`, plus the primary key. Any other column is ignored.
   - **`keep`** says which rows belong in the study: here, periods with both a start and an end date.
-  - **`censor`** lists columns that each site empties before anything leaves the site. `observation_period_id` is a site's own number, meaningless anywhere else.
-  - **`columns`** tells the merge agent how to combine a person's rows from different sites. The merged period covers every site's: the earliest start date and the latest end date. `period_type_concept_id` comes from the same row as the end date. `observation_period_id` is dropped from the merged table. The order of the rules sets the order of the merged table's columns.
+  - **`columns`** tells the merge agent how to combine a person's rows from different sites. The merged period covers every site's: the earliest start date and the latest end date. `period_type_concept_id` comes from the same row as the end date. `observation_period_id`, a site's own number, has no rule, so it never leaves the site. The order of the rules sets the order of the merged table's columns.
 - **`site_priority`** lists the sites in the order that breaks ties when the merge agent merges a person's rows.
 
 In `coordinator`, run:
@@ -308,7 +305,6 @@ pprl select
 - It checks that each table has the columns the bundle names, and that no two rows share a primary key.
 - It checks that `merge` will be able to compare the values it needs to. Here, the start and end dates must be dates written yyyy-mm-dd, or empty.
 - It keeps only the rows the project's `keep` rules allow, and reports how many rows each rule left out. Here, it keeps all 1,000 rows at each site: every synthetic period has both dates.
-- It empties the censored column, `observation_period_id`.
 - It writes the kept rows to `site_a.selected.pprl` (or site_b's).
 
 The patients with a kept row are the study's patients.

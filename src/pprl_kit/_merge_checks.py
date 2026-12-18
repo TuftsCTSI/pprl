@@ -36,7 +36,7 @@ if TYPE_CHECKING:
 
 # The table settings that pprl select applies, which only project.yml gives
 # beside the merge rules.
-SELECTION_KEYS = ("keep", "censor")
+SELECTION_KEYS = ("keep",)
 # A table has its rules for each column in one of these two forms.
 _RULES = ("columns",)
 _PARTITIONED_RULES = ("partition_by", "partitions")
@@ -222,15 +222,14 @@ def _comparisons(
                         yield scope, strategy, settings
 
 
-def site_comparisons(config: dict, censored: object = None) -> dict:
+def site_comparisons(config: dict) -> dict:
     """Return what merge will compare in a table, for a site's bundle.
 
     ``partitions`` maps the partition column to its values, or is empty.
     ``compared`` lists each comparison as a ``prefer`` item (``compare``),
     with the partition whose rows it applies to, or None for every row (see
     _rules). Comparisons that need the same values of the same rows are
-    listed once. Those of a column in the list ``censored``, if given, are
-    left out, since pprl select empties it.
+    listed once.
 
     >>> site_comparisons({"primary_key": ["id"], "columns": {
     ...     "a": {"prefer": [{"latest": "day"}]},
@@ -244,8 +243,6 @@ def site_comparisons(config: dict, censored: object = None) -> dict:
         partition_by = None
     compared = {}
     for scope, strategy, settings in _comparisons(config, columns, partition_by):
-        if isinstance(censored, list) and settings["column"] in censored:
-            continue
         scale = tuple(scale_of(settings)) if "scale" in settings else ()
         compared.setdefault(
             (scope, strategy.unreadable, settings["column"], scale),

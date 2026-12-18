@@ -276,7 +276,7 @@ def _scores_rules(**selection: object) -> dict:
 
     ``selection`` gives any of the table's settings, such as `keep`.
     """
-    rules = MERGE_TABLES["scores"] | {"keep": [], "censor": []}
+    rules = MERGE_TABLES["scores"] | {"keep": []}
     return {"scores": rules | selection}
 
 
@@ -284,7 +284,6 @@ def _scores_rules(**selection: object) -> dict:
 NO_RULES: dict[str, object] = {
     "primary_key": ["person_id"],
     "keep": [],
-    "censor": [],
     "columns": {},
 }
 
@@ -478,11 +477,7 @@ BUNDLES = [
                 "the rule for what merge does with a table's columns",
                 "The table scores",
                 "columns",
-                {
-                    "tables": {
-                        "scores": {"primary_key": [SYNTH_ID], "keep": [], "censor": []}
-                    }
-                },
+                {"tables": {"scores": {"primary_key": [SYNTH_ID], "keep": []}}},
             ),
         )
     ),
@@ -745,18 +740,12 @@ BUNDLES = [
                     }
                 },
             ),
-            (
-                "project",
-                "censored a column of the primary key",
-                (msg.CENSOR_INVALID, "none in its `primary_key`"),
-                {"tables": _scores_rules(censor=["person_id"])},
-            ),
         )
     ),
     Case(
         "bundles",
         "every-choice",
-        "gave every kind of rule, and a censored column",
+        "gave every kind of rule",
         BUNDLES_WROTE,
         config={
             "tables": _scores_rules(
@@ -766,13 +755,7 @@ BUNDLES = [
                     {"found_in": {"table": "visits", "on": ["person_id"]}},
                 ],
             )
-            | {
-                "visits": NO_RULES
-                | {
-                    "columns": {"ward": {"prefer": ["first_site"]}},
-                    "censor": ["ward"],
-                }
-            }
+            | {"visits": NO_RULES | {"columns": {"ward": {"prefer": ["first_site"]}}}}
         },
         accepted=True,
     ),
@@ -1074,7 +1057,7 @@ def exported(text: str) -> dict:
 def _scores_selection(**selection: object) -> dict:
     """Make case arguments: the bundle's `tables`, with the scores ``selection``.
 
-    ``selection`` gives the scores table's `keep` and `censor`.
+    ``selection`` gives the scores table's `keep`.
     """
     return {"bundle": {"tables": {"scores": SITE_TABLES["scores"] | selection}}}
 
@@ -1164,14 +1147,6 @@ SELECT = [
             keep=[{"not_empty": "score"}, {"one_of": {"score": ["5", "7"]}}]
         ),
         **exported("person_id,score\n1,5\n2,\n3,9\n4,7\n"),
-        accepted=True,
-    ),
-    Case(
-        "select",
-        "selection",
-        "has a censored column, emptied",
-        ("Emptied score in every row kept.", SELECTED),
-        **_scores_selection(censor=["score"]),
         accepted=True,
     ),
     Case(
@@ -1752,14 +1727,6 @@ PACK = [
             }
         },
         **selected("person_id,score\n1,5\n2,\n"),
-    ),
-    Case(
-        "pack",
-        "selection",
-        "gave a selected row with a value in a censored column",
-        (msg.PACK_NOT_SELECTED, "1 row of the table scores"),
-        bundle={"tables": {"scores": SITE_TABLES["scores"] | {"censor": ["score"]}}},
-        **selected("person_id,score\n1,\n2,3\n"),
     ),
     Case(
         "pack",

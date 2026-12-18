@@ -88,7 +88,7 @@ class Setting:
 
 
 def _project_tables(names: list) -> dict:
-    rules = MERGE_TABLES["scores"] | {"keep": [], "censor": []}
+    rules = MERGE_TABLES["scores"] | {"keep": []}
     return PROJECT_SETTINGS | {"tables": dict.fromkeys(names, rules)}
 
 

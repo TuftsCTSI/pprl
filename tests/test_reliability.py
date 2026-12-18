@@ -1183,7 +1183,6 @@ STUDY_TABLES = {
         "columns": ["person_id", "sex"],
         "primary_key": ["person_id"],
         "keep": [{"found_in": {"table": "residence", "on": ["person_id"]}}],
-        "censor": ["sex"],
         "partitions": {},
         "compared": [],
     },
@@ -1194,7 +1193,6 @@ STUDY_TABLES = {
             {"not_empty": "neighborhood"},
             {"one_of": {"year": ["2023", "2024", "2025"]}},
         ],
-        "censor": [],
         "partitions": {},
         "compared": [],
     },
@@ -1205,7 +1203,6 @@ STUDY_TABLES = {
             {"found_in": {"table": "residence", "on": ["person_id", "year"]}},
             {"one_of": {"measure_id": ["M01", "M03"]}},
         ],
-        "censor": [],
         "partitions": {},
         "compared": [],
     },
@@ -1245,7 +1242,7 @@ class TestSelection:
         """Select applies each table's rules in order, and clean and pack follow it.
 
         Each table is selected after the tables its rules look in. Select
-        shows what each rule left out and empties the censored column.
+        shows what each rule left out.
         Clean and pack keep only the study's patients and rows. They keep the
         rows of patient 9, who has no row in the patient file.
         """
@@ -1263,7 +1260,6 @@ class TestSelection:
             "Left out 1 row: measure_id is not one of 2 listed values.",
         ):
             assert line in output, line
-        assert "Emptied sex in every row kept." in read_text(log_of(tmp_path))
         facts = log_facts(tmp_path)[-1]
         assert facts is not None
         assert facts["cohort"] == 3
@@ -1289,7 +1285,7 @@ class TestSelection:
             for name, df in packed.items()
         }
         assert rows == {
-            "demographics": [("1", ""), ("3", "")],
+            "demographics": [("1", "F"), ("3", "F")],
             "residence": [
                 ("1", "2023", "Back Bay"),
                 ("3", "2025", "Roxbury"),
@@ -1339,12 +1335,10 @@ class TestSelection:
                     },
                 },
                 "keep": [{"found_in": {"table": "people", "on": ["person_id"]}}],
-                "censor": [],
             },
             "people": {
                 "primary_key": ["person_id"],
                 "keep": [],
-                "censor": [],
                 "columns": {"born": {"prefer": [{"earliest": "born"}]}},
             },
         }
@@ -1647,9 +1641,8 @@ class TestSelection:
         path = tmp_path / "site_a.selected.pprl"
         selected = _pprl_file.read(path)
         tables = dict(selected.members)
-        table = tables["demographics"]
-        # The column is no longer censored.
-        tables["demographics"] = table.assign(sex="F")
+        # The rows no longer meet the rule that a neighborhood has a value.
+        tables["residence"] = tables["residence"].assign(neighborhood="")
         path.unlink()
         _pprl_file.write(
             path,
@@ -1671,7 +1664,7 @@ class TestSelection:
         rc, output = run_in(tmp_path, ["pack"])
         assert rc == 1, output
         assert shows(msg.PACK_NOT_SELECTED, output), output
-        assert "2 rows of the table demographics" in output
+        assert "3 rows of the table residence" in output
         assert not (tmp_path / "outbox" / "merge" / "site_a.tables.pprl").exists()
 
     def test_order_of_tables(self) -> None:

@@ -94,7 +94,6 @@ LINK_SECRET_UNCONFIRMED = Message(
 )
 SELECT_TABLE_REPORT = Message("{table}: kept {kept:,} of {rows:row(s)}.")
 SELECT_RULE_REPORT = Message("Left out {count:row(s)}: {rule}.")
-SELECT_CENSORED = Message("Emptied {columns} in every row kept.")
 WROTE_SELECTED = Message("Wrote the selected tables to {output}.")
 CLEAN_NOT_SELECTED = Message(
     "Left out {count:row(s)} of {name}, whose {id} is in none of the selected tables.",
@@ -1254,12 +1253,6 @@ RULE_PROBLEMS = {
 RULES_CIRCULAR = Message(
     "The `found_in` rules of {tables} look in each other's tables, in a loop.",
     "Let each table look only in tables that do not look back in it.",
-    kind=SETTINGS,
-)
-CENSOR_INVALID = Message(
-    "`censor` of the table {table} should list some of its columns, none in "
-    "its `primary_key`, but is {value}.",
-    "List the columns to empty, such as `censor: [notes, comments]`.",
     kind=SETTINGS,
 )
 SELECT_TABLE_MISSING = Message(

@@ -40,6 +40,5 @@ tables:  # each table's rows in the study, and how its columns are merged
     primary_key: [person_id]
     keep:  # the rules a row must meet for pprl select to keep it, in order
       - not_empty: score
-    censor: []  # the columns that pprl select empties
     columns:  # prefer, same_row_as or drop for each other column
       score: {prefer: [{highest: score}]}
