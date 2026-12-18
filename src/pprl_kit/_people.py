@@ -27,7 +27,7 @@ from . import _messages as msg
 from . import _wording
 from ._messages import Label
 from ._names import SITE, check_names
-from ._shared import Role, is_text, repeated
+from ._shared import Role, is_text, participant_name, repeated
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -65,12 +65,14 @@ class Person:
 
     @property
     def owner(self) -> str:
-        """Name the person, for their files: their site, or else their role.
+        """Name the person, for their own files (see ``participant_name``).
 
         >>> Person("Ana Example", "ana@example.org", site="site_a").owner
         'site_a'
+        >>> Person("Max Example", "max@example.org", (Role.MERGE, Role.RECIPIENT)).owner
+        'merge'
         """
-        return self.site or str(self.roles[0])
+        return participant_name(self.held, self.site)
 
 
 def _who(entry: object, number: int) -> str:
@@ -228,6 +230,17 @@ def sites_of(people: Sequence[Person]) -> list[str]:
     ['site_b', 'x']
     """
     return [person.site for person in people if person.site]
+
+
+def invited(people: Sequence[Person]) -> list[Person]:
+    """List the people whom the coordinator invites: all but the coordinator.
+
+    The sites' participants come first, in the order of `people`, then the
+    others, by the first of their roles in Role's order.
+    """
+    order = list(Role)
+    others = [person for person in people if Role.COORDINATOR not in person.held]
+    return sorted(others, key=lambda person: order.index(person.held[0]))
 
 
 def holder(people: Sequence[Person], role: str) -> Person:

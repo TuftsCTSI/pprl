@@ -78,7 +78,7 @@ from . import _bundle, _pprl_file, _wording
 from . import _messages as msg
 from ._config import run_command
 from ._pprl_file import file_name
-from ._shared import OUTBOX, Role, outbox, owner_name
+from ._shared import OUTBOX, Role, naming_role, outbox, owner_name
 from ._ui import fail, info_log, progress
 from ._workspace import WorkspaceError
 
@@ -185,7 +185,7 @@ def site_files(site: str) -> dict[str, str]:
     'site_a.hashes.pprl'
     """
     return {
-        "bundle": _bundle.bundle_name(Role.SITE, site),
+        "bundle": _bundle.bundle_name(site),
         **{key: file.named(site) for key, file in FILES.items() if file.of_site},
     }
 
@@ -209,24 +209,25 @@ def workspace_bundle(
     """Return the settings of the bundle in the workspace ``folder``.
 
     ``marker`` is the workspace's marker. The bundle is opened with the
-    workspace's private key, and must be for this workspace's project, role
-    and site. Raise WorkspaceError if not. Return None for the coordinator's
-    workspace, which has no bundle, and with ``missing_ok``, for a workspace
+    private key of the workspace's naming role (see _shared.naming_role),
+    and must be for this workspace's project, that role and its site. Raise
+    WorkspaceError if not. Return None for the coordinator's workspace,
+    which has no bundle, and with ``missing_ok``, for a workspace
     whose bundle has not arrived. Any set of bundles will do: the bundle's
     set is the one every file a command reads must belong to.
     """
     name = marker.bundle_name
     if name is None:  # This is the coordinator's workspace.
         return None
-    owner = owner_name(marker.role, marker.site)
-    private_name = file_name("private_key", owner)
+    role = naming_role(marker.roles)
+    private_name = file_name("private_key", owner_name(role, marker.site))
     if not (folder / name).is_file():
         if missing_ok:
             return None
         raise WorkspaceError(msg.BUNDLE_MISSING(name=name))
     try:
         private = _private_key(folder / private_name, marker)
-        bundle = _bundle.read(folder / name, private, owner)
+        bundle = _bundle.read(folder / name, private, marker.name)
     except FileNotFoundError:  # The bundle was removed after it was found.
         raise WorkspaceError(msg.BUNDLE_MISSING(name=name)) from None
     except _bundle.BundleError as e:
@@ -235,7 +236,7 @@ def workspace_bundle(
         raise WorkspaceError(str(e)) from None
     if (
         bundle["project"]["id"] != marker.project
-        or bundle["role"] != marker.role
+        or bundle["role"] != role
         or bundle.get("site") != marker.site
     ):
         raise WorkspaceError(
@@ -256,18 +257,18 @@ def invitation_settings(marker: Marker, folder: Path) -> dict:
     """
     name = marker.bundle_name
     missing = WorkspaceError(msg.BUNDLE_MISSING(name=name))
-    path = folder / _bundle.invitation_name(marker.role, marker.site)
+    path = folder / _bundle.invitation_name(marker.name)
     try:
         invitation = _bundle.read_invitation(path)
     except FileNotFoundError, _bundle.BundleError, _pprl_file.PprlFileError:
         raise missing from None
     if (
         invitation["project"]["id"] != marker.project
-        or invitation["role"] != marker.role
+        or invitation["roles"] != marker.roles
         or invitation.get("site") != marker.site
     ):
         raise missing
-    return {**invitation, "bundle_set": None}
+    return {**invitation, "role": naming_role(marker.roles), "bundle_set": None}
 
 
 def _private_key(path: Path, marker: Marker) -> _pprl_file.PprlFile:
@@ -296,7 +297,7 @@ def _written(key: str, bundle: dict) -> str:
 
 def _bundle_file(bundle: dict) -> str:
     """Return the file name of the workspace's ``bundle``."""
-    return _bundle.bundle_name(bundle["role"], bundle.get("site"))
+    return _bundle.bundle_name(owner_name(bundle["role"], bundle.get("site")))
 
 
 def _own(key: str, bundle: dict) -> str:

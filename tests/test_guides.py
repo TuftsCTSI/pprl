@@ -164,7 +164,7 @@ def _known_files(project: dict, role: str, site: str) -> set[str]:
         files = site_files(site)
         return common | {
             files["bundle"],
-            invitation_name("site", site),
+            invitation_name(site),
             files["private_key"],
             outbox("coordinator", files["public_key"]),
             PATIENTS,
@@ -203,10 +203,10 @@ def _known_files(project: dict, role: str, site: str) -> set[str]:
     # The coordinator's tables of sends name each file alone.
     owners = [*(("site", s) for s in sites), *((r, None) for r in BUNDLE_ROLES)]
     sent = [
-        name(role, site)
-        for name in (bundle_name, invitation_name, guide_name)
+        name(owner_name(role, site))
+        for name in (bundle_name, invitation_name)
         for role, site in owners
-    ]
+    ] + [guide_name(role, site) for role, site in owners]
     return common | {
         PROJECT_FILE,
         guide_name("coordinator"),

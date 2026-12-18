@@ -259,6 +259,47 @@ def owner_name(role: str, site: str | None = None) -> str:
     return site if role == Role.SITE and site else str(role)
 
 
+# The order in which a participant's own files take the name of one of their
+# roles: the first of these that they hold.
+NAMING_ORDER = (Role.SITE, Role.MERGE, Role.LINK, Role.RECIPIENT, Role.COORDINATOR)
+
+
+def ordered_roles(roles: Iterable[str]) -> tuple[Role, ...]:
+    """Return ``roles`` once each, in Role's order.
+
+    >>> [str(role) for role in ordered_roles(["recipient", "merge", "merge"])]
+    ['merge', 'recipient']
+    """
+    named = set(roles)
+    return tuple(role for role in Role if role in named)
+
+
+def naming_role(roles: Iterable[str]) -> Role:
+    """Return the role whose name a participant's own files take.
+
+    This is the first role in NAMING_ORDER of the participant's ``roles``.
+
+    >>> str(naming_role(["coordinator", "site"])), str(naming_role(["recipient"]))
+    ('site', 'recipient')
+    """
+    held = set(roles)
+    return next(role for role in NAMING_ORDER if role in held)
+
+
+def participant_name(roles: Iterable[str], site: str | None = None) -> str:
+    """Name a participant who holds ``roles``, for their files.
+
+    The name is their site's, or else that of their naming role (see
+    ``naming_role``).
+
+    >>> participant_name(["coordinator", "site"], "site_a")
+    'site_a'
+    >>> participant_name(["link", "merge"]), participant_name(["recipient"])
+    ('merge', 'recipient')
+    """
+    return owner_name(naming_role(roles), site)
+
+
 def guide_name(role: str, site: str | None = None) -> str:
     """Return the file name of a role's guide.
 

@@ -13,9 +13,10 @@ always the current one. ``pprl invite`` does the following:
 3. Make the workspace's files, all of them or none:
    - the coordinator's private key, which signs every bundle. The
      invitations carry its public half, so there is no public key to send;
-   - one invitation for each other participant, in their outbox folder
-     (see ``_project``). A site's holds the settings that check its
-     exports, so that it can check them before its bundle arrives;
+   - one invitation for each other participant, with all of their roles,
+     in the outbox folder named for them (see ``_project``). A site
+     participant's holds the settings that check the site's exports, so
+     that they can be checked before the bundle arrives;
    - one guide for each participant: the others' beside their invitations,
      and the coordinator's own in the workspace (see ``_guides``);
    - the marker, last, which records project.yml's fingerprint (see
@@ -41,12 +42,11 @@ from ._io import (
     workspace,
 )
 from ._messages import Label
-from ._people import sites_of
+from ._people import Person, invited, sites_of
 from ._pprl_file import file_name
 from ._project import (
     check_project,
     load_project,
-    outbox_paths,
     roles_sent_to,
     site_tables,
 )
@@ -57,7 +57,7 @@ from ._shared import (
     Role,
     log_name,
     now,
-    owner_name,
+    outbox,
     present,
 )
 from ._ui import (
@@ -92,11 +92,11 @@ def start(command_line: str) -> int:
     if isinstance(loaded, int):
         return loaded
     project, settings = loaded
-    sites = _checked(project, folder)
-    if sites is None:
+    people = _checked(project, folder)
+    if people is None:
         return 1
     try:
-        _write(project, settings, sites, folder)
+        _write(project, settings, people, folder)
     except (FileExistsError, OutsideWorkspaceError) as e:
         # A file appeared after the check, or the outbox is a link elsewhere.
         return fail(str(e))
@@ -104,27 +104,30 @@ def start(command_line: str) -> int:
     def started(_marker: Marker, _: dict | None) -> int:
         finish_progress()
         ok_user(msg.INVITE_STARTED(project=project["name"]))
-        info_block(_made(sites))
+        info_block(_made(people))
         return 0
 
     return in_workspace(command_line, started, "invite", needs_bundle=False)
 
 
-def _checked(project: dict, folder: Path) -> list[str] | None:
+def _invitation_path(person: Person) -> str:
+    """Return where ``person``'s invitation goes: the outbox folder for them."""
+    return outbox(person.owner, invitation_name(person.owner))
+
+
+def _checked(project: dict, folder: Path) -> list[Person] | None:
     """Check every setting of ``project``, and that ``folder`` has none of its files.
 
-    Return the project's sites, or None after reporting every problem.
+    Return the project's people, or None after reporting every problem.
     """
     ctx = ValidationContext()
     people = check_project(ctx, project)
     paths = [folder / _KEY, folder / guide_path(Role.COORDINATOR), folder / _LOG]
     if people is not None:
-        sites = sites_of(people)
+        paths += [folder / _invitation_path(person) for person in invited(people)]
         paths += [
-            folder / path for path in outbox_paths(sites, invitation_name).values()
-        ]
-        paths += [
-            folder / guide_path(role, site) for role, site in roles_sent_to(sites)
+            folder / guide_path(role, site)
+            for role, site in roles_sent_to(sites_of(people))
         ]
     for path in paths:
         if path.exists():
@@ -132,14 +135,14 @@ def _checked(project: dict, folder: Path) -> list[str] | None:
     if ctx.conclude():
         return None
     # This is None only after a failure, which conclude has reported.
-    return sites_of(present(people))
+    return present(people)
 
 
-def _write(project: dict, settings: str, sites: list[str], folder: Path) -> None:
+def _write(project: dict, settings: str, people: list[Person], folder: Path) -> None:
     """Make the coordinator's workspace in ``folder``, for a new project.
 
     ``project`` holds the checked settings, ``settings`` their fingerprint,
-    and ``sites`` the project's sites. Every file is written, or none, and
+    and ``people`` the project's people. Every file is written, or none, and
     the folders made for them are removed again. Raise FileExistsError if a
     file appeared after the check, or OutsideWorkspaceError if the outbox is
     a link elsewhere.
@@ -151,12 +154,7 @@ def _write(project: dict, settings: str, sites: list[str], folder: Path) -> None
         for name, source in guides(project, RELEASE, generated).items()
     }
     invitations = {
-        folder / path: who
-        for path, who in zip(
-            outbox_paths(sites, invitation_name).values(),
-            roles_sent_to(sites),
-            strict=True,
-        )
+        folder / _invitation_path(person): person for person in invited(people)
     }
     checks = {
         "patient_id": project["patient_id"],
@@ -173,15 +171,15 @@ def _write(project: dict, settings: str, sites: list[str], folder: Path) -> None
                 {"project": project_id, "bundle_set": None, "site": None},
             )
             advance()
-            for path, (role, site) in invitations.items():
+            for path, person in invitations.items():
                 _bundle.write_invitation(
                     path,
                     {
                         "project": {"id": project_id, "name": project["name"]},
-                        "role": role,
-                        "site": site,
+                        "roles": person.held,
+                        "site": person.site,
                         "signing": signing,
-                        **(checks if role == Role.SITE else {}),
+                        **(checks if person.site else {}),
                     },
                 )
                 advance()
@@ -190,12 +188,15 @@ def _write(project: dict, settings: str, sites: list[str], folder: Path) -> None
                     handle.write(pdf(source, generated))
                 advance()
             _workspace.create(
-                folder, project=project_id, role=Role.COORDINATOR, settings=settings
+                folder,
+                project=project_id,
+                roles=[Role.COORDINATOR],
+                settings=settings,
             )
         undo.pop_all()
 
 
-def _made(sites: list[str]) -> list[tuple[str, str]]:
+def _made(people: list[Person]) -> list[tuple[str, str]]:
     """Describe each file that pprl invite made, one line each, as (name, line)."""
     created = msg.INIT_STATUS["created"]()
 
@@ -207,10 +208,10 @@ def _made(sites: list[str]) -> list[tuple[str, str]]:
         (guide_path(Role.COORDINATOR), line(msg.INVITE_WHAT["guide"])),
         *(
             (
-                f"{OUTBOX}/{owner_name(role, site)}/",
-                line(msg.INVITE_SENT(who=msg.owner(role, site))),
+                f"{OUTBOX}/{person.owner}/",
+                line(msg.INVITE_SENT(who=msg.holder(person.held, person.site))),
             )
-            for role, site in roles_sent_to(sites)
+            for person in invited(people)
         ),
         (_workspace.MARKER_NAME, line(msg.INIT_WHAT["marker"])),
         (_LOG, line(msg.INIT_WHAT["log"])),

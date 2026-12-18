@@ -917,13 +917,14 @@ def _saved_keys(folder: Path, owners: Iterable[str], coordinator: _Role) -> _Sav
     It reads the public keys of ``owners`` saved there, and the bundle set
     from ``coordinator``, what the coordinator's log holds.
     """
-    from ._locking import fingerprint  # noqa: PLC0415 (loads cryptography)
+    from ._locking import fingerprint, role_key  # noqa: PLC0415 (loads cryptography)
 
     fingerprints = {}
     for owner in owners:
         path = folder / FILES["public_key"].named(owner)
+        role = owner if owner in _OTHERS else Role.SITE
         try:
-            fingerprints[owner] = fingerprint(read(path, "public_key"))
+            fingerprints[owner] = fingerprint(role_key(read(path, "public_key"), role))
         except OSError, PprlFileError:
             continue
     bundle_set = coordinator.ran.get("bundles", {}).get("bundle_set")

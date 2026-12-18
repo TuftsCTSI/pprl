@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any
 import pandas as pd
 import yaml
 
-from pprl_kit import _bundle, _pprl_file, _wording
+from pprl_kit import _bundle, _locking, _pprl_file, _wording
 from pprl_kit import _messages as msg
 from pprl_kit._io import read_strings_csv, read_text, write_text
 from tests.helpers import (
@@ -916,7 +916,7 @@ def _replaced(path: Path) -> bytes:
         staged,
         contents,
         site_key(),
-        _pprl_file.read(public),
+        _locking.role_key(_pprl_file.read(public), "site"),
         signing_file=coordinator_key_file(),
     )
     data = staged.read_bytes()

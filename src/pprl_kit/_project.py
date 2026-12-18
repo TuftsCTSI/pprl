@@ -32,14 +32,16 @@ sites are in the order of
 `people`, which only `site_priority` overrides, for the merge.
 
 ``pprl invite`` checks every setting, then makes the workspace, with one
-invitation for each site, each agent and the recipient in the outbox, in the
-folder of the role it is for: outbox/site_a/site_a.invitation.pprl,
-outbox/link/link.invitation.pprl and so on. Each carries the public half of
-the coordinator's signing key, which ``pprl invite`` makes. Each role's
-``pprl init`` makes a workspace and a key pair from its invitation, and the
-role sends its public key to the coordinator, who saves the public keys in
+invitation for each participant but the coordinator in the outbox, in the
+folder named for them: outbox/site_a/site_a.invitation.pprl,
+outbox/link/link.invitation.pprl and so on. Each names every role of its
+participant, and carries the public half of the coordinator's signing key,
+which ``pprl invite`` makes. Each participant's ``pprl init`` makes a
+workspace from their invitation, with a key pair for each role, and the
+participant sends their public key file to the coordinator, who saves it in
 this workspace, as site_a.public_key.pprl, link.public_key.pprl,
-merge.public_key.pprl, recipient.public_key.pprl and so on.
+merge.public_key.pprl, recipient.public_key.pprl and so on. ``pprl bundles``
+takes each role's key from the file (see _locking.role_key).
 
 The settings are fixed once ``pprl invite`` has checked them. The workspace's
 marker records project.yml's fingerprint, and ``pprl bundles`` and ``pprl
@@ -219,14 +221,13 @@ def roles_sent_to(sites: list[str], roles: Iterable[str] = BUNDLE_ROLES) -> list
     return [(Role.SITE, site) for site in sites] + [(r, None) for r in roles]
 
 
-def outbox_paths(sites: list[str], name: Callable[[str, str | None], str]) -> dict:
+def outbox_paths(sites: list[str], name: Callable[[str], str]) -> dict:
     """Map each role to its file's path in the outbox: the sites, then the others.
 
-    ``name`` gives the file's name from the role and site, such as
-    bundle_name.
+    ``name`` gives the file's name from its owner's, such as bundle_name.
     """
     return {
-        site or role: outbox(site or role, name(role, site))
+        site or role: outbox(site or role, name(site or role))
         for role, site in roles_sent_to(sites)
     }
 
@@ -433,9 +434,10 @@ def _public_keys(
     """Read the public key of each of ``sites``, both agents and the recipient.
 
     The keys are saved in the coordinator's workspace ``folder``, and must
-    belong to the project with id ``project``, and each to its owner. Return
-    each key that can be read and locked to, by its owner; ``ctx`` records
-    each problem.
+    belong to the project with id ``project``, and each to its owner. Each
+    role's key is taken from its owner's public key file (see
+    _locking.role_key). Return each key that can be read and locked to, by
+    its owner, as a file of its own; ``ctx`` records each problem.
     """
     found = {}
     for role, site in roles_sent_to(sites):
@@ -453,6 +455,7 @@ def _public_keys(
         if key is None:
             continue
         with ctx.attempt(label, PprlFileError) as attempt:
+            key = _locking.role_key(key, role)
             _locking.check_public_key(key)
             if role == Role.MERGE:
                 _locking.signing_key(key)

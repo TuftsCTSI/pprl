@@ -28,7 +28,13 @@ A generated document lists every message, so the wording can be reviewed
 there.
 """
 
-from ._wording import ESCALATES, SETTINGS, Message, begin_section
+from typing import TYPE_CHECKING
+
+from ._shared import ordered_roles
+from ._wording import ESCALATES, SETTINGS, Message, begin_section, listed_and
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
 
 # Whose workspace it is, for each role except a site.
 _OWNERS = {
@@ -50,6 +56,15 @@ def owner(role: str, site: str | None = None) -> str:
     if role == "site":
         return f"the {site} participant" if site else "a site participant"
     return _OWNERS[role]
+
+
+def holder(roles: Iterable[str], site: str | None = None) -> str:
+    """Say whose workspace it is, for a participant who holds ``roles``.
+
+    >>> holder(["recipient", "merge"]), holder(["site"], "site_a")
+    ('the merge agent and the recipient', 'the site_a participant')
+    """
+    return listed_and(owner(role, site) for role in ordered_roles(roles))
 
 
 # ---------------------------------------------------------------------------
@@ -262,6 +277,8 @@ INIT_WHAT = {
     "private_key": "your private key, which never leaves this folder",
     "public_key": "your public key, for the coordinator",
 }
+# What init says of each private key, for a participant who has several.
+INIT_ROLE_KEY = Message("your private key as {who}, which never leaves this folder")
 
 # ---------------------------------------------------------------------------
 begin_section("Starting a project (pprl invite)")
@@ -498,6 +515,11 @@ WROTE_BUNDLES = Message(
     "Wrote {names}, each signed, and locked to its owner's public key, with "
     "one new secret in each site's."
 )
+KEY_NO_ROLE = Message(
+    "{name} holds no public key of {who}, so it is not the file that their "
+    "pprl init wrote.",
+    "Save the public key file that they sent you as {name}, in place of this file.",
+)
 KEY_NOT_SIGNING = Message(
     "{name} holds no signing key, so it is not the merge agent's public key.",
     "Save the public key that the merge agent sent you as {name}, in place of "
@@ -637,6 +659,16 @@ LOG_ROLES = {
     "merge": Message("merge agent"),
     "recipient": Message("recipient"),
 }
+
+
+def log_holder(roles: Iterable[str], site: str | None = None) -> str:
+    """Say whom a workspace is for, as its log's header says it.
+
+    >>> log_holder(["merge", "recipient"]), log_holder(["site"], "site_a")
+    ('merge agent and recipient', 'site_a')
+    """
+    return listed_and(LOG_ROLES[role](site=site) for role in ordered_roles(roles))
+
 
 LOG_OPEN_FAILED = Message(
     "pprl could not open its log file, {log} ({reason}). Nothing was done.",

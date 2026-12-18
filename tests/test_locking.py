@@ -44,7 +44,7 @@ from pprl_kit import _messages as msg
 from pprl_kit._inputs import SECRET_LENGTH
 from pprl_kit._io import read_strings_csv, read_text, write_text
 from pprl_kit._pprl_file import PprlFile, PprlFileError, file_name
-from pprl_kit._shared import GROUP_ID, PERSON_KEY, STUDY_ID, Member, present
+from pprl_kit._shared import GROUP_ID, PERSON_KEY, STUDY_ID, Member, Role, present
 from tests.commands import DESTROY_YES, run_text
 from tests.helpers import (
     PROJECT_SETTINGS,
@@ -122,13 +122,16 @@ def _key_pair(folder: Path, site: str = "site_a") -> tuple[PprlFile, PprlFile]:
         folder / f"{site}.private_key.pprl",
         folder / f"{site}.public_key.pprl",
     )
-    _locking.write_key_pair(
-        private,
+    _locking.write_key_pairs(
+        {Role.SITE: private},
         public,
         key_provenance(site),
         coordinator=coordinator_signing_key(),
     )
-    return _pprl_file.read(private), _pprl_file.read(public)
+    return (
+        _pprl_file.read(private),
+        _locking.role_key(_pprl_file.read(public), Role.SITE),
+    )
 
 
 def _bundle_file(
@@ -412,15 +415,14 @@ class TestLocking:
             tmp_path / "merge.private_key.pprl",
             tmp_path / "merge.public_key.pprl",
         )
-        _locking.write_key_pair(
-            private_path,
+        _locking.write_key_pairs(
+            {Role.MERGE: private_path},
             public_path,
             key_provenance(),
             coordinator=coordinator_signing_key(),
-            signing=True,
         )
         private = _pprl_file.read(private_path).members[Member.KEY]
-        public = _pprl_file.read(public_path)
+        public = _locking.role_key(_pprl_file.read(public_path), Role.MERGE)
         assert set(private) == {"private", "coordinator", "signing"}
         assert set(public.members[Member.KEY]) == {"public", "signing"}
         assert private["signing"] not in public_path.read_bytes().hex()
@@ -515,8 +517,11 @@ def test_key_pair_together(
     monkeypatch.setattr(_pprl_file, "write", write)
     private, public = tmp_path / "a.private_key.pprl", tmp_path / "a.public_key.pprl"
     with pytest.raises(OSError, match="No space"):
-        _locking.write_key_pair(
-            private, public, key_provenance("site_a"), coordinator="00" * 32
+        _locking.write_key_pairs(
+            {Role.SITE: private},
+            public,
+            key_provenance("site_a"),
+            coordinator="00" * 32,
         )
     assert not list(tmp_path.iterdir()), list(tmp_path.iterdir())
 
@@ -538,8 +543,11 @@ def test_key_pair_placed_together(
     monkeypatch.setattr(_io, "rename_new", rename_new)
     private, public = tmp_path / "a.private_key.pprl", tmp_path / "a.public_key.pprl"
     with pytest.raises(OSError, match="No space"):
-        _locking.write_key_pair(
-            private, public, key_provenance("site_a"), coordinator="00" * 32
+        _locking.write_key_pairs(
+            {Role.SITE: private},
+            public,
+            key_provenance("site_a"),
+            coordinator="00" * 32,
         )
     assert not list(tmp_path.iterdir()), list(tmp_path.iterdir())
 
@@ -697,7 +705,7 @@ class TestInit:
         ]
         log = read_text(log_of(folder))
         assert private.members[Member.KEY]["private"] not in log
-        assert public.members[Member.KEY]["public"] not in log
+        assert public.members[Member.KEY]["site"]["public"] not in log
 
     def test_new_pair_each_workspace(self, tmp_path: Path) -> None:
         """Each workspace has its own key pair, even for the same site."""
@@ -758,7 +766,8 @@ class TestInit:
             "coordinator",
             *signing,
         }
-        assert set(public.members[Member.KEY]) == {"public", *signing}
+        assert set(public.members[Member.KEY]) == {agent}
+        assert set(public.members[Member.KEY][agent]) == {"public", *signing}
         log = read_text(log_of(folder))
         for value in private.members[Member.KEY].values():
             assert value not in log
@@ -898,7 +907,7 @@ class TestBundleKeys:
             for agent, key in sent.items():
                 assert (
                     bundle.members[Member.KEY][agent]
-                    == key.members[Member.KEY]["public"]
+                    == key.members[Member.KEY][agent]["public"]
                 )
             inputs = [found["id"] for found in bundle.header["inputs"]]
             own = _pprl_file.read(project / f"{site}.public_key.pprl")
@@ -924,13 +933,13 @@ class TestBundleKeys:
         }
         opened = {role: _opened(project, role) for role in KEYED_ROLES}
         assert opened["merge"].members[Member.KEY] == {
-            "public": sent["recipient"].members[Member.KEY]["public"]
+            "public": sent["recipient"].members[Member.KEY]["recipient"]["public"]
         }
         assert opened["recipient"].members[Member.KEY] == {
-            "signing": sent["merge"].members[Member.KEY]["signing"]
+            "signing": sent["merge"].members[Member.KEY]["merge"]["signing"]
         }
         assert opened["link"].members[Member.KEY] == {
-            site: sent[site].members[Member.KEY]["public"] for site in SITES
+            site: sent[site].members[Member.KEY]["site"]["public"] for site in SITES
         }
         for role, made_from in (
             ("merge", ["merge", "recipient"]),
@@ -956,11 +965,23 @@ class TestBundleKeys:
         assert f"{owner}.public_key.pprl" in output
 
     def test_merge_key_without_signing_key(self, project: Path) -> None:
-        """The link agent's public key saved as the merge agent's is refused."""
+        """A merge agent's public key without a signing key is refused."""
+        path = project / "merge.public_key.pprl"
+        key = _pprl_file.read(path)
+        member = {"merge": {"public": key.members[Member.KEY]["merge"]["public"]}}
+        write_again(path, {Member.KEY: member}, key.header)
+        output = _bundles_refused(project, msg.KEY_NOT_SIGNING)
+        assert "merge.public_key.pprl" in output
+
+    def test_key_of_another_role(self, project: Path) -> None:
+        """The link agent's public key file saved as the merge agent's is refused.
+
+        It holds no key for the merge agent.
+        """
         path = project / "merge.public_key.pprl"
         path.unlink()
         shutil.copy(project / "link.public_key.pprl", path)
-        output = _bundles_refused(project, msg.KEY_NOT_SIGNING)
+        output = _bundles_refused(project, msg.KEY_NO_ROLE)
         assert "merge.public_key.pprl" in output
 
     @pytest.mark.parametrize("owner", KEYED_ROLES)
@@ -968,7 +989,8 @@ class TestBundleKeys:
         """An agent's or recipient's key that can't be locked to is refused."""
         path = project / f"{owner}.public_key.pprl"
         key = _pprl_file.read(path)
-        member = {**key.members[Member.KEY], "public": unusable_public_key()}
+        held = key.members[Member.KEY][owner]
+        member = {owner: {**held, "public": unusable_public_key()}}
         write_again(path, {Member.KEY: member}, key.header)
         _bundles_refused(project, msg.FILE_DAMAGED)
 
@@ -1052,7 +1074,7 @@ class TestBundleKeys:
         """A public key file that holds no usable key is refused as damaged."""
         path = project / "site_b.public_key.pprl"
         key = _pprl_file.read(path)
-        write_again(path, {Member.KEY: {"public": "00"}}, key.header)
+        write_again(path, {Member.KEY: {"site": {"public": "00"}}}, key.header)
         _bundles_refused(project, msg.FILE_DAMAGED)
 
 
@@ -1385,7 +1407,7 @@ class TestHash:
         settings = invitation.members[Member.SETTINGS]
         assert set(settings) == {
             "name",
-            "role",
+            "roles",
             "signing",
             "patient_id",
             "fields",
@@ -1393,7 +1415,7 @@ class TestHash:
         }, settings
         assert all(set(f) == {"type", "required"} for f in settings["fields"].values())
         link = _pprl_file.read(outbox / "link" / "link.invitation.pprl")
-        assert set(link.members[Member.SETTINGS]) == {"name", "role", "signing"}
+        assert set(link.members[Member.SETTINGS]) == {"name", "roles", "signing"}
 
     def test_hash_after_the_check(self, project: Path) -> None:
         """Once the bundle is saved, hash hashes the exports it checked."""
@@ -1445,19 +1467,23 @@ class TestHash:
         )
         path.unlink()
         link_key = _pprl_file.read(project / "link.public_key.pprl")
-        own = link_key.members[Member.KEY]["public"]
+        own = link_key.members[Member.KEY]["link"]["public"]
         forger = coordinator_key_file(os.urandom(32))
         _bundle.write(
             path,
             contents,
             {"secret": "0" * SECRET_LENGTH, "link": own, "merge": own},
-            _pprl_file.read(project / "site_a.public_key.pprl"),
+            _locking.role_key(
+                _pprl_file.read(project / "site_a.public_key.pprl"), "site"
+            ),
             signing_file=forger,
         )
         invitation = folder / "site_a.invitation.pprl"
         invitation.unlink()
         _bundle.write_invitation(
-            invitation, contents | {"signing": _locking.public_signing_key(forger)}
+            invitation,
+            contents
+            | {"roles": ["site"], "signing": _locking.public_signing_key(forger)},
         )
         for command in ("hash", "pack"):
             rc, output = run_in(folder, [command])

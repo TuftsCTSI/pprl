@@ -322,8 +322,8 @@ def _values(
         "diagram": f"#diagram(```svg\n{draw(steps, owner_name(role, site))}```.text)",
     }
     if role != Role.COORDINATOR:
-        values["bundle"] = code(bundle_name(role, site), "file")
-        values["invitation"] = code(invitation_name(role, site), "file")
+        values["bundle"] = code(bundle_name(owner_name(role, site)), "file")
+        values["invitation"] = code(invitation_name(owner_name(role, site)), "file")
         values["key_out"] = code(
             FILES["public_key"].written(owner_name(role, site)), "file"
         )
@@ -439,14 +439,23 @@ def _sends(key: str, sites: list[str], contacts: dict[str, Person]) -> str:
 def _coordinator_values(steps: Protocol, contacts: dict[str, Person]) -> dict:
     """List which files the coordinator's guide sends to whom, by name alone."""
 
-    def sends(step: str, *names: Callable[[str, str | None], str]) -> str:
-        """Give each receiver in ``step`` a row, with the files that ``names`` name."""
+    def guide_of(person: str) -> str:
+        """Name the guide of ``person``, a participant in the project."""
+        held = steps.participants[person]
+        return guide_name(held.roles[0], held.site)
+
+    def sends(step: str, *names: Callable[[str], str]) -> str:
+        """Give each receiver in ``step`` a row, with the files that ``names`` name.
+
+        Each of ``names`` names a file from its receiver's name, for their
+        own files.
+        """
         rows = []
         for person in steps.receivers(step):
             site = steps.participants[person].site
             [role] = steps.participants[person].roles
             who = msg.owner(role, site) if site else msg.SENT_TO[role]
-            files = _listed(code(name(role, site), "file") for name in names)
+            files = _listed(code(name(person), "file") for name in names)
             rows.append(_cells(_e(who), _person(contacts[person]), files))
         return "\n".join(rows)
 
@@ -456,7 +465,7 @@ def _coordinator_values(steps: Protocol, contacts: dict[str, Person]) -> dict:
     return {
         "project_file": code(PROJECT_FILE, "file"),
         "keys": _listed(code(key, "file") for key in keys),
-        "invitation_sends": sends("send_invitations", invitation_name, guide_name),
+        "invitation_sends": sends("send_invitations", invitation_name, guide_of),
         "bundle_sends": sends("send_bundles", bundle_name),
     }
 

@@ -19,7 +19,7 @@ from . import _messages as msg
 from ._commands import workspace_bundle
 from ._crashes import Cause, describe, incident_code
 from ._io import workspace
-from ._shared import RELEASE, owner_name
+from ._shared import RELEASE
 from ._starting import take_line
 from ._ui import LogFailedError, fail, info_log, is_logged, run_log, show_warning
 from ._workspace import WorkspaceError
@@ -154,8 +154,8 @@ def in_workspace(
         marker = read_workspace(folder)
     except WorkspaceError as e:
         return fail(str(e))
-    role = msg.LOG_ROLES[marker.role](site=marker.site)
-    about = {"role": owner_name(marker.role, marker.site), "command": command}
+    role = msg.log_holder(marker.roles, marker.site)
+    about = {"role": marker.name, "command": command}
     try:
         with (
             run_log(folder / marker.log_name, role, command_line, about) as run,

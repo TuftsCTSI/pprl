@@ -24,7 +24,7 @@ from pprl_kit._merge import (
 )
 from pprl_kit._merge_rules import GROUP_COLUMN, SITE_COLUMN
 from pprl_kit._pprl_file import PprlFileError, file_name
-from pprl_kit._shared import PERSON_KEY, STUDY_ID
+from pprl_kit._shared import PERSON_KEY, STUDY_ID, Role
 from tests import merge_reference
 from tests.helpers import (
     SITES,
@@ -1167,8 +1167,11 @@ class TestMergedFile:
         for site in self.SITES:
             private = tmp_path / "keys" / file_name("private_key", site)
             public = tmp_path / "keys" / file_name("public_key", site)
-            _locking.write_key_pair(
-                private, public, key_provenance(site), coordinator="00" * 32
+            _locking.write_key_pairs(
+                {Role.SITE: private},
+                public,
+                key_provenance(site),
+                coordinator="00" * 32,
             )
             with pytest.raises(PprlFileError) as problem:
                 _locking.unlock_merged(

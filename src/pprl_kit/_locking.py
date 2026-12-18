@@ -1,10 +1,11 @@
 """Lock the bundles, hashes, linkage files, tables and merged dataset to their readers.
 
 The coordinator's ``pprl invite`` makes an Ed25519 signing key, and puts its
-public half in every invitation. Every other role's ``pprl init`` makes a
-key pair, from the role's invitation, before any bundle is
-written, and keeps the coordinator's public signing key beside its private
-key. The merge agent's key pair also holds a signing key of its own.
+public half in every invitation. Every other participant's ``pprl init``
+makes a key pair for each of their roles, from their invitation, before any
+bundle is written, and keeps the coordinator's public signing key beside
+each private key. The merge agent's key pair also holds a signing key of
+its own.
 ``pprl bundles`` locks each whole bundle, settings and keys alike, to its
 owner's public key, and signs it with the coordinator's signing key (see
 ``lock_bundle``). It keeps no copy of the secret that the sites' bundles
@@ -33,7 +34,10 @@ bytes) followed by the X25519 private key (32 bytes).
 
 Each of these files is a pprl file with a JSON member, ``key``, which holds
 bytes written in hexadecimal. A key pair belongs to no bundle set, so a
-later set of bundles can use the same keys:
+later set of bundles can use the same keys. Each role has a private key file
+of its own, named for the role. A participant's public key file is named
+for the participant, and holds the public key of each of their roles, by
+role:
 
     private_key   coordinator.private_key.pprl
                                             {"signing": "..."}
@@ -42,12 +46,16 @@ later set of bundles can use the same keys:
                   merge.private_key.pprl    {"private": "...",
                                              "coordinator": "...",
                                              "signing": "..."}
-    public_key    site_a.public_key.pprl    {"public": "..."}
-                  merge.public_key.pprl     {"public": "...", "signing": "..."}
+    public_key    site_a.public_key.pprl    {"site": {"public": "..."}}
+                  merge.public_key.pprl     {"merge": {"public": "...",
+                                                       "signing": "..."},
+                                             "recipient": {"public": "..."}}
     bundle        site_a.bundle.pprl        {"locked": "...", "signature": "..."}
 
-``coordinator`` is the coordinator's public signing key, as the role's
-invitation gave it.
+``coordinator`` is the coordinator's public signing key, as the
+participant's invitation gave it. The last public key file is that of a
+merge agent who is also the recipient. ``role_key`` takes one role's key
+from a public key file, as a file of its own.
 
 A bundle's ``locked`` is an HPKE seal of its contents, as JSON: the
 ``settings`` (see _bundle) and, once opened, a ``key`` member of its own:
@@ -171,11 +179,11 @@ from ._io import (
 )
 from ._names import TABLE, problems
 from ._pprl_file import PprlFileError, Streamed
-from ._shared import Member, Role
+from ._shared import SIGNING_ROLE, Member, Role
 from ._ui import add_work, advance
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Generator, Iterable, Iterator
+    from collections.abc import Callable, Generator, Iterable, Iterator, Mapping
     from typing import BinaryIO
 
     import pandas as pd
@@ -234,39 +242,66 @@ def write_signing_key(path: Path | str, provenance: dict) -> str:
     return _raw(key.public_key()).hex()
 
 
-def write_key_pair(
-    private_path: Path | str,
+def write_key_pairs(
+    private_paths: Mapping[Role, Path | str],
     public_path: Path | str,
     provenance: dict,
     *,
     coordinator: str,
-    signing: bool = False,
 ) -> None:
-    """Write a new key pair. Either both files are written, or neither is.
+    """Write a new key pair for each role. Either every file is written, or none.
 
-    The private key goes to ``private_path`` and the public key to
-    ``public_path``. ``provenance`` gives the project, bundle set and site,
-    under the keys project, bundle_set and site. ``coordinator`` is the
-    coordinator's public signing key, in hexadecimal, from the role's
-    invitation. The private key file keeps it, to check the bundle's
-    signature with. With ``signing``, the pair also holds an Ed25519 signing
-    key, as the merge agent's does.
+    ``private_paths`` gives where each role's private key goes, by role, and
+    ``public_path`` where the one public key file goes, which holds every
+    role's public key. ``provenance`` gives the project, bundle set and
+    site, under the keys project, bundle_set and site. ``coordinator`` is
+    the coordinator's public signing key, in hexadecimal, from the
+    invitation. Each private key file keeps it, to check the bundle's
+    signature with. The merge agent's pair also holds an Ed25519 signing
+    key.
     """
-    mlkem_key, x25519_key = MLKEM768PrivateKey.generate(), X25519PrivateKey.generate()
-    raw = mlkem_key.private_bytes_raw() + x25519_key.private_bytes_raw()
-    private = {"private": raw.hex(), "coordinator": coordinator}
-    public = {"public": _public_bytes(mlkem_key, x25519_key).hex()}
-    if signing:
-        signing_key = Ed25519PrivateKey.generate()
-        private["signing"] = signing_key.private_bytes_raw().hex()
-        public["signing"] = _raw(signing_key.public_key()).hex()
-    with for_writing_together(private_path, public_path):
-        _pprl_file.write(
-            private_path, "private_key", {Member.KEY: private}, provenance=provenance
+    privates, publics = {}, {}
+    for role in private_paths:
+        mlkem_key, x25519_key = (
+            MLKEM768PrivateKey.generate(),
+            X25519PrivateKey.generate(),
         )
+        raw = mlkem_key.private_bytes_raw() + x25519_key.private_bytes_raw()
+        private = {"private": raw.hex(), "coordinator": coordinator}
+        public = {"public": _public_bytes(mlkem_key, x25519_key).hex()}
+        if role == SIGNING_ROLE:
+            signing_key = Ed25519PrivateKey.generate()
+            private["signing"] = signing_key.private_bytes_raw().hex()
+            public["signing"] = _raw(signing_key.public_key()).hex()
+        privates[role], publics[str(role)] = private, public
+    with for_writing_together(*private_paths.values(), public_path):
+        for role, path in private_paths.items():
+            _pprl_file.write(
+                path, "private_key", {Member.KEY: privates[role]}, provenance=provenance
+            )
         _pprl_file.write(
-            public_path, "public_key", {Member.KEY: public}, provenance=provenance
+            public_path, "public_key", {Member.KEY: publics}, provenance=provenance
         )
+
+
+def role_key(public_file: PprlFile, role: str) -> PprlFile:
+    """Return ``role``'s public key, from a participant's ``public_file``.
+
+    The key is returned as a public key file of its own, which every other
+    function here takes. Raise PprlFileError if the file holds no key for
+    the role.
+    """
+    keys = public_file.members.get(Member.KEY)
+    if not isinstance(keys, dict) or not isinstance(keys.get(str(role)), dict):
+        raise PprlFileError(
+            msg.KEY_NO_ROLE(
+                name=display_name(public_file.path),
+                who=msg.owner(role, public_file.header.get("site")),
+            )
+        )
+    return _pprl_file.PprlFile(
+        public_file.header, public_file.path, {Member.KEY: keys[str(role)]}
+    )
 
 
 def _raw(public_key: X25519PublicKey | Ed25519PublicKey) -> bytes:

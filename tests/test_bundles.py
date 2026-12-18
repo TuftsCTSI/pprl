@@ -478,7 +478,7 @@ class TestProjectCommands:
             assert rc == 0, output
             assert shows(msg.INVITE_STARTED, output), output
             marker = _workspace.read(folder)
-            assert marker.role == "coordinator"
+            assert marker.roles == ("coordinator",)
             assert marker.site is None
             assert marker.settings == fingerprint(folder / "project.yml")
             [(header, _, body, footer)] = log_sections(folder)

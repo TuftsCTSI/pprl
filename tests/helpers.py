@@ -277,9 +277,13 @@ def link_key(sites: Sequence[str] = SITES) -> dict:
 def merge_key(public_key: Path) -> dict:
     """Return the merge agent's bundle's ``key`` member, as pprl bundles makes it.
 
-    It holds the recipient's public key, from the file at ``public_key``.
+    It holds the recipient's public key, from the public key file at
+    ``public_key``, which holds one role's key: the recipient's, or another
+    that stands in for it.
     """
-    return {"public": _locking.public_key(_pprl_file.read(public_key))}
+    key_file = _pprl_file.read(public_key)
+    [role] = key_file.members[Member.KEY]
+    return {"public": _locking.public_key(_locking.role_key(key_file, role))}
 
 
 def recipient_key(signing: str | None = None) -> dict:
@@ -365,19 +369,19 @@ def write_bundle(
     folder = Path(folder)
     assert marker.bundle_name is not None  # Every role here has a bundle.
     path = folder / marker.bundle_name
-    owner = marker.site or marker.role
-    if key is None and marker.role == "site":
+    [role] = marker.roles  # A test bundle is for one role.
+    if key is None and role == "site":
         key = site_key(secret)
-    elif key is None and marker.role == "merge":
+    elif key is None and role == "merge":
         key = merge_key(recipient_key_pair(folder / "keys"))
-    public = folder / OUTBOX / "coordinator" / file_name("public_key", owner)
+    public = folder / OUTBOX / "coordinator" / file_name("public_key", marker.name)
     path.unlink(missing_ok=True)
     return write_bundle_file(
         path,
-        marker.role,
+        role,
         key,
         site=marker.site,
-        owner_key=_pprl_file.read(public),
+        owner_key=_locking.role_key(_pprl_file.read(public), role),
         **settings,
     )
 
@@ -553,22 +557,42 @@ def owner_key_files(owner: str) -> tuple[PprlFile, PprlFile]:
     return files[0], files[1]
 
 
+def public_key_members(*owners: str) -> dict:
+    """Return the members of a participant's public key file, as pprl init writes it.
+
+    The participant holds the role of each of ``owners``, each a site or a
+    role, and the file holds each one's test public key, by role (see
+    owner_key_files).
+    """
+    return {
+        Member.KEY: {
+            ("site" if owner not in _ROLES else owner): owner_key_files(owner)[
+                1
+            ].members[Member.KEY]
+            for owner in owners
+        }
+    }
+
+
 def write_owner_key_pair(folder: Path, owner: str) -> None:
     """Write ``owner``'s test key pair in the workspace ``folder``, as init names it.
 
-    The private key is in the folder and the public key in
+    The private key is in the folder and the public key file in
     outbox/coordinator/ (see owner_key_files).
     """
     folder = Path(folder)
     site = None if owner in _ROLES else owner
     public = folder / OUTBOX / "coordinator" / file_name("public_key", owner)
     public.parent.mkdir(parents=True, exist_ok=True)
-    private_file, public_file = owner_key_files(owner)
-    for path, kind, pprl_file in (
-        (folder / file_name("private_key", owner), "private_key", private_file),
-        (public, "public_key", public_file),
-    ):
-        _pprl_file.write(path, kind, pprl_file.members, provenance=key_provenance(site))
+    _pprl_file.write(
+        folder / file_name("private_key", owner),
+        "private_key",
+        owner_key_files(owner)[0].members,
+        provenance=key_provenance(site),
+    )
+    _pprl_file.write(
+        public, "public_key", public_key_members(owner), provenance=key_provenance(site)
+    )
 
 
 def write_agent_key_pair(folder: Path, role: str) -> None:
@@ -830,15 +854,18 @@ def recipient_key_pair(folder: Path) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     public = folder / file_name("public_key", "recipient")
     if not public.exists():
-        for kind, pprl_file in zip(
-            ("private_key", "public_key"), owner_key_files("recipient"), strict=True
-        ):
-            _pprl_file.write(
-                folder / file_name(kind, "recipient"),
-                kind,
-                pprl_file.members,
-                provenance=key_provenance(),
-            )
+        _pprl_file.write(
+            folder / file_name("private_key", "recipient"),
+            "private_key",
+            owner_key_files("recipient")[0].members,
+            provenance=key_provenance(),
+        )
+        _pprl_file.write(
+            public,
+            "public_key",
+            public_key_members("recipient"),
+            provenance=key_provenance(),
+        )
     return public
 
 
@@ -1057,7 +1084,9 @@ def make_workspace(
         if not (folder / "project.yml").exists():
             write_yaml(folder / "project.yml", PROJECT_SETTINGS | (project or {}))
         fixed = fingerprint(folder / "project.yml")
-    create_workspace(folder, project=TEST_PROJECT, role=role, site=site, settings=fixed)
+    create_workspace(
+        folder, project=TEST_PROJECT, roles=[role], site=site, settings=fixed
+    )
     if role == "site":
         write_site_keys(folder)
     if role in ("link", "merge"):
@@ -1111,10 +1140,10 @@ def write_invitations(folder: Path, sites: Sequence[str] = SITES) -> None:
     for owner in (*sites, *_ROLES):
         role, site = (owner, None) if owner in _ROLES else ("site", owner)
         _bundle.write_invitation(
-            Path(folder) / "outbox" / owner / _bundle.invitation_name(role, site),
+            Path(folder) / "outbox" / owner / _bundle.invitation_name(owner),
             {
                 "project": {"id": TEST_PROJECT, "name": PROJECT_SETTINGS["name"]},
-                "role": role,
+                "roles": [role],
                 "site": site,
                 "signing": signing,
                 **(checks if site else {}),
@@ -1147,7 +1176,7 @@ def save_public_keys(folder: Path, sites: Sequence[str] = SITES) -> None:
         _pprl_file.write(
             Path(folder) / file_name("public_key", owner),
             "public_key",
-            owner_key_files(owner)[1].members,
+            public_key_members(owner),
             provenance=key_provenance(site),
         )
 

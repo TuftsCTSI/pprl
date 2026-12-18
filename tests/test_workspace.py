@@ -57,6 +57,46 @@ class TestMarker:
             assert written.release == version(DISTRIBUTION)
             assert (written.site is not None) == (role == "site"), role
 
+    def test_several_roles(self, tmp_path: Path) -> None:
+        """A marker of several roles reads back with every role, in Role's order.
+
+        The workspace's own files are named for one of them, and it is said to
+        be the workspace of each.
+        """
+        for roles, site, name, owner in (
+            (
+                ("merge", "recipient"),
+                None,
+                "merge",
+                "the merge agent and the recipient",
+            ),
+            (("link", "merge"), None, "merge", "the link agent and the merge agent"),
+            (
+                ("coordinator", "site"),
+                "site_a",
+                "site_a",
+                "the coordinator and the site_a participant",
+            ),
+        ):
+            folder = tmp_path / name / "_".join(roles)
+            folder.mkdir(parents=True)
+            settings = "0" * 64 if "coordinator" in roles else None
+            written = _workspace.create(
+                folder, project=TEST_PROJECT, roles=roles, site=site, settings=settings
+            )
+            read = _workspace.read(folder)
+            assert read == written
+            assert read.roles == roles
+            assert read.log_name == f"{name}.log"
+            assert read.owner == owner
+
+    def test_roles_refused(self, tmp_path: Path) -> None:
+        """A marker is never written for roles that are not each once, in order."""
+        for roles in ([], ["recipient", "merge"], ["merge", "merge"], ["host"]):
+            with pytest.raises(ValueError, match="roles"):
+                _workspace.create(tmp_path, project=TEST_PROJECT, roles=roles)
+        assert not _workspace.is_workspace(tmp_path)
+
     def test_one_marker(self, tmp_path: Path) -> None:
         """A workspace is made only once. A second marker is refused."""
         make_workspace(tmp_path)
@@ -72,15 +112,19 @@ class TestMarker:
         """
         make_workspace(tmp_path / "valid")
         valid = yaml.safe_load(read_text(tmp_path / "valid" / _workspace.MARKER_NAME))
-        without_role = {k: v for k, v in valid.items() if k != "role"}
+        without_roles = {k: v for k, v in valid.items() if k != "roles"}
         damaged = {
             "not YAML": "workspace: [\n",
             "empty": "",
             "a list": "- site\n",
-            "a missing setting": yaml.safe_dump(without_role),
+            "a missing setting": yaml.safe_dump(without_roles),
             "an extra setting": yaml.safe_dump(valid | {"extra": "x"}),
-            "a setting given twice": yaml.safe_dump(valid) + "role: merge\n",
-            "an unknown role": yaml.safe_dump(valid | {"role": "host"}),
+            "a setting given twice": yaml.safe_dump(valid) + "roles: [merge]\n",
+            "an unknown role": yaml.safe_dump(valid | {"roles": ["site", "host"]}),
+            "one role, not a list": yaml.safe_dump(valid | {"roles": "site"}),
+            "no role": yaml.safe_dump(valid | {"roles": []}),
+            "a role given twice": yaml.safe_dump(valid | {"roles": ["site", "site"]}),
+            "roles out of order": yaml.safe_dump(valid | {"roles": ["merge", "site"]}),
             "a site without a site": yaml.safe_dump(valid | {"site": None}),
             "a site that is not a name": yaml.safe_dump(valid | {"site": "a b"}),
             "a value that is not text": yaml.safe_dump(valid | {"release": 3}),

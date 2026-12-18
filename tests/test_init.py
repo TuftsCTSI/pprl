@@ -13,13 +13,15 @@ from typing import TYPE_CHECKING
 import pandas as pd
 import pytest
 
-from pprl_kit import _bundle, _pprl_file, _workspace
+from pprl_kit import _bundle, _locking, _pprl_file, _workspace
 from pprl_kit import _messages as msg
 from pprl_kit._io import write_text
 from pprl_kit._shared import HASH_COLUMNS, Member
 from tests.helpers import (
     PROJECT_SETTINGS,
+    TEST_PROJECT,
     TEST_SET,
+    coordinator_key_file,
     coordinator_workspace,
     files_in,
     has_log,
@@ -77,7 +79,7 @@ class TestCreating:
         ]
         invitation = _bundle.read_invitation(downloads / INVITATION)
         marker = _workspace.read(downloads)
-        assert (marker.role, marker.site) == ("site", "site_a")
+        assert (marker.roles, marker.site) == (("site",), "site_a")
         assert marker.project == invitation["project"]["id"]
         assert shows(msg.INIT_CREATED, output), output
         for name, status in (
@@ -209,7 +211,92 @@ class TestCreating:
         write_text(downloads / "desktop.ini", "[.ShellClassInfo]\n")
         rc, output = _init(downloads)
         assert rc == 0, output
-        assert _workspace.read(downloads).role == "site"
+        assert _workspace.read(downloads).roles == ("site",)
+
+
+def _invited(folder: Path, roles: Sequence[str], name: str) -> Path:
+    """Put in the new folder ``folder`` an invitation for one person with ``roles``.
+
+    It is as pprl invite writes it, named ``name``, for the test project.
+    Return the folder.
+    """
+    folder.mkdir(parents=True)
+    _bundle.write_invitation(
+        folder / _bundle.invitation_name(name),
+        {
+            "project": {"id": TEST_PROJECT, "name": PROJECT_SETTINGS["name"]},
+            "roles": roles,
+            "signing": _locking.public_signing_key(coordinator_key_file()),
+        },
+    )
+    return folder
+
+
+class TestSeveralRoles:
+    """Pprl init for a participant who holds several roles."""
+
+    @pytest.mark.parametrize(
+        ("roles", "name"),
+        [(("merge", "recipient"), "merge"), (("link", "merge"), "merge")],
+    )
+    def test_creates(self, tmp_path: Path, roles: tuple[str, ...], name: str) -> None:
+        """Init makes one workspace, with a key pair for each role.
+
+        Each role's private key is named for the role, and the one public
+        key file, named for the participant, holds each role's public key.
+        Only the merge agent's has a signing key. The marker lists every
+        role, and init says whose workspace it is, and which key is whose.
+        """
+        folder = _invited(tmp_path / "w", roles, name)
+        rc, output = _init(folder)
+        assert rc == 0, output
+        assert not style_problems(output, rejected=False), output
+        public_name = f"outbox/coordinator/{name}.public_key.pprl"
+        assert files_in(folder) == sorted(
+            [
+                "outbox",
+                "outbox/coordinator",
+                public_name,
+                "pprl-workspace.yml",
+                f"{name}.invitation.pprl",
+                f"{name}.log",
+                *(f"{role}.private_key.pprl" for role in roles),
+            ]
+        )
+        marker = _workspace.read(folder)
+        assert marker.roles == roles
+        assert marker.site is None
+        project = PROJECT_SETTINGS["name"]
+        owner = msg.holder(roles)
+        assert shows(msg.INIT_CREATED(owner=owner, project=project), output), output
+        public = _pprl_file.read(folder / public_name, "public_key")
+        assert set(public.members[Member.KEY]) == set(roles)
+        fingerprints = set()
+        for role in roles:
+            private = _pprl_file.read(
+                folder / f"{role}.private_key.pprl", "private_key"
+            )
+            own = _locking.role_key(public, role)
+            assert _locking.fingerprint(private) == _locking.fingerprint(own), role
+            assert ("signing" in own.members[Member.KEY]) == (role == "merge"), role
+            fingerprints.add(_locking.fingerprint(own))
+            key = f"{role}.private_key.pprl"
+            what = msg.INIT_ROLE_KEY(who=msg.owner(role))
+            assert re.search(rf"{re.escape(key)} +created: {re.escape(what)}", output)
+        assert len(fingerprints) == len(roles), "Each role has a key of its own"
+        rc, again = _init(folder)
+        assert rc == 0, again
+        assert shows(msg.INIT_HERE(owner=owner), again), again
+        for role in roles:
+            assert _file_line(f"{role}.private_key.pprl", "already here").search(again)
+
+    def test_logged_for_every_role(self, tmp_path: Path) -> None:
+        """The log's header names every role of the workspace."""
+        folder = _invited(tmp_path / "w", ("merge", "recipient"), "merge")
+        rc, output = _init(folder)
+        assert rc == 0, output
+        [(header, *_)] = log_sections(folder)
+        assert " · merge agent and recipient · pprl init =====" in header, header
 
 
 def _file_line(name: str, status: str) -> re.Pattern[str]:
@@ -271,9 +358,16 @@ class TestRefusing:
         other_release = path.read_bytes()
         path.write_bytes(valid)
         invitation = _pprl_file.read(path)
+        # Its signing key, or its roles: none, one not in a list, one twice,
+        # the coordinator's, which nobody is invited to, or an agent's with
+        # the site's settings.
         unusable = []
         for signing in ("00", None):
             settings = invitation.members[Member.SETTINGS] | {"signing": signing}
+            write_again(path, {Member.SETTINGS: settings}, invitation.header)
+            unusable.append(path.read_bytes())
+        for roles in ([], "site", ["site", "site"], ["coordinator", "site"], ["link"]):
+            settings = invitation.members[Member.SETTINGS] | {"roles": roles}
             write_again(path, {Member.SETTINGS: settings}, invitation.header)
             unusable.append(path.read_bytes())
         for data, says in (

@@ -65,6 +65,7 @@ from ._shared import (
     guide_name,
     is_other_release,
     is_text,
+    naming_role,
     outbox,
     owner_name,
 )
@@ -119,10 +120,11 @@ def _named(name: str, known: set[str], text: str | None = None) -> str:
 
 
 def known_names(marker: Marker | None, settings: dict | None) -> set:
-    """List the names that pprl gives the files in a workspace, based on its role.
+    """List the names that pprl gives the files in a workspace, based on its roles.
 
-    The names include the marker, the log, the invitation and the bundle,
-    the role's inputs and outputs, and the files the role receives. An
+    The names include the marker, the log, the invitation, the bundle and
+    the public key file, and for each role, its private key, its inputs and
+    outputs, and the files it receives. An
     upload is listed under its own name and also under the name the role
     that receives it gives it.
     The coordinator's are its private key, its settings and the guides (see
@@ -134,33 +136,30 @@ def known_names(marker: Marker | None, settings: dict | None) -> set:
     if marker is None:
         return known
     known.add(marker.log_name)
-    if marker.role == Role.COORDINATOR:
-        private_key = FILES["private_key"].named(marker.role)
+    if Role.COORDINATOR in marker.roles:
+        private_key = FILES["private_key"].named(Role.COORDINATOR)
         return known | {private_key, PROJECT_FILE} | {*_guides(settings or {})}
     known.add(marker.bundle_name)
-    known.add(invitation_name(marker.role, marker.site))
+    known.add(invitation_name(marker.name))
     settings = settings or {}
-    files = ROLE_FILES[marker.role]
     site = marker.site
-    owner = owner_name(marker.role, site)
-    key_pair = (
-        [FILES["private_key"].named(owner), FILES["public_key"].written(owner)]
-        if marker.role in KEY_ROLES
-        else []
-    )
-    names = [
-        *key_pair,
-        *(
-            name
-            for key in files.uploads
-            for name in _written(FILES[key], site, settings)
-        ),
-        *(
-            name
-            for key in (*files.reads, *files.writes, *files.uploads, *files.downloads)
-            for name in FILES[key].each(site, FILES[key].sites(settings))
-        ),
-    ]
+    names = [FILES["public_key"].written(marker.name)]
+    for role in marker.roles:
+        files = ROLE_FILES[role]
+        every = (*files.reads, *files.writes, *files.uploads, *files.downloads)
+        names += [
+            FILES["private_key"].named(owner_name(role, site)),
+            *(
+                name
+                for key in files.uploads
+                for name in _written(FILES[key], site, settings)
+            ),
+            *(
+                name
+                for key in every
+                for name in FILES[key].each(site, FILES[key].sites(settings))
+            ),
+        ]
     tables = settings.get("tables") or {}
     for name in names:
         if name.endswith("/"):
@@ -232,7 +231,7 @@ def _settings(folder: Path, marker: Marker | None) -> dict | None:
     """
     if marker is None:
         return {}
-    if marker.role == Role.COORDINATOR:
+    if Role.COORDINATOR in marker.roles:
         try:
             return read_config(folder / PROJECT_FILE)
         except ConfigError, OSError:
@@ -310,7 +309,7 @@ def _facts(folder: Path, marker: Marker | None, settings: dict | None) -> dict:
             ("project", "bundle_set", "key_fingerprint")
         )
     return {
-        "role": owner_name(marker.role, marker.site),
+        "role": marker.name,
         "command": "destroy",
         "project": marker.project,
         "bundle_set": (settings or {}).get("bundle_set"),
@@ -319,18 +318,17 @@ def _facts(folder: Path, marker: Marker | None, settings: dict | None) -> dict:
 
 
 def _fingerprint(folder: Path, marker: Marker) -> str | None:
-    """Return the fingerprint of the workspace's public key, or None.
+    """Return the fingerprint of the public key of the workspace's naming role.
 
     It is None for the coordinator's workspace, which has no public key, or
-    if the private key file cannot be read.
+    if the private key file cannot be read (see _shared.naming_role).
     """
-    if marker.role not in KEY_ROLES:
+    role = naming_role(marker.roles)
+    if role not in KEY_ROLES:
         return None
     from ._locking import fingerprint  # noqa: PLC0415 (loads cryptography)
 
-    path = folder / _pprl_file.file_name(
-        "private_key", owner_name(marker.role, marker.site)
-    )
+    path = folder / _pprl_file.file_name("private_key", owner_name(role, marker.site))
     try:
         return fingerprint(_pprl_file.read(path, "private_key", check_release=False))
     except OSError, _pprl_file.PprlFileError:
@@ -359,7 +357,7 @@ def _delete(
     deleted, and then the log.
     """
     role = (
-        msg.LOG_ROLES[marker.role](site=marker.site)
+        msg.log_holder(marker.roles, marker.site)
         if marker
         else msg.DESTROY_UNKNOWN_OWNER
     )
@@ -469,7 +467,7 @@ def _kept_report(marker: Marker | None) -> str | None:
     Only the coordinator's does. Another role's file of that name may hold
     patient data.
     """
-    return REPORT if marker and marker.role == Role.COORDINATOR else None
+    return REPORT if marker and Role.COORDINATOR in marker.roles else None
 
 
 def _is_receipt(name: str) -> bool:
@@ -483,7 +481,7 @@ def _receipt_path(folder: Path, marker: Marker | None) -> Path:
     The owner is unknown if the marker cannot be read. Add _2, _3... if a
     file with that name is already there.
     """
-    owner = owner_name(marker.role, marker.site) if marker else msg.DESTROY_NO_OWNER
+    owner = marker.name if marker else msg.DESTROY_NO_OWNER
     n = 1
     while (path := folder / RECEIPTS / receipt_name(owner, n)).exists():
         n += 1

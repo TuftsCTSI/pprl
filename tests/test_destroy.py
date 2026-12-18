@@ -414,7 +414,7 @@ class TestDeleting:
         bundle_set = _pprl_file.read_header(study / "site_a.bundle.pprl")["bundle_set"]
         log = read_text(log_of(study))
         public = study / "outbox" / "coordinator" / "site_a.public_key.pprl"
-        key = _locking.fingerprint(_pprl_file.read(public))
+        key = _locking.fingerprint(_locking.role_key(_pprl_file.read(public), "site"))
         rc, output = _destroy_in(tmp_path / "study", DESTROY_YES)
         assert rc == 0, output
         assert shows(msg.DESTROYED, output), output

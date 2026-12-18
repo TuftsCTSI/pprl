@@ -1,27 +1,30 @@
-"""Read and write invitations and bundles, which the coordinator sends each role.
+"""Read and write invitations and bundles, which the coordinator sends each participant.
 
-The coordinator sends each person two files, one after the other. First an
-invitation, which ``pprl invite`` writes: it says whose it is and, for a
-site, holds the settings that check the site's exports (``CHECK_KEYS``).
-Each person's ``pprl init`` makes a workspace and a key pair from it, and
-the person sends the public key back. Once every key is in, ``pprl
-bundles`` writes the bundles. Each bundle gives one person exactly the
-settings their role needs, and the keys it needs, and nothing that belongs
-to another role.
+The coordinator sends each participant two files, one after the other.
+First an invitation, which ``pprl invite`` writes: it says whose it is and,
+for a site's participant, holds the settings that check the site's exports
+(``CHECK_KEYS``). Each participant's ``pprl init`` makes a workspace from
+it, with a key pair for each of their roles, and the participant sends the
+public keys back, in one file. Once every key is in, ``pprl bundles`` writes
+the bundles. Each bundle gives one role exactly the settings it needs, and
+the keys it needs, and nothing that belongs to another role.
 
-An invitation is a pprl file of kind ``invitation``, named for its owner:
-site_a.invitation.pprl, link.invitation.pprl and so on. Its header gives the
-project and, for a site's, the site, and no bundle set. Its one member,
-``settings``, holds the project's name, the role, and the coordinator's
-public signing key, which ``pprl init`` keeps to check the bundle with:
+An invitation is a pprl file of kind ``invitation``, named for its
+participant (see ``_shared.participant_name``): site_a.invitation.pprl,
+link.invitation.pprl and so on. Its header gives the project and, for a
+site's participant, the site, and no bundle set. Its one member,
+``settings``, holds the project's name, every role of the participant, in
+Role's order, and the coordinator's public signing key, which ``pprl init``
+keeps to check the bundle with:
 
-    {"name": "Study 2026", "role": "link", "signing": "..."}
+    {"name": "Study 2026", "roles": ["merge", "recipient"], "signing": "..."}
 
-A site's also holds its checking settings, as its bundle holds them, but
-with only each field's type and whether it is required. It holds no share
-and no hashing setting, so it says nothing of how the site hashes:
+A site participant's also holds the site's checking settings, as its bundle
+holds them, but with only each field's type and whether it is required. It
+holds no share and no hashing setting, so it says nothing of how the site
+hashes:
 
-    {"name": "Study 2026", "role": "site", "signing": "...",
+    {"name": "Study 2026", "roles": ["site"], "signing": "...",
      "patient_id": "person_id",
      "fields": {"dob": {"type": "date", "required": false}, ...},
      "tables": {...}}
@@ -66,7 +69,7 @@ from ._shared import (
     UserFacingError,
     is_other_release,
     is_text,
-    owner_name,
+    ordered_roles,
 )
 
 if TYPE_CHECKING:
@@ -89,22 +92,22 @@ class BundleError(UserFacingError):
     """
 
 
-def bundle_name(role: str, site: str | None = None) -> str:
-    """Return the file name of a role's bundle.
+def bundle_name(name: str) -> str:
+    """Return the file name of the bundle of the participant called ``name``.
 
-    >>> bundle_name(Role.SITE, "site_a"), bundle_name(Role.LINK)
+    >>> bundle_name("site_a"), bundle_name("link")
     ('site_a.bundle.pprl', 'link.bundle.pprl')
     """
-    return _pprl_file.file_name("bundle", owner_name(role, site))
+    return _pprl_file.file_name("bundle", name)
 
 
-def invitation_name(role: str, site: str | None = None) -> str:
-    """Return the file name of a role's invitation.
+def invitation_name(name: str) -> str:
+    """Return the file name of the invitation of the participant called ``name``.
 
-    >>> invitation_name(Role.SITE, "site_a"), invitation_name(Role.LINK)
-    ('site_a.invitation.pprl', 'link.invitation.pprl')
+    >>> invitation_name("site_a"), invitation_name("merge")
+    ('site_a.invitation.pprl', 'merge.invitation.pprl')
     """
-    return _pprl_file.file_name("invitation", owner_name(role, site))
+    return _pprl_file.file_name("invitation", name)
 
 
 def is_bundle_name(name: str) -> bool:
@@ -139,11 +142,12 @@ _SEAL_MEMBERS = {"locked", "signature"}
 def write_invitation(path: Path, contents: dict) -> None:
     """Write an invitation to ``path``.
 
-    ``contents`` has the form ``read_invitation`` returns. A site's may give
-    each field's share too, as a bundle does, which is left out.
+    ``contents`` has the form ``read_invitation`` returns. A site
+    participant's may give each field's share too, as a bundle does, which
+    is left out.
     """
     checks = {}
-    if contents["role"] == Role.SITE:
+    if Role.SITE in contents["roles"]:
         checks = {key: contents[key] for key in CHECK_KEYS}
         checks["fields"] = {
             name: {key: field[key] for key in CHECKED_FIELD_KEYS}
@@ -155,7 +159,7 @@ def write_invitation(path: Path, contents: dict) -> None:
         {
             Member.SETTINGS: {
                 "name": contents["project"]["name"],
-                "role": str(contents["role"]),
+                "roles": [str(role) for role in ordered_roles(contents["roles"])],
                 "signing": contents["signing"],
                 **checks,
             }
@@ -331,37 +335,62 @@ def read(path: Path, private_key: PprlFile, owner: str) -> dict:
     return contents
 
 
-# The settings an invitation holds besides its name and role.
-_INVITED = dict.fromkeys(ROLE_KEYS, ("signing",)) | {
-    Role.SITE: ("signing", *CHECK_KEYS)
-}
+def _invited_roles(header: dict, settings: dict) -> tuple[Role, ...] | None:
+    """Return the roles that an invitation's ``settings`` are for.
+
+    Return None if they are not a list of roles, each once, in Role's order,
+    with a site in the ``header`` if and only if a site's role is among
+    them.
+    """
+    roles = settings.get("roles")
+    if not (
+        isinstance(roles, list)
+        and roles
+        and all(isinstance(role, str) and role in ROLE_KEYS for role in roles)
+        and tuple(roles) == ordered_roles(roles)
+    ):
+        return None
+    if (header["site"] is None) == (Role.SITE in roles):
+        return None
+    return tuple(Role(role) for role in roles)
 
 
 def read_invitation(path: Path) -> dict:
     """Read and check the invitation at ``path``.
 
     The file must be a complete invitation for this release of pprl. Return
-    the project (its id and name), the release, the role, the coordinator's
-    public signing key and, for a site's, the site and its checking
-    settings (``CHECK_KEYS``). The commands that use those check them.
+    the project (its id and name), the release, the participant's roles, the
+    coordinator's public signing key and, for a site's participant, the site
+    and its checking settings (``CHECK_KEYS``). The commands that use those
+    check them.
 
     Raise BundleError if the invitation is not valid, and FileNotFoundError
     if there is no file.
     """
     header, members = _read_kind(path, "invitation")
-    role = _role(header, members.get(Member.SETTINGS), _INVITED)
-    settings = members.get(Member.SETTINGS, {})
-    if role is None or not _locking.is_signing_key(settings["signing"]):
-        raise BundleError(msg.BUNDLE_REASONS["not an invitation"]())
+    settings = members.get(Member.SETTINGS)
+    not_one = BundleError(msg.BUNDLE_REASONS["not an invitation"]())
+    if not isinstance(settings, dict):
+        raise not_one
+    roles = _invited_roles(header, settings)
+    if roles is None:
+        raise not_one
+    checks = CHECK_KEYS if Role.SITE in roles else ()
+    if (
+        set(settings) != {"name", "roles", "signing", *checks}
+        or not is_text(settings["name"])
+        or not _locking.is_signing_key(settings["signing"])
+    ):
+        raise not_one
     _check_release(header)
     return {
         "project": {"id": header["project"], "name": settings["name"]},
         "release": header["release"],
-        "role": role,
+        "roles": roles,
         "signing": settings["signing"],
         **(
-            {"site": header["site"], **{key: settings[key] for key in CHECK_KEYS}}
-            if role == Role.SITE
+            {"site": header["site"], **{key: settings[key] for key in checks}}
+            if checks
             else {}
         ),
     }

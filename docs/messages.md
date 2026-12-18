@@ -70,6 +70,7 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | Created the workspace for {owner} in {project}: |  |
 | This folder is the workspace for {owner}: |  |
 | {status}: {what} |  |
+| your private key as {who}, which never leaves this folder |  |
 
 ## Starting a project (pprl invite)
 
@@ -128,6 +129,7 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | {name} has changed since pprl invite read it, and a project's settings are fixed once it begins. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Put back {name} as it was. To change a setting, start the project again: put {name} in a new folder, and run pprl invite there.) |
 | {name} already exists, and pprl never replaces a file or folder. | To write new bundles, first delete every earlier one. |
 | Wrote {names}, each signed, and locked to its owner's public key, with one new secret in each site's. |  |
+| {name} holds no public key of {who}, so it is not the file that their pprl init wrote. | Save the public key file that they sent you as {name}, in place of this file. |
 | {name} holds no signing key, so it is not the merge agent's public key. | Save the public key that the merge agent sent you as {name}, in place of this file. |
 | The bundle {name} is not in this workspace. | Save the bundle that the coordinator sent you in this folder, unchanged. |
 | {name} was not signed by the coordinator who sent this workspace's invitation, or has changed since it was signed. | Ask the coordinator whether they sent it, and to send it again. If they have sent you a new invitation, make a new workspace from it. |
