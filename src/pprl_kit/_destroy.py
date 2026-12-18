@@ -27,10 +27,11 @@ receipt says so (see _report). In any other, a file of that name is deleted
 like the rest.
 
 The command writes no log, since it deletes the log. The receipt serves
-as its log. Its data line names the workspace's project, the bundle set of
-the bundle in it, and the fingerprint of its public key (see
-_locking.fingerprint), which lets the coordinator's report match the
-receipt to the bundles and the public key the coordinator saved.
+as its log. Its data line names the workspace's participant and project,
+the bundle set of the bundle in it, and the fingerprint of each role's
+public key (see _locking.fingerprint), which lets the coordinator's report
+match the receipt to the bundles and the public key file the coordinator
+saved for the participant.
 """
 
 import contextlib
@@ -65,7 +66,6 @@ from ._shared import (
     guide_name,
     is_other_release,
     is_text,
-    naming_role,
     outbox,
     owner_name,
 )
@@ -301,39 +301,44 @@ def destroy() -> int:
 def _facts(folder: Path, marker: Marker | None, settings: dict | None) -> dict:
     """Start the data line of pprl destroy's record (see _facts).
 
-    It names the workspace's owner, project, the bundle set of its bundle,
-    whose contents are ``settings``, and its key's fingerprint. Each is null
-    if it is unknown.
+    It names the workspace's participant, project, the bundle set of its
+    bundle, whose contents are ``settings``, and each role's key fingerprint.
+    Each is null if it is unknown.
     """
     if marker is None:
-        return {"role": None, "command": "destroy"} | dict.fromkeys(
-            ("project", "bundle_set", "key_fingerprint")
+        return {"participant": None, "command": "destroy"} | dict.fromkeys(
+            ("project", "bundle_set", "key_fingerprints")
         )
     return {
-        "role": marker.name,
+        "participant": marker.name,
         "command": "destroy",
         "project": marker.project,
         "bundle_set": (settings or {}).get("bundle_set"),
-        "key_fingerprint": _fingerprint(folder, marker),
+        "key_fingerprints": _fingerprints(folder, marker),
     }
 
 
-def _fingerprint(folder: Path, marker: Marker) -> str | None:
-    """Return the fingerprint of the public key of the workspace's naming role.
+def _fingerprints(folder: Path, marker: Marker) -> dict[str, str | None]:
+    """Return the fingerprint of each role's public key, by role.
 
-    It is None for the coordinator's workspace, which has no public key, or
-    if the private key file cannot be read (see _shared.naming_role).
+    Each is read from the role's private key, and is None if that file
+    cannot be read. The coordinator's private key only signs, so it has
+    none.
     """
-    role = naming_role(marker.roles)
-    if role not in KEY_ROLES:
-        return None
     from ._locking import fingerprint  # noqa: PLC0415 (loads cryptography)
 
-    path = folder / _pprl_file.file_name("private_key", owner_name(role, marker.site))
-    try:
-        return fingerprint(_pprl_file.read(path, "private_key", check_release=False))
-    except OSError, _pprl_file.PprlFileError:
-        return None
+    found: dict[str, str | None] = {}
+    for role in marker.roles:
+        if role not in KEY_ROLES:
+            continue
+        name = owner_name(role, marker.site)
+        path = folder / _pprl_file.file_name("private_key", name)
+        try:
+            key = _pprl_file.read(path, "private_key", check_release=False)
+            found[str(role)] = fingerprint(key)
+        except OSError, _pprl_file.PprlFileError:
+            found[str(role)] = None
+    return found
 
 
 def _delete(

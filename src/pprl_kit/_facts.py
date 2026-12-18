@@ -1,20 +1,21 @@
 """The data line that ends each run's record in the log.
 
 Each run's record in the log ends with one [INFO] line of data: a JSON
-object on a single line, after "facts: ". It holds who ran which command,
+object on a single line, after "facts: ". It holds whose workspace ran which command,
 with which release, when it started, how long it took, how it ended, and
 the counts the command knows. pprl destroy ends its record in the receipt
 with one too, which also names the workspace it destroyed. A report reads
 only these lines, never the prose of the other lines, whose wording may
 change.
 
-    [INFO] facts: {"role": "site_a", "command": "hash", "release": ...}
+    [INFO] facts: {"participant": "site_a", "command": "hash", "release": ...}
 
 Every key the line can hold is defined once, in ``DEFINED``. The counts that
-two roles both log are paired once, in ``equal_counts``, for the report to use
-one when the other was not received. The line holds no identifier, no hash,
-and no text the user supplied. Names in it come from pprl or the bundle: roles,
-sites, tables, columns, partitions, rules' positions, and merge's strategies.
+two participants both log are paired once, in ``equal_counts``, for the report
+to use one when the other was not received. The line holds no identifier, no
+hash, and no text the user supplied. Names in it come from pprl or the bundle:
+participants, roles, sites, tables, columns, partitions, rules' positions, and
+merge's strategies.
 
 A reader checks ``release`` first, and treats a line from another release
 as one it cannot read, as every command does with a file.
@@ -37,7 +38,10 @@ LEAD = msg.INFO_FACTS.text[: msg.INFO_FACTS.text.index("{")]
 # unless their definition says otherwise.
 DEFINED = {
     # Every run
-    "role": "whose workspace ran the command: the site, or else the role",
+    "participant": (
+        "the participant whose workspace ran the command, by the name of their "
+        "files: their site, or else one of their roles"
+    ),
     "command": "the command that ran, or null if it was not one of pprl's",
     "release": "the release of pprl that ran",
     "started": "when the run started, in ISO 8601, with its offset from UTC",
@@ -113,9 +117,10 @@ DEFINED = {
         "of the workspace's bundle, or null for the coordinator's, for a "
         "workspace with no bundle, or if unknown"
     ),
-    "key_fingerprint": (
-        "the SHA-256 of the workspace's public key (see "
-        "_locking.fingerprint), or null if it has none or it is unknown"
+    "key_fingerprints": (
+        "the SHA-256 of each role's public key (see _locking.fingerprint), by "
+        "role, null for a role whose key is unknown; empty for a workspace "
+        "with no key, or null if its roles are unknown"
     ),
 }
 
@@ -198,20 +203,20 @@ COUNTED = (
 
 
 def counts(facts: Mapping[str, Mapping]) -> dict[tuple, int]:
-    """Name each count in every role's data lines.
+    """Name each count in every participant's data lines.
 
-    ``facts`` holds each role's data lines, merged into one dict. A count's
-    name is the role, the key, and the path to it under the key: a dict's
-    key, or a list's position.
+    ``facts`` holds each participant's data lines, merged into one dict. A
+    count's name is the participant, the key, and the path to it under the
+    key: a dict's key, or a list's position.
 
     >>> counts({"site_a": {"records": 412, "seconds": 3.1}})
     {('site_a', 'records'): 412}
     """
     found = {}
-    for role, known in facts.items():
+    for participant, known in facts.items():
         for key in COUNTED:
             if key in known:
-                _walk((role, key), known[key], found)
+                _walk((participant, key), known[key], found)
     return found
 
 
@@ -230,23 +235,26 @@ def _walk(name: tuple, value: object, found: dict[tuple, int]) -> None:
 
 
 def equal_counts(facts: Mapping[str, Mapping]) -> list[tuple[tuple, tuple]]:
-    """Pair each count of a site's that another role also logged with that count.
+    """Pair each count of a site's that another participant also logged with it.
 
     The counts are named as ``counts`` names them, the site's first. A site
     whose data lines are missing from ``facts`` has its pairs too.
     """
     found = []
-    for role, known in facts.items():
+    for participant, known in facts.items():
         for n, pair in enumerate(known.get("linkage", {}).get("pairs", ())):
             found += [
-                ((site, "records"), (role, "linkage", "pairs", n, "records", site))
+                (
+                    (site, "records"),
+                    (participant, "linkage", "pairs", n, "records", site),
+                )
                 for site in pair["sites"]
             ]
         for table, parts in known.get("merge", {}).items():
             found += [
                 (
                     (site, "packed", table, "with_rows"),
-                    (role, "merge", table, n, "people_by_site", site),
+                    (participant, "merge", table, n, "people_by_site", site),
                 )
                 for n, part in enumerate(parts)
                 # A table merged whole has the people that pack gave rows.

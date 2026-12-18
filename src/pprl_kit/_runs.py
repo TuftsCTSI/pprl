@@ -158,7 +158,7 @@ def in_workspace(
     except WorkspaceError as e:
         return fail(str(e))
     holder = msg.log_holder(marker.roles, marker.site)
-    about = {"role": marker.name, "command": command}
+    about = {"participant": marker.name, "command": command}
     try:
         with (
             run_log(folder / marker.log_name, holder, command_line, about) as run,

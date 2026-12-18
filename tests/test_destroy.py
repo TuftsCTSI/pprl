@@ -24,6 +24,7 @@ from tests.commands import DESTROY_YES
 from tests.helpers import (
     Logged,
     files_in,
+    invited_folder,
     log_of,
     log_sections,
     make_junction,
@@ -406,7 +407,7 @@ class TestDeleting:
         Hidden files and files the user made are deleted too. What a symbolic
         link points to is not. The folder is left with the receipt in it. The
         receipt records the run, ending with its data line, which names the
-        workspace's project, bundle set and public key. Then it holds the
+        workspace's participant, project, bundle set and public key. Then it holds the
         workspace's log. It contains no patient data.
         """
         study, outside = self._full(tmp_path)
@@ -441,8 +442,32 @@ class TestDeleting:
         assert facts["exit_code"] == 0, facts
         assert facts["project"] == marker["project"], facts
         assert facts["bundle_set"] == bundle_set, facts
-        assert facts["key_fingerprint"] == key, facts
+        assert facts["participant"] == "site_a", facts
+        assert facts["key_fingerprints"] == {"site": key}, facts
         assert self.SECRET_VALUE not in text, "No patient data"
+
+    def test_participant_with_roles(self, tmp_path: Path) -> None:
+        """A participant with several roles leaves one receipt, named for them.
+
+        Its data line gives the fingerprint of each role's key, which is the
+        key of that role in the public key file sent to the coordinator.
+        """
+        folder = invited_folder(tmp_path / "w", ("merge", "recipient"), "merge")
+        rc, output = run_in(folder, ["init"])
+        assert rc == 0, output
+        public = _pprl_file.read(folder / "outbox/coordinator/merge.public_key.pprl")
+        keys = {
+            role: _locking.fingerprint(_locking.role_key(public, role))
+            for role in ("merge", "recipient")
+        }
+        rc, output = _destroy_in(folder, DESTROY_YES)
+        assert rc == 0, output
+        assert _receipt(folder).name == "merge.receipt.txt", files_in(folder)
+        run = read_text(_receipt(folder)).split(msg.DESTROY_RECEIPT_LOG, 1)[0]
+        facts = _facts.read(run.splitlines())
+        assert facts is not None, output
+        assert facts["participant"] == "merge", facts
+        assert facts["key_fingerprints"] == keys, facts
 
     def test_unknown_owner(self, tmp_path: Path) -> None:
         """If the marker cannot be read, the receipt's record knows no owner.
@@ -457,7 +482,7 @@ class TestDeleting:
         facts = _facts.read(read_text(_receipt(study)).splitlines())
         assert facts is not None, output
         assert facts["command"] == "destroy", facts
-        for fact in ("role", "project", "bundle_set", "key_fingerprint"):
+        for fact in ("participant", "project", "bundle_set", "key_fingerprints"):
             assert facts[fact] is None, (fact, facts)
 
     def test_log_not_utf8(self, tmp_path: Path) -> None:

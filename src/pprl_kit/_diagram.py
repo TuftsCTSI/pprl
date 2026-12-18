@@ -47,7 +47,7 @@ from functools import cached_property
 from itertools import pairwise
 from typing import TYPE_CHECKING
 
-from ._shared import Role
+from ._shared import Role, ordered_roles
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
@@ -63,6 +63,31 @@ LANE_NAMES = {
     "recipient": "Recipient",
 }
 SITES_HEADING = "Site participants"
+# The words that end an agent's lane name, said once for agents side by side.
+_AGENT = " agent"
+
+
+def lane_label(roles: Iterable[str], site: str | None = None) -> str:
+    """Name the lane of a participant who holds ``roles``, as the diagram heads it.
+
+    Each role is named in Role's order, a site's by the site's name.
+
+    >>> lane_label(["recipient", "merge"]), lane_label(["coordinator", "site"], "a")
+    ('Merge agent / Recipient', 'Coordinator / a')
+    >>> lane_label(["link", "merge"]), lane_label(["site"], "site_a")
+    ('Link / Merge agent', 'site_a')
+    """
+    names = [
+        str(site) if role == Role.SITE else LANE_NAMES[role]
+        for role in ordered_roles(roles)
+    ]
+    shortened = [
+        name.removesuffix(_AGENT) if after.endswith(_AGENT) else name
+        for name, after in pairwise([*names, ""])
+    ]
+    return " / ".join(shortened)
+
+
 ROLE_WORDS = {
     "coordinator": "the coordinator",
     "site": "each site participant",
@@ -713,12 +738,12 @@ class _Drawing:
         for person, x in self.x.items():
             if person in self.sites:
                 continue
-            [role, *_] = self.protocol.participants[person].roles
+            held = self.protocol.participants[person]
             parts.append(
                 f'<g class="lane{self._own(person)}" data-lane="{person}">'
                 f'<rect x="{_n(x - HEADER_WIDTH / 2)}" y="{_n(self.headers_top)}" '
                 f'width="{HEADER_WIDTH}" height="{HEADER_HEIGHT}" rx="4"/>'
-                f"{_text(x, middle, LANE_NAMES[role])}</g>"
+                f"{_text(x, middle, lane_label(held.roles, held.site))}</g>"
             )
         left, right = self.x[self.sites[0]], self.x[self.sites[-1]]
         parts.append(

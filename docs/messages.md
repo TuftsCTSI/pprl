@@ -151,7 +151,7 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | Combinations of sites shared by {limit} or fewer linked patients: {combinations}, holding {groups} patients. |  |
 | {seconds} s |  |
 | {minutes} min {seconds} s |  |
-| different for {roles}. |  |
+| different for {participants}. |  |
 
 ## Run log
 

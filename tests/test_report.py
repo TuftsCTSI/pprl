@@ -4,6 +4,8 @@ import pytest
 
 from pprl_kit import _report
 from pprl_kit._messages import REPORT_NOT_HASHED
+from pprl_kit._people import read_people
+from tests.helpers import people, with_sites
 
 pytestmark = pytest.mark.reliability
 
@@ -47,10 +49,10 @@ def _linked(linked: int, weak: int, records: tuple[int, int]) -> _report._Data:
     }
     return _report._Data(
         project={"tables": {}},
-        sites=SITES,
+        people=read_people(with_sites(SITES)),
         known={**known, "link": {"linkage": linkage}},
         received=_report._Received({}, [], []),
-        coordinator=_report._read_role([]),
+        coordinator=_report._read_runs([]),
     )
 
 
@@ -86,12 +88,43 @@ def test_check_is_not_hashing() -> None:
 
     The report reads the site's hashing from its last run that hashed.
     """
-    run = {"role": "site_a", "command": "hash", "exit_code": 0}
+    run = {"participant": "site_a", "command": "hash", "exit_code": 0}
     hashed = run | {"kept": 9, "records": 9}
     checked = run | {"kept": 8, "checked": True}
-    role = _report._Role()
-    _report._read_run(role, checked)
-    assert "hash" not in role.ran, role.ran
-    _report._read_run(role, hashed)
-    _report._read_run(role, checked)
-    assert role.ran["hash"] == hashed, role.ran
+    runs = _report._Runs()
+    _report._read_run(runs, checked)
+    assert "hash" not in runs.ran, runs.ran
+    _report._read_run(runs, hashed)
+    _report._read_run(runs, checked)
+    assert runs.ran["hash"] == hashed, runs.ran
+
+
+def test_participant_with_roles() -> None:
+    """A participant's one receipt gives the counts of every role they hold.
+
+    The report finds them under the participant, whose label names each
+    role as the diagram does.
+    """
+    entries = [p for p in people(SITES) if p.get("role") != "recipient"]
+    [merge_agent] = [p for p in entries if p.get("role") == "merge"]
+    merge_agent["role"] = ["merge", "recipient"]
+    known = {
+        "merge": {
+            "merge": {"scores": [{"partition": None, "columns": {}}]},
+            "people_by_sites": {"1": 5, "2": 7},
+            "tables": {"scores": 12},
+        }
+    }
+    data = _report._Data(
+        project={"tables": {}},
+        people=read_people({"people": entries}),
+        known=known,
+        received=_report._Received({}, ["merge"], []),
+        coordinator=_report._read_runs([]),
+    )
+    cells = _report._Cells(_report._facts.counts(data.known), set())
+    merged = _report._merged(data, cells)
+    assert '"scores", "12"' in merged, "The recipient's rows unpacked"
+    assert "#missing" not in merged, merged
+    summary = _report._summary(data)
+    assert summary["not_received"] == 'flag("Merge agent / Recipient")', summary

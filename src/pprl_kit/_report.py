@@ -1,33 +1,38 @@
 """Write the final report with ``pprl report``, from the receipts the coordinator saved.
 
-At the end of a project, every role but the coordinator destroys its
-workspace and sends its receipt to the coordinator, who saves each in the
-coordinator's workspace, under the name it came with (such as
-site_a.receipt.txt). ``pprl report`` then reads the data line of
-each run in those receipts and in the coordinator's own log (see _facts),
-and only those lines,
-and writes the final report, report.pdf: a PDF/A file of counts and times,
-for readers inside and outside the organization. It is sent to no role: the
-coordinator moves it to the project's records. The coordinator's ``pprl
-destroy`` keeps it.
+At the end of a project, every participant but the coordinator destroys
+their workspace and sends their one receipt to the coordinator, whatever
+roles they hold. The coordinator saves each in the coordinator's workspace,
+under the name it came with (such as site_a.receipt.txt or
+merge.receipt.txt). ``pprl report`` then reads the data line of each run in
+those receipts and in the coordinator's own log (see _facts), and only those
+lines, and writes the final report, report.pdf: a PDF/A file of counts and
+times, for readers inside and outside the organization. It is sent to no
+one: the coordinator moves it to the project's records. The coordinator's
+``pprl destroy`` keeps it.
+
+A participant's counts are those of every role they hold, so the report
+finds each role's counts under the participant who holds it. Its tables
+list participants, labelled as the process diagram labels their lanes.
 
 Every count is exact, however small, as in the logs and receipts it comes from.
 The report says so, since the rules for some data limit who may see a small
 count.
 
 A receipt that was not received never stops the report. Each section that
-needs it says so. Where another role logged the same count (link logs each
-site's records; merge logs the patients that each site packed rows for), the
-report shows that count, marked ‡. A receipt is not used, and the report lists
-it, if it is from another project, from another release, from a workspace whose
-bundle is not of the set that the coordinator's last ``pprl bundles`` wrote, or
-from a workspace whose key is not the public key that the coordinator saved for
-its owner.
+needs it says so. Where another participant logged the same count (link logs
+each site's records; merge logs the patients that each site packed rows for),
+the report shows that count, marked ‡. A receipt is not used, and the report
+lists it, if it is from another project, from another release, from a
+workspace whose bundle is not of the set that the coordinator's last ``pprl
+bundles`` wrote, or from a workspace in which any role's key is not the one
+in the public key file that the coordinator saved for its participant.
 
 The report holds no identifier, hash or supplied text: its names come from
 pprl, project.yml and the data lines, which hold none.
 """
 
+import contextlib
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -38,15 +43,16 @@ from . import _encoding, _facts, _names, _quality, _system
 from . import _messages as msg
 from ._commands import FILES
 from ._destroy import REPORT
+from ._diagram import lane_label
 from ._guides import TEMPLATES, pdf
 from ._histogram import histogram_svg
 from ._io import display_name, for_writing, read_text
 from ._messages import Label
-from ._people import read_people, sites_of
+from ._people import Person, invited, read_people, sites_of
 from ._pprl_file import PprlFileError, read
-from ._project import BUNDLE_ROLES, fixed_project
+from ._project import fixed_project
 from ._rules import rendered
-from ._shared import RELEASE, Role, log_name, now
+from ._shared import KEY_ROLES, RELEASE, Role, now
 from ._ui import (
     ValidationContext,
     add_work,
@@ -63,26 +69,24 @@ if TYPE_CHECKING:
 
     from ._workspace import Marker
 
-# A receipt as the coordinator saves it: its owner, then any _2.
+# A receipt as the coordinator saves it: its participant, then any _2.
 _RECEIPT = re.compile(rf"({_names.PATTERN})\.receipt(?:_\d+)?\.txt")
-# The roles other than the sites whose receipts the report uses.
-_OTHERS = tuple(str(role) for role in BUNDLE_ROLES)
-_COORDINATOR = str(Role.COORDINATOR)
 # The name of a total that the report adds up itself.
 _OWN = "report"
 # The keys of pprl destroy's data line that name the workspace it destroyed.
-_RECORD = ("project", "bundle_set", "key_fingerprint")
+_RECORD = ("project", "bundle_set", "key_fingerprints")
 
 
 @dataclass
-class _Role:
-    """What one role's receipts, or the coordinator's log, hold.
+class _Runs:
+    """What one participant's receipts, or the coordinator's log, hold.
 
     ``ran`` holds the data line of the last successful run of each command,
-    by command, and ``finished`` when that run ended, on the role's computer.
-    ``owners`` holds the role named in each data line, and ``records`` what
-    each data line of pprl destroy says about the workspace it destroyed
-    (see _RECORD), leaving out what it could not tell.
+    by command, and ``finished`` when that run ended, on the participant's
+    computer. ``owners`` holds the participant named in each data line.
+    ``records`` holds what each data line of pprl destroy says of the
+    workspace's project and bundle set, and ``fingerprints`` the fingerprint
+    of each role's key, by role, leaving out what it could not tell.
     """
 
     ran: dict[str, dict] = field(default_factory=dict)
@@ -90,6 +94,7 @@ class _Role:
     destroyed: datetime | None = None
     owners: set = field(default_factory=set)
     records: dict[str, set] = field(default_factory=dict)
+    fingerprints: dict[str, set] = field(default_factory=dict)
     other_release: bool = False
 
 
@@ -102,61 +107,78 @@ def _moment(value: object) -> datetime | None:
     return moment if moment and moment.utcoffset() is not None else None
 
 
-def _read_role(texts: Iterable[str]) -> _Role:
-    """Read what a role's receipts, or its log, hold (see _Role)."""
-    role = _Role()
+def _read_runs(texts: Iterable[str]) -> _Runs:
+    """Read what a participant's receipts, or the coordinator's log, hold."""
+    runs = _Runs()
     for text in texts:
         for run in logged_runs(text):
             facts = _facts.read(run.lines)
             if facts is None:
                 continue
             if facts.get("release") != RELEASE:
-                role.other_release = True
+                runs.other_release = True
                 continue
-            _read_run(role, facts)
-    return role
+            _read_run(runs, facts)
+    return runs
 
 
-def _read_run(role: _Role, facts: dict) -> None:
-    """Add what one run's data line ``facts`` says to ``role``."""
-    role.owners.add(facts.get("role"))
+def _read_run(runs: _Runs, facts: dict) -> None:
+    """Add what one run's data line ``facts`` says to ``runs``."""
+    runs.owners.add(facts.get("participant"))
     started = _moment(facts.get("started"))
     command = facts.get("command")
     if command == "destroy":
-        for key in _RECORD:
+        for key in ("project", "bundle_set"):
             if facts.get(key) is not None:
-                role.records.setdefault(key, set()).add(facts[key])
+                runs.records.setdefault(key, set()).add(facts[key])
+        keys = facts.get("key_fingerprints")
+        for held, code in (keys if isinstance(keys, dict) else {}).items():
+            if code is not None:
+                runs.fingerprints.setdefault(held, set()).add(code)
     if facts.get("exit_code") != 0 or not command or facts.get("checked"):
         return  # A check of the exports, before the bundle, is not hashing.
     if command == "destroy":
-        if started and (role.destroyed is None or started > role.destroyed):
-            role.destroyed = started
+        if started and (runs.destroyed is None or started > runs.destroyed):
+            runs.destroyed = started
         return
-    role.ran[command] = facts
+    runs.ran[command] = facts
     if started is not None:
-        role.finished[command] = started + timedelta(
+        runs.finished[command] = started + timedelta(
             seconds=float(facts.get("seconds") or 0)
         )
 
 
 @dataclass
 class _Received:
-    """The roles whose receipts the report uses, and those it doesn't."""
+    """The participants whose receipts the report uses, and those it doesn't."""
 
-    used: dict[str, _Role]
+    used: dict[str, _Runs]
     not_received: list[str]
     unused: list[str]
+
+
+def _other_keys(runs: _Runs, saved: dict[str, str | None]) -> bool:
+    """Tell whether a receipt's keys are not those saved for its participant.
+
+    ``saved`` gives the fingerprint of each of the participant's roles' keys,
+    by runs, or None for one that could not be read. A key of a runs that
+    the participant doesn't hold is never theirs.
+    """
+    return any(
+        held not in saved or (saved[held] is not None and found != {saved[held]})
+        for held, found in runs.fingerprints.items()
+    )
 
 
 def _receipts(
     folder: Path, owners: list[str], saved: _Saved, project: str
 ) -> _Received:
-    """Read the receipts saved in ``folder``, for the roles in ``owners``.
+    """Read the receipts saved in ``folder``, for the participants in ``owners``.
 
     A receipt is used if every data line in it is from this release and
-    names its owner, and the workspace it records belongs to the project
-    ``project``, has a bundle of the ``saved`` bundle set, and has the
-    owner's saved key, as far as each is known.
+    names its participant, and the workspace it records belongs to the
+    project ``project``, has a bundle of the ``saved`` bundle set, and has
+    the keys saved for the participant, as far as each is known.
     """
     texts: dict[str, list[str]] = {}
     for path in sorted(folder.iterdir()):
@@ -167,45 +189,36 @@ def _receipts(
             )
     used, unused = {}, []
     for owner, received in texts.items():
-        role = _read_role(received)
-        expected = {
-            "project": project,
-            "bundle_set": saved.bundle_set,
-            "key_fingerprint": saved.fingerprints.get(owner),
-        }
-        differs = {
-            key
+        runs = _read_runs(received)
+        expected = {"project": project, "bundle_set": saved.bundle_set}
+        differs = any(
+            value is not None and runs.records.get(key, {value}) != {value}
             for key, value in expected.items()
-            if value is not None and role.records.get(key, {value}) != {value}
-        }
-        if role.other_release:
+        )
+        if runs.other_release:
             unused.append(msg.REPORT_UNUSED["other release"](owner=owner))
-        elif (
-            owner not in owners
-            or role.owners - {owner}
-            or differs - {"key_fingerprint"}
-        ):
+        elif owner not in owners or runs.owners - {owner} or differs:
             unused.append(msg.REPORT_UNUSED["other project"](owner=owner))
-        elif differs:
+        elif _other_keys(runs, saved.fingerprints.get(owner, {})):
             unused.append(msg.REPORT_UNUSED["other workspace"](owner=owner))
         else:
-            used[owner] = role
+            used[owner] = runs
     not_received = [owner for owner in owners if owner not in texts]
     return _Received(used, not_received, unused)
 
 
-def _known(roles: dict[str, _Role]) -> dict[str, dict]:
-    """Merge each role's data lines into one dict, as _facts.counts takes them."""
+def _known(participants: dict[str, _Runs]) -> dict[str, dict]:
+    """Merge each participant's data lines into one dict, for _facts.counts."""
     return {
         owner: {
-            key: value for facts in role.ran.values() for key, value in facts.items()
+            key: value for facts in runs.ran.values() for key, value in facts.items()
         }
-        for owner, role in roles.items()
+        for owner, runs in participants.items()
     }
 
 
 def _filled(counts: dict, known: dict[str, dict], missing: list[str]) -> set:
-    """Fill in the counts of the sites in ``missing`` that another role logged.
+    """Fill in the counts of the sites in ``missing`` that another participant logged.
 
     Return the names of the counts filled in.
     """
@@ -297,13 +310,45 @@ def _text(text: str) -> str:
 
 @dataclass
 class _Data:
-    """What the report is made from."""
+    """What the report is made from.
+
+    ``people`` are the project's participants, and ``known`` and
+    ``received`` are by participant, each named as their files are (see
+    Person.owner). ``coordinator`` is what the coordinator's log holds.
+    """
 
     project: dict
-    sites: list[str]
+    people: list[Person]
     known: dict[str, dict]
     received: _Received
-    coordinator: _Role
+    coordinator: _Runs
+
+    @property
+    def sites(self) -> list[str]:
+        """List the sites, in the order of `people`."""
+        return sites_of(self.people)
+
+    def holder(self, role: str) -> str:
+        """Name the participant who holds ``role``, which is not a site's."""
+        [found] = [p.owner for p in self.people if role in p.roles]
+        return found
+
+    def of(self, role: str) -> dict:
+        """Return the data lines of the participant who holds ``role``, merged."""
+        return self.known.get(self.holder(role), {})
+
+    def label(self, owner: str) -> str:
+        """Label the participant ``owner``, as the diagram labels their lane."""
+        [person] = [p for p in self.people if p.owner == owner]
+        return lane_label(person.held, person.site)
+
+    def others(self) -> list[str]:
+        """Name every participant but the coordinator, in the order of the guides."""
+        return [p.owner for p in invited(self.people)]
+
+    def ran_by(self) -> dict[str, _Runs]:
+        """Return what is known of each participant's runs, the coordinator's first."""
+        return {self.holder(Role.COORDINATOR): self.coordinator, **self.received.used}
 
 
 def _kept(data: _Data, cells: _Cells) -> str:
@@ -412,10 +457,10 @@ def _flagged(cell: str, *, outside: bool) -> str:
 
 
 def _link(data: _Data, cells: _Cells) -> str:
-    linkage = data.known.get("link", {}).get("linkage")
+    linkage = data.of(Role.LINK).get("linkage")
     if linkage is None:
-        return _not_received("link")
-    summary = ("link", "linkage")
+        return _not_received(data, Role.LINK)
+    summary = (data.holder(Role.LINK), "linkage")
     rows = []
     for n, pair in enumerate(linkage["pairs"]):
         name = (*summary, "pairs", n)
@@ -563,13 +608,13 @@ def _decided(decided: list) -> str:
 
 
 def _merge(data: _Data, cells: _Cells) -> str:
-    merged = data.known.get("merge", {}).get("merge")
+    merged = data.of(Role.MERGE).get("merge")
     if merged is None:
-        return _not_received("merge")
+        return _not_received(data, Role.MERGE)
     rows, conflicts = [], []
     for table, parts in merged.items():
         for n, part in enumerate(parts):
-            name = ("merge", "merge", table, n)
+            name = (data.holder(Role.MERGE), "merge", table, n)
             partition = part["partition"]
             rows.append(
                 [
@@ -634,10 +679,11 @@ def _merge(data: _Data, cells: _Cells) -> str:
 
 
 def _merged(data: _Data, cells: _Cells) -> str:
-    merge = data.known.get("merge", {})
+    merge = data.of(Role.MERGE)
     parts = []
     if "people_by_sites" in merge:
-        names = [("merge", "people_by_sites", k) for k in merge["people_by_sites"]]
+        holder = data.holder(Role.MERGE)
+        names = [(holder, "people_by_sites", k) for k in merge["people_by_sites"]]
         people = cells.add((_OWN, "people"), names)
         rows = [
             [
@@ -658,17 +704,20 @@ def _merged(data: _Data, cells: _Cells) -> str:
             )
         )
     else:
-        parts.append(_not_received("merge"))
-    tables = data.known.get("recipient", {}).get("tables")
+        parts.append(_not_received(data, Role.MERGE))
+    tables = data.of(Role.RECIPIENT).get("tables")
     if tables is None:
-        parts.append(_not_received("recipient"))
+        parts.append(_not_received(data, Role.RECIPIENT))
     else:
         parts.append(
             _table(
                 "(auto, 1fr)",
                 ["[Table]", "[Rows unpacked]"],
                 [
-                    [_literal(t), cells.count(("recipient", "tables", t))]
+                    [
+                        _literal(t),
+                        cells.count((data.holder(Role.RECIPIENT), "tables", t)),
+                    ]
                     for t in tables
                 ],
             )
@@ -676,8 +725,9 @@ def _merged(data: _Data, cells: _Cells) -> str:
     return "\n\n".join(parts)
 
 
-def _not_received(owner: str) -> str:
-    return f"#missing: the receipt of {_text(owner)}."
+def _not_received(data: _Data, role: str) -> str:
+    """Say that the receipt of the participant who holds ``role`` was not received."""
+    return f"#missing: the receipt of {_text(data.label(data.holder(role)))}."
 
 
 def _took(seconds: object) -> str:
@@ -701,50 +751,51 @@ def _zone(data: _Data, generated: datetime) -> str:
     spans a change of daylight saving time lists both. A timeline with no
     times lists the offset of ``generated``.
     """
-    roles = [data.coordinator, *data.received.used.values()]
-    moments = [m for role in roles for m in role.finished.values()]
-    moments += [role.destroyed for role in roles if role.destroyed]
+    participants = list(data.ran_by().values())
+    moments = [m for runs in participants for m in runs.finished.values()]
+    moments += [runs.destroyed for runs in participants if runs.destroyed]
     local = [m.astimezone() for m in moments] or [generated]
     return listed_and(sorted({utc_offset(m) for m in local}))
 
 
 def _timeline(data: _Data) -> str:
-    roles = {_COORDINATOR: data.coordinator, **data.received.used}
+    participants = data.ran_by()
+    coordinator = [data.holder(Role.COORDINATOR)]
+    sites = [p.owner for p in data.people if p.site]
     steps = [
-        ("invite", [_COORDINATOR]),
-        ("bundles", [_COORDINATOR]),
-        ("hash", data.sites),
-        ("link", ["link"]),
-        ("pack", data.sites),
-        ("merge", ["merge"]),
-        ("unpack", ["recipient"]),
+        ("invite", coordinator),
+        ("bundles", coordinator),
+        ("hash", sites),
+        ("link", [data.holder(Role.LINK)]),
+        ("pack", sites),
+        ("merge", [data.holder(Role.MERGE)]),
+        ("unpack", [data.holder(Role.RECIPIENT)]),
     ]
     rows = []
     for command, owners in steps:
         for i, owner in enumerate(owners):
-            role = roles.get(owner)
+            runs = participants.get(owner)
             label = msg.REPORT_TIMES[command] if i == 0 else ""
-            if role is None:
+            if runs is None:
                 finished, took = "missing", "missing"
             else:
-                ran = role.ran.get(command, {})
-                finished = _literal(_at(role.finished.get(command)))
+                ran = runs.ran.get(command, {})
+                finished = _literal(_at(runs.finished.get(command)))
                 took = _literal(_took(ran.get("seconds")))
-            rows.append([_literal(label), _literal(owner), finished, took])
-    destroyed = [*data.sites, *_OTHERS]
-    for i, owner in enumerate(destroyed):
-        role = roles.get(owner)
+            rows.append([_literal(label), _literal(data.label(owner)), finished, took])
+    for i, owner in enumerate(data.others()):
+        runs = participants.get(owner)
         rows.append(
             [
                 _literal(msg.REPORT_TIMES["destroy"] if i == 0 else ""),
-                _literal(owner),
-                "missing" if role is None else _literal(_at(role.destroyed)),
+                _literal(data.label(owner)),
+                "missing" if runs is None else _literal(_at(runs.destroyed)),
                 "[]",
             ]
         )
     return _table(
         "(auto, auto, auto, 1fr)",
-        ["[Step]", "[Role]", "[Finished]", "[Took]"],
+        ["[Step]", "[Participant]", "[Finished]", "[Took]"],
         rows,
         align="(x, _) => if x == 3 { right } else { left }",
     )
@@ -756,25 +807,27 @@ def _fingerprint(code: object) -> str:
     return f"{code[:4]} {code[4:8]} … {code[-4:]}"
 
 
-def _ended(role: _Role, command: str) -> float:
-    """Return when ``role``'s run of ``command`` ended, as a timestamp."""
-    ended = role.finished.get(command)
+def _ended(runs: _Runs, command: str) -> float:
+    """Return when the last run of ``command`` in ``runs`` ended, as a timestamp."""
+    ended = runs.finished.get(command)
     return ended.timestamp() if ended else float("-inf")
 
 
 def _code_ran(data: _Data) -> str:
-    roles = {_COORDINATOR: data.coordinator, **data.received.used}
+    participants = data.ran_by()
     latest = {}
-    for owner, role in roles.items():
-        if role.ran:
-            last = max(role.ran, key=lambda c, r=role: _ended(r, c))
-            latest[owner] = role.ran[last]
-    reference = latest.get(_COORDINATOR, {})
+    for owner, runs in participants.items():
+        if runs.ran:
+            last = max(runs.ran, key=lambda c, r=runs: _ended(r, c))
+            latest[owner] = runs.ran[last]
+    coordinator = data.holder(Role.COORDINATOR)
+    reference = latest.get(coordinator, {})
     rows, differ = [], []
-    for owner in (_COORDINATOR, *data.sites, *_OTHERS):
+    for owner in (coordinator, *data.others()):
+        label = data.label(owner)
         facts = latest.get(owner)
         if facts is None:
-            rows.append([_literal(owner), "missing", "missing", "missing"])
+            rows.append([_literal(label), "missing", "missing", "missing"])
             continue
         method = facts.get("install") or {}
         source = method.get("source") if isinstance(method, dict) else None
@@ -782,16 +835,16 @@ def _code_ran(data: _Data) -> str:
         same = facts.get("code") == reference.get("code") and facts.get("code")
         rows.append(
             [
-                _literal(owner),
+                _literal(label),
                 _literal(facts.get("release") or msg.REPORT_UNKNOWN),
                 _flagged(_literal(installed), outside=source not in _system.RELEASED),
                 _flagged(_code(_fingerprint(facts.get("code"))), outside=not same),
             ]
         )
         if facts.get("packages") != reference.get("packages"):
-            differ.append(owner)
+            differ.append(label)
     packages = (
-        msg.REPORT_PACKAGES_DIFFER(roles=listed(differ))
+        msg.REPORT_PACKAGES_DIFFER(participants=listed(differ))
         if differ
         else msg.REPORT_PACKAGES_SAME
     )
@@ -799,7 +852,7 @@ def _code_ran(data: _Data) -> str:
         [
             _table(
                 "(auto, auto, auto, 1fr)",
-                ["[Role]", "[pprl]", "[Installed from]", "[Code fingerprint]"],
+                ["[Participant]", "[pprl]", "[Installed from]", "[Code fingerprint]"],
                 rows,
                 align="left",
             ),
@@ -826,15 +879,18 @@ _SECTIONS = {
 
 
 def _overview(data: _Data, cells: _Cells) -> str:
-    link = data.known.get("link", {}).get("linkage") or {}
+    link = data.of(Role.LINK).get("linkage") or {}
     groups = [
-        ("link", "linkage", "groups_by_sites", k)
+        (data.holder(Role.LINK), "linkage", "groups_by_sites", k)
         for k in link.get("groups_by_sites", {})
     ]
     several = [name for name in groups if int(name[-1]) > 1]
-    merge = data.known.get("merge", {})
-    people = [("merge", "people_by_sites", k) for k in merge.get("people_by_sites", {})]
-    tables = data.known.get("recipient", {}).get("tables") or merge.get("merge")
+    merge = data.of(Role.MERGE)
+    people = [
+        (data.holder(Role.MERGE), "people_by_sites", k)
+        for k in merge.get("people_by_sites", {})
+    ]
+    tables = data.of(Role.RECIPIENT).get("tables") or merge.get("merge")
     rows = [
         [
             "[Records hashed]",
@@ -884,11 +940,13 @@ def _write_sections(data: _Data, cells: _Cells) -> dict[str, str]:
 def _summary(data: _Data) -> dict[str, str]:
     """Write the values of the block that opens the report."""
     received = data.received
-    used = [_COORDINATOR, *(o for o in (*data.sites, *_OTHERS) if o in received.used)]
+    used = [data.holder(Role.COORDINATOR)]
+    used += [owner for owner in data.others() if owner in received.used]
+    missing = [data.label(owner) for owner in received.not_received]
     return {
         "sites": _literal(", ".join(data.sites)),
-        "used": _literal(", ".join(used)),
-        "not_received": f"flag({_literal(', '.join(received.not_received))})"
+        "used": _literal(", ".join(data.label(owner) for owner in used)),
+        "not_received": f"flag({_literal(', '.join(missing))})"
         if received.not_received
         else _literal(msg.REPORT_NONE),
         "unused": f"[Not used], flag({_literal('; '.join(received.unused))}),"
@@ -903,30 +961,34 @@ class _Saved:
 
     ``bundle_set`` is the set of bundles that the coordinator's last
     successful ``pprl bundles`` wrote, or None if its log tells none.
-    ``fingerprints`` gives each readable public key's fingerprint (see
-    _locking.fingerprint), by its owner.
+    ``fingerprints`` gives the fingerprint (see _locking.fingerprint) of
+    each of a participant's roles' keys, by participant, then by role. It is
+    None for a key that could not be read.
     """
 
     bundle_set: str | None
-    fingerprints: dict[str, str]
+    fingerprints: dict[str, dict[str, str | None]]
 
 
-def _saved_keys(folder: Path, owners: Iterable[str], coordinator: _Role) -> _Saved:
+def _saved_keys(folder: Path, people: Iterable[Person], coordinator: _Runs) -> _Saved:
     """Read what ``folder``, the coordinator's workspace, tells (see _Saved).
 
-    It reads the public keys of ``owners`` saved there, and the bundle set
-    from ``coordinator``, what the coordinator's log holds.
+    It reads the public key file saved there for each of ``people``, and the
+    bundle set from ``coordinator``, what the coordinator's log holds.
     """
     from ._locking import fingerprint, role_key  # noqa: PLC0415 (loads cryptography)
 
-    fingerprints = {}
-    for owner in owners:
-        path = folder / FILES["public_key"].named(owner)
-        role = owner if owner in _OTHERS else Role.SITE
+    fingerprints: dict[str, dict[str, str | None]] = {}
+    for person in people:
+        roles = [str(role) for role in person.held if role in KEY_ROLES]
+        found = fingerprints[person.owner] = dict.fromkeys(roles)
         try:
-            fingerprints[owner] = fingerprint(role_key(read(path, "public_key"), role))
+            saved = read(folder / FILES["public_key"].named(person.owner), "public_key")
         except OSError, PprlFileError:
             continue
+        for role in roles:
+            with contextlib.suppress(PprlFileError):
+                found[role] = fingerprint(role_key(saved, role))
     bundle_set = coordinator.ran.get("bundles", {}).get("bundle_set")
     return _Saved(bundle_set if isinstance(bundle_set, str) else None, fingerprints)
 
@@ -944,16 +1006,17 @@ def build(
     with its settings ``project``. ``generated`` is when the report is
     written, in the coordinator's local time, which it shows.
     """
-    sites = sites_of(read_people(project))
-    coordinator = _read_role(
+    people = read_people(project)
+    coordinator = _read_runs(
         [read_text(path, errors="replace")]
-        if (path := folder / log_name(Role.COORDINATOR)).is_file()
+        if (path := folder / marker.log_name).is_file()
         else []
     )
-    owners = [*sites, *_OTHERS]
-    saved = _saved_keys(folder, owners, coordinator)
-    received = _receipts(folder, owners, saved, marker.project)
-    data = _Data(project, sites, _known(received.used), received, coordinator)
+    others = invited(people)
+    saved = _saved_keys(folder, others, coordinator)
+    received = _receipts(folder, [p.owner for p in others], saved, marker.project)
+    runs = {marker.name: coordinator, **received.used}
+    data = _Data(project, people, _known(runs), received, coordinator)
 
     counts = _facts.counts(data.known)
     via = _filled(counts, data.known, received.not_received)

@@ -590,11 +590,12 @@ WROTE_REPORT = Message("Wrote the final report, {name}.")
 # its template, templates/report.typ.
 REPORT_TITLE = Message("{project}: final report")
 REPORT_NONE = "none"
-# Why a receipt the coordinator saved was not used.
+# Why a receipt the coordinator saved was not used, by the participant it
+# is named for.
 REPORT_UNUSED = {
     "other project": Message("{owner}, from another project or bundle set"),
     "other workspace": Message(
-        "{owner}, from a workspace whose key is not the public key saved here"
+        "{owner}, from a workspace whose keys are not the public keys saved here"
     ),
     "other release": Message("{owner}, written by another release of pprl-kit"),
 }
@@ -638,8 +639,8 @@ REPORT_SOURCES = {
     "index": "a package index",
 }
 REPORT_UNKNOWN = "unknown"
-REPORT_PACKAGES_SAME = "the same for every role."
-REPORT_PACKAGES_DIFFER = Message("different for {roles}.")
+REPORT_PACKAGES_SAME = "the same for every participant."
+REPORT_PACKAGES_DIFFER = Message("different for {participants}.")
 
 # ---------------------------------------------------------------------------
 begin_section("Run log")

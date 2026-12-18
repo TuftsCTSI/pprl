@@ -662,7 +662,7 @@ def _receipt_facts(flow: Flow, person: str) -> dict:
 
     Each command's is from its last successful run. Every run has a data line
     that says when it started, including destroy, whose names the workspace's
-    project, bundle set and key. No data line holds text the user supplied
+    project, bundle set and every role's key. No data line holds text the user supplied
     or a site's id.
     """
     text = read_text(next(flow.workspace(person).glob(RECEIPT_GLOB)))
@@ -670,7 +670,7 @@ def _receipt_facts(flow: Flow, person: str) -> dict:
     for run in logged_runs(text):
         facts = _facts.read(run.lines)
         assert facts is not None, run.header
-        assert facts["role"] == person, facts
+        assert facts["participant"] == person, facts
         assert datetime.fromisoformat(facts["started"]).utcoffset() is not None
         if facts["command"] == "destroy":
             assert all(facts[key] for key in _report._RECORD), facts
@@ -838,23 +838,23 @@ def _in_other_zones(coordinator: Path, source: str) -> None:
     assert f"UTC{local[:3]}:{local[3:]}" in after, after
 
 
-def _from_other_workspace(coordinator: Path) -> None:
-    """Check that a receipt whose key is not the one saved for its owner is not used.
+def _from_other_workspace(flow: Flow, coordinator: Path) -> None:
+    """Check that a receipt is not used if any of its keys is not the one saved.
 
     This is a receipt from another workspace of the same participant, such
-    as one that was made again with pprl init.
+    as one that was made again with pprl init. Each role's key is checked:
+    the link agent's is changed in the receipt of its participant.
     """
-    [path] = coordinator.glob("link.receipt*.txt")
+    owner = flow.protocol.holder("link")
+    [path] = coordinator.glob(f"{owner}.receipt*.txt")
     text = read_text(path)
     write_text(
         path,
-        re.sub(
-            r'"key_fingerprint": "[0-9a-f]+"', f'"key_fingerprint": "{"0" * 64}"', text
-        ),
+        re.sub(r'("link": ")[0-9a-f]{64}"', rf'\g<1>{"0" * 64}"', text),
         replace=True,
     )
     source = _report_source(coordinator)
-    assert msg.REPORT_UNUSED["other workspace"](owner="link") in source, source
+    assert msg.REPORT_UNUSED["other workspace"](owner=owner) in source, source
     write_text(path, text, replace=True)
 
 
@@ -883,7 +883,7 @@ def _report_without(project: Project, coordinator: Path) -> None:
     (coordinator / REPORT).unlink()
 
 
-def _reported(coordinator: Path) -> None:
+def _reported(flow: Flow, coordinator: Path) -> None:
     """Check the report that pprl report wrote, with every receipt.
 
     It lists none as not received, and takes no count from another
@@ -898,7 +898,7 @@ def _reported(coordinator: Path) -> None:
     rc, output = run_in(coordinator, ["report"])
     assert rc == 1, output
     assert shows(msg.REPORT_EXISTS, output), output
-    _from_other_workspace(coordinator)
+    _from_other_workspace(flow, coordinator)
     _in_other_zones(coordinator, source)
 
 
@@ -942,7 +942,7 @@ class Checks:
             "unpack": lambda _: _unpacked(flow),
             "end": lambda _: _lengthen_logs(flow),
             "send_receipts": lambda _: self._received(),
-            "report": lambda _: _reported(coordinator),
+            "report": lambda _: _reported(flow, coordinator),
             "destroy": self._destroyed,
             "coordinator_destroy": self._destroyed,
         }
