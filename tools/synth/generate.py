@@ -8,7 +8,6 @@ scenario YAML --load_scenario--> Scenario
 
 from pathlib import Path
 
-from pprl_kit import _messages as msg
 from pprl_kit._inputs import check_output
 from pprl_kit._io import for_writing_folder, make_folder, validated_name
 from pprl_kit._messages import Label
@@ -20,6 +19,7 @@ from pprl_kit._ui import (
     ok_user,
     step,
 )
+from tools import messages as msg
 
 from .csv_files import (
     patient_row,
@@ -63,7 +63,7 @@ def synthesize(
     scenario_path = _ctx_scenario_path(ctx, scenario, data_folder)
     loaded = None
     if scenario_path is not None:
-        with ctx.attempt(Label.SCENARIO_CONTENT, ScenarioError):
+        with ctx.attempt(msg.Label.SCENARIO_CONTENT, ScenarioError):
             loaded = load_scenario(scenario_path)
 
     output_path = None
@@ -100,13 +100,13 @@ def _ctx_scenario_path(
     ctx: ValidationContext, scenario: object, data_folder: Path | str
 ) -> Path | None:
     """Check that the scenario file or directory exists in data_folder."""
-    with ctx.attempt(Label.SCENARIO, (TypeError, ValueError)) as attempt:
+    with ctx.attempt(msg.Label.SCENARIO, (TypeError, ValueError)) as attempt:
         validated_name(scenario, what="The scenario name")
     if attempt.failed:
         return None
     path = Path(data_folder) / str(scenario)  # A plain name, as checked above
     if not (path.is_file() or path.is_dir()):
-        ctx.fail(Label.SCENARIO, msg.SCENARIO_NOT_FOUND(name=scenario))
+        ctx.fail(msg.Label.SCENARIO, msg.INPUT_NOT_FOUND(name=scenario))
         return None
     return path
 

@@ -14,6 +14,7 @@ from pprl_kit._names import LONGEST, SITE, TABLE
 from tests.helpers import (
     MERGE_TABLES,
     PROJECT_SETTINGS,
+    TOOLS,
     files_in,
     make_workspace,
     run_in,
@@ -79,7 +80,8 @@ class Setting:
         if self.command == "bundles":
             save_public_keys(folder, contents["sites"])
         before = {*files_in(folder), "coordinator.log"}
-        rc, output = run_in(folder, [self.command])
+        argv = [self.command, self.file] if self.command in TOOLS else [self.command]
+        rc, output = run_in(folder, argv)
         return rc, output, sorted({*files_in(folder)} - before)
 
 

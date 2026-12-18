@@ -107,7 +107,7 @@ FORMATS = {
 #
 # A project gives each field to be hashed a type and a weight, and says whether
 # a record needs a value in it. A field's weight is its share of a hash. The
-# coordinator chooses the weights with pprl sweep and writes them in
+# coordinator chooses the weights and writes them in
 # project.yml in the same terms. pprl bundles copies them into each site's
 # bundle.
 # ---------------------------------------------------------------------------

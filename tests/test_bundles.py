@@ -432,16 +432,16 @@ class TestProjectCommands:
         assert files_in(tmp_path) == []
 
     def test_no_file_argument(self, tmp_path: Path) -> None:
-        """Synth and sweep take no file: they read synth.yml and sweep.yml."""
+        """The commands on the project take no file: each reads its own."""
         make_workspace(tmp_path, role="coordinator")
-        for command in ("synth", "sweep"):
-            rc, output = run_in(tmp_path, [command, f"{command}.yml"])
+        for command in ("invite", "bundles", "guides"):
+            rc, output = run_in(tmp_path, [command, "project.yml"])
             assert rc == 1, output
             assert shows(msg.EXTRA_ARGUMENTS, output), output
 
     def test_outside_workspace(self, tmp_path: Path) -> None:
         """The commands on the project are refused outside a workspace."""
-        for command in ("synth", "sweep", "bundles", "guides"):
+        for command in ("bundles", "guides"):
             rc, output = run_in(tmp_path, [command])
             assert rc == 1, output
             assert shows(msg.NOT_A_WORKSPACE, output), output
@@ -453,7 +453,7 @@ class TestProjectCommands:
         role, commands = msg.HELP_GROUPS[1]
         line = next(line for line in output.splitlines() if line.startswith(role))
         assert line.split()[1:] == list(commands), output
-        for command in ("invite", "synth", "sweep", "bundles", "guides"):
+        for command in ("invite", "bundles", "guides"):
             assert command in commands, commands
         assert "review" not in output, output
 

@@ -38,7 +38,6 @@ if TYPE_CHECKING:
         Generator,
         Iterable,
         Iterator,
-        Sequence,
     )
     from typing import IO, BinaryIO, TextIO
 
@@ -684,7 +683,7 @@ def resolve_in_workspace(path: Path | str) -> Path:
     """Resolve a filename or relative path against the workspace.
 
     Absolute paths are returned unchanged. This is intentional: internal
-    callers (tests and sweep) pass absolute paths to temporary folders
+    callers (such as tests) pass absolute paths to temporary folders
     outside the workspace. The CLI layer makes sure that a path a user
     supplies never reaches this function as an absolute path.
     """
@@ -1031,20 +1030,6 @@ def as_file(blocks: Iterator[bytes]) -> BinaryIO:
     b'abc'
     """
     return io.BufferedReader(_Blocks(blocks), BLOCK)
-
-
-def write_linkages(
-    path: Path | str, rows: Iterable[Sequence], columns: Sequence[str]
-) -> None:
-    """Write a CSV file of linked records, one row per record, under ``columns``.
-
-    Synth uses this for its true linkage, with each site's id where pprl
-    link writes a study_id.
-    """
-    with for_writing(path) as handle:
-        writer = csv.writer(handle, lineterminator="\n")
-        writer.writerow(columns)
-        writer.writerows(rows)
 
 
 def write_csv_frame(df: pd.DataFrame, path: Path | str, *, index: bool = False) -> None:

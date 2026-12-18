@@ -12,10 +12,10 @@ from datetime import date, datetime, time
 from pathlib import Path
 from typing import TYPE_CHECKING, NoReturn, cast, overload
 
-from pprl_kit import _messages as msg
 from pprl_kit import _wording
 from pprl_kit._io import YamlParseError, YamlRepeatedKeyError, load_yaml
 from pprl_kit._shared import UserFacingError, is_whole_number
+from tools import messages as msg
 
 from .omop_cdm import (
     OmopColumn,

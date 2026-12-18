@@ -1,50 +1,43 @@
-"""Run ``pprl sweep``: search over thresholds and weights for linkage settings.
+"""Search over thresholds and weights for linkage settings.
 
-The coordinator runs ``pprl sweep`` in their workspace on synthetic data,
-to choose the project's threshold and the fields' weights. It has two
-modes: a threshold sweep on existing hash files, and a grid search over
-sets of weights, which re-hashes the patient files for each set.
+uv run python -m tools.sweep <settings file>
+
+A coordinator runs this on synthetic data, to choose a project's threshold
+and its fields' weights. It hashes the patient files with each set of
+weights, and links them at each threshold.
 """
 
+import sys
 from itertools import pairwise
 from math import isnan, nan
 from typing import TYPE_CHECKING
 
 import pandas as pd
 
-from . import _encoding, _hash, _link, _wording
-from . import _messages as msg
-from ._config import load_config
-from ._inputs import (
+from pprl_kit import _encoding, _hash, _link, _wording
+from pprl_kit import _messages as pprl_msg
+from pprl_kit._config import load_config
+from pprl_kit._inputs import (
     HashFile,
     check_fields,
-    check_hash_files,
     check_id_column,
     check_input_csv,
     check_output,
     check_patients,
-    check_true_false,
     check_workers,
-    checked_hash_files,
     find_unhashed,
     new_secret,
     prepared_fields,
 )
-from ._io import (
+from pprl_kit._io import (
     display_name,
     workspace,
     write_csv_frame,
 )
-from ._messages import Kind, Label
-from ._metrics import (
-    count_true_pairs,
-    density_stats,
-    f1_score,
-    precision_recall,
-)
-from ._schema import field_types, field_weights
-from ._shared import STUDY_ID, is_share
-from ._ui import (
+from pprl_kit._messages import Kind, Label
+from pprl_kit._schema import field_types, field_weights
+from pprl_kit._shared import STUDY_ID, is_number
+from pprl_kit._ui import (
     ValidationContext,
     finish_progress,
     note_user,
@@ -57,8 +50,19 @@ from ._ui import (
     stoppable,
 )
 
+from . import messages as msg
+from .metrics import count_true_pairs, density_stats, f1_score, precision_recall
+from .running import run_tool
+
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from pathlib import Path
+
+# The steps of the bar. The sweep prepares first. Then, for each set of
+# weights, it prepares again, hashes each site's records, and links them once
+# for every threshold (see _planned). Each step's share of the bar is the
+# number of pairs it compares, or the equivalent amount of time.
+STEPS = ((msg.STEP_PREPARING, 1), (msg.STEP_LINKING, 99))
 
 # The prefix of the result columns that hold each field's weight.
 WEIGHT = "weight_"
@@ -82,9 +86,8 @@ def _site(i: int) -> str:
     return f"file_{i + 1}"
 
 
-# Every key a sweep config may have, in either mode.
+# Every key a sweep config may have.
 SWEEP_KEYS = (
-    "hashes",
     "patients",
     "patient_id",
     "fields",
@@ -94,6 +97,15 @@ SWEEP_KEYS = (
     "assessment",
     "workers",
 )
+
+
+def _is_share(value: object) -> bool:
+    """Tell whether a config value is a number from 0 to 1.
+
+    >>> [_is_share(v) for v in (0, 0.5, 1, 1.5, True)]
+    [True, True, True, False, False]
+    """
+    return is_number(value) and 0 <= value <= 1
 
 
 def _threshold_problem(thresholds: object) -> str | None:
@@ -109,7 +121,7 @@ def _threshold_problem(thresholds: object) -> str | None:
     if (
         isinstance(thresholds, list)
         and thresholds
-        and all(is_share(t) for t in thresholds)
+        and all(_is_share(t) for t in thresholds)
     ):
         return None
     return msg.THRESHOLDS_INVALID(value=_wording.shown(thresholds))
@@ -121,7 +133,7 @@ def _threshold_problem(thresholds: object) -> str | None:
 
 
 def _weightings(ctx: ValidationContext, config: dict) -> list[dict] | None:
-    """Check a grid sweep's `fields`, which is one set of weights or a list of them.
+    """Check a sweep's `fields`, which is one set of weights or a list of them.
 
     Return the list, or None after recording the problems in ctx.
 
@@ -184,7 +196,10 @@ def _sweep_thresholds(
     sizes = [len(hash_file.hashes) for hash_file in hash_files]
     step(msg.STEP_LINKING)
     # The bar starts before the comparison, as link's does.
-    steps = [(msg.STEP_READING_HASHES, 0), *_link.sweep_work(sizes, len(thresholds))]
+    steps = [
+        (pprl_msg.STEP_READING_HASHES, 0),
+        *_link.sweep_work(sizes, len(thresholds)),
+    ]
     with silenced(), progress("link", steps):
         linked = _link.linked_at(hash_files, thresholds, workers)
     results = []
@@ -251,7 +266,7 @@ def sweep(config_path: str) -> int:
     For each set of weights, hash the patient files and measure their
     density. Then try each threshold and compute linkage quality metrics.
 
-    Config YAML for grid search mode (see _weightings):
+    Config YAML (see _weightings):
         patients: ["site_a.csv", "site_b.csv"]
         patient_id: person_id
         fields:
@@ -268,100 +283,36 @@ def sweep(config_path: str) -> int:
         output: sweep_results.csv
         assessment: true
 
-    Config YAML for threshold-only mode, on hash files:
-        hashes: ["site_a.hashes.pprl", "site_b.hashes.pprl"]
-        thresholds: [0.80, 0.85, 0.90, 0.95, 0.975, 0.99]
-        output: sweep_results.csv
+    With ``assessment: true``, precision and recall treat the ``patient_id``
+    column as the ground truth. Records at different sites with the same id
+    are the same person. This holds for patient files that synth wrote with
+    shared person ids.
 
-    With ``assessment: true`` (grid mode only), precision and recall treat
-    the ``patient_id`` column as the ground truth. Records at different sites with
-    the same id are the same person. This
-    holds for patient files that synth wrote with shared person ids. A
-    threshold sweep cannot assess, because hash files have study_ids, which
-    pprl clean draws afresh at each site.
-
-    A grid sweep hashes with a new secret, and only in memory. The
+    A sweep hashes with a new secret, and only in memory. The
     choice of secret does not affect how well records link.
     """
     config = load_config(config_path, SWEEP_KEYS)
     if isinstance(config, int):
         return config
-
-    # Choose the mode: threshold only (hash files) or grid search (patient
-    # files and weights).
-    if "hashes" in config and "patients" not in config:
-        return _run_sweep_hashes(config, workspace())
-    return _run_sweep_grid(config, workspace())
+    return _run_sweep(config, workspace())
 
 
 # ---------------------------------------------------------------------------
-# Threshold sweep on pre-hashed files (the link agent's side)
-# ---------------------------------------------------------------------------
-
-
-def _run_sweep_hashes(config: dict, folder: Path) -> int:
-    """Run a threshold sweep on existing hash files (as at link).
-
-    The inputs are checked the same way link checks them, so a sweep never
-    links files that link would reject.
-    """
-    ctx = ValidationContext()
-    hashes = config.get("hashes")
-
-    thresholds = config.get("thresholds")
-    problem = _threshold_problem(thresholds)
-    if problem:
-        ctx.fail(Label.THRESHOLDS, problem)
-
-    output = config.get("output")
-    if "assessment" in config:
-        ctx.fail(Label.SETTINGS, msg.SWEEP_NO_ASSESSMENT())
-    out_path = None
-    if output is not None:
-        out_path = check_output(ctx, Label.OUTPUT_FILE, "output", output, folder)
-
-    hash_files = check_hash_files(ctx, hashes, folder)
-    workers = check_workers(ctx, config.get("workers"))
-    if ctx.conclude():
-        return 1
-    # Never: check_hash_files and _threshold_problem checked these above.
-    if not isinstance(thresholds, list) or not isinstance(hashes, list):
-        raise TypeError(thresholds, hashes)
-    hash_files = checked_hash_files(hash_files)
-
-    sizes = [len(hash_file.hashes) for hash_file in hash_files]
-    stoppable("link", _link.comparisons(sizes))
-    plan_steps([(msg.STEP_LINKING, _linking_pairs(sizes, len(thresholds)))])
-    results = _sweep_thresholds(hash_files, thresholds, None, workers)
-
-    finish_progress()
-    _show_sweep_table(results, assessment=False)
-
-    if out_path is not None:
-        write_csv_frame(pd.DataFrame(results), out_path)
-
-    _finish_sweep(len(results), out_path)
-    return 0
-
-
-# ---------------------------------------------------------------------------
-# Grid search over weights with re-hashing
+# Search over weights with re-hashing
 # ---------------------------------------------------------------------------
 
 
 def _check_hashed(
     ctx: ValidationContext, config: dict
 ) -> tuple[list[dict] | None, bool]:
-    """Check the settings that say how a grid sweep hashes, written as in project.yml.
+    """Check the settings that say how a sweep hashes, written as in project.yml.
 
     Return the sets of fields (see _weightings), and whether `patient_id` is
     usable. Every setting that the config leaves out is reported.
     """
     for key in ("patient_id", "fields", "hashing", "assessment"):
         if key not in config:
-            ctx.fail(
-                Label.SETTINGS, msg.SWEEP_MISSING_KEY(key=key, mode="patient files")
-            )
+            ctx.fail(msg.Label.SETTINGS, msg.SWEEP_MISSING_KEY(key=key))
     grid = _weightings(ctx, config)
     if "hashing" in config:
         _encoding.check_settings(ctx, config["hashing"], grid or [])
@@ -371,8 +322,19 @@ def _check_hashed(
     return grid, id_ok
 
 
+def _check_assessment(ctx: ValidationContext, value: object) -> bool | None:
+    """Return `assessment`, or None after recording that it is not true or false."""
+    if isinstance(value, bool):
+        return value
+    ctx.fail(
+        msg.Label.ASSESSMENT,
+        msg.CONFIG_NOT_TRUE_FALSE(key="assessment", value=_wording.shown(value)),
+    )
+    return None
+
+
 def _check_grid_config(ctx: ValidationContext, config: dict, folder: Path) -> tuple:
-    """Check every setting and input file of a grid sweep, recording problems in ctx.
+    """Check every setting and input file of a sweep, recording problems in ctx.
 
     The patient files are checked the same way hash checks them, except that
     extra columns are allowed, since only the schema's fields are hashed.
@@ -383,15 +345,16 @@ def _check_grid_config(ctx: ValidationContext, config: dict, folder: Path) -> tu
     patients = config.get("patients")
     if not (isinstance(patients, list) and len(patients) > 1):
         ctx.fail(
-            Label.SETTINGS, msg.SWEEP_PATIENTS_NOT_LIST(value=_wording.shown(patients))
+            msg.Label.SETTINGS,
+            msg.SWEEP_PATIENTS_NOT_LIST(value=_wording.shown(patients)),
         )
         patients = []
     problem = _threshold_problem(config.get("thresholds"))
     if problem:
-        ctx.fail(Label.THRESHOLDS, problem)
+        ctx.fail(msg.Label.THRESHOLDS, problem)
     assessment = None
     if "assessment" in config:
-        assessment = check_true_false(ctx, config, "assessment")
+        assessment = _check_assessment(ctx, config["assessment"])
     workers = check_workers(ctx, config.get("workers"))
     grid, id_ok = _check_hashed(ctx, config)
 
@@ -427,17 +390,17 @@ def _check_grid_config(ctx: ValidationContext, config: dict, folder: Path) -> tu
 
 
 def _planned(sizes: list[int], weightings: int, thresholds: int) -> list:
-    """Plan a grid sweep's remaining steps, once it has read its patient files."""
+    """Plan a sweep's remaining steps, once it has read its patient files."""
     records = sum(sizes)
     return [
         (msg.STEP_PREPARING, PREPARING_PAIRS_PER_RECORD * records),
-        *((msg.STEP_HASHING, HASHING_PAIRS_PER_RECORD * size) for size in sizes),
+        *((pprl_msg.STEP_HASHING, HASHING_PAIRS_PER_RECORD * size) for size in sizes),
         (msg.STEP_LINKING, _linking_pairs(sizes, thresholds)),
     ] * weightings
 
 
-def _run_sweep_grid(config: dict, folder: Path) -> int:
-    """Run a grid search over sets of weights, re-hashing for each set."""
+def _run_sweep(config: dict, folder: Path) -> int:
+    """Search over sets of weights, re-hashing for each set."""
     ctx = ValidationContext()
     frames, grid, assessment, workers, out_path = _check_grid_config(
         ctx, config, folder
@@ -515,7 +478,7 @@ def _hashed(
         ready.append(rows.reset_index(drop=True))
     hash_files = []
     for i, rows in enumerate(ready):
-        step(msg.STEP_HASHING, len(rows))
+        step(pprl_msg.STEP_HASHING, len(rows))
         hashes = _hash.hash_all(rows, secret, settled)
         hash_files.append(HashFile(None, _site(i), rows[[STUDY_ID]], hashes))
     return hash_files
@@ -554,7 +517,7 @@ def _add_marginal_rates(threshold_results: list[dict]) -> None:
 
 
 def _write_grid_results(results: list[dict], out_path: Path) -> None:
-    """Write a grid sweep's result rows to the CSV file ``out_path``."""
+    """Write a sweep's result rows to the CSV file ``out_path``."""
     results_df = pd.DataFrame(results)
     schema_cols = [c for c in results_df.columns if c.startswith(WEIGHT)]
     linkage_cols = ["threshold", "matches", "precision", "recall", "f1"]
@@ -566,7 +529,7 @@ def _write_grid_results(results: list[dict], out_path: Path) -> None:
 
 
 def _report_best(results: list[dict], *, assessment: bool) -> None:
-    """Show the best of a grid sweep's results.
+    """Show the best of a sweep's results.
 
     With an assessment, the best result has the highest F1. Without one, it
     is the result that the marginal match rate suggests.
@@ -591,3 +554,12 @@ def _report_best(results: list[dict], *, assessment: bool) -> None:
                     matches=int(best["matches"]),
                 )
             )
+
+
+def main(argv: Sequence[str]) -> int:
+    """Run sweep on the settings file ``argv`` names, and return the exit code."""
+    return run_tool("sweep", argv, STEPS, sweep)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

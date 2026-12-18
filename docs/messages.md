@@ -35,9 +35,6 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | each from the row its {lead} came from |  |
 | pprl's own check of the merged {table} failed: {check}. Nothing was written. | Send your log (the .log file in this folder) to the coordinator by encrypted email. |
 | Wrote the merged tables, locked to the recipient's public key, to {name}. |  |
-| Wrote the dataset to the folder {output}: {individuals:individual(s)} at {sites:site(s)}. |  |
-| Linked at {count:threshold(s)}. |  |
-| Linked at {count:threshold(s)}. Wrote {output}. |  |
 
 ## Command line
 
@@ -191,7 +188,6 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | {place} has the {keys:setting(s)}, which pprl does not read. It may have: {allowed}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Remove them, or correct their spelling.) |
 | The config file has no `{key}` setting. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Add `{key}:`.) |
 | `{key}` should be one file name, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Write a single file name, such as `{key}: site_a.csv`.) |
-| `{key}` should be true or false, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Write `{key}: true` or `{key}: false`.) |
 
 ## Files and folders
 
@@ -264,10 +260,10 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | `outputs` should list one linkage file for each hash file, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: List each site's linkage file, in the order of `hashes`, such as `outputs: [site_a.linkage.pprl, site_b.linkage.pprl]`.) |
 | `threshold` should be a number from 0.0 to 1.0, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Give a number such as `threshold: 0.80`.) |
 | `expected_overlap` should be a number above 0, up to 1, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Give your guess at the share of the smaller site's records that link, such as `expected_overlap: 0.20`.) |
-| `hash_length` should be a power of 2 from {lo} to {hi}, such as 512, 1024 or 2048, with at least 8 bits for each field, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Give the number of bits the project chose with pprl sweep, such as `hash_length: 1024`.) |
-| `fill_ratio` should be a number above 0, up to {hi}, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Give the fill ratio the project chose with pprl sweep, such as `fill_ratio: 1.0`.) |
+| `hash_length` should be a power of 2 from {lo} to {hi}, such as 512, 1024 or 2048, with at least 8 bits for each field, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Give the number of bits the project chose, such as `hash_length: 1024`.) |
+| `fill_ratio` should be a number above 0, up to {hi}, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Give the fill ratio the project chose, such as `fill_ratio: 1.0`.) |
 | `xor_folds` should be a whole number of 0 or more, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Write `xor_folds: 0` to leave hashes unfolded, or give a number such as `xor_folds: 1`.) |
-| `xor_folds` can be at most {most} with `hash_length: {length}`, but is {value}. Hashes are made {hi} bits long at most before folding, and each fold halves them. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Give the number of folds the project chose with pprl sweep, or write `xor_folds: 0` to leave hashes unfolded.) |
+| `xor_folds` can be at most {most} with `hash_length: {length}`, but is {value}. Hashes are made {hi} bits long at most before folding, and each fold halves them. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Give the number of folds the project chose, or write `xor_folds: 0` to leave hashes unfolded.) |
 | `project_salt` should be text or `null`, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Write `project_salt: null` to hash without one, or write it as text, in quotes if it holds only digits.) |
 | The `length` of `record_salt` should be a whole number of 1 or more, or `null`, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Give the number of characters to use, such as `length: 3`, or write `length: null` to use the whole value.) |
 | The `field` of `record_salt` is {value}, which is not one of `fields`. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Name one of the fields to hash.) |
@@ -277,21 +273,7 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | {name} has hashes of different lengths, which pprl hash never writes. | Send your log (the .log file in this folder) to the coordinator by encrypted email. |
 | {name} is not locked to the link agent's public key, as pprl hash locks it. | Ask the {site} participant for the hash file that pprl hash wrote to outbox/link/, sent over a secure channel. |
 | {name} is not locked to this site's public key, as pprl link locks it. | Ask the link agent for the linkage file that pprl link wrote to outbox/{site}/, sent over a secure channel. |
-| {name} is locked to the link agent's public key, so only pprl link can read its hashes. | Send your log (the .log file in this folder) to the coordinator by encrypted email. |
 | The hash files have different lengths: {details}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. |
-
-## Threshold and weight sweeps
-
-| Message | [IDEA] |
-| --- | --- |
-| `thresholds` should be a list of numbers from 0.0 to 1.0, but is {value}. | Write it as a list, such as `thresholds: [0.9, 0.95, 0.975]`. |
-| The config file has no `{key}` setting, which a sweep over {mode} needs. | Add `{key}`: a sweep over patient files needs `patient_id`, `fields` and `hashing`, written as in project.yml, and `assessment: true` or `assessment: false`. |
-| `patients` should list 2 or more patient files, but is {value}. | List the patient files, such as `patients: [site_a/patients.csv, site_b/patients.csv]`. |
-| `assessment` needs patient files: hash files have study_ids, which pprl clean draws anew at each site, so nothing tells which records are the same person. | Remove `assessment`, or sweep the patient files synth wrote instead. |
-| Configuration {index}/{total} ({label}): done |  |
-| Configuration {index}/{total} ({label}): best F1 {f1:.2%} |  |
-| Best: F1 {f1:.2%} (precision {precision:.2%}, recall {recall:.2%}) at {settings} |  |
-| Suggested: {settings} ({matches:match(es)}) |  |
 
 ## Cleaning
 
@@ -376,70 +358,13 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | {name} was not signed by this project's merge agent, or has changed since it was signed. | Ask the merge agent to send the merged dataset file again, over a secure channel. |
 | Unlocked {name}, and wrote its tables to {output}. |  |
 
-## Synthetic data scenarios
-
-| Message | [IDEA] |
-| --- | --- |
-| Cannot find the scenario {name} in this workspace. | Place the scenario file or folder in this workspace, and check its name. |
-| not valid YAML near line {line}, column {column} | Check the layout of that line. |
-| line {line} gives a key that line {first} already gives | Keep only one of them. |
-| expected keys such as `seed:` and `sites:`, not a list or a single value | Write the scenario as keys and values, one to a line, such as `seed: 42`. |
-| already given in an earlier file | Give a key other than a list in one file only. |
-| the name must start with a number that sets its load order | Rename it, such as 01_preamble.yml. |
-| not an OMOP CDM v5.4 table or column, or a synth key | Correct the spelling. |
-| expected keys and values | Write it as keys and values, one to a line, such as `name: value`. |
-| expected a list | Write each item on a line of its own, starting with `- `. |
-| unknown key | Use one of: {allowed}. |
-| missing `{key}` | Add `{key}`. |
-| must be a chance from 0 to 1, not {value} | Give a number from 0 to 1. |
-| cannot read {value} as {kind} | Write {kind}. |
-| unknown {table} {value} | Name a {table} the scenario lists, or give its id number. |
-| write `{short}` (column names leave off the table name) | Rename the key to `{short}`. |
-| write `{short}` for the {table} table | Rename the key to `{short}`. |
-| only pprl itself may set these keys | Remove them from the scenario. |
-| {key} rows belong to an individual | List them under an individual in `individuals`. |
-| must be an integer or text, not {value} | Give a seed such as 2026. |
-| must list at least one site | List the sites, such as [site_a, site_b]. |
-| unknown site {site} | Use a site listed under `sites`: {sites}. |
-| must list at least one output | List omop, patients, or both. |
-| unknown output {value} | List omop, patients, or both. |
-| {value} is already the name of an earlier row | Give each row of a table its own name. |
-| must have at most one row | Remove the extra rows. |
-| {value} is already the id of an earlier individual | Give each individual its own id, or leave `id` out. |
-| birth_datetime is set from year_of_birth, month_of_birth and day_of_birth | Remove birth_datetime, and give those columns instead. |
-| `source_value` must not be null | Give each individual a source_value. |
-| ZIP codes must be written in quotes | Write it in quotes, such as "02118": unquoted, 02118 is read as a number. |
-| this individual has no record at the site {site} | Add the site to the individual's `sites`, or remove this entry. |
-| not a PII key ({pii_keys}) or a person column | Use one of those keys, or a column of the person table. |
-| identifies the individual or gives their date of birth, so it cannot differ between sites | Give it on the individual itself, not under `at_sites` or `person_attributes`. |
-| person columns are written directly on the individual | Move these keys up to the individual. |
-| observation periods are built from the individual's events | Remove this list. |
-| visits are built from events | Give visit columns under an event's `visit` instead. |
-| {table} is a shared table | Move it to the top level of the scenario. |
-| {table} rows are not linked to visits | Remove `visit` from this event. |
-| this column is set by synth | Remove it; synth links events to their individual and visit. |
-| missing `{key}` | Give every event its date, such as `{key}: 2023-01-05`. |
-| events on {date} give conflicting {column} ({first} and {second}) | Events on one date share one visit: give them the same visit columns. |
-| the source_value {value} is used by more than one individual | Give each individual its own source_value. |
-| unknown module {value} | Use one of: {modules}. |
-| {value} is a concept clinical modules use, with the id {expected}, not {found} | Give it the id {expected}, or another name. |
-| must be one of: {modes} | Write `person_ids: shared` or `person_ids: per_site`. |
-| per_site person ids need individual ids from 1 to {limit}, not {value} | Give individuals smaller ids, or use `person_ids: shared`. |
-| must be [first year, last year] | Write two years, the first no later than the last, such as [2023, 2025]. |
-| gave relatives chances that add up to {total}, over 1 | Lower the chances so that they add up to 1 at most. |
-| the chances must add up to 1, not {total} | Change one_site, several_sites and all_sites so they add up to 1. |
-| must not be empty | List at least one value. |
-| a change_rate of 1 needs at least two values to choose between | Add a value to the pool, or lower change_rate. |
-| must be a whole number of 1 or more, not {value} | Give a weight such as 10. |
-| must be 1 or more, not {value} | Give the number of typos, such as 1. |
-
 ## Progress
 
 | Message | [IDEA] |
 | --- | --- |
 | {name} has {bits} bits |  |
 | Ctrl+C to cancel (all progress will be lost) |  |
-| pprl {command} ({time}) |  |
+| {command} ({time}) |  |
 | {name}: {rows:row(s)}; columns {columns} |  |
 | {name}, below |  |
 | {name}: encrypted |  |

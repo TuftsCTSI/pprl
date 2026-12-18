@@ -119,13 +119,6 @@ COMMANDS = {
     for c in (
         _command("pprl", "The program itself, with or without a command", "cli"),
         _command(
-            "synth",
-            "Synthetic data from a scenario (the coordinator)",
-            "config",
-            "paths",
-            "output",
-        ),
-        _command(
             "bundles",
             "Every role's bundle, from project.yml (the coordinator)",
             "config",
@@ -200,17 +193,6 @@ COMMANDS = {
             "output",
         ),
         _command(
-            "sweep",
-            "Linkage at several thresholds (the coordinator)",
-            "config",
-            "paths",
-            "files",
-            "csv",
-            "pprl-files",
-            "contents",
-            "output",
-        ),
-        _command(
             "inspect",
             "Describe a file (every role)",
             "bundle",
@@ -261,7 +243,7 @@ ROLES = {
     "link": "link",
     "merge": "merge",
     "unpack": "recipient",
-    **dict.fromkeys(("synth", "bundles", "guides", "sweep"), "coordinator"),
+    **dict.fromkeys(("bundles", "guides"), "coordinator"),
 }
 FIXED_INPUTS = {
     "clean": {"patients.csv": "patients_a.csv"},
@@ -318,23 +300,23 @@ INPUTS = {
         Input("bundle-other", "Bundle", "Bundle of another workspace", ("hash",)),
         Input("setting-missing", "Bundle", "Setting missing from the bundle", "bundle"),
         Input("config-missing", "Config file", "Config file not found", "config"),
-        Input("config-empty", "Config file", "Config file empty", ("bundles", "synth")),
+        Input("config-empty", "Config file", "Config file empty", ("bundles",)),
         Input(
             "config-invalid",
             "Config file",
             "Config file not valid YAML",
-            ("bundles", "synth"),
+            ("bundles",),
         ),
         Input(
             "config-not-mapping",
             "Config file",
             "Config is not a mapping",
-            ("bundles", "synth"),
+            ("bundles",),
         ),
         Input(
             "config-outside", "Config file", "Config outside the workspace", "config"
         ),
-        Input("repeated-key", "Config file", "Key given twice", ("bundles", "synth")),
+        Input("repeated-key", "Config file", "Key given twice", ("bundles",)),
         Input("unknown-key", "Config file", "Unknown key", "config"),
         Input("reserved-key", "Config file", "Reserved key", "config"),
         Input("missing-key", "Config file", "Required key missing", "config"),
@@ -424,7 +406,6 @@ INPUTS = {
             "contents",
         ),
         Input("valid", "Valid input", "Typical valid input", "any"),
-        Input("scenario", "Command-specific", "Scenario mistakes", "synth"),
         Input("kept-values", "Command-specific", "Odd or missing values", "clean"),
         Input("hash-length", "Command-specific", "Hash lengths differ", "link"),
         Input(
@@ -474,7 +455,6 @@ INPUTS = {
         Input("merge-data", "Command-specific", "Site data mistakes", "merge"),
         Input("project", "Command-specific", "Project mistakes", ("bundles", "guides")),
         Input("deployment", "Command-specific", "Deployment mistakes", "guides"),
-        Input("assessment", "Command-specific", "Assessment", "sweep"),
     )
 }
 
@@ -486,27 +466,10 @@ def _na(input_key: str, reason: str, *commands: str) -> dict:
 # Cells that the command's inputs (Command.takes) would allow, but where this
 # kind of input doesn't exist for the command.
 NOT_APPLICABLE = {
-    **_na("unknown-key", "the scenario itself is the config", "synth"),
-    **_na("reserved-key", "the scenario itself is the config", "synth"),
     **_na(
         "config-outside",
         "reads project.yml, in the workspace, and no file it is given",
         "bundles",
-    ),
-    **_na(
-        "config-outside",
-        "reads synth.yml, in the workspace, and no file it is given",
-        "synth",
-    ),
-    **_na(
-        "outside-path",
-        "reads synth.yml, in the workspace, which names no files",
-        "synth",
-    ),
-    **_na(
-        "config-outside",
-        "reads sweep.yml, in the workspace, and no file it is given",
-        "sweep",
     ),
     **_na(
         "config-outside",
@@ -517,17 +480,6 @@ NOT_APPLICABLE = {
     **_na("unknown-choice", "no setting with a fixed set of choices", "guides"),
     **_na("too-few", "no list settings", "guides"),
     **_na("out-of-range", "no numeric settings", "guides"),
-    **_na(
-        "unknown-choice",
-        "no setting with a fixed set of choices",
-        "sweep",
-    ),
-    **_na(
-        "every-choice",
-        "no setting with a fixed set of choices",
-        "sweep",
-    ),
-    **_na("too-few", "no list settings", "synth"),
     **_na("setting-missing", "reads no settings", "inspect"),
     **_na(
         "setting-missing",
@@ -636,19 +588,8 @@ CONFIG_NAMES = {
 } | {"bundles": "project.yml", "guides": "deployment.yml"}
 
 DEFAULT_CONFIGS = {
-    "synth": {
-        "seed": 2026,
-        "sites": ["site_a", "site_b"],
-        "outputs": ["patients"],
-        "generated_individuals": [{"sites": ["site_a", "site_b"], "count": 5}],
-    },
     "bundles": PROJECT_SETTINGS,
     "guides": read_config(EXAMPLES / DEPLOYMENT_FILE),
-    "sweep": {
-        "hashes": ["site_a.hashes.pprl", "site_b.hashes.pprl"],
-        "thresholds": [0.90, 0.95],
-        "output": "sweep.csv",
-    },
 }
 
 

@@ -20,8 +20,7 @@ Its settings, which the coordinator writes in project.yml, are:
 
 - `hash_length`, the number of bits in each hash, and `fill_ratio`, the bits
   that all fields together set, divided by `hash_length` (see
-  ``_field_bits``). Like the weights, a project chooses its own, with pprl
-  sweep.
+  ``_field_bits``). Like the weights, a project chooses its own.
 - `xor_folds`, to fold the hashes, or 0 (see ``settle``). Folded hashes score
   lower, so they need their own threshold.
 - `project_salt`, to use the same salt for every record (see ``settle``), and

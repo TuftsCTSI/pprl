@@ -9,7 +9,7 @@ checking that the wheel holds only pprl's package and its metadata. Then,
 using only the installed pprl, it:
 
 1. creates the coordinator's workspace from the example project.yml, and
-   makes every invitation, synthetic data and every guide
+   makes every invitation and every guide
 2. runs pprl init on every invitation, each in a folder of its own
 3. writes every bundle from the public keys, and reads each in its workspace
 4. runs pprl destroy in every workspace, answering yes
@@ -29,7 +29,7 @@ from typing import TYPE_CHECKING
 import yaml
 
 from pprl_kit import _pprl_file, _system
-from pprl_kit._io import read_text, write_text
+from pprl_kit._io import read_text
 from pprl_kit._shared import DISTRIBUTION, OUTBOX, PACKAGE
 from pprl_kit._workspace import MARKER_NAME
 from tests.commands import DESTROY_YES, run_text
@@ -39,13 +39,6 @@ if TYPE_CHECKING:
 
 SOURCE_ROOT = Path(__file__).resolve().parent.parent
 EXAMPLES = SOURCE_ROOT / "examples"
-# A small scenario using the example project's sites, for pprl synth.
-SCENARIO = {
-    "seed": "wheel check",
-    "sites": ["site_a", "site_b"],
-    "outputs": ["patients"],
-    "generated_individuals": [{"sites": ["site_a", "site_b"], "count": 5}],
-}
 ROLES = ("site", "link", "merge", "recipient")
 
 
@@ -85,14 +78,24 @@ def _fail(problem: str) -> Never:
 def _contents(wheel: Path) -> None:
     """Check that ``wheel`` holds only pprl's package and its own metadata.
 
-    A file left over from an earlier build, such as a package under an old
-    name, would otherwise be installed with it.
+    Every file of the package must be one that the source has. A file left
+    over from an earlier build, such as a package under an old name or a
+    module that has been removed, would otherwise be installed with it.
     """
     with zipfile.ZipFile(wheel) as archive:
-        tops = {name.split("/")[0] for name in archive.namelist()}
+        names = archive.namelist()
+    tops = {name.split("/")[0] for name in names}
     metadata = {t for t in tops if t.endswith(".dist-info")}
     if len(metadata) != 1 or tops - metadata != {PACKAGE}:
         _fail(f"the wheel holds {sorted(tops)}, not only {PACKAGE} and its metadata")
+    source = SOURCE_ROOT / "src"
+    strays = [
+        name
+        for name in names
+        if name.startswith(f"{PACKAGE}/") and not (source / name).is_file()
+    ]
+    if strays:
+        _fail(f"the wheel holds files that the source does not: {strays}")
 
 
 def _installed(wheel: Path, tools: Path) -> tuple[dict[str, str], str]:
@@ -144,7 +147,7 @@ def _coordinator(
 ) -> tuple[Path, Path, list[Path]]:
     """Make the coordinator's workspace in ``root``/project with the installed ``pprl``.
 
-    Make its invitations, test data and guides. Return the project's folder,
+    Make its invitations and guides. Return the project's folder,
     the coordinator's folder, and the invitations.
     """
     project = root / "project"
@@ -153,11 +156,8 @@ def _coordinator(
     coordinator.mkdir()
     shutil.copy(EXAMPLES / "project.yml", coordinator)
     shutil.copy(EXAMPLES / "deployment.yml", coordinator)
-    write_text(coordinator / "synth.yml", yaml.safe_dump(SCENARIO))
-    for command in ("init", "invite", "synth", "guides"):
+    for command in ("init", "invite", "guides"):
         _run(f"pprl {command}", [pprl, command], coordinator, env=env)
-    if not (coordinator / "synth" / "site_a" / "patients.csv").is_file():
-        _fail("pprl synth wrote no patient file for site_a")
     if not (coordinator / "coordinator.guide.pdf").is_file():
         _fail("pprl guides wrote no guide for the coordinator")
     invitations = sorted((coordinator / OUTBOX).glob("*/*.invitation.pprl"))

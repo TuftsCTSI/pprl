@@ -204,15 +204,6 @@ def is_whole_number(value: object) -> TypeGuard[int]:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
-def is_share(value: object) -> TypeGuard[float]:
-    """Tell whether a config value is a number from 0 to 1.
-
-    >>> [is_share(v) for v in (0, 0.5, 1, 1.5, True)]
-    [True, True, True, False, False]
-    """
-    return is_number(value) and 0 <= value <= 1
-
-
 def is_text(value: object) -> TypeGuard[str]:
     """Tell whether a value is a string that is not empty or only whitespace.
 

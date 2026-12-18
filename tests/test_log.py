@@ -609,14 +609,14 @@ class TestProgress:
         assert bar.share() == 1
 
     def test_repeated_words_are_steps_in_turn(self) -> None:
-        """Steps may share their words, as sweep's do, and are reached in turn."""
+        """Steps may share their words, and are reached in turn."""
         bar = _ui._Bar(
-            "sweep",
-            ((msg.STEP_HASHING, 1), (msg.STEP_LINKING, 1), (msg.STEP_LINKING, 1)),
+            "link",
+            ((msg.STEP_HASHING, 1), (msg.STEP_COMPARING, 1), (msg.STEP_COMPARING, 1)),
         )
-        bar.step(msg.STEP_LINKING, 1)
+        bar.step(msg.STEP_COMPARING, 1)
         assert bar.share() == pytest.approx(1 / 3)
-        bar.step(msg.STEP_LINKING, 1)
+        bar.step(msg.STEP_COMPARING, 1)
         assert bar.share() == pytest.approx(2 / 3)
 
     def test_plan_keeps_what_is_done(self) -> None:
@@ -632,7 +632,7 @@ class TestProgress:
         It leaves no [DONE] line of its own.
         """
         terminal = _in_terminal(monkeypatch)
-        with _ui.progress("sweep", ((msg.STEP_HASHING, 1), (msg.STEP_LINKING, 1))):
+        with _ui.progress("link", ((msg.STEP_HASHING, 1), (msg.STEP_COMPARING, 1))):
             outer = _ui._state.bar
             assert outer is not None
             with _ui.silenced(), _ui.progress("hash", ((msg.STEP_WRITING_HASHES, 1),)):
@@ -643,7 +643,7 @@ class TestProgress:
             assert _ui._state.bar is outer
         done = [strip_ansi(w) for w in terminal.writes if "[DONE]" in w]
         assert len(done) == 1
-        assert "pprl sweep" in done[0]
+        assert "pprl link" in done[0]
 
     def test_line_shown_above_bar(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """A line shown during a run appears above the bar, which is drawn again."""
@@ -706,7 +706,7 @@ class TestProgress:
         terminal = _in_terminal(monkeypatch)
         monkeypatch.setenv("NO_COLOR", "1")
         with _ui.progress("hash", ((msg.STEP_HASHING, 1),)):
-            _ui.ok_user(msg.SWEPT(count=2))
+            _ui.ok_user(msg.SELECT_RULE_REPORT(count=2, rule="a rule"))
         assert not any(ANSI.search(write) for write in terminal.writes)
 
     def test_counts_bold_in_results_only(
@@ -717,16 +717,16 @@ class TestProgress:
         Other lines' counts are not bold.
         """
         terminal = _in_terminal(monkeypatch)
-        message = msg.SWEPT(count=1200)
+        message = msg.SELECT_RULE_REPORT(count=1200, rule="a rule")
         assert ANSI.search(message) is None
         with _ui.run_log(tmp_path / "site_a.log", "site", "pprl test"):
             _ui.ok_user(message)
             _ui.warn_user(message)
-        ok, warn = [w for w in terminal.writes if "Linked at" in w]
-        assert "\x1b[1m1,200 thresholds\x1b[22m" in ok
+        ok, warn = [w for w in terminal.writes if "Left out" in w]
+        assert "\x1b[1m1,200 rows\x1b[22m" in ok
         assert "\x1b[1m1,200" not in warn
         log = read_text(tmp_path / "site_a.log")
-        assert "1,200 thresholds" in log
+        assert "1,200 rows" in log
         assert "\x1b" not in log
 
     def test_writing_a_file_counts_every_row(

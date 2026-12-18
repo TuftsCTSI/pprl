@@ -33,8 +33,7 @@ its own.
 A merged dataset file, a tables file, and a hash file that ``pprl hash``
 writes, also have members of the type ``locked``: bytes that pprl encrypted
 (see _locking), described by their name only. The header gives no rows or
-columns for them, and reading a file never loads them. A hash file that a
-sweep writes for itself is not locked.
+columns for them, and reading a file never loads them.
 
 ``read`` checks everything the header allows it to check, and raises
 PprlFileError with a message for the user. ``write`` writes a file all at

@@ -326,24 +326,24 @@ def link(
         what link found around the threshold, its findings, and a histogram
         of best scores (see ``_log_quality``). It is logged only, and the
         receipt carries it to the coordinator. It holds only counts, never a
-        record. A sweep writes none.
+        record.
     expected_overlap : float, optional
         The coordinator's guess at the share of the smaller site's records
         that link. A link with a summary writes it into the summary.
     provenance : dict, optional
         The ``project`` and ``bundle_set`` that every hash file must belong
-        to, and that the linkage files are written for. Without it (as in a
-        sweep on its own hash files), any files are linked, and the linkage
-        files are written for the first hash file's provenance.
+        to, and that the linkage files are written for. Without it, any
+        files are linked, and the linkage files are written for the first
+        hash file's provenance.
     delete_hashes : bool, optional
         Whether to delete every hash file once every output is written, as
         pprl link does in the link agent's workspace. A link that stops
-        deletes nothing. A sweep keeps its hash files.
+        deletes nothing.
     private_key : str, optional
         Filename of the link agent's private key file (in data_folder). With
         it, as in pprl link, every hash file must be locked to the link
-        agent's public key, and is unlocked with it. Without it, as in a
-        sweep on its own hash files, no hash file may be locked.
+        agent's public key, and is unlocked with it. Without it, the
+        hash files are taken to be unlocked.
     bundle : str, optional
         Filename of the link agent's bundle (in data_folder), which is opened
         with the private key. It holds each site's public key, and each

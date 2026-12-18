@@ -23,13 +23,11 @@ dependencies = [
   "cffi==2.1.1 ; platform_python_implementation != 'PyPy'",
   "colorama==0.4.6",
   "cryptography==50.0.2",
-  "mimesis==22.2.0",
   "numpy==2.5.4",
   "pandas==3.1.1",
   "pycparser==3.12 ; implementation_name != 'PyPy' and platform_python_implementation != 'PyPy'",
   "python-dateutil==4.0.0",
   "pyyaml==6.0.3",
-  "typing-extensions==4.16.0",
   "typst==0.15.2",
   "tzdata==2026.6",
 ]
@@ -79,7 +77,6 @@ include = ["pprl_kit*"]
 pprl_kit = [
   "derived/*/*/LICENSE",
   "derived/*/*/README.md",
-  "derived/OHDSI/CommonDataModel/*.csv",
   "process.yml",
   "py.typed",
   "templates/*.typ",
@@ -94,11 +91,9 @@ requires = [
   "bitarray>=3",
   "colorama>=0.4.6",
   "cryptography>=50",
-  "mimesis==22.2.0",
   "numpy>=2.4.0",
   "pandas>=2.2.3",
   "PyYAML>=6.0.0",
-  "typing-extensions>=4.0.0", # imported by Mimesis
   "typst>=0.15.2",
 ]
 
@@ -146,13 +141,13 @@ check-hidden = true
 # Benchmark results go to build/benchmarks, not pytest-benchmark's hidden
 # .benchmarks folder.
 addopts = "--doctest-modules --strict-markers -n auto --dist loadgroup --benchmark-storage=build/benchmarks"
-testpaths = ["src/pprl_kit", "tests"]
+testpaths = ["src/pprl_kit", "tools", "tests"]
 # The benchmarks take minutes; tests/benchmarks/test_benchmarks.py says how to
 # run them.
 norecursedirs = [".*", "build", "dist", "*.egg", "venv", "benchmarks"]
 
 [tool.coverage.run]
-source_pkgs = ["pprl_kit"]
+source_pkgs = ["pprl_kit", "tools"]
 branch = true
 # Also measure the pprl commands that tests run in a subprocess, and the
 # worker processes that pprl link starts.
@@ -161,13 +156,15 @@ patch = ["subprocess"]
 relative_files = true
 data_file = "build/coverage/.coverage"
 
-# The paths of the package on every platform, in the order of the first one.
+# The paths of the package and the tools on every platform, with the one to report first.
 [tool.coverage.paths]
 source = ["src/pprl_kit", "src\\pprl_kit", "*/src/pprl_kit", "*\\src\\pprl_kit"]
+tools = ["tools", "*/tools", "*\\tools"]
 
 [tool.coverage.report]
-# The floor for the whole package. `make coverage` also requires the modules
-# that lock, read, link and destroy files to be covered in full.
+# The floor for the whole package and the developer tools. `make coverage`
+# also requires the modules that lock, read, link and destroy files to be
+# covered in full.
 fail_under = 92
 exclude_also = [
   "if TYPE_CHECKING:",
@@ -193,6 +190,7 @@ also_copy = [
   "src/pprl_kit/process.yml",
   "src/pprl_kit/templates",
   "tests",
+  "tools",
 ]
 # One process per change; mutmut runs the changes in parallel itself.
 pytest_add_cli_args = ["-n", "0", "-p", "no:cacheprovider"]
@@ -206,6 +204,7 @@ dev = [
     "coverage>=7.18.0",
     "hypothesis>=6.170.33",
     "jellyfish>=1.2.1",
+    "mimesis==22.2.0",
     "psutil>=7.2.2",
     "pytest>=8.4.2",
     "pytest-benchmark>=5.3.0",
@@ -213,6 +212,7 @@ dev = [
     "pytest-xdist>=3.8.0",
     "ruff==0.17.4",
     "ty==0.0.101",
+    "typing-extensions>=4.0.0", # imported by Mimesis
 ]
 mutation = [
     "mutmut==3.10.0",

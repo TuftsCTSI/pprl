@@ -26,4 +26,4 @@ pprl-kit is supported on the following systems:
 - [Walkthrough](https://github.com/TuftsCTSI/pprl-kit/blob/main/docs/walkthrough.md): every step of a project, tried out on one computer
 - [Issues](https://github.com/TuftsCTSI/pprl-kit/issues): for general questions and suggestions. Questions about a project go to its coordinator.
 
-pprl-kit includes portions of [clkhash](https://github.com/data61/clkhash) and [anonlink](https://github.com/data61/anonlink), by CSIRO's Data61, and of [OHDSI/CommonDataModel](https://github.com/OHDSI/CommonDataModel), by OHDSI, each under the Apache License 2.0. If you use this software in your research, please cite [Anonlink](https://github.com/data61/anonlink).
+pprl-kit includes portions of [clkhash](https://github.com/data61/clkhash) and [anonlink](https://github.com/data61/anonlink), by CSIRO's Data61, each under the Apache License 2.0. If you use this software in your research, please cite [Anonlink](https://github.com/data61/anonlink).

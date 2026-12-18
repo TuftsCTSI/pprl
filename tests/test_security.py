@@ -40,7 +40,6 @@ from pprl_kit import _messages as msg
 from pprl_kit._encoding import hash_from_text
 from pprl_kit._io import read_strings_csv, read_text, validated_name, write_text
 from pprl_kit._ui import held
-from pprl_kit.synth import synthesize
 from tests.commands import DESTROY_YES
 from tests.helpers import (
     HASHING,
@@ -65,6 +64,7 @@ from tests.helpers import (
     write_locked_tables,
     write_yaml,
 )
+from tools.synth import synthesize
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator

@@ -61,7 +61,9 @@ from pprl_kit._workspace import create as create_workspace
 from pprl_kit._workspace import read as _read_marker
 from pprl_kit._workspace import read as read_workspace
 from pprl_kit.cli import main
-from pprl_kit.synth import synthesize
+from tools import sweep
+from tools.synth import __main__ as synth
+from tools.synth import synthesize
 
 # How a pprl file writes the length of each part.
 _LENGTH = struct.Struct(">Q")
@@ -1103,10 +1105,21 @@ def _typing(answers: str | None) -> Generator[None]:
         sys.stdin = typed
 
 
+# The developer tools, which are not pprl commands, by name.
+TOOLS = {"synth": synth.main, "sweep": sweep.main}
+
+
+def run_line(argv: list[str]) -> int:
+    """Run pprl with ``argv``, or the developer tool that ``argv`` starts with."""
+    if argv and argv[0] in TOOLS:
+        return TOOLS[argv[0]](argv[1:])
+    return main(argv)
+
+
 def run_in(
     folder: Path, argv: list[str], answers: str | None = None
 ) -> tuple[int, str]:
-    """Run pprl with ``argv`` in ``folder``, as a user would there.
+    """Run pprl, or a tool, with ``argv`` in ``folder``, as a user would there.
 
     Type ``answers`` if pprl asks. Return (exit code, everything shown,
     without color codes).
@@ -1118,7 +1131,7 @@ def run_in(
         contextlib.redirect_stderr(out),
         _typing(answers),
     ):
-        rc = main(argv)
+        rc = run_line(argv)
     return rc, strip_ansi(out.getvalue())
 
 

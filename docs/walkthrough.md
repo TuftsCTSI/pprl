@@ -236,14 +236,21 @@ This scenario creates 1,900 people:
 
 So each site has 1,000 patients, of whom only 100 are at the other site too. Some names get a simulated typo. The fixed `seed` means you get the same people every time.
 
+In your clone, run:
+
+```text
+make synth FILE=build/walkthrough/coordinator/synth.yml
+```
+
+Without make, run `uv run python -m tools.synth build/walkthrough/coordinator/synth.yml` instead.
+
 In `coordinator`, run:
 
 ```text
-pprl synth
 pprl bundles
 ```
 
-- `synth` reads `synth.yml` and writes a folder for each site: `coordinator/synth/site_a/` and `coordinator/synth/site_b/`. Each holds the site's patient file, `patients.csv`, and the site's OMOP tables, in `OMOP/`. They stand in for each site's exports. This project uses only `OMOP/observation_period.csv`; leave the other tables where they are. A person shared by both sites has the same `person_id` at both, which would not apply to a real project. Here, it lets you check the linkage against the truth.
+- `synth` is a developer tool, not part of pprl. It reads `synth.yml` and, beside it, writes a folder for each site: `coordinator/synth/site_a/` and `coordinator/synth/site_b/`. Each holds the site's patient file, `patients.csv`, and the site's OMOP tables, in `OMOP/`. They stand in for each site's exports. This project uses only `OMOP/observation_period.csv`; leave the other tables where they are. A person shared by both sites has the same `person_id` at both, which would not apply to a real project. Here, it lets you check the linkage against the truth.
 - `bundles` needs the public key of every site, both agents and the recipient. It writes each role's bundle: `coordinator/outbox/site_a/site_a.bundle.pprl`, `coordinator/outbox/site_b/site_b.bundle.pprl`, `coordinator/outbox/link/link.bundle.pprl`, `coordinator/outbox/merge/merge.bundle.pprl` and `coordinator/outbox/recipient/recipient.bundle.pprl`. Each holds only the settings its role needs, and the keys it needs:
   - Each site's bundle holds the project's single secret, locked to that site's public key, with the link agent's and the merge agent's public keys beside it. The sites lock their hashes and tables to those keys.
   - The merge agent's bundle holds the recipient's public key, to lock the merged dataset to.

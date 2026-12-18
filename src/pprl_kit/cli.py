@@ -69,19 +69,9 @@ if TYPE_CHECKING:
 
 # The commands on the project, which the coordinator runs. Each reads its
 # config under a fixed name in the workspace, and takes no file argument:
-# synth reads synth.yml, sweep reads sweep.yml, invite reads
-# project.yml, bundles reads project.yml and the public keys, guides reads
-# deployment.yml, and report reads the receipts.
-PROJECT_COMMANDS = ("invite", "synth", "sweep", "bundles", "guides", "report")
-SYNTH_CONFIG = "synth.yml"
-SWEEP_CONFIG = "sweep.yml"
-# The steps of synth's progress bar, with each step's share of the bar.
-SYNTH_STEPS = ((msg.STEP_GENERATING, 90), (msg.STEP_WRITING_SITES, 10))
-# The steps of sweep's progress bar. Sweep prepares first. Then, for each set
-# of weights, it prepares again, hashes each site's records, and links them
-# once for every threshold (see _sweep._planned). Each step's share of the bar is the
-# number of pairs it compares, or the equivalent amount of time.
-SWEEP_STEPS = ((msg.STEP_PREPARING, 1), (msg.STEP_LINKING, 99))
+# invite reads project.yml, bundles reads project.yml and the public keys,
+# guides reads deployment.yml, and report reads the receipts.
+PROJECT_COMMANDS = ("invite", "bundles", "guides", "report")
 # Besides those and the commands on data, there are the
 # commands on the workspace. init makes the current folder a workspace, or
 # lists the files of an existing one.
@@ -650,23 +640,6 @@ def _run_project_command(args: argparse.Namespace, marker: Marker, folder: Path)
     It runs in the workspace ``folder``, whose marker is ``marker``. Return
     the exit code.
     """
-    if args.command == "synth":
-        with progress("synth", SYNTH_STEPS):
-            from .synth import synthesize  # noqa: PLC0415 (loads mimesis)
-
-            return run_command(
-                synthesize,
-                {
-                    "scenario": SYNTH_CONFIG,
-                    "data_folder": folder,
-                    "output_folder": folder,
-                },
-            )
-    if args.command == "sweep":
-        with progress("sweep", SWEEP_STEPS):
-            from . import _sweep  # noqa: PLC0415 (loads pandas)
-
-            return run_command(_sweep.sweep, {"config_path": SWEEP_CONFIG})
     if args.command == "invite":
         with progress("invite", ((msg.STEP_WRITING_INVITATIONS, 1),)):
             from . import _project  # noqa: PLC0415 (loads pandas)

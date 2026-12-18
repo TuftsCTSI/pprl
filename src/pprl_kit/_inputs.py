@@ -399,18 +399,6 @@ def check_number_in_range(
     return True
 
 
-def check_true_false(ctx: ValidationContext, config: dict, key: str) -> bool | None:
-    """Read a true/false setting, which defaults to false, under the label ``key``.
-
-    Return None, after recording a failure, for any other value.
-    """
-    value = config.get(key, False)
-    if not isinstance(value, bool):
-        ctx.fail(key, msg.CONFIG_NOT_TRUE_FALSE(key=key, value=_wording.shown(value)))
-        return None
-    return value
-
-
 def check_workers(ctx: ValidationContext, workers: object) -> int:
     """Check the number of worker processes.
 
@@ -430,7 +418,7 @@ SECRET_LENGTH = 64
 
 
 def new_secret() -> str:
-    """Make a new random secret for pprl bundles and pprl sweep.
+    """Make a new random secret to hash with.
 
     >>> len(new_secret()) == SECRET_LENGTH
     True
@@ -608,7 +596,7 @@ def check_patients(
     column is an error, so that a file that doesn't match the config stops
     the run. ``ignore_other_columns`` allows other columns, and
     ``id_column`` allows an id column other than study_id. These are for
-    callers that never write the rows anywhere, such as a grid sweep on
+    callers that never write the rows anywhere, such as a sweep on
     synthetic patient files. So is ``allow_unhashed``: rows that pprl clean
     would not pass on to be hashed (see Unhashed) are an error, unless it is
     set and other rows remain.
@@ -800,7 +788,7 @@ class HashFile:
     """A hash file that has been checked (see check_hash_files).
 
     It holds the file, its site, its rows, and their hashes as bitarrays.
-    The file is None for hashes that were made in memory, as a grid sweep
+    The file is None for hashes that were made in memory, as a sweep
     makes them.
     """
 
@@ -820,7 +808,7 @@ def check_hash_files(
     private_key: PprlFile | None = None,
     locked: bool = False,
 ) -> list[HashFile | None]:
-    """Check the hash files for link or sweep, recording results in ctx.
+    """Check the hash files for link, recording results in ctx.
 
     Check that there are at least 2 files, and that each is a complete hash
     file with rows (see check_pprl_input). Check that their sites differ and
@@ -830,7 +818,7 @@ def check_hash_files(
     If ``locked``, as in pprl link, each file must be locked, as pprl hash
     locks it, and is unlocked with the link agent's ``private_key`` file. If
     that file failed its own checks, the files are not unlocked. If not
-    ``locked``, as in a sweep, no file may be locked.
+    ``locked``, the files are taken to be unlocked.
 
     Return a HashFile for each file, in order, with None for a file that
     failed.
@@ -888,16 +876,13 @@ def _hashes_of(
     """Return the rows of the hash file ``pprl_file``, unlocking it if need be.
 
     If ``locked``, the file must be locked, and is unlocked with the link
-    agent's ``private_key`` file, if there is one. If not, the file must not
-    be locked. Return None if it fails; ``ctx`` records the problem under
+    agent's ``private_key`` file, if there is one. If not, the file is taken
+    to be unlocked. Return None if it fails; ``ctx`` records the problem under
     ``label``.
     """
-    name = display_name(pprl_file.path)
     if not locked:
-        if pprl_file.locked:
-            ctx.fail(label, msg.HASHES_LOCKED(name=name))
-            return None
         return pprl_file.members[Member.HASHES]
+    name = display_name(pprl_file.path)
     if not pprl_file.locked:
         ctx.fail(label, msg.HASHES_NOT_LOCKED(name=name, site=pprl_file.header["site"]))
         return None

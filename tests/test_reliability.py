@@ -48,14 +48,10 @@ from pprl_kit._io import (
     write_text,
 )
 from pprl_kit._link import _candidate_pairs, _comparing
-from pprl_kit._metrics import count_true_pairs, precision_recall
 from pprl_kit._project import site_tables
 from pprl_kit._rules import in_order
 from pprl_kit._shared import PERSON_KEY, STUDY_ID
 from pprl_kit._workers import worker_pool
-from pprl_kit.synth import synthesize
-from pprl_kit.synth.clinical_modules import MODULE_CONCEPTS, MODULES
-from pprl_kit.synth.omop_cdm import OMOP_TABLES
 from tests.helpers import (
     CONFIG_DIR,
     EXAMPLES,
@@ -102,6 +98,10 @@ from tests.helpers import (
     write_yaml,
     written,
 )
+from tools.metrics import count_true_pairs, precision_recall
+from tools.synth import synthesize
+from tools.synth.clinical_modules import MODULE_CONCEPTS, MODULES
+from tools.synth.omop_cdm import OMOP_TABLES
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Sequence
@@ -836,7 +836,7 @@ class TestReliability:
     def test_sweep_output(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """A grid sweep writes one row per threshold, with precision and recall.
+        """A sweep writes one row per threshold, with precision and recall.
 
         These are judged by synth's person_ids. No patient's name or hash can
         be read in any file it writes.
@@ -863,9 +863,8 @@ class TestReliability:
                 "assessment": True,
             },
         )
-        make_workspace(tmp_path, role="coordinator")
         with written() as found:
-            rc, output = run_in(tmp_path, ["sweep"])
+            rc, output = run_in(tmp_path, ["sweep", "sweep.yml"])
         assert rc == 0, output
         assert not found.working().contents, "It works only in memory"
         for site in SITES:
@@ -882,7 +881,7 @@ class TestReliability:
         assert list(assessed["weight_name"]) == ["500", "500"], "The weights as given"
 
     def test_sweep_required_field(self, tmp_path: Path) -> None:
-        """A grid sweep shows what a required field costs.
+        """A sweep shows what a required field costs.
 
         Records without a value in it are not hashed, as clean leaves them,
         so their matches count as missed.
@@ -907,8 +906,7 @@ class TestReliability:
                 "assessment": True,
             },
         )
-        make_workspace(tmp_path, role="coordinator")
-        rc, output = run_in(tmp_path, ["sweep"])
+        rc, output = run_in(tmp_path, ["sweep", "sweep.yml"])
         assert rc == 0, output
         [found] = read_csv_frame(tmp_path / "assessed.csv").to_dict("records")
         assert float(found["recall"]) == 0.75, "15 of 20 patients can be linked"
@@ -948,7 +946,7 @@ class TestReliability:
         assert len(set(found)) > 1, "The thresholds link different records"
 
     def test_sweep_of_folded_hashes(self, tmp_path: Path) -> None:
-        """A grid sweep folds hashes as its xor_folds says.
+        """A sweep folds hashes as its xor_folds says.
 
         Folding lowers the hashes' density.
         """
@@ -956,7 +954,6 @@ class TestReliability:
             tmp_path, two_site_scenario(shared=100, only_a=20, only_b=20), "sites"
         )
         assert rc == 0, "synth failed"
-        make_workspace(tmp_path, role="coordinator")
         densities = []
         for folds in (0, 1):
             (tmp_path / "sweep.yml").unlink(missing_ok=True)
@@ -972,7 +969,7 @@ class TestReliability:
                     "assessment": True,
                 },
             )
-            rc, output = run_in(tmp_path, ["sweep"])
+            rc, output = run_in(tmp_path, ["sweep", "sweep.yml"])
             assert rc == 0, output
             assessed = read_csv_frame(tmp_path / f"assessed_{folds}.csv")
             densities.append(float(assessed["density_mean"][0]))
@@ -980,15 +977,11 @@ class TestReliability:
 
     @pytest.mark.slow
     def test_sweep_of_salted_hashes(self, tmp_path: Path) -> None:
-        """A grid sweep uses the project's salts.
-
-        It shows its weights without logging them.
-        """
+        """A sweep uses the project's salts."""
         rc = run_scenario(
             tmp_path, two_site_scenario(shared=10, only_a=2, only_b=2), "sites"
         )
         assert rc == 0, "synth failed"
-        make_workspace(tmp_path, role="coordinator")
         write_yaml(
             tmp_path / "sweep.yml",
             {
@@ -1005,11 +998,10 @@ class TestReliability:
                 "assessment": True,
             },
         )
-        rc, output = run_in(tmp_path, ["sweep"])
+        rc, output = run_in(tmp_path, ["sweep", "sweep.yml"])
         assert rc == 0, output
-        assert "name=" in output, "The terminal shows the weights"
-        log = read_text(log_of(tmp_path))
-        assert "name=" not in log, log
+        [found] = read_csv_frame(tmp_path / "assessed.csv").to_dict("records")
+        assert float(found["recall"]) == 1.0
 
     def test_example_scenarios(self, tmp_path: Path) -> None:
         """The example scenarios produce the same dataset every time."""

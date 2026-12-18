@@ -54,7 +54,7 @@ above it. The log, and output that is not a terminal, keep one line per
 line of the message.
 
 ``with silenced():`` hides all output. Commands that run other commands as
-steps of their own (sweep, check) use it. ``with logged_only():`` logs the
+steps of their own use it. ``with logged_only():`` logs the
 lines it would show, and shows none: pprl link uses it for the linkage
 summary, which is for the coordinator, who reads it in the receipt.
 
@@ -1220,9 +1220,12 @@ def _draws(stream: object) -> bool:
 
 
 @contextlib.contextmanager
-def progress(command: str, steps: Sequence[tuple[str, float]]) -> Generator[None]:
+def progress(
+    command: str, steps: Sequence[tuple[str, float]], *, name: str | None = None
+) -> Generator[None]:
     """Show the command's bar while the block runs.
 
+    ``name`` is what the finished bar shows, if not "pprl" and the command.
     The bar starts at the first of ``steps``, each given as (words, share of
     the bar). It ends with [DONE] when the block ends or when
     ``finish_progress`` is called, whichever comes first.
@@ -1232,14 +1235,14 @@ def progress(command: str, steps: Sequence[tuple[str, float]]) -> Generator[None
     appears above it. When output is silenced or not a terminal, nothing is
     drawn, but each step's time is still logged.
 
-    A bar opened inside another (as when sweep runs hash and link) advances
+    A bar opened inside another (as when one command runs another) advances
     the outer bar's current step, which should be started for it.
     """
     parent = _state.bar
     if parent is None and _state.silent:
         yield
         return
-    bar = _Bar(command, steps, parent)
+    bar = _Bar(name or f"pprl {command}", steps, parent)
     _state.bar = bar
     try:
         if parent is None and _draws(sys.stdout):

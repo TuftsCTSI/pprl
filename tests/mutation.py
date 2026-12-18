@@ -8,16 +8,15 @@ COMMAND is report (see ``report``) or any of mutmut's own commands, such as
 run, results, show NAME or browse, with its arguments. ``make mutate
 MODULE=...`` runs ``run`` and then ``report``.
 
-MODULE is a module's path in the package, without .py, such as _locking or
-synth/scenario. mutmut reads its settings only from [tool.mutmut] in
-pyproject.toml, so this tool replaces some of them for MODULE: which file
-changes, which tests may notice, and where the results go
-(build/mutants/MODULE), so that each module keeps its own. It also has
-mutmut fork its workers from a server process: a worker forked from
-mutmut's own process hangs when a test starts processes, as pprl link does,
-and so counts as timed out. The server is forked from
-this process, so the workers see the same settings; this does not work
-where mutmut must spawn them instead, as on Windows.
+MODULE is a module's path in the package, without .py, such as _locking.
+mutmut reads its settings only from [tool.mutmut] in pyproject.toml, so this
+tool replaces some of them for MODULE: which file changes, which tests may
+notice, and where the results go (build/mutants/MODULE), so that each module
+keeps its own. It also has mutmut fork its workers from a server process: a
+worker forked from mutmut's own process hangs when a test starts processes, as
+pprl link does, and so counts as timed out. The server is forked from this
+process, so the workers see the same settings; this does not work where mutmut
+must spawn them instead, as on Windows.
 
 This file runs as a script, not as tests.mutation: mutmut runs the tests on
 its own copy of the project, and a tests package already imported from the

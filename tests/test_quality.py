@@ -25,7 +25,6 @@ import pytest
 from pprl_kit import _link
 from pprl_kit._encoding import Encoding, settle
 from pprl_kit._hash import hash_all
-from pprl_kit._metrics import count_true_pairs, precision_recall
 from pprl_kit._schema import PREPARERS
 from tests.helpers import (
     HASHING,
@@ -41,6 +40,7 @@ from tests.helpers import (
     synthesize_sites,
     two_site_scenario,
 )
+from tools.metrics import count_true_pairs, precision_recall
 
 if TYPE_CHECKING:
     from pathlib import Path

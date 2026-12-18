@@ -1,8 +1,8 @@
 # An example project.yml: what the coordinator writes in its
 # workspace, then runs `pprl bundles` on. CI makes
 # its test bundles from it. The weights, hash length, fill ratio and
-# threshold are examples only: a project chooses its own, with `pprl synth`
-# and `pprl sweep`. Every setting is written: pprl refuses a file that leaves
+# threshold are examples only: a project chooses its own, with the synth
+# and sweep tools. Every setting is written: pprl refuses a file that leaves
 # one out.
 name: Example project
 patient_id: person_id  # the column of each site's patient file and tables that holds its id

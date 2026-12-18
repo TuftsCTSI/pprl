@@ -11,22 +11,22 @@ from collections import Counter
 import jellyfish
 import pytest
 
-from pprl_kit.synth.omop_tables import levels_of_separation
-from pprl_kit.synth.scenario import (
+from tools.synth.omop_tables import levels_of_separation
+from tools.synth.scenario import (
     Individual,
     PiiVariation,
     Scenario,
     TextVariation,
     Typos,
 )
-from pprl_kit.synth.seeded_random import (
+from tools.synth.seeded_random import (
     SCRAMBLED_ID_LIMIT,
     first_of_rates,
     scrambled_id,
     seeded_rng,
     weighted_choice,
 )
-from pprl_kit.synth.site_records import add_typos, relation, true_record, vary_text
+from tools.synth.site_records import add_typos, relation, true_record, vary_text
 
 pytestmark = pytest.mark.reliability
 

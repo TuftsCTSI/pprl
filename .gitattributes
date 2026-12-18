@@ -1,2 +1,2 @@
 * text=auto eol=lf
-src/pprl_kit/derived/OHDSI/CommonDataModel/* -text
+tools/derived/OHDSI/CommonDataModel/* -text

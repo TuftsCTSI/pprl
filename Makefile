@@ -1,4 +1,4 @@
-.PHONY: help test update-fixtures coverage coverage-report mutate report try demo reset bench pins pins-upgrade audit clean
+.PHONY: help synth sweep test update-fixtures coverage coverage-report mutate report try demo reset bench pins pins-upgrade audit clean
 
 help:
 	@echo
@@ -6,6 +6,10 @@ help:
 	@echo "  make demo [SIZE=medium|large] [MESSY=1] [KEEP=1]  Simulate a full PPRL run"
 	@echo "  make try [COMMAND=hash | CASE=hash/12]            Simulate a scenario, or show list"
 	@echo "  make reset                                        Delete everything in build/playground"
+	@echo
+	@echo "Choosing a project's settings:"
+	@echo "  make synth FILE=...                               Generate synthetic data from a scenario"
+	@echo "  make sweep FILE=...                               Evaluate parameters on synthetic data"
 	@echo
 	@echo "Testing:"
 	@echo "  make test                                         Run all tests"
@@ -21,6 +25,11 @@ help:
 	@echo "  make audit                                        Check for known vulnerabilities"
 	@echo "  make clean                                        Delete ignored files"
 	@echo
+
+# FILE is a scenario (such as synth.yml) or a sweep's settings (sweep.yml).
+# The output goes in the folder that holds it.
+synth sweep:
+	@uv run python -m tools.$@ $(if $(FILE),"$(FILE)")
 
 test:
 	uv run pytest

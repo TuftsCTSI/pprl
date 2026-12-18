@@ -172,9 +172,9 @@ def config_cases(command: str, **expect: dict | None) -> list[Case]:
         Case(command, input_key, did, **setup, **(expect.get(name, usual[name]) or {}))
         for name, (input_key, did, setup) in inputs.items()
         if expect.get(name, usual[name]) is not None
-        # Every config file is read the same way, so these run only on bundles
-        # and synth.
-        and not (command in ("guides", "sweep") and name in _READ_ALIKE)
+        # Every config file is read the same way, so these run only on
+        # bundles.
+        and not (command == "guides" and name in _READ_ALIKE)
     ]
 
 
@@ -400,6 +400,19 @@ BUNDLES = [
         "gave a project salt that is not text",
         msg.PROJECT_SALT_INVALID,
         config={"hashing": HASHING | {"project_salt": 1234}},
+    ),
+    *(
+        Case(
+            "bundles",
+            "wrong-type",
+            f"gave {what} as text, not a block of settings",
+            (msg.BLOCK_INVALID, f"`{what}`", "is zip"),
+            config={"hashing": hashing},
+        )
+        for what, hashing in (
+            ("hashing", "zip"),
+            ("record_salt", HASHING | {"record_salt": "zip"}),
+        )
     ),
     Case(
         "bundles",
@@ -651,206 +664,6 @@ BUNDLES = [
         ),
         accepted=True,
         creates="outbox/recipient/recipient.bundle.pprl",
-    ),
-]
-
-# ---------------------------------------------------------------------------
-# synth
-# ---------------------------------------------------------------------------
-
-SYNTHESIZED = "Wrote the dataset to the folder synth"
-
-
-def _histories(**overrides: object) -> dict:
-    """Give one individual of a scenario a generated history."""
-    groups = [{"sites": ["site_a"], "count": 1, "modules": {"hypertension": {}}}]
-    return {"generated_individuals": groups, "measurement_years": [2023, 2024]} | (
-        overrides
-    )
-
-
-SYNTH = [
-    *config_cases(
-        "synth",
-        missing=None,
-        outside=None,
-        absolute=None,
-        empty={"says": (msg.SCENARIO_MISSING, "missing `seed`")},
-        invalid={"says": (msg.SCENARIO_NOT_YAML, "synth.yml")},
-        **{
-            "repeated-key": {
-                "says": (msg.SCENARIO_LINE_REPEATED, "synth.yml", "line 3", "line 1")
-            },
-            "not-mapping": {"says": (msg.SCENARIO_NOT_MAPPING, "synth.yml")},
-            "unknown-key": None,
-            "reserved-key": None,
-        },
-    ),
-    Case(
-        "synth",
-        "config-missing",
-        "has no synth.yml",
-        (msg.SCENARIO_NOT_FOUND, "synth.yml"),
-        config_text=DROP,
-    ),
-    Case(
-        "synth",
-        "missing-key",
-        "left out outputs",
-        (msg.SCENARIO_MISSING, "missing `outputs`"),
-        config={"outputs": DROP},
-    ),
-    Case(
-        "synth",
-        "wrong-type",
-        "gave seed as a list",
-        (msg.SCENARIO_BAD_SEED, "seed:"),
-        config={"seed": [1, 2]},
-    ),
-    Case(
-        "synth",
-        "wrong-type",
-        "gave a group count as text",
-        (msg.SCENARIO_WRONG_TYPE, "generated_individuals[1].count"),
-        config={"generated_individuals": [{"sites": ["site_a"], "count": "ten"}]},
-    ),
-    Case(
-        "synth",
-        "out-of-range",
-        "gave a chance above 1",
-        (msg.SCENARIO_RATE, "pii.name.missing"),
-        config={"pii": {"name": {"missing": 1.5}}},
-    ),
-    Case(
-        "synth",
-        "unknown-choice",
-        "asked for an output that does not exist (pii)",
-        (msg.SCENARIO_UNKNOWN_OUTPUT, "outputs:"),
-        config={"outputs": ["pii"]},
-    ),
-    *(
-        Case(
-            "synth",
-            "every-choice",
-            f"asked for outputs: {', '.join(outputs)}",
-            SYNTHESIZED,
-            config={"outputs": outputs},
-            accepted=True,
-        )
-        for outputs in (["omop"], ["omop", "patients"])
-    ),
-    Case(
-        "synth",
-        "output-exists",
-        "already has a synth/ folder",
-        (msg.OUTPUT_EXISTS, "synth"),
-        files={"synth/notes.txt": "earlier output\n"},
-    ),
-    *(
-        Case("synth", "scenario", did, says, config=config)
-        for did, says, config in (
-            (
-                "added an unknown key",
-                (msg.SCENARIO_UNKNOWN_KEY, "favourite_colour:"),
-                {"favourite_colour": "teal"},
-            ),
-            (
-                "used a full OMOP table name",
-                (msg.SCENARIO_SHORT_TABLE_NAME, "write `condition`"),
-                {"condition_occurrence": []},
-            ),
-            (
-                "used a full OMOP column name",
-                (msg.SCENARIO_SHORT_COLUMN_NAME, "individuals[1].person_source_value"),
-                {"individuals": [{"source_value": "a", "person_source_value": "b"}]},
-            ),
-            (
-                "named a site the scenario does not have",
-                (msg.SCENARIO_UNKNOWN_SITE, "generated_individuals[1].sites"),
-                {"generated_individuals": [{"sites": ["site_z"], "count": 1}]},
-            ),
-            (
-                "gave a site name with spaces",
-                (msg.NAMES_BAD_CHARACTERS, "sites: A site name"),
-                {"sites": ["has spaces"]},
-            ),
-            (
-                "set a key under at_sites that is not PII",
-                (msg.SCENARIO_NOT_PII_OR_PERSON, "at_sites.site_b.nickname"),
-                {
-                    "individuals": [
-                        {
-                            "source_value": "a",
-                            "at_sites": {"site_b": {"nickname": "Jo"}},
-                        }
-                    ]
-                },
-            ),
-            (
-                "set a date of birth under at_sites",
-                (msg.SCENARIO_FIXED_PERSON_COLUMN, "at_sites.site_b.year_of_birth"),
-                {
-                    "individuals": [
-                        {
-                            "source_value": "a",
-                            "at_sites": {"site_b": {"year_of_birth": 1990}},
-                        }
-                    ]
-                },
-            ),
-            (
-                "named an unknown history module",
-                (msg.SCENARIO_UNKNOWN_MODULE, "modules.flu"),
-                _histories(
-                    generated_individuals=[
-                        {"sites": ["site_a"], "count": 1, "modules": {"flu": {}}}
-                    ]
-                ),
-            ),
-            (
-                "used history modules without measurement_years",
-                (msg.SCENARIO_MISSING, "missing `measurement_years`"),
-                _histories(measurement_years=DROP),
-            ),
-            (
-                "gave measurement_years backwards",
-                (msg.SCENARIO_YEAR_SPAN, "measurement_years:"),
-                _histories(measurement_years=[2025, 2023]),
-            ),
-            (
-                "gave event_sharing chances that do not add up to 1",
-                (msg.SCENARIO_SHARING_TOTAL, "not 0.9"),
-                {"event_sharing": {"one_site": 0.5, "all_sites": 0.4}},
-            ),
-            (
-                "gave relatives chances that add up to over 1",
-                (msg.SCENARIO_RELATIVES_TOTAL, "up to 1.5"),
-                {"relatives": {"family": 1, "twin": 0.5}},
-            ),
-            (
-                "gave site_coverage for an unknown site",
-                (msg.SCENARIO_UNKNOWN_SITE, "site_coverage.site_z"),
-                {"site_coverage": {"site_z": ["hypertension"]}},
-            ),
-            (
-                "gave an unknown person_ids choice",
-                msg.SCENARIO_PERSON_IDS,
-                {"person_ids": "random"},
-            ),
-            (
-                "listed an unknown site for a care site",
-                (msg.SCENARIO_UNKNOWN_SITE, "care_site[1].sites"),
-                {"care_site": [{"source_value": "chc", "sites": ["site_z"]}]},
-            ),
-        )
-    ),
-    Case(
-        "synth",
-        "valid",
-        "ran a two-site scenario",
-        SYNTHESIZED,
-        accepted=True,
-        creates="synth/site_b/patients.csv",
     ),
 ]
 
@@ -1923,11 +1736,6 @@ UNPACK = [
 # ---------------------------------------------------------------------------
 
 
-def hash_file(name: str, data: object) -> dict:
-    """Make case arguments: a hash file ``name`` given to sweep along with site_b's."""
-    return {"files": {name: data}, "config": {"hashes": [name, "site_b.hashes.pprl"]}}
-
-
 LINKED = "Wrote each site's linkage file: outbox/site_a/site_a.linkage.pprl"
 SITE_B_HASHES = "site_b.hashes.pprl"
 LINK_PRIVATE_KEY = "link.private_key.pprl"
@@ -1993,250 +1801,6 @@ LINK = [
         LINKED,
         accepted=True,
         creates="outbox/site_b/site_b.linkage.pprl",
-    ),
-]
-
-SWEPT = "0.950        8"  # The results table's row at threshold 0.95
-
-# A schema sweep over the workspace's patient files.
-GRID = {
-    "hashes": DROP,
-    "patients": ["patients_a.csv", "patients_b.csv"],
-    "patient_id": "person_id",
-    "assessment": False,
-    "fields": {
-        "name": hashed_field(0.5),
-        "dob": hashed_field(0.25, "date"),
-        "city": hashed_field(0.25),
-    },
-    "hashing": HASHING,
-}
-
-ALSO_WEIGHTS = {
-    "name": hashed_field(0.45),
-    "dob": hashed_field(0.2, "date"),
-    "city": hashed_field(0.35),
-}
-
-SWEEP = [
-    *config_cases("sweep", missing=None, outside=None, absolute=None),
-    Case(
-        "sweep",
-        "config-missing",
-        "has no sweep.yml",
-        (msg.CONFIG_NOT_FOUND, "sweep.yml"),
-        config_text=DROP,
-    ),
-    Case(
-        "sweep",
-        "missing-key",
-        "left out thresholds",
-        (msg.THRESHOLDS_INVALID, "is missing"),
-        config={"thresholds": DROP},
-    ),
-    Case(
-        "sweep",
-        "missing-key",
-        "left out hashes (so it expects a schema sweep over patient files)",
-        msg.SWEEP_PATIENTS_NOT_LIST,
-        config={"hashes": DROP},
-    ),
-    Case(
-        "sweep",
-        "wrong-type",
-        "gave thresholds as text",
-        (msg.THRESHOLDS_INVALID, "high"),
-        config={"thresholds": "high"},
-    ),
-    Case(
-        "sweep",
-        "out-of-range",
-        "gave a threshold above 1",
-        (msg.THRESHOLDS_INVALID, "[0.9, 1.5]"),
-        config={"thresholds": [0.9, 1.5]},
-    ),
-    Case(
-        "sweep",
-        "too-few",
-        "gave one hash file",
-        msg.HASHES_NOT_LIST,
-        config={"hashes": ["site_a.hashes.pprl"]},
-    ),
-    Case(
-        "sweep",
-        "outside-path",
-        "gave a hash file as an absolute path",
-        msg.NAME_OUTSIDE,
-        config={"hashes": ["{workspace}/site_a.hashes.pprl", "site_b.hashes.pprl"]},
-    ),
-    Case(
-        "sweep",
-        "outside-path",
-        "gave output as an absolute path",
-        msg.NAME_OUTSIDE,
-        config={"output": OUTSIDE + ".csv"},
-    ),
-    Case(
-        "sweep",
-        "outside-path",
-        "gave a hash file as ../outside.pprl",
-        msg.NAME_OUTSIDE,
-        **hash_file("../outside.pprl", copied("site_a.hashes.pprl")),
-    ),
-    Case(
-        "sweep",
-        "input-missing",
-        "named a hash file that is not there",
-        (msg.FILE_NOT_FOUND, "missing.pprl"),
-        config={"hashes": ["site_a.hashes.pprl", "missing.pprl"]},
-    ),
-    Case(
-        "sweep",
-        "input-empty",
-        "gave an empty hash file",
-        msg.NOT_A_PPRL_FILE,
-        **hash_file("empty.pprl", ""),
-    ),
-    Case(
-        "sweep",
-        "header-only",
-        "gave a hash file without hashes",
-        msg.FILE_NO_ROWS,
-        **hash_file(
-            "none.hashes.pprl", repacked("site_a.hashes.pprl", lambda df: df.iloc[0:0])
-        ),
-    ),
-    Case(
-        "sweep",
-        "output-exists",
-        "already has the output file",
-        (msg.OUTPUT_EXISTS, "sweep.csv"),
-        files={"sweep.csv": "earlier output\n"},
-    ),
-    *(
-        Case(
-            "sweep",
-            input_key,
-            f"swept schema settings over a patient file that {did}",
-            says,
-            files={"odd.csv": text},
-            config=GRID | {"patients": ["odd.csv", "patients_b.csv"]},
-        )
-        for input_key, did, says, text in (
-            (
-                "missing-column",
-                "has no person_id column",
-                (msg.MISSING_COLUMNS, "missing the column person_id"),
-                "name,city,dob\nJo,Boston,1990-01-01\n",
-            ),
-            (
-                "duplicate-id",
-                "gives two rows one person_id",
-                (msg.DUPLICATE_IDS, "of person_id on more than one row"),
-                patients(JOHN, JANE_AS_1),
-            ),
-        )
-    ),
-    Case(
-        "sweep",
-        "extra-columns",
-        "swept schema settings over patient files with columns it does not hash",
-        "Suggested: threshold=0.9, name=0.5, dob=0.25, city=0.25",
-        files={"odd.csv": with_column("patients_a.csv")},
-        config=GRID | {"patients": ["odd.csv", "patients_b.csv"]},
-        accepted=True,
-        creates="sweep.csv",
-    ),
-    Case(
-        "sweep",
-        "assessment",
-        "asked for precision and recall of hash files",
-        msg.SWEEP_NO_ASSESSMENT,
-        config={"assessment": True},
-    ),
-    Case(
-        "sweep",
-        "assessment",
-        "asked for precision and recall in a schema sweep",
-        "100.00%",
-        config=GRID | {"assessment": True},
-        accepted=True,
-        creates="sweep.csv",
-    ),
-    Case(
-        "sweep",
-        "missing-key",
-        "left out the id column in a schema sweep",
-        (msg.SWEEP_MISSING_KEY, "`patient_id`"),
-        config=GRID | {"patient_id": DROP},
-    ),
-    Case(
-        "sweep",
-        "valid",
-        "swept two thresholds",
-        SWEPT,
-        accepted=True,
-        creates="sweep.csv",
-    ),
-    Case(
-        "sweep",
-        "valid",
-        "swept schema settings over patient files",
-        "Suggested: threshold=0.9, name=0.5, dob=0.25, city=0.25",
-        config=GRID,
-        accepted=True,
-        creates="sweep.csv",
-    ),
-    Case(
-        "sweep",
-        "valid",
-        "swept two sets of weights over patient files",
-        "Configuration 2/2 (name=0.45, dob=0.2, city=0.35): done",
-        config=GRID | {"fields": [GRID["fields"], ALSO_WEIGHTS]},
-        accepted=True,
-        creates="sweep.csv",
-    ),
-    Case(
-        "sweep",
-        "wrong-type",
-        "gave a set of weights that is not one in a schema sweep",
-        msg.FIELDS_NOT_SETTINGS,
-        config=GRID | {"fields": [GRID["fields"], "name"]},
-    ),
-    Case(
-        "sweep",
-        "missing-key",
-        "left out the hash length in a schema sweep",
-        (msg.SETTINGS_MISSING, "`hashing` leaves out the setting hash_length."),
-        config=GRID
-        | {"hashing": {k: v for k, v in HASHING.items() if k != "hash_length"}},
-    ),
-    Case(
-        "sweep",
-        "out-of-range",
-        "gave a fill ratio above the limit in a schema sweep",
-        (msg.FILL_RATIO_INVALID, "is 5"),
-        config=GRID | {"hashing": HASHING | {"fill_ratio": 5}},
-    ),
-    Case(
-        "sweep",
-        "wrong-type",
-        "gave assessment as text in a schema sweep",
-        (msg.CONFIG_NOT_TRUE_FALSE, "`assessment`"),
-        config=GRID | {"assessment": "yes"},
-    ),
-    Case(
-        "sweep",
-        "bad-format",
-        "swept schema settings over a patient file whose ZIP code lost its "
-        "leading zero",
-        (msg.BAD_FORMAT, "zip column", "zips.csv"),
-        files={"zips.csv": patients(JOHN.replace("02101", "2101"), JANE)},
-        config=GRID
-        | {
-            "patients": ["zips.csv", "patients_b.csv"],
-            "fields": {"name": hashed_field(0.5), "zip": hashed_field(0.5, "zip")},
-        },
     ),
 ]
 
@@ -2958,14 +2522,12 @@ CASES = [
     *PPRL,
     *BUNDLES,
     *GUIDES,
-    *SYNTH,
     *SELECT,
     *CLEAN,
     *HASH,
     *PACK,
     *UNPACK,
     *LINK,
-    *SWEEP,
     *MERGE,
     *INSPECT,
     *NOT_UTF8_CASES,

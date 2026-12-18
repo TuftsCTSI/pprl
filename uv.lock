@@ -523,13 +523,11 @@ dependencies = [
     { name = "cffi", marker = "platform_python_implementation != 'PyPy'" },
     { name = "colorama" },
     { name = "cryptography" },
-    { name = "mimesis" },
     { name = "numpy" },
     { name = "pandas" },
     { name = "pycparser", marker = "implementation_name != 'PyPy' and platform_python_implementation != 'PyPy'" },
     { name = "python-dateutil" },
     { name = "pyyaml" },
-    { name = "typing-extensions" },
     { name = "typst" },
     { name = "tzdata" },
 ]
@@ -540,6 +538,7 @@ dev = [
     { name = "coverage" },
     { name = "hypothesis" },
     { name = "jellyfish" },
+    { name = "mimesis" },
     { name = "psutil" },
     { name = "pytest" },
     { name = "pytest-benchmark" },
@@ -547,6 +546,7 @@ dev = [
     { name = "pytest-xdist" },
     { name = "ruff" },
     { name = "ty" },
+    { name = "typing-extensions" },
 ]
 mutation = [
     { name = "mutmut" },
@@ -560,13 +560,11 @@ requires-dist = [
     { name = "cffi", marker = "platform_python_implementation != 'PyPy'", specifier = "==2.1.1" },
     { name = "colorama", specifier = "==0.4.6" },
     { name = "cryptography", specifier = "==50.0.2" },
-    { name = "mimesis", specifier = "==22.2.0" },
     { name = "numpy", specifier = "==2.5.4" },
     { name = "pandas", specifier = "==3.1.1" },
     { name = "pycparser", marker = "implementation_name != 'PyPy' and platform_python_implementation != 'PyPy'", specifier = "==3.12" },
     { name = "python-dateutil", specifier = "==4.0.0" },
     { name = "pyyaml", specifier = "==6.0.3" },
-    { name = "typing-extensions", specifier = "==4.16.0" },
     { name = "typst", specifier = "==0.15.2" },
     { name = "tzdata", specifier = "==2026.6" },
 ]
@@ -577,6 +575,7 @@ dev = [
     { name = "coverage", specifier = ">=7.18.0" },
     { name = "hypothesis", specifier = ">=6.170.33" },
     { name = "jellyfish", specifier = ">=1.2.1" },
+    { name = "mimesis", specifier = "==22.2.0" },
     { name = "psutil", specifier = ">=7.2.2" },
     { name = "pytest", specifier = ">=8.4.2" },
     { name = "pytest-benchmark", specifier = ">=5.3.0" },
@@ -584,6 +583,7 @@ dev = [
     { name = "pytest-xdist", specifier = ">=3.8.0" },
     { name = "ruff", specifier = "==0.17.4" },
     { name = "ty", specifier = "==0.0.101" },
+    { name = "typing-extensions", specifier = ">=4.0.0" },
 ]
 mutation = [{ name = "mutmut", specifier = "==3.10.0" }]
 

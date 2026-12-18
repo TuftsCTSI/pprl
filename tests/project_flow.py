@@ -45,7 +45,8 @@ def _say_nothing(_text: str) -> None:
 class Flow:
     """A project in progress, and how its roles run pprl and move files.
 
-    - ``run(workspace, argv, answers)`` runs pprl in ``workspace``, typing
+    - ``run(workspace, argv, answers)`` runs pprl, or the developer tool that
+      ``argv`` starts with, in ``workspace``, typing
       ``answers`` if it asks, and returns its output.
     - ``transfer(sender, path, receiver_folder)`` moves the file at ``path``
       from ``sender`` to the receiver's workspace, ``receiver_folder``.
@@ -65,6 +66,10 @@ class Flow:
     def pprl(self, name: str, *argv: str, answers: str = "") -> str:
         """Run pprl with ``argv`` in the workspace of ``name``."""
         return self.run(self.workspace(name), list(argv), answers)
+
+    def tool(self, name: str, tool: str, file: str) -> str:
+        """Run a developer tool on ``file``, in the workspace of ``name``."""
+        return self.run(self.workspace(name), [tool, file], "")
 
     def send(self, sender: str, receiver: str, file_name: str) -> None:
         """Move ``file_name`` from the sender's outbox to the receiver's workspace."""
@@ -99,7 +104,7 @@ def coordinator(
     flow.say("The coordinator writes every invitation, and makes test data")
     flow.pprl("coordinator", "invite")
     write_yaml(workspace / "synth.yml", scenario)
-    flow.pprl("coordinator", "synth")
+    flow.tool("coordinator", "synth", "synth.yml")
     if guides:
         flow.say("The coordinator writes every role's guide")
         deployment = read_config(EXAMPLES / DEPLOYMENT_FILE)

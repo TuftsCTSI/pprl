@@ -447,14 +447,7 @@ def _values(
         values |= _coordinator_values(steps, contacts)
         values |= {
             command: _literal(f"pprl {command}")
-            for command in (
-                "invite",
-                "synth",
-                "sweep",
-                "bundles",
-                "guides",
-                "report",
-            )
+            for command in ("invite", "bundles", "guides", "report")
         }
         values["report_file"] = code(REPORT, "file")
         values["destroy_command"] = _literal("pprl destroy")

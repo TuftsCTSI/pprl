@@ -9,14 +9,14 @@ import csv
 from datetime import date, datetime
 from typing import TYPE_CHECKING
 
-from pprl_kit._io import for_writing, make_folder, write_linkages
+from pprl_kit._io import for_writing, make_folder
 
 if TYPE_CHECKING:
     from _csv import Writer
     from pathlib import Path
     from typing import IO, Literal
 
-    from pprl_kit.synth.site_records import SiteRecord
+    from tools.synth.site_records import SiteRecord
 
 # The columns of the pprl patient file. No other column may be added, because
 # pprl clean and pprl hash reject any column that is not one of their fields.
@@ -131,15 +131,14 @@ def write_true_linkages_csv(
         for individual, recorded in zip(individuals, groups, strict=True)
         if len(recorded) > 1
     ]
-    write_linkages(
-        path,
-        [
+    with for_writing(path) as handle:
+        writer = _writer(handle)
+        writer.writerow(TRUE_LINKAGE_COLUMNS)
+        writer.writerows(
             (group_id, site, person_ids[(individual.individual_id, site)])
             for group_id, (individual, recorded) in enumerate(linked, start=1)
             for site in recorded
-        ],
-        TRUE_LINKAGE_COLUMNS,
-    )
+        )
 
 
 def write_expected_csv(path: Path, individuals: list) -> None:

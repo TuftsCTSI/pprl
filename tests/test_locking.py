@@ -58,7 +58,6 @@ from tests.helpers import (
     agent_private_key,
     coordinator_key_file,
     coordinator_signing_key,
-    coordinator_workspace,
     hash_both_sites,
     hash_rows,
     invitations_workspace,
@@ -1557,7 +1556,7 @@ class TestLockedHashes:
         assert shows(msg.AGENT_OTHER_KEY, str(problem.value))
 
     def test_not_locked(self, tmp_path: Path) -> None:
-        """Pprl link refuses a hash file that is not locked, as only a sweep writes."""
+        """Pprl link refuses a hash file that is not locked."""
         folder = tmp_path / "link"
         staging = _ready_to_link(folder)
         name = file_name("hashes", "site_b")
@@ -1607,19 +1606,6 @@ class TestLockedHashes:
         output = _link_refused(folder, msg.PRIVATE_KEY_MISSING)
         assert "link.private_key.pprl" in output, output
         assert not shows(msg.HASHES_NOT_LOCKED, output), output
-
-    def test_sweep_refuses_locked(self, tmp_path: Path) -> None:
-        """A threshold sweep refuses hash files locked to the link agent."""
-        folder = tmp_path / "coordinator"
-        _ready_to_link(tmp_path / "link")
-        coordinator_workspace(folder)
-        names = [file_name("hashes", site) for site in SITES]
-        for name in names:
-            shutil.copy(tmp_path / "link" / name, folder / name)
-        write_yaml(folder / "sweep.yml", {"hashes": names, "thresholds": [0.9]})
-        rc, output = run_in(folder, ["sweep"])
-        assert rc == 1, output
-        assert shows(msg.HASHES_LOCKED, output), output
 
 
 # A hash file's table, as a CSV file.

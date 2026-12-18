@@ -132,7 +132,7 @@ def text_io_outside_helpers() -> list[str]:
     "file:line: call".
     """
     problems = []
-    for path in python_files("src/pprl_kit", "tests"):
+    for path in python_files("src/pprl_kit", "tools", "tests"):
         relative = path.relative_to(SOURCE_ROOT).as_posix()
         allowed = _TEXT_HELPERS.get(relative, set())
         tree = ast.parse(read_text(path), filename=str(path))
@@ -171,7 +171,7 @@ _FILE_CHANGES = {
 # not files: text, dates, tables, lists and shared memory.
 _NOT_FILES = {
     ("_link.py", "memory.unlink"),
-    ("_sweep.py", "patient_rows[id_column].rename"),
+    ("sweep.py", "patient_rows[id_column].rename"),
 }
 
 
@@ -182,7 +182,7 @@ def file_changes_outside_io() -> list[str]:
     reported as "file:line: call".
     """
     problems = []
-    for path in python_files("src/pprl_kit"):
+    for path in python_files("src/pprl_kit", "tools"):
         if path.name == "_io.py":
             continue
         for node in ast.walk(ast.parse(read_text(path), filename=str(path))):
@@ -283,7 +283,7 @@ _WHITESPACE_SKIPPED = (
     "*.py",
     "*.csv",
     "tests/expected/*",
-    "src/pprl_kit/derived/OHDSI/*",
+    "tools/derived/OHDSI/*",
 )
 
 # The tracked text files whose format requires tabs.
@@ -420,7 +420,7 @@ def fixture_problems() -> list[str]:
 
 def _ruff(*args: str) -> subprocess.CompletedProcess[str]:
     return run_text(
-        [sys.executable, "-m", "ruff", *args, "src/", "tests/"],
+        [sys.executable, "-m", "ruff", *args, "src/", "tools/", "tests/"],
         cwd=SOURCE_ROOT,
         capture_output=True,
     )
@@ -458,14 +458,23 @@ def _collect_suite() -> list[pytest.Item]:
 
 # Marks a walkthrough block of copy commands, run from build/walkthrough.
 TRANSFER = "<transfer>"
+# Where a block's commands run, when it is not a workspace.
+_RUN_FROM = {"`build/walkthrough`": TRANSFER, "your clone": "."}
 
 
 def _walkthrough_command(line: str, where: str, root: Path) -> None:
     """Run one command from the walkthrough, as its reader would.
 
-    Run pprl in ``where``, typing yes when pprl destroy asks.
+    Run pprl in ``where``, typing yes when pprl destroy asks. A developer tool
+    is run with make, from the clone, on a file named from there.
     """
     words = shlex.split(line)
+    if words[0] == "make":
+        _, tool, file = words
+        name = file.removeprefix("FILE=build/walkthrough/")
+        rc, output = run_in(root, [tool, name])
+        assert rc == 0, f"{line!r} failed:\n{output}"
+        return
     assert words[0] == "pprl", line
     argv = words[1:]
     answers = DESTROY_YES if argv[0] == "destroy" else None
@@ -765,10 +774,8 @@ class TestMaintainability:
                 block = []
             elif created := re.search(r"Create `([^`]+)`:", line):
                 to_create = created.group(1)
-            elif "From `build/walkthrough`, run:" in line:
-                where = TRANSFER
-            elif step := re.search(r"In `([^`]+)`, run:", line):
-                where = step.group(1)
+            elif step := re.search(r"(In|From) (`[^`]+`|your clone), run:", line):
+                where = _RUN_FROM.get(step.group(2), step.group(2).strip("`"))
         assert n_run["pprl"] >= 23, "The walkthrough's pprl commands were not found"
         assert n_run[TRANSFER] >= 26, "The walkthrough's copy commands were not found"
         _assert_own_receipts_alone(root)
@@ -776,7 +783,7 @@ class TestMaintainability:
 
 # The libraries that take most of pprl's import time. Only the commands on
 # data and on the project need them.
-HEAVY_LIBRARIES = ("pandas", "numpy", "mimesis")
+HEAVY_LIBRARIES = ("pandas", "numpy")
 # The marker before the list of heavy libraries that _STARTUP_SCRIPT prints.
 _LOADED = "LOADED:"
 # Runs pprl's command line, then prints the heavy libraries it loaded, after

@@ -16,6 +16,7 @@ never deletes anything else.
 """
 
 import argparse
+import os
 import random
 import shutil
 import signal
@@ -28,7 +29,7 @@ from pprl_kit._shared import OUTBOX
 from pprl_kit._ui import silenced
 from tests import project_flow as steps
 from tests.commands import run_text
-from tests.helpers import SOURCE_ROOT, make_workspace
+from tests.helpers import SOURCE_ROOT, TOOLS, make_workspace
 from tests.project_flow import Flow
 from tests.usability_cases import CASES
 from tests.usability_grid import build_inputs, prepare_case, role_of
@@ -97,12 +98,35 @@ def _run(
     fails, with pprl's exit code, once pprl has said why. Return the command
     as shown.
     """
+    if argv[0] in TOOLS:
+        return _run_tool(folder, *argv, stop=stop)
     shown = " ".join(str(a).replace(str(folder), ".") for a in argv)
     pprl = shutil.which("pprl", path=str(Path(sys.executable).parent))
     if pprl is None:  # Never: it is installed next to this Python, with the project.
         raise AssertionError
-    command = [pprl]
     typed = f"uv run pprl {shown}"
+    _start([pprl, *map(str, argv)], folder, typed, answers=answers, stop=stop)
+    return typed
+
+
+def _run_tool(folder: Path, tool: str, *argv: str, stop: bool) -> str:
+    """Run a developer tool on a file in ``folder``, from the clone (see _run)."""
+    files = [Path(os.path.relpath(folder / a, SOURCE_ROOT)).as_posix() for a in argv]
+    typed = " ".join(["make", tool, *(f"FILE={file}" for file in files)])
+    command = [sys.executable, "-m", f"tools.{tool}", *files]
+    _start(command, SOURCE_ROOT, typed, stop=stop)
+    return typed
+
+
+def _start(
+    command: list[str],
+    folder: Path,
+    typed: str,
+    *,
+    answers: str | None = None,
+    stop: bool,
+) -> None:
+    """Run ``command`` in ``folder``, shown as ``typed`` (see _run)."""
     print(f"\n\033[1m{_shown(folder)}$ {typed}\033[0m", flush=True)
     # Leave Ctrl+C to pprl while it runs, as a shell does: pprl reports it, and
     # then the playground stops. Install a handler that does nothing, rather
@@ -110,7 +134,7 @@ def _run(
     previous = signal.signal(signal.SIGINT, lambda _signum, _frame: None)
     try:
         result = run_text(
-            [*command, *map(str, argv)],
+            command,
             cwd=folder,
             input=answers,
         )
@@ -120,7 +144,6 @@ def _run(
         sys.exit(INTERRUPTED)
     if stop and result.returncode != 0:
         sys.exit(result.returncode)
-    return typed
 
 
 # ---------------------------------------------------------------------------
