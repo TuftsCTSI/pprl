@@ -373,22 +373,58 @@ PEOPLE_CASES = [
         "invite",
         "project",
         "gave the coordinator a site too",
-        (msg.ROLES_COMBINED, "the person with `site: site_a` holds more than one"),
+        (
+            msg.ROLES_COMBINED,
+            "the person with `site: site_a` holds the roles coordinator and site,",
+        ),
         config={
             "people": [
                 entry | {"site": "site_a"} if _holds(entry, "coordinator") else entry
                 for entry in _people_without("site_a")
-            ]
+            ],
+            "waive_role_separation": True,
         },
     ),
     Case(
         "invite",
         "project",
-        "gave the merge agent the recipient's role too",
-        (msg.ROLES_COMBINED, "the person with `role: merge` holds more than one"),
+        "gave the link agent the merge agent's and the recipient's roles too",
+        (
+            msg.ROLES_COMBINED,
+            "the person with `role: link` holds the roles link, merge and recipient,",
+        ),
+        config={
+            "people": _people_with("link", role=["link", "merge", "recipient"])[:-2],
+            "waive_role_separation": True,
+        },
+    ),
+    Case(
+        "invite",
+        "project",
+        "gave the merge agent the recipient's role too, without waiving role "
+        "separation",
+        (
+            msg.WAIVE_NEEDED,
+            "the person with `role: merge` holds the roles merge and recipient,",
+        ),
         config={
             "people": _people_with("merge", role=["merge", "recipient"])[:-1],
         },
+    ),
+    Case(
+        "invite",
+        "every-choice",
+        "gave the merge agent the recipient's role too, and waived role separation",
+        (
+            *INVITED,
+            "outbox/merge/",
+            "the invitation and guide to send the merge agent and the recipient",
+        ),
+        config={
+            "people": _people_with("merge", role=["merge", "recipient"])[:-1],
+            "waive_role_separation": True,
+        },
+        accepted=True,
     ),
     Case(
         "invite",

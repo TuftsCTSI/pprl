@@ -381,6 +381,7 @@ PEOPLE_NOT_LIST = Message(
 PERSON_WITH_ROLE = Message("the person with `role: {role}`")
 PERSON_WITH_SITE = Message("the person with `site: {site}`")
 PERSON_AT = Message("the person in entry {n}")
+PERSON_ROLES = Message("the roles {roles}")
 PERSON_NOT_BLOCK = Message(
     "Each entry of `people` should give a name, an email address and what the "
     "person holds, but {who} is {value}.",
@@ -436,8 +437,13 @@ ROLE_REPEATED = Message(
     kind=SETTINGS,
 )
 ROLES_COMBINED = Message(
-    "Each role should be held by a different person, but {who} holds more than one.",
-    "Give each role and each site to a different person in `people`.",
+    "In `people`, {who} holds {roles}, which is not allowed.",
+    "Give these roles to different people.",
+    kind=SETTINGS,
+)
+WAIVE_NEEDED = Message(
+    "In `people`, {who} holds {roles}, which may be unsafe.",
+    "If you accept this risk, add `waive_role_separation: true`.",
     kind=SETTINGS,
 )
 WAIVE_INVALID = Message(

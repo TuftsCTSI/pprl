@@ -54,6 +54,7 @@ from tests.helpers import (
     with_sites,
 )
 from tests.project_flow import SITE_ID, STORAGE, Flow
+from tests.test_guides import combined
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -64,8 +65,13 @@ if TYPE_CHECKING:
 pytestmark = pytest.mark.security
 
 SITES = ["site_a", "site_b", "site_c"]
+_SEPARATE = PROJECT_SETTINGS | with_sites(SITES)
 # Each project to run, by name: its project.yml.
-PROJECTS = {"separate roles": PROJECT_SETTINGS | with_sites(SITES)}
+PROJECTS = {
+    "separate roles": _SEPARATE,
+    "merge agent and recipient": combined(_SEPARATE, "merge and recipient")
+    | {"waive_role_separation": True},
+}
 
 # The test data: people at every site, and more at each site alone.
 AT_EVERY_SITE = 12
@@ -597,19 +603,39 @@ def _linked(flow: Flow) -> None:
 
 
 def _merged(flow: Flow) -> None:
-    """Check that pprl merge writes one merged dataset file, for the recipient alone."""
-    outbox = flow.workspace(flow.protocol.holder("merge")) / OUTBOX
+    """Check that pprl merge writes one merged dataset file, for the recipient alone.
+
+    It is in the outbox, to send to the recipient. A merge agent who is the
+    recipient has it in the workspace, where pprl unpack reads it.
+    """
+    holder = flow.protocol.holder("merge")
+    workspace = flow.workspace(holder)
+    outbox = workspace / OUTBOX
     sent = sorted(p.relative_to(outbox).as_posix() for p in outbox.glob("*/*"))
-    assert sent == [
-        "coordinator/merge.public_key.pprl",
-        "recipient/merged.pprl",
-    ], "One merged dataset file, for the recipient alone, and the public key"
+    keys = [f"coordinator/{holder}.public_key.pprl"]
+    if holder == flow.protocol.holder("recipient"):
+        assert sent == keys, "Nothing to send but the public key"
+        assert (workspace / "merged.pprl").is_file(), "The merged file is kept"
+    else:
+        assert sent == [*keys, "recipient/merged.pprl"], (
+            "One merged dataset file, for the recipient alone, and the public key"
+        )
 
 
 def _unpacked(flow: Flow) -> None:
-    """Check the dataset that the recipient unpacks: new ids, and no site's details."""
+    """Check the dataset that the recipient unpacks: new ids, and no site's details.
+
+    Unpack deletes the merged file, and the sites' tables files if the
+    recipient merged them. A separate merge agent keeps theirs.
+    """
     workspace = flow.workspace(flow.protocol.holder("recipient"))
     assert not (workspace / "merged.pprl").exists(), "Unpack deletes the merged file"
+    merge = flow.workspace(flow.protocol.holder("merge"))
+    left = {site for site in flow.sites if (merge / f"{site}.tables.pprl").exists()}
+    if merge == workspace:
+        assert not left, "Unpack deletes the tables files that were merged"
+    else:
+        assert left == set(flow.sites), "The merge agent keeps the tables files"
     received = workspace / "merged"
     scores = read_csv_frame(received / "scores.csv")
     assert list(scores.columns) == ["person_id", "score"], "No site's details"

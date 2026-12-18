@@ -200,6 +200,8 @@ steps:
     outputs: [merged_dataset]
     roles: [recipient]
     guide: {recipient: unpack}
+    # What the recipient has if they are also the merge agent
+    deletes: [clinical rows, person keys]
     text: pprl unpack
   - name: store
     kind: action

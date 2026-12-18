@@ -10,9 +10,10 @@ recipient) or a ``site``, whose participant they are:
       - {name: Lee Example, email: lee@example.org, role: link}
 
 ``role`` may also be a list of roles. A person who holds more than one role,
-or a role and a site, holds a combination, and each role is held by a
-different person unless the coordinator waives role separation. pprl
-accepts no combination, so `waive_role_separation` is false.
+or a role and a site, holds a combination. pprl allows only the
+combinations in COMBINATIONS, and only if the coordinator waives role
+separation with `waive_role_separation: true`. Without a combination, it is
+false.
 
 The sites are in the order of `people`. People's names and email addresses
 go into the guides, and nowhere else: a message names a person by what they
@@ -40,6 +41,9 @@ HOLDING_KEYS = ("role", "site")
 # The roles that an entry's `role` can name, in the order that messages list
 # them. Every one of them is in a merged dataset project.
 HELD_ROLES = (Role.COORDINATOR, Role.LINK, Role.MERGE, Role.RECIPIENT)
+# The roles that one person may hold together. Any other combination is
+# refused, even with role separation waived.
+COMBINATIONS = (frozenset({Role.MERGE, Role.RECIPIENT}),)
 # The fewest sites a project can have.
 FEWEST_SITES = 2
 _EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
@@ -184,16 +188,33 @@ def _who_of(person: Person) -> str:
     return msg.PERSON_WITH_ROLE(role=person.roles[0])
 
 
+def _roles_of(person: Person) -> str:
+    """Name the roles that a checked person holds, a site's included.
+
+    >>> _roles_of(Person("Ana Example", "ana@example.org", (Role.MERGE,), "site_a"))
+    'the roles site and merge'
+    """
+    return msg.PERSON_ROLES(roles=_wording.listed_and(person.held))
+
+
 def _check_separation(
     ctx: ValidationContext, people: Sequence[Person], waive: object
 ) -> None:
-    """Check that each person holds one role, and `waive_role_separation`."""
-    for person in people:
-        if len(person.held) > 1:
-            ctx.fail(Label.PEOPLE, msg.ROLES_COMBINED(who=_who_of(person)))
+    """Check each combination of roles in ``people``, and `waive_role_separation`.
+
+    A combination that pprl allows needs ``waive`` to be true, and any other
+    is refused. ``waive`` is true only for a project with a combination.
+    """
+    combined = [person for person in people if len(person.held) > 1]
+    for person in combined:
+        found = {"who": _who_of(person), "roles": _roles_of(person)}
+        if frozenset(person.held) not in COMBINATIONS:
+            ctx.fail(Label.PEOPLE, msg.ROLES_COMBINED(**found))
+        elif waive is False:
+            ctx.fail(Label.WAIVE, msg.WAIVE_NEEDED(**found))
     if not isinstance(waive, bool):
         ctx.fail(Label.WAIVE, msg.WAIVE_INVALID(value=_wording.shown(waive)))
-    elif waive and all(len(person.held) == 1 for person in people):
+    elif waive and not combined:
         ctx.fail(Label.WAIVE, msg.WAIVE_UNNEEDED())
 
 

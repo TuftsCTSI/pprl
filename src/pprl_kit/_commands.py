@@ -47,6 +47,10 @@ folder itself. For site_a, and the other roles:
                         -> merged/<table>.csv
                     then deletes merged.pprl
 
+A file for a role that the writer's participant also holds is not sent, and
+stays in the workspace: a merge agent who is the recipient has merged.pprl
+there, and their pprl unpack deletes the sites' tables files too.
+
 Every command but init also reads the role's bundle, site_a.bundle.pprl,
 link.bundle.pprl and so on, which the coordinator sends once every public
 key is in. A site's bundle holds the locked secret, the merge agent's the
@@ -483,6 +487,7 @@ COMMANDS = {
             "bundle": _bundle_file(bundle, held),
             "private_key": _own("private_key", bundle),
             "output": FILES["merged_folder"].name,
+            "tables": FILES["tables"].named if Role.MERGE in held else None,
         },
         ((msg.STEP_UNLOCKING, 1),),
     ),

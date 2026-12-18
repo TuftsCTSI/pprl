@@ -105,6 +105,7 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | the person with `role: {role}` |  |
 | the person with `site: {site}` |  |
 | the person in entry {n} |  |
+| the roles {roles} |  |
 | Each entry of `people` should give a name, an email address and what the person holds, but {who} is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Write it as `{{name: Ana Example, email: ana@example.org, site: site_a}}`.) |
 | In `people`, {who} leaves out the {keys:setting(s)}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Add each one.) |
 | In `people`, {who} has the {keys:setting(s)}, which pprl does not read. It may have: {allowed}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Remove them, or correct their spelling.) |
@@ -115,7 +116,8 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | `people` should name 2 or more sites, but names {count}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Give each site's participant a `site`, such as `site: site_a`.) |
 | Nobody in `people` holds the {roles:role(s)}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Give each to one person, such as `role: link`.) |
 | More than one person in `people` holds the {roles:role(s)}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Give each role to one person only.) |
-| Each role should be held by a different person, but {who} holds more than one. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Give each role and each site to a different person in `people`.) |
+| In `people`, {who} holds {roles}, which is not allowed. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Give these roles to different people.) |
+| In `people`, {who} holds {roles}, which may be unsafe. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: If you accept this risk, add `waive_role_separation: true`.) |
 | `waive_role_separation` should be true or false, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Write `waive_role_separation: false`.) |
 | `waive_role_separation` is true, but every role in `people` is held by a different person. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Write `waive_role_separation: false`.) |
 | `site_priority` should list every site once, the one whose values merge prefers first, but is {value}. The sites are: {sites}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Write them as a list, such as `site_priority: [site_a, site_b, site_c]`.) |

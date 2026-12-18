@@ -13,7 +13,8 @@ private key, and writes each table as a CSV file in a new folder.
   refused before anything is unlocked.
 - If any check fails, or the file does not unlock whole, nothing is written.
 - Once every table is written, unpack deletes the merged dataset file,
-  which nothing else can use.
+  which nothing else can use. For a recipient who is also the merge agent,
+  it deletes the sites' tables files that the merged file was made from too.
 """
 
 from typing import TYPE_CHECKING
@@ -23,11 +24,12 @@ from . import _messages as msg
 from ._inputs import check_output, check_pprl_input, delete_spent, opened_bundle
 from ._io import display_name
 from ._messages import Label
-from ._pprl_file import PprlFileError
+from ._pprl_file import PprlFileError, lineage_ids
 from ._shared import Role, present
 from ._ui import ValidationContext, fact, finish_progress, ok_user
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
 
@@ -36,6 +38,7 @@ def unpack(
     bundle: str | None = None,
     private_key: str | None = None,
     output: str | None = None,
+    tables: Callable[[str], str] | None = None,
     *,
     role: object = None,
     provenance: dict,
@@ -57,6 +60,10 @@ def unpack(
     output : str
         Name of the new folder to write each table to, as <table>.csv (in
         output_folder).
+    tables : callable, optional
+        For a recipient who merged the sites' tables, the name of a site's
+        tables file, given the site. unpack deletes each one that the merged
+        file was made from, once the folder is written.
     role : str
         The role of the workspace's bundle, which must be the recipient.
     provenance : dict
@@ -111,5 +118,10 @@ def unpack(
     finish_progress()
     fact("tables", rows)
     ok_user(msg.UNPACKED(name=merged, output=display_name(out_path) + "/"))
-    delete_spent([present(merged_file).path])
+    merged_file = present(merged_file)
+    spent = [merged_file.path]
+    if tables is not None:
+        made_from = lineage_ids(merged_file.header["inputs"], "tables")
+        spent += [merged_file.path.parent / tables(site) for site in made_from]
+    delete_spent(spent)
     return 0
