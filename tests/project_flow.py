@@ -13,11 +13,11 @@ from typing import TYPE_CHECKING
 
 from pprl_kit._commands import FILES, SITE
 from pprl_kit._io import read_csv_frame, write_csv_frame
-from pprl_kit._people import project_roles, read_people
+from pprl_kit._people import project_roles, read_people, risks
 from pprl_kit._pprl_file import file_name
 from pprl_kit._process import Protocol, Step, protocol
 from pprl_kit._shared import OUTBOX, PROJECT_FILE
-from tests.commands import DESTROY_YES
+from tests.commands import DESTROY_YES, RISK_YES
 from tests.helpers import write_yaml
 
 if TYPE_CHECKING:
@@ -137,13 +137,15 @@ def _invite(flow: Flow, scenario: dict) -> None:
     """Have the coordinator start the project, then make the test data.
 
     The coordinator writes project.yml in a new folder, and pprl invite
-    makes the workspace there, with every invitation and guide. The test
-    data is made from ``scenario``, in a folder of its own.
+    makes the workspace there, with every invitation and guide. The
+    coordinator accepts the risk of each combination that adds one. The
+    test data is made from ``scenario``, in a folder of its own.
     """
     workspace = flow.workspace(flow.coordinator)
     workspace.mkdir()
+    people = read_people(flow.settings)
     write_yaml(workspace / PROJECT_FILE, flow.settings)
-    flow.pprl(flow.coordinator, "invite")
+    flow.pprl(flow.coordinator, "invite", answers=RISK_YES * len(risks(people)))
     flow.say("Synthetic test data is made for the sites")
     data = flow.folder / TEST_DATA
     data.mkdir()
@@ -206,7 +208,7 @@ def _transfer(flow: Flow, step: Step) -> None:
             flow.send(sender, receiver, f"{receiver}/{file_name('bundle', receiver)}")
         elif step.name == "send_receipts":
             outbox = flow.workspace(sender) / OUTBOX
-            [receipt] = outbox.glob(f"{receiver}/{sender}.receipt*.txt")
+            [receipt] = outbox.glob(f"coordinator/{sender}.receipt*.txt")
             flow.send(sender, receiver, receipt.relative_to(outbox).as_posix())
         # Any other transfer is a message, with no file.
 

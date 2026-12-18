@@ -194,6 +194,13 @@ def _people_without(holds: str) -> list[dict]:
     return [entry for entry in people() if not _holds(entry, holds)]
 
 
+# The test project's `people`, with the coordinator as site_a's participant.
+_COORDINATOR_SITE = [
+    entry | {"site": "site_a"} if _holds(entry, "coordinator") else entry
+    for entry in _people_without("site_a")
+]
+
+
 PPRL = [
     Case(
         "pprl",
@@ -372,18 +379,67 @@ PEOPLE_CASES = [
     Case(
         "invite",
         "project",
-        "gave the coordinator a site too",
+        "gave the coordinator the link agent's role too",
         (
             msg.ROLES_COMBINED,
-            "the person with `site: site_a` holds the roles coordinator and site,",
+            (
+                "the person with `role: coordinator` holds the roles coordinator and "
+                "link,"
+            ),
         ),
         config={
             "people": [
-                entry | {"site": "site_a"} if _holds(entry, "coordinator") else entry
-                for entry in _people_without("site_a")
+                entry | {"role": ["coordinator", "link"]}
+                if _holds(entry, "coordinator")
+                else entry
+                for entry in _people_without("link")
             ],
             "waive_role_separation": True,
         },
+    ),
+    Case(
+        "invite",
+        "project",
+        "gave the coordinator a site too, without waiving role separation",
+        (
+            msg.WAIVE_RISKY,
+            (
+                "the person with `site: site_a` holds the roles coordinator and site. "
+                "The coordinator is also the participant for site_a."
+            ),
+        ),
+        config={"people": _COORDINATOR_SITE},
+    ),
+    Case(
+        "invite",
+        "project",
+        "gave the coordinator a site too, and declined the risk at the prompt",
+        (msg.INVITE_RISK_DECLINED, msg.INVITE_RISK_PROMPT, "the participant for"),
+        config={"people": _COORDINATOR_SITE, "waive_role_separation": True},
+        answers="no\n",
+    ),
+    Case(
+        "invite",
+        "project",
+        "gave the coordinator a site too, and gave no answer at the prompt",
+        msg.INVITE_RISK_DECLINED,
+        config={"people": _COORDINATOR_SITE, "waive_role_separation": True},
+    ),
+    Case(
+        "invite",
+        "every-choice",
+        "gave the coordinator a site too, and accepted the risk at the prompt",
+        (
+            *INVITED,
+            "site_a.private_key.pprl",
+            "site_a.public_key.pprl",
+            "site_a.guide.pdf",
+            "site_a.log",
+        ),
+        config={"people": _COORDINATOR_SITE, "waive_role_separation": True},
+        answers="yes\n",
+        accepted=True,
+        creates="site_a.public_key.pprl",
     ),
     Case(
         "invite",

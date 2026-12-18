@@ -380,6 +380,15 @@ def held() -> Generator[list[str]]:
         _state.held = before
 
 
+def log_held(lines: Iterable[str]) -> None:
+    """Append to the open log the ``lines`` that ``held`` held, in order.
+
+    pprl invite uses this for the prompts it shows before its log is open.
+    """
+    for line in lines:
+        _log_line(line)
+
+
 def ask(prompt: str, *, answers: Iterable[str] = ()) -> str | None:
     """Show ``prompt`` after the [Y/N?] tag and read the answer the user types.
 

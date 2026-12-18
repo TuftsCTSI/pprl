@@ -293,9 +293,17 @@ def for_writing_together(*files: Path | str) -> Generator[None]:
     outputs. Raise FileExistsError before the block starts if any of the
     files already exists. If one appears while the block runs, raise
     FileExistsError at the end instead, and leave none of the files.
+    Inside another such block, the files join that block's, and are moved
+    into place with them.
     """
     for file in files:
         _must_be_new(inside_workspace(file))
+    outer = _together.get()
+    if outer is not None:
+        for file in files:
+            outer.setdefault(Path(file).absolute(), None)
+        yield
+        return
     staged = dict.fromkeys(Path(f).absolute() for f in files)
     token = _together.set(staged)
     try:

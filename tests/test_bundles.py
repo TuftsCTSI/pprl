@@ -37,6 +37,7 @@ from tests.helpers import (
     coordinator_key_file,
     coordinator_workspace,
     files_in,
+    log_facts,
     log_sections,
     make_workspace,
     open_test_bundle,
@@ -513,6 +514,36 @@ class TestProjectCommands:
         assert shows(msg.THRESHOLD_INVALID, output), output
         assert shows(msg.OUTPUT_EXISTS, output), output
         assert files_in(folder) == ["coordinator.guide.pdf", "project.yml"]
+
+    @pytest.mark.parametrize("answers", ["no\n", "", "yes\n"])
+    def test_invite_asks_to_accept_a_risk(self, tmp_path: Path, answers: str) -> None:
+        """Pprl invite explains a risk, and goes on only if the coordinator accepts it.
+
+        The coordinator who is also a site's participant types "yes", and the
+        log records the prompt, the answer and the combination accepted.
+        With any other answer, or none, pprl invite makes nothing.
+        """
+        coordinator = {**people()[0], "site": "site_a"}
+        others = [p for p in people(SITES)[1:] if p.get("site") != "site_a"]
+        project = PROJECT | {
+            "people": [coordinator, *others],
+            "waive_role_separation": True,
+        }
+        write_yaml(tmp_path / "project.yml", project)
+        rc, output = run_in(tmp_path, ["invite"], answers)
+        assert shows(msg.RISK_COORDINATOR_SITE, output), output
+        if answers != "yes\n":
+            assert rc == 1, output
+            assert shows(msg.INVITE_RISK_DECLINED, output), output
+            assert files_in(tmp_path) == ["project.yml"]
+            return
+        assert rc == 0, output
+        logged = read_text(tmp_path / "site_a.log")
+        assert f"{msg.INVITE_RISK_PROMPT}yes" in logged, logged
+        assert shows(msg.RISK_COORDINATOR_SITE, logged), logged
+        [facts] = log_facts(tmp_path)
+        assert facts is not None, logged
+        assert facts["accepted"] == [["coordinator", "site"]], facts
 
     def test_invite_in_a_workspace(self, tmp_path: Path) -> None:
         """Pprl invite refuses to start a project where one has begun."""

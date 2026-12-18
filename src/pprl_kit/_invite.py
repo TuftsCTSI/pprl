@@ -10,28 +10,38 @@ always the current one. ``pprl invite`` does the following:
 2. Check every setting in project.yml, and that none of the files it makes
    exists, since pprl never replaces a file. Report every problem together,
    and make nothing if there are any.
-3. Make the workspace's files, all of them or none:
+3. Explain the risk of each combination of roles that adds one, and ask
+   the coordinator to accept it by typing "yes". With any other answer, or
+   none, make nothing. Nothing turns the prompt off.
+4. Make the workspace's files, all of them or none:
    - the coordinator's private key, which signs every bundle. The
      invitations carry its public half, so there is no public key to send;
+   - for a coordinator who is also a site's participant, the site's key
+     pair, as pprl init makes it for any other site. The site's public key
+     stays in the workspace, where pprl bundles reads it, and the site gets
+     no invitation;
    - one invitation for each other participant, with all of their roles,
      in the outbox folder named for them (see ``_project``). A site
      participant's holds the settings that check the site's exports, so
      that they can be checked before the bundle arrives;
    - one guide for each participant: the others' beside their invitations,
      and the coordinator's own in the workspace (see ``_guides``);
-   - the marker, last, which records project.yml's fingerprint (see
-     ``_workspace``).
-4. Report each file it made, and record the same list in the log's first
-   section.
+   - the marker, last, which records project.yml's fingerprint, and every
+     role of the coordinator (see ``_workspace``).
+5. Report each file it made, and record the same list in the log's first
+   section, after the prompts and their answers. The data line lists each
+   combination whose risk was accepted.
 """
 
 import contextlib
 import uuid
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from . import _bundle, _locking, _workspace
 from . import _messages as msg
 from ._bundle import invitation_name
+from ._commands import FILES
 from ._guides import guide_path, guides, pdf
 from ._init import new_folders, remove_folders
 from ._io import (
@@ -42,19 +52,14 @@ from ._io import (
     workspace,
 )
 from ._messages import Label
-from ._people import Person, holder, invited
+from ._people import Person, holder, invited, risks
 from ._pprl_file import file_name
-from ._project import (
-    check_project,
-    load_project,
-    site_tables,
-)
+from ._project import check_project, export_checks, load_project
 from ._runs import in_workspace
 from ._shared import (
     OUTBOX,
     RELEASE,
     Role,
-    log_name,
     now,
     outbox,
     present,
@@ -63,10 +68,15 @@ from ._ui import (
     ValidationContext,
     add_work,
     advance,
+    ask,
+    fact,
     fail,
     finish_progress,
+    held,
     info_block,
+    log_held,
     ok_user,
+    warn_user,
 )
 
 if TYPE_CHECKING:
@@ -74,9 +84,20 @@ if TYPE_CHECKING:
 
     from ._workspace import Marker
 
-# The coordinator's private key and log.
+# The coordinator's private key, which signs every bundle.
 _KEY = file_name("private_key", Role.COORDINATOR)
-_LOG = log_name(Role.COORDINATOR)
+
+
+@dataclass(frozen=True)
+class _Accepted:
+    """The risks that the coordinator accepted at pprl invite's prompts.
+
+    ``shown`` holds what the prompts showed, as the log holds it, and
+    ``roles`` the roles of each combination whose risk was accepted.
+    """
+
+    shown: tuple[str, ...]
+    roles: tuple[tuple[str, ...], ...]
 
 
 def start(command_line: str) -> int:
@@ -94,6 +115,9 @@ def start(command_line: str) -> int:
     people = _checked(project, folder)
     if people is None:
         return 1
+    accepted = _accept_risks(people)
+    if accepted is None:
+        return fail(msg.INVITE_RISK_DECLINED())
     try:
         _write(project, settings, people, folder)
     except (FileExistsError, OutsideWorkspaceError) as e:
@@ -101,12 +125,58 @@ def start(command_line: str) -> int:
         return fail(str(e))
 
     def started(_marker: Marker, _: dict | None) -> int:
+        log_held(accepted.shown)
+        if accepted.roles:
+            fact("accepted", [list(roles) for roles in accepted.roles])
         finish_progress()
         ok_user(msg.INVITE_STARTED(project=project["name"]))
         info_block(_made(people))
         return 0
 
     return in_workspace(command_line, started, "invite", needs_bundle=False)
+
+
+def _accept_risks(people: list[Person]) -> _Accepted | None:
+    """Explain each risk of ``people``'s combinations, and ask to accept it.
+
+    Each risk has a prompt of its own, in the order of `people`. Return what
+    was accepted, or None as soon as one is not, or nobody can answer.
+    """
+    found = risks(people)
+    with held() as shown:
+        for _person, risk in found:
+            warn_user(risk)
+            answer = ask(msg.INVITE_RISK_PROMPT, answers=(msg.INVITE_RISK_YES,))
+            if answer is None or answer.lower() != msg.INVITE_RISK_YES:
+                return None
+    return _Accepted(
+        tuple(shown), tuple(tuple(str(r) for r in p.held) for p, _ in found)
+    )
+
+
+def _site_keys(coordinator: Person) -> dict[Role, str]:
+    """Name the files of the key pair of the coordinator's site, if they hold one.
+
+    Return the private key's name under the site's role, and the public
+    key's under the coordinator's, which keeps it in the workspace.
+
+    >>> jo = Person("Jo Example", "jo@example.org", (Role.COORDINATOR,), "site_a")
+    >>> list(_site_keys(jo).values())
+    ['site_a.private_key.pprl', 'site_a.public_key.pprl']
+    """
+    if coordinator.site is None:
+        return {}
+    return {
+        Role.SITE: FILES["private_key"].named(coordinator.site),
+        Role.COORDINATOR: FILES["public_key"].written(
+            coordinator.site, coordinator.held
+        ),
+    }
+
+
+def _log(coordinator: Person) -> str:
+    """Name the log of the coordinator's workspace, as their files are named."""
+    return f"{coordinator.owner}.log"
 
 
 def _invitation_path(person: Person) -> str:
@@ -121,8 +191,11 @@ def _checked(project: dict, folder: Path) -> list[Person] | None:
     """
     ctx = ValidationContext()
     people = check_project(ctx, project)
-    paths = [folder / _KEY, folder / _LOG]
+    paths = [folder / _KEY]
     if people is not None:
+        coordinator = holder(people, Role.COORDINATOR)
+        paths += [folder / name for name in _site_keys(coordinator).values()]
+        paths.append(folder / _log(coordinator))
         paths += [folder / _invitation_path(person) for person in invited(people)]
         paths += [folder / guide_path(person) for person in people]
     for path in paths:
@@ -152,12 +225,16 @@ def _write(project: dict, settings: str, people: list[Person], folder: Path) -> 
     invitations = {
         folder / _invitation_path(person): person for person in invited(people)
     }
-    checks = {
-        "patient_id": project["patient_id"],
-        "fields": project["fields"],
-        "tables": site_tables(project["tables"]),
-    }
-    made = [folder / _KEY, *invitations, *pages, folder / _workspace.MARKER_NAME]
+    checks = export_checks(project)
+    coordinator = holder(people, Role.COORDINATOR)
+    keys = {role: folder / name for role, name in _site_keys(coordinator).items()}
+    made = [
+        folder / _KEY,
+        *keys.values(),
+        *invitations,
+        *pages,
+        folder / _workspace.MARKER_NAME,
+    ]
     add_work(len(made))
     with contextlib.ExitStack() as undo:
         undo.callback(remove_folders, new_folders(made))
@@ -167,6 +244,18 @@ def _write(project: dict, settings: str, people: list[Person], folder: Path) -> 
                 {"project": project_id, "bundle_set": None, "site": None},
             )
             advance()
+            if keys:
+                _locking.write_key_pairs(
+                    {Role.SITE: keys[Role.SITE]},
+                    keys[Role.COORDINATOR],
+                    {
+                        "project": project_id,
+                        "bundle_set": None,
+                        "site": coordinator.site,
+                    },
+                    coordinator=signing,
+                )
+                advance(len(keys))
             for path, person in invitations.items():
                 _bundle.write_invitation(
                     path,
@@ -186,7 +275,8 @@ def _write(project: dict, settings: str, people: list[Person], folder: Path) -> 
             _workspace.create(
                 folder,
                 project=project_id,
-                roles=[Role.COORDINATOR],
+                roles=coordinator.held,
+                site=coordinator.site,
                 settings=settings,
             )
         undo.pop_all()
@@ -195,13 +285,21 @@ def _write(project: dict, settings: str, people: list[Person], folder: Path) -> 
 def _made(people: list[Person]) -> list[tuple[str, str]]:
     """Describe each file that pprl invite made, one line each, as (name, line)."""
     created = msg.INIT_STATUS["created"]()
+    coordinator = holder(people, Role.COORDINATOR)
 
     def line(what: str) -> str:
         return msg.INIT_FILE(status=created, what=what)
 
+    made = [(_KEY, line(msg.INVITE_WHAT["key"]))]
+    if keys := _site_keys(coordinator):
+        site_key = msg.INIT_ROLE_KEY(who=msg.owner(Role.SITE, coordinator.site))
+        made += [
+            (keys[Role.SITE], line(site_key)),
+            (keys[Role.COORDINATOR], line(msg.INVITE_SITE_PUBLIC_KEY)),
+        ]
     return [
-        (_KEY, line(msg.INVITE_WHAT["key"])),
-        (guide_path(holder(people, Role.COORDINATOR)), line(msg.INVITE_WHAT["guide"])),
+        *made,
+        (guide_path(coordinator), line(msg.INVITE_WHAT["guide"])),
         *(
             (
                 f"{OUTBOX}/{person.owner}/",
@@ -210,5 +308,5 @@ def _made(people: list[Person]) -> list[tuple[str, str]]:
             for person in invited(people)
         ),
         (_workspace.MARKER_NAME, line(msg.INIT_WHAT["marker"])),
-        (_LOG, line(msg.INIT_WHAT["log"])),
+        (_log(coordinator), line(msg.INIT_WHAT["log"])),
     ]

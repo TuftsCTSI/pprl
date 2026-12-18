@@ -54,7 +54,11 @@ participant but the coordinator into the outbox in the same way:
 outbox/site_a/site_a.bundle.pprl, outbox/link/link.bundle.pprl,
 outbox/merge/merge.bundle.pprl, outbox/recipient/recipient.bundle.pprl and so
 on. Each bundle has a part for each of its participant's roles, which holds
-only that role's settings:
+only that role's settings. A coordinator who is also a site's participant
+gets no invitation: ``pprl invite`` makes the site's key pair in this
+workspace, where its public key file stays, and ``pprl bundles`` writes
+their bundle there too, as site_a.bundle.pprl. Their bundle has a part for
+the site alone, since the coordinator needs none:
 
 - A site's part gives each table's columns, its primary key, the rules that
   ``pprl hash`` applies, and the columns that merge will compare.
@@ -101,13 +105,21 @@ from ._merge_checks import (
 )
 from ._merge_rules import table_columns
 from ._messages import Label
-from ._people import Person, check_people, invited, read_people, sites_of
+from ._people import (
+    Person,
+    bundled,
+    bundled_roles,
+    check_people,
+    read_people,
+    sites_of,
+)
 from ._pprl_file import PprlFileError, file_name
 from ._process import OUTPUTS
 from ._rules import check_site_tables
 from ._settings import form_problems
 from ._shared import (
     AGENTS,
+    CHECKED_FIELD_KEYS,
     PROJECT_FILE,
     RELEASE,
     Role,
@@ -237,6 +249,24 @@ def site_tables(tables: dict) -> dict:
             **site_comparisons(rules),
         }
         for name, rules in tables.items()
+    }
+
+
+def export_checks(project: dict) -> dict:
+    """Return the settings of ``project`` that check a site's exports.
+
+    These are what a site participant's invitation holds: `patient_id`, each
+    field's type and whether it is required, and each table's settings for a
+    site (see ``site_tables``).
+    They say nothing of how the site hashes.
+    """
+    return {
+        "patient_id": project["patient_id"],
+        "fields": {
+            name: {key: field[key] for key in CHECKED_FIELD_KEYS}
+            for name, field in project["fields"].items()
+        },
+        "tables": site_tables(project["tables"]),
     }
 
 
@@ -422,7 +452,7 @@ def _signing_file(
 def _public_keys(
     ctx: ValidationContext, people: list[Person], folder: Path, project: str
 ) -> dict[str, PprlFile]:
-    """Read the public key of every role of each of ``people`` but the coordinator.
+    """Read the public key of every role of ``people`` that a bundle has a part for.
 
     Each participant's public key file is saved in the coordinator's
     workspace ``folder``, named for them, and must belong to the project
@@ -432,7 +462,7 @@ def _public_keys(
     or else the role. ``ctx`` records each problem.
     """
     found = {}
-    for person in invited(people):
+    for person in bundled(people):
         label = Label.OWNER_KEY(owner=person.owner)
         key_file = check_pprl_input(
             ctx,
@@ -445,7 +475,7 @@ def _public_keys(
         )
         if key_file is None:
             continue
-        for role in person.held:
+        for role in bundled_roles(person):
             with ctx.attempt(label, PprlFileError) as attempt:
                 key = _locking.role_key(key_file, role)
                 _locking.check_public_key(key)
@@ -482,15 +512,33 @@ def _key_members(
     return members
 
 
+def bundle_path(person: Person) -> str:
+    """Return where ``person``'s bundle goes in the coordinator's workspace.
+
+    It goes to the outbox folder for them, or for the coordinator's own, to
+    the workspace itself.
+
+    >>> bundle_path(Person("Ana Example", "ana@example.org", site="site_a"))
+    'outbox/site_a/site_a.bundle.pprl'
+    >>> jo = Person("Jo Example", "jo@example.org", (Role.COORDINATOR,), "site_a")
+    >>> bundle_path(jo)
+    'site_a.bundle.pprl'
+    """
+    name = bundle_name(person.owner)
+    return name if Role.COORDINATOR in person.held else outbox(person.owner, name)
+
+
 def write_bundles(marker: Marker, folder: Path) -> int:
-    """Run ``pprl bundles``: write every participant's bundle to the outbox.
+    """Run ``pprl bundles``: write every participant's bundle.
 
     Read project.yml in the workspace ``folder``, whose marker is
     ``marker``, unchanged since pprl invite (see ``fixed_project``). Check
     the coordinator's signing key there, and the public key of every role
     saved there. Then write the bundles for the workspace's project, one for
-    each participant but the coordinator, with a part for each of their
-    roles. Each bundle is signed, and each part locked to its role's public
+    each participant who holds a role but the coordinator's, with a part for
+    each such role. Each goes to the outbox, but the coordinator's own, if
+    they are also a site's participant, which stays in the workspace (see
+    ``bundle_path``). Each bundle is signed, and each part locked to its role's public
     key, with one new secret in each site's. The secret is kept nowhere
     else, so each run makes a different secret. Return the exit code.
     """
@@ -501,10 +549,7 @@ def write_bundles(marker: Marker, folder: Path) -> int:
     ctx = ValidationContext()
     people = read_people(project)
     sites = sites_of(people)
-    paths = {
-        person.owner: outbox(person.owner, bundle_name(person.owner))
-        for person in invited(people)
-    }
+    paths = {person.owner: bundle_path(person) for person in bundled(people)}
     _refuse_existing(ctx, folder, paths, (Label.BUNDLE, msg.BUNDLE_EXISTS))
     found = _public_keys(ctx, people, folder, marker.project)
     signing_file = _signing_file(ctx, folder, marker.project)
@@ -517,8 +562,8 @@ def write_bundles(marker: Marker, folder: Path) -> int:
     keys = _key_members(sites, found)
     add_work(len(paths))
     with for_writing_together(*(folder / path for path in paths.values())):
-        for person in invited(people):
-            owners = [owner_name(role, person.site) for role in person.held]
+        for person in bundled(people):
+            owners = [owner_name(role, person.site) for role in bundled_roles(person)]
             _bundle.write(
                 folder / paths[person.owner],
                 [_bundle.Part(bundles[o], keys[o][0], found[o]) for o in owners],

@@ -60,6 +60,11 @@ DEFINED = {
     "seconds": "the seconds the whole run took",
     "peak_memory": "the most memory the run used at one time, in bytes, or null",
     "steps": "the seconds each step of the progress bar took, by its words",
+    # pprl invite
+    "accepted": (
+        "the combinations whose risk the coordinator accepted at a prompt, each "
+        "as the roles it combines"
+    ),
     # pprl hash
     "select": (
         "for each table: its rows in the export (rows), the rows kept (kept), "
@@ -114,8 +119,8 @@ DEFINED = {
     "project": "the project of the workspace destroyed, or null if unknown",
     "bundle_set": (
         "pprl bundles: the bundle set it wrote; pprl destroy: the bundle set "
-        "of the workspace's bundle, or null for the coordinator's, for a "
-        "workspace with no bundle, or if unknown"
+        "of the workspace's bundle, or null for a workspace with no bundle, or "
+        "if unknown"
     ),
     "key_fingerprints": (
         "the SHA-256 of each role's public key (see _locking.fingerprint), by "

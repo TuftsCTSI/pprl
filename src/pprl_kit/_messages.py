@@ -298,6 +298,15 @@ INVITE_WHAT = {
     "guide": "your guide",
 }
 INVITE_SENT = Message("the invitation and guide to send {who}")
+INVITE_SITE_PUBLIC_KEY = "your site's public key, which pprl bundles reads here"
+INVITE_RISK_PROMPT = 'To accept this risk, type "yes": '
+INVITE_RISK_YES = "yes"
+INVITE_RISK_DECLINED = Message(
+    "Nothing was made: the risk was not accepted.",
+    'To accept it, run pprl invite again, and type "yes". Otherwise, change '
+    "`people` in project.yml.",
+    kind=SETTINGS,
+)
 
 # ---------------------------------------------------------------------------
 begin_section("Destroying a workspace (pprl destroy)")
@@ -445,6 +454,21 @@ WAIVE_NEEDED = Message(
     "In `people`, {who} holds {roles}, which may be unsafe.",
     "If you accept this risk, add `waive_role_separation: true`.",
     kind=SETTINGS,
+)
+WAIVE_RISKY = Message(
+    "In `people`, {who} holds {roles}. {risk}",
+    "To accept this risk, add `waive_role_separation: true`.",
+    kind=SETTINGS,
+)
+# The risk of each combination that adds one, which pprl invite explains, and
+# which the coordinator accepts at a prompt.
+RISK_COORDINATOR_SITE = Message(
+    "The coordinator is also the participant for {site}. This person will hold "
+    "the secret that protects every site's hashes, and choose the key that "
+    "those hashes are locked to. They will also see every site's exact counts, "
+    "in the receipts and the report. If someone else can take one of these "
+    "roles, change `people`. Otherwise, continue only if every site has agreed "
+    "to this."
 )
 WAIVE_INVALID = Message(
     "`waive_role_separation` should be true or false, but is {value}.",

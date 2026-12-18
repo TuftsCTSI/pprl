@@ -129,7 +129,8 @@ def known_names(marker: Marker | None, settings: dict | None) -> set:
     upload is listed under its own name and also under the name the role
     that receives it gives it.
     The coordinator's are its private key, its settings and the guides (see
-    ``_guides``).
+    ``_guides``), and if they are also a site's participant, the site's
+    files too, with no invitation.
     Each table's CSV file in a folder of tables is listed too. If the marker
     cannot be read, no role-specific names are included.
     """
@@ -137,15 +138,20 @@ def known_names(marker: Marker | None, settings: dict | None) -> set:
     if marker is None:
         return known
     known.add(marker.log_name)
+    settings = settings or {}
     if Role.COORDINATOR in marker.roles:
         private_key = FILES["private_key"].named(Role.COORDINATOR)
-        return known | {private_key, PROJECT_FILE} | {*_guides(settings or {})}
+        known |= {private_key, PROJECT_FILE, *_guides(settings)}
+    else:
+        known.add(invitation_name(marker.name))
+    if marker.bundle_name is None:
+        return known
     known.add(marker.bundle_name)
-    known.add(invitation_name(marker.name))
-    settings = settings or {}
     site = marker.site
-    names = [FILES["public_key"].written(marker.name)]
+    names = [FILES["public_key"].written(marker.name, marker.roles)]
     for role in marker.roles:
+        if role not in ROLE_FILES:
+            continue
         files = ROLE_FILES[role]
         every = (*files.reads, *files.writes, *files.uploads, *files.downloads)
         names += [
@@ -234,19 +240,20 @@ def contents(folder: Path, marker: Marker | None) -> list[tuple[str, int]]:
 def _settings(folder: Path, marker: Marker | None) -> dict | None:
     """Return the workspace's settings, or None if they cannot be read.
 
-    These are those of every part of the bundle that can be opened, or in
-    the coordinator's workspace project.yml's. A missing or damaged marker,
-    bundle or project.yml must not stop a workspace from being destroyed.
+    These are project.yml's, in the coordinator's workspace, and those of
+    every part of the bundle that can be opened. A missing or damaged
+    marker, bundle or project.yml must not stop a workspace from being
+    destroyed.
     """
     if marker is None:
         return {}
-    if Role.COORDINATOR in marker.roles:
-        try:
-            return read_config(folder / PROJECT_FILE)
-        except ConfigError, OSError:
-            return {}
     settings: dict = {}
+    if Role.COORDINATOR in marker.roles:
+        with contextlib.suppress(ConfigError, OSError):
+            settings |= read_config(folder / PROJECT_FILE)
     for role in marker.roles:
+        if role == Role.COORDINATOR:
+            continue
         with contextlib.suppress(WorkspaceError):
             settings |= workspace_bundle(marker, folder, role) or {}
     return settings

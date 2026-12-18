@@ -30,11 +30,11 @@ class Role(StrEnum):
     """The roles that work in a workspace.
 
     Sites contribute data. Only a site's workspace names its site. The
-    coordinator writes the bundles. The coordinator is often at a site too,
-    taking part from a separate workspace, but nothing here assumes that.
-    The link agent links the sites' hashes, and the merge agent merges
-    their tables. Each is kept apart from the sites for security, and never
-    has the secret. The recipient unpacks the merged dataset and hosts it.
+    coordinator writes the bundles, and may also be one site's participant,
+    in the same workspace. The link agent links the sites' hashes, and the
+    merge agent merges their tables. Each is kept apart from the sites for
+    security, and never has the secret. The recipient unpacks the merged
+    dataset and hosts it.
     """
 
     COORDINATOR = "coordinator"

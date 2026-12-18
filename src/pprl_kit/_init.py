@@ -32,8 +32,9 @@ Once the coordinator has every participant's public keys, they send each
 participant their bundle, which the participant saves in the workspace
 beside the invitation. Every command but init and destroy needs it.
 
-The coordinator's workspace is made by ``pprl invite`` instead. In a folder
-that holds project.yml and no invitation, ``pprl init`` says so.
+The coordinator's workspace is made by ``pprl invite`` instead, with the key
+pair of their site, if they hold one. In a folder that holds project.yml
+and no invitation, ``pprl init`` says so.
 
 Running ``pprl init`` in an existing workspace lists the same files, each
 with its status.
@@ -105,7 +106,7 @@ def _files(roles: tuple[Role, ...], site: str | None, statuses: dict) -> None:
         lines.append((_bundle.invitation_name(name), "invitation"))
     lines += [(key, "private_key") for key in keys.values()]
     if any(role in KEY_ROLES for role in roles):
-        lines.append((FILES["public_key"].written(name), "public_key"))
+        lines.append((FILES["public_key"].written(name, roles), "public_key"))
     lines += [(_workspace.MARKER_NAME, "marker"), (f"{name}.log", "log")]
     whose = {
         key: msg.INIT_ROLE_KEY(who=msg.owner(role, site))

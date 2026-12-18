@@ -16,6 +16,8 @@ if TYPE_CHECKING:
 
 # What a user types to confirm pprl destroy.
 DESTROY_YES = f"{msg.DESTROY_YES}\n"
+# What the coordinator types to accept a risk at pprl invite's prompt.
+RISK_YES = f"{msg.INVITE_RISK_YES}\n"
 
 
 def run_text(

@@ -12,7 +12,9 @@ one: the coordinator moves it to the project's records. The coordinator's
 ``pprl destroy`` keeps it.
 
 A participant's counts are those of every role they hold, so the report
-finds each role's counts under the participant who holds it. Its tables
+finds each role's counts under the participant who holds it. For a
+coordinator who is also a site's participant, those are in the coordinator's
+own log, which is read as a receipt is. Its tables
 list participants, labelled as the process diagram labels their lanes.
 
 Every count is exact, however small, as in the logs and receipts it comes from.

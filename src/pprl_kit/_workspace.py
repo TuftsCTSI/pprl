@@ -99,9 +99,10 @@ class Marker:
     def bundle_name(self) -> str | None:
         """Return the file name of the workspace's bundle.
 
-        Return None for the coordinator's workspace, which has no bundle.
+        Return None for the workspace of a coordinator who holds no other
+        role, which has no bundle.
         """
-        if Role.COORDINATOR in self.roles:
+        if self.roles == (Role.COORDINATOR,):
             return None
         return _bundle.bundle_name(self.name)
 

@@ -13,7 +13,8 @@ recipient) or a ``site``, whose participant they are:
 or a role and a site, holds a combination. pprl allows only the
 combinations in COMBINATIONS, and only if the coordinator waives role
 separation with `waive_role_separation: true`. Without a combination, it is
-false.
+false. A combination that adds a risk is explained, and pprl invite asks
+the coordinator to accept it (see ``risks``).
 
 The sites are in the order of `people`. People's names and email addresses
 go into the guides, and nowhere else: a message names a person by what they
@@ -34,6 +35,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from ._ui import ValidationContext
+    from ._wording import Message
 
 # What every entry gives, and what it may hold.
 CONTACT_KEYS = ("name", "email")
@@ -41,9 +43,13 @@ HOLDING_KEYS = ("role", "site")
 # The roles that an entry's `role` can name, in the order that messages list
 # them. Every one of them is in a merged dataset project.
 HELD_ROLES = (Role.COORDINATOR, Role.LINK, Role.MERGE, Role.RECIPIENT)
-# The roles that one person may hold together. Any other combination is
-# refused, even with role separation waived.
-COMBINATIONS = (frozenset({Role.MERGE, Role.RECIPIENT}),)
+# The roles that one person may hold together, each with the risk it adds,
+# or None if it adds none. Any other combination is refused, even with role
+# separation waived.
+COMBINATIONS: dict[frozenset[Role], Message | None] = {
+    frozenset({Role.MERGE, Role.RECIPIENT}): None,
+    frozenset({Role.COORDINATOR, Role.SITE}): msg.RISK_COORDINATOR_SITE,
+}
 # The fewest sites a project can have.
 FEWEST_SITES = 2
 _EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
@@ -203,19 +209,42 @@ def _check_separation(
     """Check each combination of roles in ``people``, and `waive_role_separation`.
 
     A combination that pprl allows needs ``waive`` to be true, and any other
-    is refused. ``waive`` is true only for a project with a combination.
+    is refused. Without ``waive``, a combination that adds a risk is refused
+    with the risk explained. ``waive`` is true only for a project with a
+    combination.
     """
     combined = [person for person in people if len(person.held) > 1]
     for person in combined:
         found = {"who": _who_of(person), "roles": _roles_of(person)}
         if frozenset(person.held) not in COMBINATIONS:
             ctx.fail(Label.PEOPLE, msg.ROLES_COMBINED(**found))
+        elif waive is False and (risk := _risk(person)) is not None:
+            ctx.fail(Label.WAIVE, msg.WAIVE_RISKY(**found, risk=risk))
         elif waive is False:
             ctx.fail(Label.WAIVE, msg.WAIVE_NEEDED(**found))
     if not isinstance(waive, bool):
         ctx.fail(Label.WAIVE, msg.WAIVE_INVALID(value=_wording.shown(waive)))
     elif waive and not combined:
         ctx.fail(Label.WAIVE, msg.WAIVE_UNNEEDED())
+
+
+def _risk(person: Person) -> str | None:
+    """Explain the risk of the combination that ``person`` holds, or return None.
+
+    The combination is one that pprl allows, or else ``person`` holds none.
+    """
+    risk = COMBINATIONS.get(frozenset(person.held))
+    return None if risk is None else risk(site=person.site)
+
+
+def risks(people: Sequence[Person]) -> list[tuple[Person, str]]:
+    """List each of ``people`` whose combination adds a risk, with the risk.
+
+    The people are checked, so each combination is one that pprl allows.
+    They are in the order of `people`. The coordinator accepts each risk at
+    a prompt of its own.
+    """
+    return [(person, risk) for person in people if (risk := _risk(person)) is not None]
 
 
 def check_people(
@@ -262,6 +291,27 @@ def invited(people: Sequence[Person]) -> list[Person]:
     order = list(Role)
     others = [person for person in people if Role.COORDINATOR not in person.held]
     return sorted(others, key=lambda person: order.index(person.held[0]))
+
+
+def bundled(people: Sequence[Person]) -> list[Person]:
+    """List the people who get a bundle: all who hold a role but the coordinator's.
+
+    They are in the order of ``invited``. A coordinator who is also a site's
+    participant is among them, in their site's place.
+    """
+    order = list(Role)
+    found = [p for p in people if any(r != Role.COORDINATOR for r in p.held)]
+    return sorted(found, key=lambda person: order.index(person.held[0]))
+
+
+def bundled_roles(person: Person) -> tuple[Role, ...]:
+    """Return the roles of ``person`` that their bundle has a part for.
+
+    >>> jo = Person("Jo Example", "jo@example.org", (Role.COORDINATOR,), "site_a")
+    >>> [str(role) for role in bundled_roles(jo)]
+    ['site']
+    """
+    return tuple(role for role in person.held if role != Role.COORDINATOR)
 
 
 def holder(people: Sequence[Person], role: str) -> Person:

@@ -79,6 +79,7 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | This folder is already a workspace, and a project's settings are fixed once it begins. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: To change a setting, start the project again: put project.yml in a new folder, and run pprl invite there.) |
 | Started {project}, in the coordinator's new workspace: |  |
 | the invitation and guide to send {who} |  |
+| Nothing was made: the risk was not accepted. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: To accept it, run pprl invite again, and type "yes". Otherwise, change `people` in project.yml.) |
 
 ## Destroying a workspace (pprl destroy)
 
@@ -118,6 +119,8 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | More than one person in `people` holds the {roles:role(s)}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Give each role to one person only.) |
 | In `people`, {who} holds {roles}, which is not allowed. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Give these roles to different people.) |
 | In `people`, {who} holds {roles}, which may be unsafe. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: If you accept this risk, add `waive_role_separation: true`.) |
+| In `people`, {who} holds {roles}. {risk} | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: To accept this risk, add `waive_role_separation: true`.) |
+| The coordinator is also the participant for {site}. This person will hold the secret that protects every site's hashes, and choose the key that those hashes are locked to. They will also see every site's exact counts, in the receipts and the report. If someone else can take one of these roles, change `people`. Otherwise, continue only if every site has agreed to this. |  |
 | `waive_role_separation` should be true or false, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Write `waive_role_separation: false`.) |
 | `waive_role_separation` is true, but every role in `people` is held by a different person. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Write `waive_role_separation: false`.) |
 | `site_priority` should list every site once, the one whose values merge prefers first, but is {value}. The sites are: {sites}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Write them as a list, such as `site_priority: [site_a, site_b, site_c]`.) |

@@ -67,10 +67,16 @@ pytestmark = pytest.mark.security
 SITES = ["site_a", "site_b", "site_c"]
 _SEPARATE = PROJECT_SETTINGS | with_sites(SITES)
 # Each project to run, by name: its project.yml.
-PROJECTS = {
-    "separate roles": _SEPARATE,
-    "merge agent and recipient": combined(_SEPARATE, "merge and recipient")
-    | {"waive_role_separation": True},
+PROJECTS = {"separate roles": _SEPARATE} | {
+    name: combined(_SEPARATE, combination) | {"waive_role_separation": True}
+    for name, combination in (
+        ("merge agent and recipient", "merge and recipient"),
+        ("coordinator and site", "coordinator and site"),
+        (
+            "coordinator and site, merge agent and recipient",
+            "coordinator and site, merge and recipient",
+        ),
+    )
 }
 
 # The test data: people at every site, and more at each site alone.
@@ -250,18 +256,25 @@ class Reading:
     roles: set[Role]
 
 
-def _carry(step: Step, readers: dict[str, dict[str, set[Role]]]) -> None:
-    """Update who reads each item, by role, for what ``step`` carries."""
+def _carry(
+    step: Step, readers: dict[str, dict[str, set[Role]]], project: Protocol
+) -> None:
+    """Update who reads each item, by role, for what ``step`` carries.
+
+    A sender who also holds the role that an item is sent to keeps it, in
+    that role.
+    """
     receivers = {to for _, to in step.sends}
     senders = {sender for sender, _ in step.sends}
     for role, items in step.carries.items():
         to = {p for p in receivers if role in step.people[p]}
+        also = {p for p in senders if role in project.participants[p].roles}
         for item in items:
             held = readers.setdefault(item, {})
             if item not in step.keeps:
-                for sender in senders - to:
+                for sender in senders - to - also:
                     held.pop(sender, None)
-            for person in to:
+            for person in to | also:
                 held.setdefault(person, set()).add(Role(role))
 
 
@@ -278,7 +291,7 @@ def _may_read(project: Protocol) -> dict[str, dict[str, Reading]]:
     for step in project.steps:
         for item in step.makes:
             readers[item] = {p: set(roles) for p, roles in step.people.items()}
-        _carry(step, readers)
+        _carry(step, readers, project)
         for item in step.deletes:
             for person in step.people:
                 readers.get(item, {}).pop(person, None)
@@ -462,22 +475,33 @@ def _spent_deleted(flow: Flow) -> None:
 
     These are the site's exports, the files pprl hash made from them, and
     the linkage file. What is left is the workspace's own files and the
-    tables file to send. The log names what was deleted.
+    tables file to send. The log names what was deleted. A coordinator who
+    is the site's participant has their own files besides, and of the site's,
+    no invitation, and the public key in the workspace.
     """
     for site in flow.sites:
-        workspace = flow.workspace(flow.site_participant(site))
+        person = flow.site_participant(site)
+        workspace = flow.workspace(person)
         left = set(files_in(workspace))
-        assert left == {
-            f"{site}.{kind}.pprl" for kind in ("invitation", "private_key", "bundle")
-        } | {
+        kept = {
+            f"{site}.private_key.pprl",
+            f"{site}.bundle.pprl",
             f"{site}.log",
-            MARKER_NAME,
-            "outbox",
-            "outbox/coordinator",
-            f"outbox/coordinator/{site}.public_key.pprl",
-            "outbox/merge",
             f"outbox/merge/{site}.tables.pprl",
-        }, left
+        }
+        if person == flow.coordinator:
+            kept |= {f"{site}.public_key.pprl", f"{site}.guide.pdf"}
+            left = {name for name in left if site in name}
+        else:
+            kept |= {
+                f"{site}.invitation.pprl",
+                MARKER_NAME,
+                "outbox",
+                "outbox/coordinator",
+                f"outbox/coordinator/{site}.public_key.pprl",
+                "outbox/merge",
+            }
+        assert left == kept, left
         logged = read_text(workspace / f"{site}.log")
         for name in (
             "patients.csv",
@@ -686,12 +710,18 @@ def _check_receipt(flow: Flow, person: str, log: str) -> None:
 def _receipt_facts(flow: Flow, person: str) -> dict:
     """Read the data lines in ``person``'s receipt, keyed by command.
 
-    Each command's is from its last successful run. Every run has a data line
-    that says when it started, including destroy, whose names the workspace's
-    project, bundle set and every role's key. No data line holds text the user supplied
-    or a site's id.
+    The coordinator's workspace is destroyed last, so theirs are read from
+    the log, as the report reads them. Each command's is from its last
+    successful run. Every run has a data line that says when it started,
+    including destroy, whose names the workspace's project, bundle set and
+    every role's key. No data line holds text the user supplied or a site's
+    id.
     """
-    text = read_text(next(flow.workspace(person).glob(RECEIPT_GLOB)))
+    workspace = flow.workspace(person)
+    if person == flow.coordinator:
+        text = read_text(workspace / f"{person}.log")
+    else:
+        text = read_text(next(workspace.glob(RECEIPT_GLOB)))
     found = {}
     for run in logged_runs(text):
         facts = _facts.read(run.lines)
@@ -771,7 +801,7 @@ def _counted_in_receipts(flow: Flow) -> None:
     assert recipient["unpack"]["tables"]["scores"] == people, recipient
     ran = [
         facts
-        for person in _others(flow)
+        for person in flow.protocol.participants
         for facts in _receipt_facts(flow, person).values()
     ]
     assert {(f["release"], f["code"]) for f in ran} == {
@@ -789,7 +819,7 @@ def _equal_in_receipts(flow: Flow) -> None:
             for facts in _receipt_facts(flow, person).values()
             for key, value in facts.items()
         }
-        for person in _others(flow)
+        for person in flow.protocol.participants
     }
     counted = _facts.counts(known)
     pairs = _facts.equal_counts(known)
@@ -831,17 +861,18 @@ def _timeline(source: str) -> str:
     return source.split("\n== Timeline\n", 1)[1].split("\n== ", 1)[0]
 
 
-def _in_other_zones(coordinator: Path, source: str) -> None:
+def _in_other_zones(flow: Flow, coordinator: Path, source: str) -> None:
     """Check that the report reads times from the data lines, in any zone.
 
     ``source`` is the report that the receipts make as they were received.
-    Two receipts are rewritten as if logged in zones far apart, at the same
-    moments, with the times and exit codes in the runs' headers and footers
-    blanked. The timeline is unchanged, and names the coordinator's offset
-    from UTC.
+    Two receipts, the last site's and the link agent's, are rewritten as if
+    logged in zones far apart, at the same moments, with the times and exit
+    codes in the runs' headers and footers blanked. The timeline is
+    unchanged, and names the coordinator's offset from UTC.
     """
     before = _timeline(source)
-    zones = {"site_a": 13, "link": -11}
+    site = flow.site_participant(flow.sites[-1])
+    zones = {site: 13, flow.protocol.holder("link"): -11}
     for who, hours in zones.items():
         [path] = coordinator.glob(f"{who}.receipt*.txt")
         zone = timezone(timedelta(hours=hours))
@@ -925,7 +956,7 @@ def _reported(flow: Flow, coordinator: Path) -> None:
     assert rc == 1, output
     assert shows(msg.REPORT_EXISTS, output), output
     _from_other_workspace(flow, coordinator)
-    _in_other_zones(coordinator, source)
+    _in_other_zones(flow, coordinator, source)
 
 
 # ---------------------------------------------------------------------------

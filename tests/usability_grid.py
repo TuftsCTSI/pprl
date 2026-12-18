@@ -27,6 +27,7 @@ import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, cast, overload
+from unittest import mock
 
 from pprl_kit import _bundle, _link, _merge, _pprl_file
 from pprl_kit._encoding import hash_from_text, hash_text
@@ -526,6 +527,9 @@ class Case:
     path (see ``edited``). "{workspace}" in ``argv`` or in a config value
     stands for the absolute path of the workspace.
 
+    ``answers`` is what the user types, if the command asks; with none, the
+    command finds no more input.
+
     The outcome is ``accepted`` (exit code 0), rejected (exit code 1), or
     ``crashes`` (an uncaught exception of that type). In every case, the
     output (or the exception's message), or else the [INFO] lines that the
@@ -545,6 +549,7 @@ class Case:
     role: str | None = None  # The workspace's role, if not the command's
     files: dict = field(default_factory=dict)
     argv: tuple | None = None
+    answers: str = ""
     accepted: bool = False
     crashes: str | None = None
     creates: str | None = None  # A file that must exist afterward
@@ -901,6 +906,7 @@ def run_case(case: Case, inputs: Path, folder: Path) -> tuple[object, str]:
         contextlib.chdir(workspace) if case.command in STARTING else cli_in(workspace),
         contextlib.redirect_stdout(out),
         contextlib.redirect_stderr(out),
+        mock.patch("sys.stdin", io.StringIO(case.answers)),
     ):
         try:
             result = main(argv)

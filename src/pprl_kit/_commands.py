@@ -59,7 +59,11 @@ signing key. Until a site's bundle arrives, pprl hash checks the site's
 exports with the settings in its invitation, and writes nothing.
 
 The coordinator writes the rest: each role's invitation, bundle and guide,
-in outbox/<role>/.
+in outbox/<role>/. A coordinator who is also a site's participant has the
+site's files in their own workspace, with no invitation: pprl invite makes
+the site's key pair there, with site_a.public_key.pprl beside the private
+key, pprl bundles writes site_a.bundle.pprl there, and until it does, pprl
+hash checks the exports with the settings in project.yml.
 
 ``FILES`` names each file once, along with the role it is sent to. Each
 command names the files it reads and writes. Each role's files
@@ -227,13 +231,13 @@ def workspace_bundle(
     _shared.naming_role), whose settings then lack what a command of
     ``role`` needs. The part is opened with its role's private key, and
     must be for this workspace's project, that role and its site. Raise
-    WorkspaceError if not. Return None for the coordinator's workspace,
-    which has no bundle, and with ``missing_ok``, for a workspace whose
-    bundle has not arrived. Any set of bundles will do: the bundle's set is
-    the one every file a command reads must belong to.
+    WorkspaceError if not. Return None for the workspace of a coordinator who
+    holds no other role, which has no bundle, and with ``missing_ok``, for a
+    workspace whose bundle has not arrived. Any set of bundles will do: the
+    bundle's set is the one every file a command reads must belong to.
     """
     name = marker.bundle_name
-    if name is None:  # This is the coordinator's workspace.
+    if name is None:  # This is the workspace of a coordinator alone.
         return None
     if role not in marker.roles:
         role = naming_role(marker.roles)
@@ -262,6 +266,35 @@ def workspace_bundle(
             )
         )
     return bundle
+
+
+def check_settings(marker: Marker, folder: Path) -> dict | int:
+    """Return the settings that check a site's exports, before its bundle arrives.
+
+    ``marker`` is the marker of the workspace ``folder``. They are in its
+    invitation (see ``invitation_settings``), or for a coordinator who is
+    also a site's participant, in project.yml, unchanged since pprl invite.
+    Return them as a bundle's part gives them, without a bundle set. If they
+    can't be read, report the problem and return the exit code.
+    """
+    if Role.COORDINATOR not in marker.roles:
+        try:
+            return invitation_settings(marker, folder)
+        except WorkspaceError as e:
+            return fail(str(e))
+    # project.yml's checks need pandas, which every command should not load.
+    from ._project import export_checks, fixed_project  # noqa: PLC0415
+
+    project = fixed_project(marker)
+    if isinstance(project, int):
+        return project
+    return {
+        "project": {"id": marker.project, "name": project["name"]},
+        "site": marker.site,
+        **export_checks(project),
+        "role": naming_role(marker.roles),
+        "bundle_set": None,
+    }
 
 
 def invitation_settings(marker: Marker, folder: Path) -> dict:
@@ -556,11 +589,10 @@ def run(command: str, marker: Marker, bundle: dict | None, folder: Path) -> int:
     checking = bool(role_command.checks) and bundle is None
     checking = checking and marker.bundle_name is not None
     if checking:
-        try:
-            bundle = invitation_settings(marker, folder)
-        except WorkspaceError as e:
-            return fail(str(e))
-        steps = role_command.checks
+        found = check_settings(marker, folder)
+        if isinstance(found, int):
+            return found
+        bundle, steps = found, role_command.checks
     try:
         settings = role_command.settings(bundle or {}, marker.roles)
     except KeyError as e:
