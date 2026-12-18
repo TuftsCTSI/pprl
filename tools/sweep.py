@@ -277,7 +277,6 @@ def sweep(config_path: str) -> int:
           hash_length: 1024
           fill_ratio: 1.0
           xor_folds: 0
-          project_salt: null
           record_salt: null
         thresholds: [0.80, 0.85, 0.90, 0.95, 0.975, 0.99]
         output: sweep_results.csv

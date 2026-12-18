@@ -277,7 +277,6 @@ def summary(
     linked: list[set[int]],
     best: dict,
     correlations: dict,
-    expected_overlap: float | None = None,
 ) -> dict:
     """Summarize what link found, as the ``quality`` that the linkage summary shows.
 
@@ -289,8 +288,6 @@ def summary(
       linked to a record there.
     - ``correlations``: for each pair of datasets, how closely the sites
       agree on how often each bit is set, or None if it was not checked.
-    - ``expected_overlap``: the coordinator's guess at the share of the
-      smaller site's records that link, for the coordinator to compare.
     """
     low, high = band(threshold)
     _, (within, w0, w1) = group_strengths(pairs, groups, sizes)
@@ -339,7 +336,6 @@ def summary(
     quality = {
         "threshold": threshold,
         "review_band": [low, high],
-        "expected_overlap": expected_overlap,
         "pairs": found,
         "rare_combinations": rare_combinations(linked),
         "groups_by_sites": groups_by_sites(linked, sizes),
@@ -401,7 +397,6 @@ def show_checklist(quality: dict) -> None:
     """
     for pair in quality["pairs"]:
         _show_secret(pair)
-    expected = quality.get("expected_overlap")
     for pair in quality["pairs"]:
         first, second = pair["sites"]
         linked = pair["linked"]
@@ -414,10 +409,7 @@ def show_checklist(quality: dict) -> None:
             "first_share": linked / first_records if first_records else 0,
             "second_share": linked / second_records if second_records else 0,
         }
-        if expected is None:
-            note_user(msg.REPORT_PAIR(**shares))
-        else:
-            note_user(msg.REPORT_PAIR_EXPECTED(**shares, expected=float(expected)))
+        note_user(msg.REPORT_PAIR(**shares))
     heading, rows = _best_scores(quality)
     note_user(heading)
     info_block(rows)

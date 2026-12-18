@@ -4,7 +4,6 @@ hashing:
   hash_length: 1024
   fill_ratio: 1.0
   xor_folds: 0
-  project_salt: null
   record_salt: null
 fields:
   name: {type: text, weight: 500, required: false}

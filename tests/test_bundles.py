@@ -162,7 +162,6 @@ class TestBundleContents:
             "hash_length": 512,
             "fill_ratio": 1.5,
             "xor_folds": 3,
-            "project_salt": "a salt",
             "record_salt": {"field": "zip", "length": 3},
         }
         _coordinator(tmp_path, hashing=given)
@@ -172,12 +171,12 @@ class TestBundleContents:
             assert bundle.get("hashing") == (given if site else None), path
             assert not set(bundle) & set(given), "In no other place"
 
-    def test_expected_overlap_to_link_agent_only(self, tmp_path: Path) -> None:
-        """project.yml's expected_overlap reaches only the link agent.
+    def test_linkage_to_link_agent_only(self, tmp_path: Path) -> None:
+        """project.yml's linkage settings reach only the link agent.
 
         Neither agent's bundle says anything about how the sites hash.
         """
-        linkage = LINKAGE | {"expected_overlap": 0.35}
+        linkage = LINKAGE | {"threshold": 0.85}
         _coordinator(tmp_path, linkage=linkage)
         for path in _outbox(tmp_path).glob("*/*.pprl"):
             bundle = _read(path)

@@ -108,7 +108,6 @@ HASHING: dict[str, Any] = {
     "hash_length": 1024,
     "fill_ratio": 1.0,
     "xor_folds": 0,
-    "project_salt": None,
     "record_salt": None,
 }
 # The merge agent's merge rules for the scores table that each site has in the
@@ -139,7 +138,7 @@ SITE_TABLES = {
 # The sites of a test project, and its link agent's threshold and expected
 # overlap.
 SITES = ("site_a", "site_b")
-LINKAGE = {"threshold": 0.95, "expected_overlap": 0.20}
+LINKAGE = {"threshold": 0.95}
 
 
 def people(sites: Sequence[object] = SITES) -> list[dict]:

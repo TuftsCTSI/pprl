@@ -509,24 +509,10 @@ BUNDLES = [
     ),
     Case(
         "bundles",
-        "out-of-range",
-        "gave an expected overlap of 0",
-        (msg.EXPECTED_OVERLAP_INVALID, "is 0."),
-        config={"linkage": LINKAGE | {"expected_overlap": 0}},
-    ),
-    Case(
-        "bundles",
-        "out-of-range",
-        "gave an expected overlap above 1",
-        (msg.EXPECTED_OVERLAP_INVALID, "is 1.5"),
-        config={"linkage": LINKAGE | {"expected_overlap": 1.5}},
-    ),
-    Case(
-        "bundles",
         "wrong-type",
-        "gave the expected overlap as a percentage, in text",
-        (msg.EXPECTED_OVERLAP_INVALID, "is 20%"),
-        config={"linkage": LINKAGE | {"expected_overlap": "20%"}},
+        "gave the threshold as a percentage, in text",
+        (msg.THRESHOLD_INVALID, "is 90%"),
+        config={"linkage": LINKAGE | {"threshold": "90%"}},
     ),
     Case(
         "bundles",
@@ -576,13 +562,6 @@ BUNDLES = [
         "asked for more XOR folds than the hash length allows",
         (msg.XOR_FOLDS_TOO_MANY, "at most 6"),
         config={"hashing": HASHING | {"xor_folds": 7}},
-    ),
-    Case(
-        "bundles",
-        "wrong-type",
-        "gave a project salt that is not text",
-        msg.PROJECT_SALT_INVALID,
-        config={"hashing": HASHING | {"project_salt": 1234}},
     ),
     *(
         Case(

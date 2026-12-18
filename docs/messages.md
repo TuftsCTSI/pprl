@@ -276,12 +276,10 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | `hashes` should list 2 or more hash files, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: List every site's hash file, such as `hashes: [site_a.hashes.pprl, site_b.hashes.pprl]`.) |
 | `outputs` should list one linkage file for each hash file, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: List each site's linkage file, in the order of `hashes`, such as `outputs: [site_a.linkage.pprl, site_b.linkage.pprl]`.) |
 | `threshold` should be a number from 0.0 to 1.0, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Give a number such as `threshold: 0.80`.) |
-| `expected_overlap` should be a number above 0, up to 1, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Give your guess at the share of the smaller site's records that link, such as `expected_overlap: 0.20`.) |
 | `hash_length` should be a power of 2 from {lo} to {hi}, such as 512, 1024 or 2048, with at least 8 bits for each field, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Give the number of bits the project chose, such as `hash_length: 1024`.) |
 | `fill_ratio` should be a number above 0, up to {hi}, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Give the fill ratio the project chose, such as `fill_ratio: 1.0`.) |
 | `xor_folds` should be a whole number of 0 or more, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Write `xor_folds: 0` to leave hashes unfolded, or give a number such as `xor_folds: 1`.) |
 | `xor_folds` can be at most {most} with `hash_length: {length}`, but is {value}. Hashes are made {hi} bits long at most before folding, and each fold halves them. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Give the number of folds the project chose, or write `xor_folds: 0` to leave hashes unfolded.) |
-| `project_salt` should be text or `null`, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Write `project_salt: null` to hash without one, or write it as text, in quotes if it holds only digits.) |
 | The `length` of `record_salt` should be a whole number of 1 or more, or `null`, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Give the number of characters to use, such as `length: 3`, or write `length: null` to use the whole value.) |
 | The `field` of `record_salt` is {value}, which is not one of `fields`. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Name one of the fields to hash.) |
 | `workers` should be a whole number of 1 or more, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Remove the line to use every processor, or give a number such as `workers: 4`.) |
@@ -397,7 +395,6 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | Same secret: {first}-{second}, not confirmed (bit correlation {correlation:.2f}). |  |
 | Same secret: {first}-{second}, not checked (too few records). |  |
 | Linked pairs: {first}-{second} {linked:,} ({first} {first_share:.1%}, {second} {second_share:.1%}). |  |
-| Linked pairs: {first}-{second} {linked:,} ({first} {first_share:.1%}, {second} {second_share:.1%}; expected {expected:.0%} of the smaller site). |  |
 | Best scores at each other site, {count:,} ({scope}): |  |
 | a sample, up to {sample:,} per site |  |
 | below {low:.2f} |  |

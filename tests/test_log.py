@@ -852,11 +852,7 @@ class TestWithheld:
         make_workspace(
             folder,
             hashing=HASHING
-            | {
-                "xor_folds": 3,
-                "project_salt": CANARY,
-                "record_salt": {"field": "zip", "length": 3},
-            },
+            | {"xor_folds": 3, "record_salt": {"field": "zip", "length": 3}},
         )
         assert synthesize_patients(folder, n=30) == 0
         rc, output = run_in(folder, ["hash"])
@@ -866,10 +862,11 @@ class TestWithheld:
         assert shows(msg.INSPECT_LOCKED(name="hashes"), output), output
         rc, output = run_in(folder, ["inspect", "site_a.bundle.pprl"])
         assert rc == 0, output
-        assert CANARY not in output, "A bundle is locked, so inspect shows no setting"
+        assert "record_salt" not in output, (
+            "A bundle is locked, so inspect shows no setting"
+        )
         log = read_text(log_of(folder))
         for detail in (
-            CANARY,
             "record_salt",
             "xor_folds",
             "XOR",
@@ -889,7 +886,6 @@ class TestWithheld:
             PROJECT_SETTINGS
             | {
                 "hashing": {
-                    "project_salt": 918273,
                     "record_salt": {"field": CANARY, "length": 3},
                     "xor_folds": -918273,
                     "hash_length": 918272,
@@ -911,7 +907,6 @@ class TestWithheld:
         ("setting", "value", "words"),
         [
             ("xor_folds", -918273, "`xor_folds` should be"),
-            ("project_salt", 918273, "`project_salt` should be"),
             ("record_salt", {"field": "zip", "length": -918273}, "`record_salt`"),
             ("record_salt", {"field": CANARY, "length": 3}, "not one of `fields`"),
         ],

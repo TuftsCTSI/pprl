@@ -23,9 +23,8 @@ Its settings, which the coordinator writes in project.yml, are:
   ``_field_bits``). Like the weights, a project chooses its own.
 - `xor_folds`, to fold the hashes, or 0 (see ``settle``). Folded hashes score
   lower, so they need their own threshold.
-- `project_salt`, to use the same salt for every record (see ``settle``), and
-  `record_salt`, to salt each record by its own value of a field (see
-  ``_record_salt_values``). Either is null if it is not used.
+- `record_salt`, to salt each record by its own value of a field (see
+  ``_record_salt_values``), or null.
 
 project.yml gives every one of them: pprl has no defaults. Everything else is
 fixed here and is not a setting: the key derivation (HKDF-SHA256, with a
@@ -56,7 +55,7 @@ if TYPE_CHECKING:
 
     from ._ui import ValidationContext
 
-SETTINGS = ("hash_length", "fill_ratio", "xor_folds", "project_salt", "record_salt")
+SETTINGS = ("hash_length", "fill_ratio", "xor_folds", "record_salt")
 RECORD_SALT_KEYS = ("field", "length")
 
 # The limits of `hash_length` and `fill_ratio`. A hash's length is a power of
@@ -68,8 +67,9 @@ HASH_LENGTH_MAX = 65_536
 FILL_RATIO_MAX = 4.0
 
 # HKDF's info: a fixed label that ties the keys to this use. It is not a
-# secret, and every project uses the same one; each project's own secret (and
-# its project_salt, if any) makes its keys its own.
+# secret, and every project uses the same one; each project's own secret,
+# which pprl bundles makes new, makes its keys its own. So HKDF needs no salt
+# for the project, only the salt of a record's group (see _salted_records).
 KDF_INFO = b"pprl CLK v1"
 # The length of each field's key, in bytes.
 KEY_SIZE = 64
@@ -110,8 +110,6 @@ def check_settings(ctx: ValidationContext, hashing: object, weightings: list) ->
         _check_fill_ratio(ctx, hashing["fill_ratio"])
     if "xor_folds" in hashing:
         _check_xor_folds(ctx, hashing["xor_folds"], hashing.get("hash_length"))
-    if "project_salt" in hashing:
-        _check_project_salt(ctx, hashing["project_salt"])
     if "record_salt" in hashing:
         _check_record_salt(ctx, hashing["record_salt"], weightings)
 
@@ -185,15 +183,6 @@ def _check_xor_folds(
         )
 
 
-def _check_project_salt(ctx: ValidationContext, value: object) -> None:
-    """Check `project_salt`, which must be text, or None."""
-    if value is not None and not is_text(value):
-        ctx.fail(
-            Label.PROJECT_SALT,
-            msg.PROJECT_SALT_INVALID(value=_wording.supplied(_wording.shown(value))),
-        )
-
-
 def _check_record_salt(ctx: ValidationContext, value: object, weightings: list) -> None:
     """Check `record_salt`, which must be None or a block of RECORD_SALT_KEYS.
 
@@ -247,16 +236,15 @@ class Encoding:
 
     ``fields`` are the fields hashed, in order, and ``bits`` the number of
     bits each one sets (see ``_field_bits``). Each hash is ``hash_length``
-    bits long, after ``xor_folds`` folds. ``salt`` is HKDF's salt, if any,
-    and ``record_salt`` the setting that salts each record's keys
-    separately, if any (see ``_record_salt_values``).
+    bits long, after ``xor_folds`` folds. ``record_salt`` is the setting
+    that salts each record's keys separately, if any (see
+    ``_record_salt_values``).
     """
 
     fields: tuple[str, ...]
     bits: tuple[int, ...]
     hash_length: int
     xor_folds: int = 0
-    salt: bytes | None = None
     record_salt: dict | None = None
 
 
@@ -271,25 +259,19 @@ def settle(fields: dict, hashing: dict) -> Encoding:
     then folded down to `hash_length`. This way each field gets the same
     number of bits however many folds there are.
 
-    `project_salt`, if not None, becomes HKDF's salt, as UTF-8.
-
     >>> hashing = {"hash_length": 512, "fill_ratio": 1.5, "xor_folds": 0,
-    ...            "project_salt": None, "record_salt": None}
+    ...            "record_salt": None}
     >>> fields = {"name": {"weight": 1}, "dob": {"weight": 2}}
     >>> settled = settle(fields, hashing)
-    >>> settled.fields, settled.bits, settled.salt
-    (('name', 'dob'), (256, 512), None)
-    >>> settle(fields, hashing | {"project_salt": "a"}).salt
-    b'a'
+    >>> settled.fields, settled.bits
+    (('name', 'dob'), (256, 512))
     """
     bits = _field_bits(fields, hashing["hash_length"], hashing["fill_ratio"])
-    salt = hashing["project_salt"]
     return Encoding(
         fields=tuple(bits),
         bits=tuple(bits.values()),
         hash_length=hashing["hash_length"],
         xor_folds=hashing["xor_folds"],
-        salt=None if salt is None else salt.encode("utf-8"),
         record_salt=hashing["record_salt"],
     )
 
@@ -327,17 +309,17 @@ def _salted_records(rows: pd.DataFrame, settled: Encoding) -> dict:
 
     Each group gives the salt, the records' positions, and the records. A
     record is its fields' values, in order. Without a `record_salt`, all
-    records share the project's salt, if any. With one, each record's salt is
-    the project's salt followed by the record's own salt value.
+    records are in one group, with no salt. With one, each record's salt is
+    a zero byte followed by the record's own salt value.
     """
     records = list(rows[list(settled.fields)].itertuples(index=False, name=None))
     if settled.record_salt is None:
-        return {settled.salt: (range(len(records)), records)}
+        return {None: (range(len(records)), records)}
     groups = {}
     for place, (record, value) in enumerate(
         zip(records, _record_salt_values(rows, settled.record_salt), strict=True)
     ):
-        salt = (settled.salt or b"") + b"\0" + value.encode("utf-8")
+        salt = b"\0" + value.encode("utf-8")
         places, salted = groups.setdefault(salt, ([], []))
         places.append(place)
         salted.append(record)

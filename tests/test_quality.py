@@ -170,23 +170,6 @@ class TestQuality:
         assert folded == whole
         assert folded != hashed(unfolded)
 
-    def test_project_salt_changes_every_hash(self) -> None:
-        """A project salt changes every hash, but equal values still hash alike."""
-        prepare = PREPARERS["text"]
-        rows = pd.DataFrame(
-            {"study_id": ["1", "2"], "name": [prepare("Mary Surname")] * 2}
-        )
-
-        def hashed(salt: str | None) -> list:
-            settled = settle(
-                {"name": hashed_field(1)}, HASHING | {"project_salt": salt}
-            )
-            return hash_all(rows, SYNTH_SECRET, settled)
-
-        plain, salted, other = hashed(None), hashed("one"), hashed("two")
-        assert salted[0] == salted[1]
-        assert len({plain[0].to01(), salted[0].to01(), other[0].to01()}) == 3
-
     def test_record_salt_separates_records(self) -> None:
         """Records hash alike only if their record salts agree.
 
@@ -233,23 +216,6 @@ class TestQuality:
         shared_cut = (cut[0] & cut[1]).count()
         shared_whole = (whole[0] & whole[1]).count()
         assert shared_cut > shared_whole, "Only the first digits salted the first pair"
-
-    def test_record_salt_follows_the_project_salt(self) -> None:
-        """The two salts work together: a different project salt gives other hashes."""
-        fields = {"name": hashed_field(1), "zip": hashed_field(1, "zip")}
-        rows = pd.DataFrame(
-            {"study_id": ["1"], "name": ["MARY SURNAME"], "zip": ["02101"]}
-        )
-
-        def hashed(salt: str | None) -> list:
-            salts = {
-                "project_salt": salt,
-                "record_salt": {"field": "zip", "length": None},
-            }
-            settled = settle(fields, HASHING | salts)
-            return hash_all(rows, SYNTH_SECRET, settled)[0]
-
-        assert hashed("one") != hashed("two")
 
     def test_a_different_name_gives_a_different_hash(self) -> None:
         """Sorting the words changes nothing else: a different name still differs."""

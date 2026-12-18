@@ -18,12 +18,9 @@ there to make the folder their workspace:
       hash_length: 1024              # bits in each hash
       fill_ratio: 1.0                # bits set by all fields / hash_length
       xor_folds: 0
-      project_salt: null
       record_salt: null
     linkage:
       threshold: 0.80
-      expected_overlap: 0.20         # a guess at the share of the smaller
-                                     # site's records that link
     site_priority: [site_a, site_b]  # merge's tie-breaking order, the
                                      # definitive site first
     tables: {...}                    # each table's selection and merge rules
@@ -107,7 +104,6 @@ from ._shared import (
     PROJECT_FILE,
     RELEASE,
     Role,
-    is_number,
     is_text,
     outbox,
     present,
@@ -135,7 +131,7 @@ PROJECT_KEYS = (
     "site_priority",
     "tables",
 )
-LINKAGE_KEYS = ("threshold", "expected_overlap")
+LINKAGE_KEYS = ("threshold",)
 # The roles other than the sites that get a bundle.
 BUNDLE_ROLES = (*AGENTS, Role.RECIPIENT)
 
@@ -204,20 +200,6 @@ def _check_pprl_version(ctx: ValidationContext, version: object) -> None:
         Label.PPRL_VERSION,
         msg.PPRL_VERSION_INVALID(value=_wording.shown(version), release=RELEASE),
     )
-
-
-def _check_expected_overlap(ctx: ValidationContext, value: object) -> None:
-    """Check `expected_overlap`, the coordinator's guess at how much links.
-
-    It is the share of the smaller site's records expected to link, one
-    share for every pair of sites: a number above 0, up to 1. It is a guess,
-    so pprl never stops for it.
-    """
-    if not (is_number(value) and 0 < value <= 1):
-        ctx.fail(
-            Label.EXPECTED_OVERLAP,
-            msg.EXPECTED_OVERLAP_INVALID(value=_wording.shown(value)),
-        )
 
 
 def roles_sent_to(sites: list[str], roles: Iterable[str] = BUNDLE_ROLES) -> list:
@@ -315,8 +297,6 @@ def _check_linkage(ctx: ValidationContext, linkage: object) -> None:
         check_number_in_range(
             ctx, Label.THRESHOLD, msg.THRESHOLD_INVALID, linkage["threshold"]
         )
-    if "expected_overlap" in linkage:
-        _check_expected_overlap(ctx, linkage["expected_overlap"])
 
 
 def _check_project_tables(

@@ -291,7 +291,6 @@ def link(
     sites: list[str] | None = None,
     *,
     summary: bool = False,
-    expected_overlap: float | None = None,
     provenance: dict | None = None,
     delete_hashes: bool = False,
     private_key: str | None = None,
@@ -327,9 +326,6 @@ def link(
         of best scores (see ``_log_quality``). It is logged only, and the
         receipt carries it to the coordinator. It holds only counts, never a
         record.
-    expected_overlap : float, optional
-        The coordinator's guess at the share of the smaller site's records
-        that link. A link with a summary writes it into the summary.
     provenance : dict, optional
         The ``project`` and ``bundle_set`` that every hash file must belong
         to, and that the linkage files are written for. Without it, any
@@ -436,7 +432,6 @@ def link(
             linked=linked,
             best=best,
             correlations=correlations,
-            expected_overlap=expected_overlap,
         )
     step(msg.STEP_WRITING_LINKAGE)
     with for_writing_together(*linkage_paths):

@@ -668,7 +668,7 @@ class TestProjects:
         receipt = read_text(next((tmp_path / "link").glob(RECEIPT_GLOB)))
         for text in (
             msg.LINKAGE_SUMMARY,
-            msg.REPORT_PAIR_EXPECTED,
+            msg.REPORT_PAIR,
             msg.HISTOGRAM_TEXT_TITLE,
         ):
             assert shows(text, receipt), "The receipt holds the linkage summary"

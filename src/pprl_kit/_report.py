@@ -457,7 +457,6 @@ def _link(data: _Data, cells: _Cells) -> str:
         )
     threshold = float(linkage["threshold"])
     low, high = (float(edge) for edge in linkage["review_band"])
-    expected = linkage.get("expected_overlap")
     parts = [
         (
             "Records linked between each pair of sites, at a threshold of "
@@ -479,16 +478,15 @@ def _link(data: _Data, cells: _Cells) -> str:
         ),
         _fine(
             "Share of smaller site: "
-            + (f"expected {float(expected):.0%}; " if expected is not None else "")
-            + f"limit, none or above {_quality.MOST_LINKED:.0%}. "
-            + f"Weak pairs: linked pairs scoring {threshold:.2f} to {high:.2f}, "
-            + "and their share of linked pairs; limit, above "
-            + f"{_quality.MOSTLY_WEAK:.0%}. Near misses: records not linked that "
-            + f"scored {low:.2f} to {threshold:.2f}, estimated from a sample. "
-            + f"False pairs: limit, above {_quality.MANY_FALSE:.0%} of linked pairs. "
-            + "Same secret: limit, a bit correlation below "
-            + f"{_encoding.SAME_SECRET:.2f}, which salted or folded hashes can also "
-            + "cause."
+            f"limit, none or above {_quality.MOST_LINKED:.0%}. "
+            f"Weak pairs: linked pairs scoring {threshold:.2f} to {high:.2f}, "
+            "and their share of linked pairs; limit, above "
+            f"{_quality.MOSTLY_WEAK:.0%}. Near misses: records not linked that "
+            f"scored {low:.2f} to {threshold:.2f}, estimated from a sample. "
+            f"False pairs: limit, above {_quality.MANY_FALSE:.0%} of linked pairs. "
+            "Same secret: limit, a bit correlation below "
+            f"{_encoding.SAME_SECRET:.2f}, which salted or folded hashes can also "
+            "cause."
         ),
     ]
     by_sites = list(linkage["groups_by_sites"])

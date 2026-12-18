@@ -1099,12 +1099,6 @@ THRESHOLD_INVALID = Message(
     "Give a number such as `threshold: 0.80`.",
     kind=SETTINGS,
 )
-EXPECTED_OVERLAP_INVALID = Message(
-    "`expected_overlap` should be a number above 0, up to 1, but is {value}.",
-    "Give your guess at the share of the smaller site's records that link, such "
-    "as `expected_overlap: 0.20`.",
-    kind=SETTINGS,
-)
 HASH_LENGTH_INVALID = Message(
     "`hash_length` should be a power of 2 from {lo} to {hi}, such as 512, 1024 "
     "or 2048, with at least 8 bits for each field, but is {value}.",
@@ -1128,12 +1122,6 @@ XOR_FOLDS_TOO_MANY = Message(
     "fold halves them.",
     "Give the number of folds the project chose, or write "
     "`xor_folds: 0` to leave hashes unfolded.",
-    kind=SETTINGS,
-)
-PROJECT_SALT_INVALID = Message(
-    "`project_salt` should be text or `null`, but is {value}.",
-    "Write `project_salt: null` to hash without one, or write it as text, in "
-    "quotes if it holds only digits.",
     kind=SETTINGS,
 )
 RECORD_SALT_LENGTH_INVALID = Message(
@@ -1592,11 +1580,9 @@ class Label:
     HASHING = "hashing"
     LINKAGE = "linkage"
     THRESHOLD = "threshold"
-    EXPECTED_OVERLAP = "expected_overlap"
     HASH_LENGTH_SETTING = "hash_length"
     FILL_RATIO = "fill_ratio"
     XOR_FOLDS = "xor_folds"
-    PROJECT_SALT = "project_salt"
     RECORD_SALT = "record_salt"
     WORKERS = "workers"
     HASH_FILES = "hash files"
@@ -1815,10 +1801,6 @@ REPORT_SECRET_UNCHECKED = Message(
 REPORT_PAIR = Message(
     "Linked pairs: {first}-{second} {linked:,} ({first} {first_share:.1%}, "
     "{second} {second_share:.1%})."
-)
-REPORT_PAIR_EXPECTED = Message(
-    "Linked pairs: {first}-{second} {linked:,} ({first} {first_share:.1%}, "
-    "{second} {second_share:.1%}; expected {expected:.0%} of the smaller site)."
 )
 REPORT_BEST = Message("Best scores at each other site, {count:,} ({scope}):")
 REPORT_ALL = "every record"

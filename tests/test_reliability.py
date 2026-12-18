@@ -982,11 +982,7 @@ class TestReliability:
                 "patients": [f"sites/{site}/patients.csv" for site in SITES],
                 "patient_id": SYNTH_ID,
                 "fields": SYNTH_FIELDS,
-                "hashing": HASHING
-                | {
-                    "project_salt": "a salt",
-                    "record_salt": {"field": "zip", "length": 3},
-                },
+                "hashing": HASHING | {"record_salt": {"field": "zip", "length": 3}},
                 "thresholds": [0.95],
                 "output": "assessed.csv",
                 "assessment": True,

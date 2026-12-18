@@ -67,7 +67,6 @@ def _quality_found(threshold: float = LINKAGE["threshold"]) -> dict:
     quality = {
         "threshold": threshold,
         "review_band": list(_quality.band(threshold)),
-        "expected_overlap": 0.2,
         "pairs": [pair],
         "rare_combinations": {"combinations": 1, "groups": 3},
         "best": [0] * 82 + [8] * 5 + [0] * 8 + [15] * 5,
@@ -310,7 +309,6 @@ def _linked(
         outputs=linkage_names(),
         sites=list(SITES),
         summary=summary,
-        expected_overlap=0.2 if summary else None,
         provenance=provenance(),
         delete_hashes=delete_hashes,
         **call_kwargs(tmp_path),
@@ -372,7 +370,6 @@ class TestLinkageFile:
         [pair] = quality["pairs"]
         assert pair["linked"] == linked_groups(tmp_path)["group_id"].nunique()
         assert pair["near"]["site_a"]["sample"] == 500, "every record of a small site"
-        assert quality["expected_overlap"] == 0.2
         [finding] = quality["findings"]
         assert shows(msg.LINK_MOST, finding), finding
         captured = capsys.readouterr()
@@ -746,13 +743,12 @@ class TestChecklist:
     def test_checklist(self, capsys: pytest.CaptureFixture[str]) -> None:
         """The checklist shows each item of what link found.
 
-        The linked pairs are beside the expected overlap, and each finding
-        is a [WARN] line with no fix.
+        Each finding is a [WARN] line with no fix.
         """
         output = _checklist(_quality_found(), capsys)
         for message in (
             msg.REPORT_SAME_SECRET,
-            msg.REPORT_PAIR_EXPECTED,
+            msg.REPORT_PAIR,
             msg.REPORT_BEST,
             msg.REPORT_FALSE_OPEN,
             msg.REPORT_FINDING,
@@ -761,10 +757,7 @@ class TestChecklist:
             assert shows(message, output), (message, output)
         for text in (
             "bit correlation 1.00",
-            (
-                "site_a-site_b 120 (site_a 12.0%, site_b 6.0%; expected 20% of "
-                "the smaller site)"
-            ),
+            "site_a-site_b 120 (site_a 12.0%, site_b 6.0%)",
             "Best scores at each other site, 115",
             "site_a-site_b 7 (95% range 2 or more)",
             "[WARN] Finding:",
@@ -780,8 +773,8 @@ class TestChecklist:
     ) -> None:
         """The checklist plainly says what link could not find.
 
-        A check that could not run, an estimate with no answer, an overlap
-        that was not expected, and the lack of findings are each stated.
+        A check that could not run, an estimate with no answer, and the lack
+        of findings are each stated.
         """
         quality = _quality_found()
         pair = quality["pairs"][0]
@@ -799,12 +792,11 @@ class TestChecklist:
             "near": {},
         }
         quality["pairs"].append(unchecked)
-        quality |= {"expected_overlap": None, "findings": []}
+        quality |= {"findings": []}
         output = _checklist(quality, capsys)
         assert shows(msg.REPORT_SECRET_UNCHECKED, output), output
         assert shows(msg.REPORT_MOSTLY_FALSE, output), output
         assert shows(msg.REPORT_PAIR, output), output
-        assert not shows(msg.REPORT_PAIR_EXPECTED, output), output
         assert shows(msg.REPORT_NO_FINDINGS, output), output
 
     def test_review_is_gone(self, tmp_path: Path) -> None:
@@ -827,4 +819,4 @@ class TestChecklist:
         assert correlation > _encoding.SAME_SECRET
         output = "\n".join(lines)
         assert shows(msg.REPORT_SAME_SECRET, output), output
-        assert shows(msg.REPORT_PAIR_EXPECTED, output), output
+        assert shows(msg.REPORT_PAIR, output), output

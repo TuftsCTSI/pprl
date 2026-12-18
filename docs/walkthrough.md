@@ -51,11 +51,9 @@ hashing:
   hash_length: 1024
   fill_ratio: 1.0
   xor_folds: 0
-  project_salt: null
   record_salt: null
 linkage:
   threshold: 0.90
-  expected_overlap: 0.20
 site_priority: [site_a, site_b]
 tables:
   observation_period:
@@ -83,8 +81,8 @@ What these settings mean:
 - **`waive_role_separation`** is `false`, since each role is held by a different person.
 - **`patient_id`** names the column in each site's exports that holds the site's own patient id.
 - **`fields`** are the identifying details to hash, each with its type, its weight, and whether a patient must have a value in it to be linked. The fields share the hash's bits in proportion to their weights; in total they set `fill_ratio` × `hash_length` bits.
-- **`hashing`** says how records are hashed. `xor_folds`, `project_salt` and `record_salt` are not used here, so they are `0` and `null`.
-- **`linkage`** says how hashes are compared. `expected_overlap` is the predicted proportion of the smaller site's records that will be linked.
+- **`hashing`** says how records are hashed. `xor_folds` and `record_salt` are not used here, so they are `0` and `null`.
+- **`linkage`** says how hashes are compared.
 - The weights, **`hash_length`**, **`fill_ratio`** and **`threshold`** are just example values here.
 - **`tables`** describes each clinical table the sites send. Each site's table must have the columns listed under `columns`, plus the primary key. Any other column is ignored.
   - **`keep`** says which rows belong in the study: here, periods with both a start and an end date.
@@ -397,7 +395,7 @@ pprl link
 
 `link` unlocks each site's hashes with the link agent's private key, compares them, and writes a linkage file for each site, `outbox/site_a/site_a.linkage.pprl` and `outbox/site_b/site_b.linkage.pprl`. Each gives every one of its site's 1,000 `study_id`s a random group id. It links 100 pairs, one record from each site: the two records of a pair share a group id, and every other record has one of its own. Then it deletes the hash files. To see what site_a's linkage file holds, and which hash files it was made from, run `pprl inspect outbox/site_a/site_a.linkage.pprl`.
 
-`link` also writes the linkage summary to the link agent's log, and only there: the same-secret check, the count of linked records for each pair of sites, the best scores, the estimate of false pairs, the expected overlap, any findings, such as a pair of sites that linked no records, and a histogram of best scores. It holds counts only. The link agent can act on none of it, so `link` doesn't show it: the coordinator reads it in the link agent's receipt (step 27).
+`link` also writes the linkage summary to the link agent's log, and only there: the same-secret check, the count of linked records for each pair of sites, the best scores, the estimate of false pairs, any findings, such as a pair of sites that linked no records, and a histogram of best scores. It holds counts only. The link agent can act on none of it, so `link` doesn't show it: the coordinator reads it in the link agent's receipt (step 27).
 
 Now open `link/link.log`. It holds every run in this workspace since `init`, line for line as the terminal showed it, with two differences:
 
