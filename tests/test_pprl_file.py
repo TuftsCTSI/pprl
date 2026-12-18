@@ -110,7 +110,7 @@ def _valid(folder: Path, kind: str = "linkage") -> tuple[dict, list[bytes]]:
     """
     path = folder / "valid.pprl"
     source = {
-        "kind": "clean",
+        "kind": "prepared",
         "id": ID,
         "site": "site_a",
         "inputs": [],
@@ -221,7 +221,7 @@ def _nested(depth: int) -> list:
     """Make an ``inputs`` list nested ``depth`` levels deep, one input per level."""
     inputs = []
     for _ in range(depth):
-        inputs = [{"kind": "clean", "id": ID, "site": None, "inputs": inputs}]
+        inputs = [{"kind": "prepared", "id": ID, "site": None, "inputs": inputs}]
     return inputs
 
 
@@ -260,7 +260,7 @@ BROKEN = {
     "a column of half a character": _set("columns", ["\ud800"], _csv_member),
     "a name of half a character": _set("name", "\ud800", _csv_member),
     "duplicate member names": _duplicate_member,
-    "an input not a dict": _set("inputs", ["clean"], _header),
+    "an input not a dict": _set("inputs", ["prepared"], _header),
     "an input with more": _set("more", 1, _input),
     "an input of an unknown kind": _set("kind", "other", _input),
     "an input's id not an id": _set("id", "other", _input),
@@ -474,8 +474,7 @@ NEEDED = {
     "private_key": (Member.KEY, "json"),
     "public_key": (Member.KEY, "json"),
     "invitation": (Member.SETTINGS, "json"),
-    "selected": (Member.COHORT, "csv"),
-    "clean": (Member.PATIENTS, "csv"),
+    "prepared": (Member.STUDY_IDS, "csv"),
     "hashes": (Member.HASHES, "csv"),
     "linkage": (Member.LINKAGE, "csv"),
     "tables": (Member.KEY, "json"),
@@ -544,9 +543,9 @@ class TestMembersOfEachKind:
         _assert_damaged(self._written(tmp_path, kind, [member]))
 
     def test_tables_are_csv(self, tmp_path: Path) -> None:
-        """Every table of a selected file is a CSV member."""
-        members = [_csv(Member.COHORT), JSON_OTHER]
-        _assert_damaged(self._written(tmp_path, "selected", members))
+        """Every table of a prepared file is a CSV member."""
+        members = [_csv(Member.STUDY_IDS), _csv(Member.NOT_HASHED), JSON_OTHER]
+        _assert_damaged(self._written(tmp_path, "prepared", members))
 
     @pytest.mark.parametrize(
         ("kind", "name", "columns"),
@@ -582,18 +581,18 @@ class TestMembersOfEachKind:
         assert not shows(msg.UNEXPECTED, output), output
 
     def test_pack_says_damaged(self, tmp_path: Path) -> None:
-        """Pprl pack refuses a cleaned patient file without study_ids as damaged.
+        """Pprl pack refuses a prepared file without its study ids as damaged.
 
         It does not fail with an unexpected error.
         """
         _site_workspace(tmp_path, "site_a")
-        for command in ("select", "clean"):
-            rc, output = run_in(tmp_path, [command])
-            assert rc == 0, output
-        path = tmp_path / "site_a.clean.pprl"
-        clean = _pprl_file.read(path)
-        patients = {Member.PATIENTS: clean.members[Member.PATIENTS]}
-        write_again(path, patients, clean.header)
+        rc, output = run_in(tmp_path, ["hash"])
+        assert rc == 0, output
+        path = tmp_path / "site_a.prepared.pprl"
+        prepared = _pprl_file.read(path)
+        members = dict(prepared.members)
+        del members[Member.STUDY_IDS]
+        write_again(path, members, prepared.header)
         rc, output = run_in(tmp_path, ["pack"])
         assert rc == 1, output
         assert shows(msg.FILE_DAMAGED, output), output
@@ -691,9 +690,8 @@ def written(tmp_path_factory: pytest.TempPathFactory) -> list[Path]:
     for site in SITES:
         folder = root / site
         _site_workspace(folder, site)
-        for command in ("select", "clean", "hash"):
-            rc, output = run_in(folder, [command])
-            assert rc == 0, output
+        rc, output = run_in(folder, ["hash"])
+        assert rc == 0, output
         shutil.copy(folder / "outbox" / "link" / f"{site}.hashes.pprl", linker)
     rc, output = run_in(linker, ["link"])
     assert rc == 0, output
@@ -722,10 +720,10 @@ class TestRoundTrip:
         assert kinds == set(KINDS)
 
     def test_lineage_within_the_limit(self, written: list[Path]) -> None:
-        """The longest real chain of files is 6 long, ending in a merged dataset file.
+        """The longest real chain of files is 5 long, ending in a merged dataset file.
 
-        The chain is selected, clean, hashes, linkage, tables and merged, so
-        the merged dataset file's ``inputs`` are 5 deep, within the limit.
+        The chain is prepared, hashes, linkage, tables and merged, so the
+        merged dataset file's ``inputs`` are 4 deep, within the limit.
         """
         depths = [_depth(_pprl_file.read_header(p)["inputs"]) for p in written]
-        assert max(depths) == 5 < MAX_LINEAGE
+        assert max(depths) == 4 < MAX_LINEAGE

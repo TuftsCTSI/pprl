@@ -72,7 +72,7 @@ def _write(folder: Path, kind: str) -> Path:
     """
     path = folder / f"{kind}.pprl"
     rows = pd.DataFrame({"study_id": ["1", "2"], "hash": [PLANTED, "qv8="]})
-    source = {"kind": "clean", "id": ID, "site": SITE, "inputs": []}
+    source = {"kind": "prepared", "id": ID, "site": SITE, "inputs": []}
     if kind == "locked hashes":
         write_locked_hashes(path, rows, provenance=provenance(SITE), inputs=[source])
         return path
@@ -295,13 +295,13 @@ class TestPprlFiles:
             st.lists(st.lists(TEXT, min_size=len(columns), max_size=len(columns)))
         )
         written = pd.DataFrame(rows, columns=columns, dtype=str)
-        path = tmp_path_factory.mktemp("round_trip") / "clean.pprl"
-        _pprl_file.write(
-            path, "clean", {Member.PATIENTS: written}, provenance=provenance(SITE)
-        )
-        pprl_file = _pprl_file.read(path, "clean")
-        pd.testing.assert_frame_equal(pprl_file.members[Member.PATIENTS], written)
-        chunks = list(_pprl_file.read(path, lazy=True).chunks(Member.PATIENTS, 2))
+        path = tmp_path_factory.mktemp("round_trip") / "prepared.pprl"
+        empty = pd.DataFrame(columns=["person_id"], dtype=str)
+        members = {"rows": written, Member.STUDY_IDS: empty, Member.NOT_HASHED: empty}
+        _pprl_file.write(path, "prepared", members, provenance=provenance(SITE))
+        pprl_file = _pprl_file.read(path, "prepared")
+        pd.testing.assert_frame_equal(pprl_file.members["rows"], written)
+        chunks = list(_pprl_file.read(path, lazy=True).chunks("rows", 2))
         pd.testing.assert_frame_equal(
             pd.concat(chunks, ignore_index=True), written, check_index_type=False
         )

@@ -338,7 +338,7 @@ class TestAfterwards:
         """Until its bundle arrives, a workspace's role commands stop and say so."""
         rc, output = _init(downloads)
         assert rc == 0, output
-        rc, output = run_in(downloads, ["select"])
+        rc, output = run_in(downloads, ["hash"])
         assert rc == 1, output
         assert shows(msg.BUNDLE_MISSING, output), output
         assert "site_a.bundle.pprl" in output, output

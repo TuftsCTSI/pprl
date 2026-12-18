@@ -54,7 +54,7 @@ outbox/recipient/recipient.bundle.pprl and so on. Each bundle holds only its
 role's settings:
 
 - A site's bundle gives each table's columns, its primary key, the rules that
-  ``pprl select`` applies, and the columns that merge will compare.
+  ``pprl hash`` applies, and the columns that merge will compare.
 - The link agent's bundle gives the linkage settings, and no tables.
 - The merge agent's bundle gives the merge rules, without the selection
   rules.
@@ -235,7 +235,7 @@ def site_tables(tables: dict) -> dict:
     """Return each table's settings for a site's bundle.
 
     These are the table's columns, its primary key, the rules that pprl
-    select applies to it, and what merge will compare in it (see _rules).
+    hash applies to it, and what merge will compare in it (see _rules).
     """
     return {
         name: {

@@ -56,7 +56,7 @@ from tests.helpers import (
     run_in,
     shows,
     strip_ansi,
-    synthesize_patients,
+    synthesize_exports,
     write_bundle,
     write_yaml,
 )
@@ -77,9 +77,9 @@ _HEADER = re.compile(
 
 
 def _hash_workspace(folder: Path) -> None:
-    """Make a site's workspace that holds the cleaned patient file hash reads."""
+    """Make a site's workspace that holds the exports pprl hash reads."""
     make_workspace(folder)
-    assert synthesize_patients(folder, n=5) == 0
+    assert synthesize_exports(folder, n=5) == 0
 
 
 def _inspect_workspace(folder: Path, role: str = "site") -> Marker:
@@ -462,7 +462,7 @@ class TestProgress:
         done = [line for line in lines if line.startswith("[DONE]")]
         assert len(done) == 1, body
         assert re.fullmatch(r"\[DONE\] pprl hash \(\d\d:\d\d:\d\d\)", done[0])
-        assert lines[lines.index(done[0]) + 1].startswith("[ OK ]")
+        assert lines[lines.index(done[0]) + 1].startswith("[NOTE]")
         assert "\r" not in body
         assert "█" not in body
         assert "\x1b" not in body
@@ -476,8 +476,12 @@ class TestProgress:
         facts = log_facts(tmp_path)[-1]
         assert facts is not None
         assert list(facts["steps"]) == [
-            msg.STEP_READING_CLEANED,
+            msg.STEP_READING_TABLES,
+            msg.STEP_SELECTING,
+            msg.STEP_READING_PATIENTS,
+            msg.STEP_CHECKING_PATIENTS,
             msg.STEP_HASHING,
+            msg.STEP_WRITING_PREPARED,
             msg.STEP_WRITING_HASHES,
         ]
 
@@ -601,7 +605,7 @@ class TestProgress:
 
     def test_never_goes_back(self) -> None:
         """A total that turns out larger does not move the bar backward."""
-        bar = _ui._Bar("clean", ((msg.STEP_CLEANING, 1),))
+        bar = _ui._Bar("hash", ((msg.STEP_CHECKING_PATIENTS, 1),))
         bar.add_work(2)
         bar.advance(2)
         assert bar.share() == 1
@@ -820,7 +824,7 @@ class TestWithheld:
         write_text(folder / "twice.csv", f"{CANARY},{CANARY}\n1,2\n")
         (folder / f"{CANARY}.dat").write_bytes(_pprl_file.MAGIC + b"damaged\n")
         for argv in (
-            ["clean"],
+            ["hash"],
             ["inspect", f"{CANARY}.csv"],
             ["inspect", f"./{CANARY}.csv"],
             ["inspect", f"missing_{CANARY}.csv"],
@@ -854,7 +858,7 @@ class TestWithheld:
             hashing=HASHING
             | {"xor_folds": 3, "record_salt": {"field": "zip", "length": 3}},
         )
-        assert synthesize_patients(folder, n=30) == 0
+        assert synthesize_exports(folder, n=30) == 0
         rc, output = run_in(folder, ["hash"])
         assert rc == 0, output
         rc, output = run_in(folder, ["inspect", "outbox/link/site_a.hashes.pprl"])
@@ -921,7 +925,7 @@ class TestWithheld:
         folder = tmp_path / "workspace"
         make_workspace(folder)
         write_bundle(folder, hashing=HASHING | {setting: value})
-        assert synthesize_patients(folder, n=30) == 0
+        assert synthesize_exports(folder, n=30) == 0
         rc, output = run_in(folder, ["hash"])
         assert rc == 1, output
         assert words in output, output
@@ -950,7 +954,8 @@ class TestDiagnostics:
         kinds = [line.split(":")[0] for line in info_lines]
         assert kinds[:3] == ["installed", "packages", "computer"], info_lines
         assert kinds[-1] == "facts", info_lines
-        assert any(line.startswith("read site_a.clean.pprl: ") for line in info_lines)
+        for name in ("tables/scores.csv", "patients.csv"):
+            assert any(line.startswith(f"read {name}: ") for line in info_lines), name
         patterns = _diag_patterns()
         for line in info_lines:
             assert any(p.fullmatch(line) for p in patterns), line
@@ -967,7 +972,7 @@ class TestDiagnostics:
             "﻿person_id,name,city,state,zip,dob\r\n"
             "1,Jo Surname,Boston,MA,02101,1990-01-01\r\n".encode()
         )
-        run_in(tmp_path, ["clean"])
+        run_in(tmp_path, ["hash"])
         [line] = [
             line
             for line in log_info_lines(tmp_path)[-1]

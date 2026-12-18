@@ -14,7 +14,7 @@ import numpy as np
 import pytest
 from bitarray import bitarray
 
-from pprl_kit import _encoding, _hash, _histogram, _link, _pprl_file, _quality
+from pprl_kit import _encoding, _histogram, _link, _pprl_file, _quality
 from pprl_kit import _messages as msg
 from pprl_kit._encoding import hash_from_text
 from pprl_kit._link import _comparing, best_scores
@@ -29,10 +29,12 @@ from tests.helpers import (
     SYNTH_SECRET,
     call_kwargs,
     hash_both_sites,
+    hash_records,
     linkage_names,
     linked_groups,
     make_workspace,
     provenance,
+    records_name,
     run_in,
     shows,
     strip_ansi,
@@ -592,8 +594,8 @@ class TestSameSecret:
         hashed as ``other_site_hash`` says.
         """
         for site, settings in (("site_a", {}), ("site_b", other_site_hash)):
-            rc = _hash.hash_records(
-                patients=file_name("clean", site),
+            rc = hash_records(
+                patients=records_name(site),
                 secret=settings.get("secret", SYNTH_SECRET),
                 fields=settings.get("fields", SYNTH_FIELDS),
                 output=file_name("hashes", site),
@@ -698,8 +700,8 @@ class TestSameSecret:
         ):
             for site, site_secret in zip(SITES, (SYNTH_SECRET, secret), strict=True):
                 assert (
-                    _hash.hash_records(
-                        patients=file_name("clean", site),
+                    hash_records(
+                        patients=records_name(site),
                         secret=site_secret,
                         fields=SYNTH_FIELDS,
                         output=file_name("hashes", site),

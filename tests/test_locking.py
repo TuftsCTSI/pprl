@@ -83,11 +83,10 @@ from tests.helpers import (
     sent_hashes,
     shows,
     site_key,
-    synthesize_patients,
+    synthesize_exports,
     synthesize_sites,
     two_site_scenario,
     unusable_public_key,
-    workspace_provenance,
     write_again,
     write_bundle_file,
     write_linkage,
@@ -662,19 +661,11 @@ def _opened(coordinator: Path, owner: str) -> PprlFile:
 
 
 def _ready_to_hash(folder: Path, site: str = "site_a") -> None:
-    """Make ``site``'s workspace ``folder`` ready to hash, as if clean had run.
+    """Make ``site``'s workspace ``folder`` ready to hash, with synthetic exports.
 
-    The files belong to the bundle set of the workspace's bundle. Tests of
-    hash use this.
+    Tests of hash use this.
     """
-    of = workspace_provenance(folder)
-    assert (
-        synthesize_patients(folder, n=5, site=site, output="clean.staged.pprl", seed=1)
-        == 0
-    )
-    staged = folder / "clean.staged.pprl"
-    rewrite_header(staged, project=of["project"], bundle_set=of["bundle_set"])
-    staged.rename(folder / f"{site}.clean.pprl")
+    assert synthesize_exports(folder, n=5, site=site) == 0
 
 
 class TestInit:
@@ -1068,9 +1059,22 @@ def _ready_to_pack(
 ) -> None:
     """Make ``site``'s workspace ``folder``, ready for pprl pack.
 
-    Select, clean and hash run there, and the site's linkage file is written
-    as if no other site's records were linked (see write_linkage). First,
-    ``tables``, if given, replaces the table exports in the folder.
+    Hash runs there, and the site's linkage file is written as if no other
+    site's records were linked (see write_linkage). First, ``tables``, if
+    given, replaces the table exports in the folder.
+    """
+    _exported(folder, site)
+    if tables:
+        tables(folder)
+    rc, output = run_in(folder, ["hash"])
+    assert rc == 0, output
+    write_linkage(folder)
+
+
+def _exported(folder: Path, site: str = "site_a") -> None:
+    """Make ``site``'s workspace ``folder``, with the exports that hash reads.
+
+    Patients 1 to 5 are in the patient file, each with a score.
     """
     make_workspace(folder, site=site, tables=SITE_TABLES)
     write_text(
@@ -1082,12 +1086,6 @@ def _ready_to_pack(
         folder / "tables" / "scores.csv",
         "person_id,score\n" + "".join(f"{i},{i}\n" for i in range(1, 6)),
     )
-    if tables:
-        tables(folder)
-    for command in ("select", "clean", "hash"):
-        rc, output = run_in(folder, [command])
-        assert rc == 0, output
-    write_linkage(folder)
 
 
 def _pack_refused(folder: Path, says: Message) -> str:
@@ -1120,7 +1118,7 @@ class TestPack:
         shared = _locking.group_ids(1)[0]
         for folder in folders.values():
             site = folder.name
-            study_ids = members(folder / f"{site}.clean.pprl", "study_ids")
+            study_ids = members(folder / f"{site}.prepared.pprl", Member.STUDY_IDS)
             of_person = dict(
                 zip(study_ids["person_id"], study_ids["study_id"], strict=True)
             )
@@ -1333,11 +1331,11 @@ class TestHash:
             path = folder / "outbox" / "link" / f"{site}.hashes.pprl"
             hash_file = _pprl_file.read(path)
             assert hash_file.locked, "The hashes are locked to the link agent"
-            hashes.append(_locking.unlock_hashes(hash_file, link_private))
+            hashes.append(_locking.unlock_hashes(hash_file, link_private)["hash"])
             secret = _unlocked(folder, site)
             assert secret not in output
             assert secret not in read_text(log_of(folder))
-        assert hashes[0].equals(hashes[1]), "The same seed: the same people"
+        assert sorted(hashes[0]) == sorted(hashes[1]), "The same seed: the same people"
 
     def test_no_bundle(self, project: Path) -> None:
         """Before its bundle arrives, a site's hash stops and writes nothing."""
@@ -1398,7 +1396,7 @@ class TestHash:
         _bundle.write_invitation(
             invitation, contents | {"signing": _locking.public_signing_key(forger)}
         )
-        for command in ("select", "clean", "hash"):
+        for command in ("hash", "pack"):
             rc, output = run_in(folder, [command])
             assert rc == 1, output
             assert shows(msg.BUNDLE_NOT_SIGNED, output), output
@@ -1418,30 +1416,32 @@ class TestHash:
         assert not (folder / "outbox" / "link" / "site_a.hashes.pprl").exists()
 
     def test_reissued_bundle(self, project: Path) -> None:
-        """A reissued bundle works with the keys the site has, but not old files.
+        """A reissued bundle works with the keys the site has.
 
-        The coordinator writes the bundles again, as a new set. A file
-        written for the earlier set is refused, and one written anew is
-        hashed with the new secret.
+        The coordinator writes the bundles again, as a new set. The exports,
+        hashed anew, are hashed with the new secret.
         """
         rc, output = run_in(project, ["bundles"])
         assert rc == 0, output
         folder = _received(project, "site_a")
         _ready_to_hash(folder)
+        rc, output = run_in(folder, ["hash"])
+        assert rc == 0, output
+        sent = folder / "outbox" / "link" / "site_a.hashes.pprl"
+        link_private = _pprl_file.read(
+            project.parent / "link" / file_name("private_key", "link")
+        )
+        before = _locking.unlock_hashes(_pprl_file.read(sent), link_private)["hash"]
         for path in _written_by_bundles(project):
             path.unlink()
         rc, output = run_in(project, ["bundles"])
         assert rc == 0, output
         _received(project, "site_a")
-        rc, output = run_in(folder, ["hash"])
-        assert rc == 1, output
-        assert shows(msg.FILE_OTHER_SET, output), output
-        (folder / "site_a.clean.pprl").unlink()
-        (folder / "_synth_clean.yml").unlink()
-        shutil.rmtree(folder / "_synth_clean")
-        _ready_to_hash(folder)
+        sent.unlink()
         rc, output = run_in(folder, ["hash"])
         assert rc == 0, output
+        after = _locking.unlock_hashes(_pprl_file.read(sent), link_private)["hash"]
+        assert not set(before) & set(after), "The new secret"
 
     def test_lost_private_key(self, project: Path) -> None:
         """Without the private key, hash stops and names the missing file."""
@@ -1894,10 +1894,12 @@ def _clinical_tables(folder: Path) -> None:
     write_text(path, f"person_id,score\n{rows}", replace=True)
 
 
-def _ready_to_select(folder: Path) -> None:
-    """Make a site's workspace ``folder``, ready for pprl select."""
-    make_workspace(folder, tables=SITE_TABLES)
-    (folder / "tables").mkdir()
+def _ready_to_hash_tables(folder: Path) -> None:
+    """Make a site's workspace ``folder``, ready for pprl hash.
+
+    The CLINICAL values are the scores.
+    """
+    _exported(folder)
     _clinical_tables(folder)
 
 
@@ -1930,7 +1932,7 @@ def _ready_to_merge(folder: Path) -> None:
 # Each command that has working files: what makes a folder ready for it, and
 # the module and name of the function that writes its output.
 WITH_WORKING_FILES = {
-    "select": (_ready_to_select, _pprl_file, "write"),
+    "hash": (_ready_to_hash_tables, _pprl_file, "write"),
     "pack": (
         lambda folder: _ready_to_pack(folder, tables=_clinical_tables),
         _locking,
@@ -1972,13 +1974,19 @@ class TestNeverReadable:
     """
 
     def test_hash(self, tmp_path: Path) -> None:
-        """Pprl hash writes no hash that can be read."""
-        make_workspace(tmp_path)
-        _ready_to_hash(tmp_path)
+        """Pprl hash writes no hash that can be read.
+
+        Its working files have no clinical value that can be read either.
+        The prepared file itself holds the rows it kept.
+        """
+        _ready_to_hash_tables(tmp_path)
         with written() as found:
             rc, output = run_in(tmp_path, ["hash"])
         assert rc == 0, output
         assert not found.holding(hash_rows(sent_hashes(tmp_path))["hash"])
+        assert found.holding(CLINICAL), "The prepared file"
+        assert found.working().contents, "It has working files"
+        assert not found.working().holding(CLINICAL)
 
     def test_link(self, tmp_path: Path) -> None:
         """Pprl link writes no hash, nor any group id, that can be read."""
@@ -2008,19 +2016,6 @@ class TestNeverReadable:
             CLINICAL,
         ):
             assert not found.holding(secret)
-
-    def test_select(self, tmp_path: Path) -> None:
-        """Pprl select's working files have no clinical value that can be read.
-
-        The selected file itself holds the rows it kept.
-        """
-        _ready_to_select(tmp_path)
-        with written() as found:
-            rc, output = run_in(tmp_path, ["select"])
-        assert rc == 0, output
-        assert found.holding(CLINICAL), "The selected file"
-        assert found.working().contents, "It has working files"
-        assert not found.working().holding(CLINICAL)
 
     @pytest.mark.parametrize("command", WITH_WORKING_FILES)
     def test_key(

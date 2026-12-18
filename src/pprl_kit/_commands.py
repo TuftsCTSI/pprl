@@ -20,14 +20,11 @@ folder itself. For site_a, and the other roles:
     site     init   site_a.invitation.pprl
                         -> site_a.private_key.pprl,
                            outbox/coordinator/site_a.public_key.pprl
-             select tables/<table>.csv -> site_a.selected.pprl
-             clean  patients.csv, site_a.selected.pprl
-                        -> site_a.clean.pprl
-             hash   site_a.clean.pprl, site_a.private_key.pprl
-                        -> outbox/link/site_a.hashes.pprl
-             pack   site_a.selected.pprl, site_a.clean.pprl,
-                    site_a.private_key.pprl, site_a.linkage.pprl,
-                    outbox/link/site_a.hashes.pprl
+             hash   tables/<table>.csv, patients.csv, site_a.private_key.pprl
+                        -> site_a.prepared.pprl,
+                           outbox/link/site_a.hashes.pprl
+             pack   site_a.prepared.pprl, site_a.private_key.pprl,
+                    site_a.linkage.pprl, outbox/link/site_a.hashes.pprl
                         -> outbox/merge/site_a.tables.pprl
     link     init   link.invitation.pprl
                         -> link.private_key.pprl,
@@ -164,8 +161,7 @@ FILES = {
     "public_key": File(file_name("public_key", SITE), Role.COORDINATOR),
     "patients": File(PATIENTS),
     "tables_folder": File(TABLES, folder=True),
-    "selected": File(file_name("selected", SITE)),
-    "cleaned": File(file_name("clean", SITE)),
+    "prepared": File(file_name("prepared", SITE)),
     "hashes": File(file_name("hashes", SITE), Role.LINK),
     "linkage": File(file_name("linkage", SITE), SITE),
     "tables": File(file_name("tables", SITE), Role.MERGE),
@@ -301,76 +297,47 @@ class Command:
 
 # Listed in the order each role uses them.
 COMMANDS = {
-    "select": Command(
-        Role.SITE,
-        "_select",
-        "select",
-        ("tables_folder",),
-        ("selected",),
-        lambda bundle: {
-            "tables": bundle["tables"],
-            "id_column": bundle["patient_id"],
-            "exports": TABLES,
-            "output": _files(bundle)["selected"],
-        },
-        # Writing has two steps: first the working file, then the pprl file.
-        (
-            (msg.STEP_READING_TABLES, 56),
-            (msg.STEP_SELECTING, 31),
-            (msg.STEP_WRITING_SELECTED, 7),
-            (msg.STEP_WRITING_SELECTED, 6),
-        ),
-    ),
-    "clean": Command(
-        Role.SITE,
-        "_clean",
-        "clean",
-        ("patients", "selected"),
-        ("cleaned",),
-        lambda bundle: {
-            "patients": PATIENTS,
-            "id_column": bundle["patient_id"],
-            "fields": bundle["fields"],
-            "selected": _files(bundle)["selected"],
-            "output": _files(bundle)["cleaned"],
-        },
-        (
-            (msg.STEP_READING_PATIENTS, 35),
-            (msg.STEP_CLEANING, 37),
-            (msg.STEP_WRITING_CLEANED, 28),
-        ),
-    ),
     "hash": Command(
         Role.SITE,
         "_hash",
-        "hash_with_key",
-        ("cleaned", "private_key"),
-        ("hashes",),
+        "hash_site",
+        ("tables_folder", "patients", "private_key"),
+        ("prepared", "hashes"),
         lambda bundle: {
-            "patients": _files(bundle)["cleaned"],
-            "bundle": _bundle_file(bundle),
-            "private_key": _files(bundle)["private_key"],
+            "tables": bundle["tables"],
+            "id_column": bundle["patient_id"],
             "fields": bundle["fields"],
             "hashing": bundle["hashing"],
+            "exports": TABLES,
+            "patients": PATIENTS,
+            "bundle": _bundle_file(bundle),
+            "private_key": _files(bundle)["private_key"],
+            "prepared": _files(bundle)["prepared"],
             "output": _written("hashes", bundle),
+            "packed": _written("tables", bundle),
         },
+        # Writing the prepared file has two steps: first the working files,
+        # then the pprl file.
         (
-            (msg.STEP_READING_CLEANED, 15),
-            (msg.STEP_HASHING, 63),
-            (msg.STEP_WRITING_HASHES, 22),
+            (msg.STEP_READING_TABLES, 30),
+            (msg.STEP_SELECTING, 17),
+            (msg.STEP_READING_PATIENTS, 8),
+            (msg.STEP_CHECKING_PATIENTS, 8),
+            (msg.STEP_HASHING, 25),
+            (msg.STEP_WRITING_PREPARED, 7),
+            (msg.STEP_WRITING_HASHES, 5),
         ),
     ),
     "pack": Command(
         Role.SITE,
         "_pack",
         "pack",
-        ("selected", "cleaned", "private_key", "linkage", "hashes"),
+        ("prepared", "private_key", "linkage", "hashes"),
         ("tables",),
         lambda bundle: {
             "tables": bundle["tables"],
             "id_column": bundle["patient_id"],
-            "selected": _files(bundle)["selected"],
-            "cleaned": _files(bundle)["cleaned"],
+            "prepared": _files(bundle)["prepared"],
             "private_key": _files(bundle)["private_key"],
             "bundle": _bundle_file(bundle),
             "linkage": _files(bundle)["linkage"],
@@ -378,7 +345,7 @@ COMMANDS = {
             "output": _written("tables", bundle),
         },
         (
-            (msg.STEP_READING_SELECTED, 2),
+            (msg.STEP_READING_PREPARED, 2),
             (msg.STEP_REPLACING_IDS, 43),
             (msg.STEP_CHECKING_TABLES, 16),
             (msg.STEP_SORTING, 23),

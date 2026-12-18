@@ -82,7 +82,7 @@ Each demo runs in `build/playground`, and removes its files at the end unless gi
 | --- | --- |
 | Simulate a full project, on 1,000 records per site | `uv run python -m tests.playground demo` |
 | ... on 25,000 or 125,000 records per site | `uv run python -m tests.playground demo --size medium` (or `--size large`) |
-| ... from messy raw data, which `pprl clean` refuses | `uv run python -m tests.playground demo --messy` |
+| ... from messy raw data, which `pprl hash` refuses | `uv run python -m tests.playground demo --messy` |
 | ... keeping its files | `uv run python -m tests.playground demo --keep` |
 | List the example inputs | `uv run python -m tests.playground list` |
 | List the example inputs for one command | `uv run python -m tests.playground list hash` |

@@ -1,38 +1,53 @@
-"""Run ``pprl hash``: turn a site's cleaned patients into hashes.
+"""Run ``pprl hash``: prepare a site's exports, and hash the study's patients.
 
-The command checks all of its inputs before it writes any output. It reads
-input files from ``data_folder`` and writes output to ``output_folder``.
-The CLI passes the workspace for both.
+The site exports its tables and its patient file, then runs pprl hash once.
+
+1. It checks the tables and applies the project's ``keep`` rules (see
+   _select). The patients left are the study's.
+2. It checks the patient file's rows of those patients (see _patients).
+3. It reports every problem in both, and in the settings and the bundle. If
+   there are any, it writes nothing.
+4. It hashes the study's patients, and writes the hash file to the outbox,
+   locked to the link agent's public key. What pprl pack needs stays in the
+   workspace, in the prepared file: the kept rows of the tables, and each
+   patient's site id with their study_id, or with a random group id if they
+   were not hashed. No identifier is written to any file but as a hash.
+
+The two files are written together, or not at all. The hash file names the
+prepared file as its input, so pack can tell that both come from one run.
+
+pprl hash refuses to run while the site's hash file is in the outbox, or
+its tables file. To correct the exports after a run, the site deletes the
+hash file, if it has not been sent, and runs pprl hash again. That run then
+replaces the prepared file, the one file that pprl replaces. Once the
+tables are packed, the prepared file can't be replaced, since pack read it.
 """
 
 from itertools import repeat
+from pathlib import Path
 from typing import TYPE_CHECKING
 
-from . import _encoding, _locking, _pprl_file, _system
+from . import _encoding, _locking, _patients, _pprl_file, _select, _system
 from . import _messages as msg
-from ._inputs import (
-    check_output,
-    check_patients,
-    check_pprl_input,
-    unlocked_secret,
-)
-from ._io import display_name
+from ._inputs import check_fields, check_id_column, check_output, unlocked_secret
+from ._io import display_name, for_writing_together, remove
 from ._messages import Label
 from ._shared import HASH_COLUMNS, RECORD_COLUMNS, Member, Role, present
 from ._ui import (
     ValidationContext,
     advance,
     fact,
+    fail,
     finish_progress,
     ok_user,
     step,
     stoppable,
 )
 from ._workers import worker_pool
+from ._working import working_files
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
-    from pathlib import Path
 
     import pandas as pd
 
@@ -96,143 +111,187 @@ def _collected(results: Iterable) -> list:
     return hashed
 
 
-def hash_with_key(
+def hash_site(
+    *,
+    tables: dict | None,
+    id_column: str | None,
+    fields: dict | None,
+    hashing: dict | None,
+    exports: str,
+    patients: str,
     bundle: str,
     private_key: str,
-    *,
+    prepared: str,
+    output: str,
+    packed: str,
     provenance: dict,
     data_folder: Path | str,
     output_folder: Path | str,
-    patients: str | None = None,
-    fields: dict | None = None,
-    output: str | None = None,
-    hashing: dict | None = None,
 ) -> int:
-    """Run ``pprl hash``: unlock the secret, then call ``hash_records`` with it.
-
-    The secret is in the site's ``bundle`` and is unlocked with
-    ``private_key``. Both files are in data_folder. The hash file is locked
-    to the link agent's public key, which the bundle holds beside the
-    secret. The other arguments are passed on to ``hash_records``.
-    """
-    ctx = ValidationContext()
-    secret, locked, _private = unlocked_secret(
-        ctx, bundle, private_key, data_folder, provenance, agent=Role.LINK
-    )
-    return hash_records(
-        patients,
-        secret,
-        fields,
-        output,
-        provenance=provenance,
-        data_folder=data_folder,
-        output_folder=output_folder,
-        hashing=hashing,
-        link_key=locked,
-        ctx=ctx,
-    )
-
-
-def hash_records(
-    patients: str | None = None,
-    secret: str | None = None,
-    fields: dict | None = None,
-    output: str | None = None,
-    *,
-    provenance: dict,
-    data_folder: Path | str,
-    output_folder: Path | str,
-    hashing: dict | None = None,
-    link_key: PprlFile | None = None,
-    ctx: ValidationContext | None = None,
-) -> int:
-    """Hash patient records.
-
-    Read the cleaned patient file that pprl clean wrote, and check it.
-    Prepare each field according to its type. Then write a hash file with
-    one hash per record. Each hash comes with the record's study_id and
-    nothing else. With a ``link_key``, the hash file is locked to the link
-    agent's public key. Without one, it is not locked.
+    """Prepare a site's exports and hash its patients (see the module docstring).
 
     Parameters
     ----------
-    patients : str
-        Filename of the cleaned patient file (in data_folder).
-    secret : str
-        Shared secret for HMAC-based hashing.
+    tables : dict
+        Each table's columns, primary key and rules, from the bundle.
+    id_column : str
+        The name of the site's id column (the project's `patient_id`).
     fields : dict
         The columns to hash, each with its share and type.
-    output : str
-        Output filename for the hash file (in output_folder).
-    provenance : dict
-        The ``project``, ``bundle_set`` and ``site`` the file is for. The
-        cleaned file must belong to them, and the hash file is written for them.
     hashing : dict
         The project's hashing settings, such as the hashes' length.
-    link_key : PprlFile
-        The site's bundle, whose secret is unlocked, which holds the link agent's
-        public key, if the hash file is to be locked to it.
-    ctx : ValidationContext
-        Holds the problems already found, if any.
+    exports : str
+        The folder of the site's tables, each <table>.csv (in data_folder).
+    patients : str
+        Filename of the site's patient file (in data_folder).
+    bundle, private_key : str
+        Filenames of the site's bundle and private key file (in
+        data_folder). The key unlocks the secret, and the bundle holds the
+        link agent's public key beside it.
+    prepared : str
+        Filename of the prepared file, which pprl pack reads (in
+        output_folder). It is replaced if it exists.
+    output : str
+        Filename of the hash file (in output_folder).
+    packed : str
+        Filename of the site's tables file, as pprl pack writes it (in
+        output_folder). While it exists, nothing is hashed.
+    provenance : dict
+        The ``project``, ``bundle_set`` and ``site`` the files are for.
 
     Returns
     -------
     int
-        0 on success, 1 on validation failure.
+        0 on success (even if some patients can't be hashed), 1 on failure.
     """
-    ctx = ValidationContext() if ctx is None else ctx
     site = provenance["site"]
-    output_file_path = check_output(
-        ctx, Label.OUTPUT_FILE, "output", output, output_folder
+    if refused := _refusal(output_folder, output, packed):
+        return fail(refused)
+    ctx = ValidationContext()
+    secret, link_key, _private = unlocked_secret(
+        ctx, bundle, private_key, data_folder, provenance, agent=Role.LINK
     )
-    cleaned = check_pprl_input(
-        ctx,
-        Label.PATIENTS_FILE,
-        patients,
-        data_folder,
-        "clean",
-        provenance=provenance,
-        site=site,
-    )
-    rows = check_patients(
-        ctx, cleaned.members[Member.PATIENTS] if cleaned else None, patients, fields
-    )
+    id_ok = check_id_column(ctx, id_column, fields)
+    types = check_fields(ctx, fields)
     _encoding.check_settings(ctx, hashing, [fields])
-    if ctx.conclude():
-        return 1
-    # These are None only after a failure, which conclude has reported.
-    fields, rows, secret = present(fields), present(rows), present(secret)
-    output_file_path, hashing = present(output_file_path), present(hashing)
-    settled = _encoding.settle(fields, hashing)
-
-    stoppable("hash", len(rows))
-    step(msg.STEP_HASHING, len(rows))
-    output_df = rows[list(RECORD_COLUMNS)].copy()
-    output_df["hash"] = [
-        _encoding.hash_text(x) for x in hash_all(rows, secret, settled)
-    ]
-    output_df = output_df[list(HASH_COLUMNS)]
-    step(msg.STEP_WRITING_HASHES)
-    inputs = [cleaned] if cleaned else []
-    if link_key is None:
-        _pprl_file.write(
-            output_file_path,
-            "hashes",
-            {Member.HASHES: output_df},
-            provenance=provenance,
-            inputs=inputs,
+    hashes_path = check_output(ctx, Label.OUTPUT_FILE, "output", output, output_folder)
+    prepared_path = Path(output_folder) / prepared
+    id_column = id_column if id_ok and isinstance(id_column, str) else None
+    told = stoppable("tables", _select.export_size(tables, exports, data_folder))
+    with working_files(output_folder) as working:
+        before = len(ctx.rows)
+        selection = _select.select(
+            ctx, tables, id_column, exports, data_folder, working=working
         )
-    else:
-        _locking.write_for_agent(
-            output_file_path,
-            "hashes",
-            {Member.HASHES: _locking.compress_frame(output_df)},
-            link_key,
-            provenance=provenance,
-            inputs=inputs,
+        tables_ok = selection is not None and len(ctx.rows) == before
+        study = selection.cohort if selection and selection.cohort else None
+        found = _patients.check(
+            ctx,
+            patients,
+            id_column,
+            fields,
+            types,
+            study=study,
+            data_folder=data_folder,
         )
+        nothing_kept = selection and selection.complete and not selection.cohort
+        if ctx.has_failures and selection and (tables_ok or nothing_kept):
+            finish_progress()
+            _select.report(selection)
+        if ctx.conclude():
+            return 1
+        # These are None only after a failure, which conclude has reported.
+        selection, found, secret = present(selection), present(found), present(secret)
+        hashes_path, link_key = present(hashes_path), present(link_key)
+        id_column, hashing = present(id_column), present(hashing)
 
+        settled = _encoding.settle(present(fields), hashing)
+        if not told:
+            stoppable("patients", len(found.rows))
+        step(msg.STEP_HASHING, len(found.rows))
+        hashes = hashes_of(found.rows, secret, settled)
+        step(msg.STEP_WRITING_PREPARED, _select.kept_count(selection))
+        members = {
+            Member.STUDY_IDS: found.study_ids,
+            Member.NOT_HASHED: found.not_hashed,
+            **_select.kept_rows(selection, working),
+        }
+        if prepared_path.exists():
+            remove(prepared_path)
+        with for_writing_together(prepared_path, hashes_path):
+            header = _pprl_file.write(
+                prepared_path, "prepared", members, provenance=provenance
+            )
+            step(msg.STEP_WRITING_HASHES)
+            write_hashes(
+                hashes_path,
+                hashes,
+                provenance=provenance,
+                link_key=link_key,
+                inputs=[_pprl_file.lineage_of(header)],
+            )
     finish_progress()
-    fact("records", len(output_df))
-    ok_user(msg.WROTE_HASHES(site=site, output=display_name(output_file_path)))
+    _select.report(selection)
+    _patients.report(found, id_column, display_name(hashes_path))
+    _select.record(selection)
+    _patients.record(found)
+    fact("records", len(hashes))
+    ok_user(msg.WROTE_PREPARED(output=display_name(prepared_path), id=id_column))
+    ok_user(msg.WROTE_HASHES(site=site, output=display_name(hashes_path)))
     return 0
+
+
+def hashes_of(
+    rows: pd.DataFrame, secret: str, settled: _encoding.Encoding
+) -> pd.DataFrame:
+    """Hash each of ``rows``, and return each record's study_id with its hash.
+
+    ``rows`` holds the record columns and the fields, each prepared for
+    hashing, as ``hash_all`` takes them.
+    """
+    hashes = rows[list(RECORD_COLUMNS)].copy()
+    hashes["hash"] = [_encoding.hash_text(x) for x in hash_all(rows, secret, settled)]
+    return hashes
+
+
+def _refusal(folder: Path | str, hashes: str, packed: str) -> str | None:
+    """Say why pprl hash can't run, if the hash file or the tables file exists."""
+    if (Path(folder) / packed).exists():
+        return msg.HASH_AFTER_PACK(tables=packed)
+    if (Path(folder) / hashes).exists():
+        return msg.HASH_FILE_EXISTS(name=hashes)
+    return None
+
+
+def write_hashes(
+    path: Path,
+    hashes: pd.DataFrame,
+    *,
+    provenance: dict,
+    link_key: PprlFile | None,
+    inputs: Iterable[PprlFile | dict] = (),
+) -> dict:
+    """Write ``hashes``, each record's study_id and hash, as a hash file at ``path``.
+
+    With a ``link_key``, the site's opened bundle, the file is locked to the
+    link agent's public key, which the bundle holds beside the secret.
+    Without one, it is not locked. ``provenance`` and ``inputs`` are as
+    ``_pprl_file.write`` takes them. Return the file's header.
+    """
+    hashes = hashes[list(HASH_COLUMNS)]
+    if link_key is None:
+        return _pprl_file.write(
+            path,
+            "hashes",
+            {Member.HASHES: hashes},
+            provenance=provenance,
+            inputs=inputs,
+        )
+    return _locking.write_for_agent(
+        path,
+        "hashes",
+        {Member.HASHES: _locking.compress_frame(hashes)},
+        link_key,
+        provenance=provenance,
+        inputs=inputs,
+    )

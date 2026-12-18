@@ -306,7 +306,7 @@ class _Data:
     coordinator: _Role
 
 
-def _select(data: _Data, cells: _Cells) -> str:
+def _kept(data: _Data, cells: _Cells) -> str:
     tables = list(data.project.get("tables") or {})
     rules = {t: (data.project["tables"][t] or {}).get("keep") or [] for t in tables}
     most = max((len(r) for r in rules.values()), default=0)
@@ -359,7 +359,7 @@ def _markup_code(text: object) -> str:
     return f"#{_code(str(text))}"
 
 
-def _clean(data: _Data, cells: _Cells) -> str:
+def _patients(data: _Data, cells: _Cells) -> str:
     reasons = msg.REPORT_NOT_HASHED
     rows = []
     for site in data.sites:
@@ -815,8 +815,8 @@ def _code_ran(data: _Data) -> str:
 
 # The report's sections that hold counts, each written from its data and cells.
 _SECTIONS = {
-    "select": _select,
-    "clean": _clean,
+    "kept": _kept,
+    "patients": _patients,
     "hash": _hash,
     "link": _link,
     "pack": _pack,

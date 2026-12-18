@@ -70,7 +70,7 @@ SIGNING_ROLE = Role.MERGE
 class Member(StrEnum):
     """The fixed member names used in each kind of pprl file.
 
-    In a tables file or a selected tables file, every other member is a table.
+    In a tables file or a prepared file, every other member is a table.
     """
 
     # The only member of an invitation, and a member of an opened bundle:
@@ -79,29 +79,24 @@ class Member(StrEnum):
     # The only member of a key file or a bundle, and the member of an opened
     # bundle that holds the keys its role needs.
     KEY = "key"
-    # The member of a selected tables file (written by pprl select) that lists
-    # the study's patients by their site id, for pprl clean to use. The name
-    # contains a space, so it can never clash with a table's name.
-    COHORT = "study patients"
-    # The patients in a cleaned patient file. pprl hash reads them, and pprl
-    # pack reads each patient's site id and study_id.
-    PATIENTS = "patients"
-    STUDY_IDS = "study_ids"
-    # The study's other patients in a cleaned patient file: those who are not
-    # hashed, by site id, each with a random group id for pprl pack to use.
-    NOT_HASHED = "not_hashed"
+    # The members of a prepared file, which pprl hash writes for pprl pack:
+    # each hashed patient's site id with their study_id, and each other
+    # patient of the study, by site id, with a random group id. The names
+    # contain a space, so they can never clash with a table's name.
+    STUDY_IDS = "study ids"
+    NOT_HASHED = "not hashed"
     # The hashes in a hash file.
     HASHES = "hashes"
     # A site's linkage file's rows: each of its study_ids, with its group id.
     LINKAGE = "linkage"
 
 
-# The id that pprl clean gives each patient in place of the site's own id. It
+# The id that pprl hash gives each patient in place of the site's own id. It
 # is a random shuffle of 1 to N, used only for the study. The project names
 # the site's id column (`patient_id`), and that column never leaves the site.
 STUDY_ID = "study_id"
-# The columns that identify a record in a cleaned patient file. The site comes
-# from the workspace's bundle, never from the file.
+# The columns that identify a record to hash. The site comes from the
+# workspace's bundle, never from a file.
 RECORD_COLUMNS = (STUDY_ID,)
 # The columns of a hash file, written by pprl hash: each record's study_id and
 # its hash. The file's header says which site the hashes belong to.

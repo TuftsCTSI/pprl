@@ -1,6 +1,6 @@
 """Keep a command's working data on disk, encrypted with a key it never writes.
 
-A table can be far larger than memory, so select, pack and merge write parts
+A table can be far larger than memory, so hash, pack and merge write parts
 of it to working files as they go, in a folder inside the workspace that is
 removed when the command ends. The rows in them are the same patient data as
 the files around them, or data that those files hold only locked.
@@ -132,7 +132,7 @@ class Buckets:
     """A table's rows, split into ``count`` of the run's working files (buckets).
 
     Buckets let a command handle more data than fits in memory, by holding
-    one bucket at a time. select, pack and merge put each row in the bucket
+    one bucket at a time. hash, pack and merge put each row in the bucket
     for its patient or person. This keeps each patient's rows together, in
     the same bucket number in every table.
 

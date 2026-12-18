@@ -101,7 +101,7 @@ class Protocol:
 
         >>> separate = protocol(MERGED_DATASET, separate_roles(["site_a", "site_b"]))
         >>> separate.guide("recipient")["store"], separate.guide("merge")["merge"]
-        ((20, 21), (16, 17))
+        ((18, 19), (14, 15))
         """
         found: dict[str, tuple[int, ...]] = {}
         for step in self.steps:
@@ -207,10 +207,10 @@ def protocol(output: str, roles: Mapping) -> Protocol:
 
     >>> roles = separate_roles(["site_a", "site_b"])
     >>> len(protocol(MERGED_DATASET, roles).steps)
-    26
+    24
     >>> both = protocol(MERGED_DATASET, roles | {"merge": "max", "recipient": "max"})
     >>> len(both.steps), both.participants["max"].roles[0].value
-    (25, 'merge')
+    (23, 'merge')
     """
     participants = _participants(roles)
     steps: list[Step] = []

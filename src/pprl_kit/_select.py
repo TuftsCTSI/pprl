@@ -1,44 +1,38 @@
-"""Run ``pprl select``: keep the rows of a site's tables that are in the study.
+"""Keep the rows of a site's tables that are in the study, for ``pprl hash``.
 
 The site participant exports each table the project merges into the
-workspace's ``tables/`` folder, keyed by the site's own id. select is the
-site's first command. It keeps only the rows that the project's rules keep,
-and writes them to one pprl file, which stays in the workspace. pprl clean
-then prepares only the patients those rows belong to, so no other patient
-is hashed. pprl pack later packs the rows that select kept.
+workspace's ``tables/`` folder, keyed by the site's own id. pprl hash first
+selects: it keeps only the rows that the project's rules keep. The patients
+of those rows are the study's, and only they are hashed. The kept rows stay
+in the workspace, in the file that pprl pack reads.
 
 * If a table is missing, is not a well-formed table, or lacks an expected
-  column, select stops and writes nothing.
-* select ignores any other column, so that a site's export can gain one. It
-  names those columns, and writes none of their values.
-* select also stops if any row's id is blank or has spaces around it. Ids
-  are compared exactly as they are written, here and in pprl clean, so
-  select never repairs one. The message names the row numbers.
-* select also stops if two kept rows share a primary key, or if a kept row
-  lacks what merge will need (see _rules.requirements): a value in every
-  primary key column, and a number, a date or a listed value where merge
-  compares them. Merge would otherwise find this only after the sites have
-  hashed, linked and sent their tables. The messages name the row numbers.
-* select also stops if no table has a row to keep.
-* One problem hides no other. select checks every row it can read of every
-  table with the expected columns, even if the table has another problem.
-  The rows it can't read can only make found_in keep fewer rows, so each
-  problem it reports is real. A table is skipped only if it, or a table its
-  rules look in, can't be read or lacks a column.
-* Each table's rules are applied in order, and select reports how many rows
-  each rule left out. Rows that are left out are not written anywhere.
+  column, nothing is written.
+* Any other column is ignored, so that a site's export can gain one. Its
+  name is shown, and none of its values is written.
+* Every row's id must be written without blanks or spaces around it. Ids
+  are compared exactly as they are written, here and in the patient file,
+  so none is ever repaired. The message names the row numbers.
+* Two kept rows may not share a primary key, and a kept row must have what
+  merge will need (see _rules.requirements): a value in every primary key
+  column, and a number, a date or a listed value where merge compares them.
+  Merge would otherwise find this only after the sites have hashed, linked
+  and sent their tables. The messages name the row numbers.
+* At least one table must have a row to keep.
+* One problem hides no other. Every row that can be read is checked, in
+  every table with the expected columns, even if the table has another
+  problem. The rows that can't be read can only make found_in keep fewer
+  rows, so each problem reported is real. A table is skipped only if it, or
+  a table its rules look in, can't be read or lacks a column.
+* Each table's rules are applied in order, and the summary says how many
+  rows each rule left out. Rows that are left out are not written anywhere.
 
-A table can be far larger than memory (tens of millions of rows), so select
-never holds a whole table in memory. It reads each table in chunks, checks
-it, and writes its rows into encrypted buckets on disk, inside the
-workspace. Each bucket holds the same subset of patients in every table. select then
-applies the rules one bucket at a time, starting with the tables that other
-rules look in. It writes the kept rows one bucket
-at a time.
-
-The file's first member lists, by id, the patients of every kept row
-(``Member.COHORT``). Clean reads this member. Then comes each table, in the
-bundle's order.
+A table can be far larger than memory (tens of millions of rows), so no
+whole table is ever held in memory. Each table is read in chunks, checked,
+and written into encrypted buckets on disk, inside the workspace. Each
+bucket holds the same subset of patients in every table. The rules are then
+applied one bucket at a time, starting with the tables that other rules
+look in, and the kept rows are written to buckets of their own.
 """
 
 import math
@@ -53,8 +47,6 @@ from . import _pprl_file, _wording
 from ._inputs import (
     badly_written,
     check_columns,
-    check_id_column,
-    check_output,
     ignored_columns,
     log_csv,
     note_ignored_columns,
@@ -76,20 +68,17 @@ from ._rules import (
     repeats_key,
     requirements,
 )
-from ._shared import Member, present
+from ._shared import present
 from ._ui import (
     ValidationContext,
     add_work,
     advance,
     fact,
-    finish_progress,
     note_user,
-    ok_user,
     show,
     step,
-    stoppable,
 )
-from ._working import Buckets, working_files
+from ._working import Buckets
 
 if TYPE_CHECKING:
     import numpy as np
@@ -108,35 +97,45 @@ _ROW = "__row__"
 _ESCAPE = r"\\x[0-9a-f]{2}"
 
 
-def _report(exported: dict[str, _Table]) -> None:
-    """Show, for each table, the columns ignored, and the rows kept and left out."""
-    for name, table in exported.items():
-        note_ignored_columns(table.path, table.ignored)
-        note_user(
-            msg.SELECT_TABLE_REPORT(
-                table=name, kept=table.kept_buckets.rows, rows=table.rows
-            )
-        )
-        for rule, left_out in zip(table.settings["keep"], table.left_out, strict=True):
-            show(msg.SELECT_RULE_REPORT(count=left_out, rule=described(rule)))
+@dataclass
+class Selection:
+    """The rows kept from each of a site's tables, and the study's patients.
+
+    ``tables`` holds every table that could be read, by name. ``cohort``
+    holds the site ids of the patients of the kept rows. ``complete`` tells
+    whether every table was read and its rules applied, so that what each
+    rule left out is known.
+    """
+
+    tables: dict[str, _Table]
+    cohort: set[str]
+    complete: bool
 
 
-def _read_tables(
+def select(
     ctx: ValidationContext,
-    tables: dict,
+    tables: dict | None,
+    id_column: str | None,
     exports: str,
     data_folder: Path | str,
     *,
-    id_column: str,
     working: WorkingFiles,
-) -> tuple[dict[str, _Table], int]:
-    """Read each of the site's tables into buckets.
+) -> Selection | None:
+    """Check a site's tables, and keep the rows that the project's rules keep.
 
-    Return the _Tables by name, and the number of buckets each table's rows
-    go into.
+    ``tables`` gives each table's columns, primary key and rules, from the
+    bundle. ``id_column`` is the site's id column, or None if it is not
+    usable. ``exports`` is the folder of the tables, each <table>.csv, in
+    ``data_folder``. The rows are held in buckets in ``working``.
+
+    Record every problem in ``ctx``. Return the Selection, or None if the
+    settings can't be used, and so nothing could be read.
     """
+    if not check_site_tables(ctx, tables, id_column) or id_column is None:
+        return None
+    # check_site_tables has found these usable.
+    tables = present(tables)
     size = sum(_export_sizes(tables, exports, data_folder))
-    stoppable("select", size)
     add_work(size)
     count = _bucket_count(tables, exports, data_folder)
     exported = {}
@@ -153,7 +152,19 @@ def _read_tables(
         )
         if table is not None:
             exported[name] = table
-    return exported, count
+    cohort, selected = _selected(
+        ctx, tables, exported, id_column=id_column, count=count
+    )
+    if not cohort and not ctx.has_failures:
+        ctx.fail(Label.TABLES, msg.SELECT_NOTHING_KEPT())
+    return Selection(exported, cohort, complete=selected == set(tables))
+
+
+def export_size(tables: dict | None, exports: str, data_folder: Path | str) -> int:
+    """Return the size in bytes of the site's table exports that exist."""
+    if not isinstance(tables, dict):
+        return 0
+    return sum(_export_sizes(tables, exports, data_folder))
 
 
 def _selected(
@@ -163,11 +174,11 @@ def _selected(
     *,
     id_column: str,
     count: int,
-) -> set[str]:
-    """Apply every table's rules in order and check its kept rows. Return the cohort.
+) -> tuple[set[str], set[str]]:
+    """Apply every table's rules in order and check its kept rows.
 
     Skip a table that is not in ``exported``, and any whose rules look in a
-    skipped table.
+    skipped table. Return the cohort, and the names of the tables selected.
     """
     cohort: set[str] = set()
     selected = set()
@@ -179,91 +190,24 @@ def _selected(
     for name, table in exported.items():
         if name in selected:
             _check_kept(ctx, name, table)
-    return cohort
+    return cohort, selected
 
 
-def select(
-    tables: dict | None = None,
-    id_column: str | None = None,
-    exports: str | None = None,
-    output: str | None = None,
-    *,
-    provenance: dict,
-    data_folder: Path | str,
-    output_folder: Path | str,
-) -> int:
-    """Write the rows of a site's tables that the project's rules keep.
-
-    Parameters
-    ----------
-    tables : dict
-        Each table's columns, primary key and rules, from the bundle.
-    id_column : str
-        The name of the site's id column (the project's `patient_id`).
-    exports : str
-        The folder of the site's tables, each <table>.csv (in data_folder).
-    output : str
-        Filename of the pprl file to write the rows kept to (in
-        output_folder).
-    provenance : dict
-        The ``project``, ``bundle_set`` and ``site`` the file is for.
-
-    Returns
-    -------
-    int
-        0 on success, 1 on validation failure.
-    """
-    ctx = ValidationContext()
-    id_ok = check_id_column(ctx, id_column)
-    tables_ok = check_site_tables(ctx, tables, id_column if id_ok else None)
-    out_path = check_output(ctx, Label.OUTPUT_FILE, "output", output, output_folder)
-    with working_files(output_folder) as working:
-        exported: dict[str, _Table] = {}
-        cohort: set[str] = set()
-        if tables_ok and id_ok:
-            # check_site_tables and check_id_column have found these usable,
-            # and exports is a fixed name.
-            tables, id_column = present(tables), present(id_column)
-            exports = present(exports)
-            exported, count = _read_tables(
-                ctx, tables, exports, data_folder, id_column=id_column, working=working
+def report(selection: Selection) -> None:
+    """Show, for each table, the columns ignored, and the rows kept and left out."""
+    for name, table in selection.tables.items():
+        note_ignored_columns(table.path, table.ignored)
+        note_user(
+            msg.SELECT_TABLE_REPORT(
+                table=name, kept=table.kept_buckets.rows, rows=table.rows
             )
-            cohort = _selected(ctx, tables, exported, id_column=id_column, count=count)
-            if not cohort and not ctx.has_failures:
-                finish_progress()
-                _report(exported)
-                ctx.fail(Label.TABLES, msg.SELECT_NOTHING_KEPT())
-        if ctx.conclude():
-            return 1
-        # These are None only after a failure, which conclude has reported.
-        out_path, id_column = present(out_path), present(id_column)
-
-        step(
-            msg.STEP_WRITING_SELECTED,
-            sum(t.kept_buckets.rows for t in exported.values()),
         )
-        members: dict[str, pd.DataFrame | Spooled] = {
-            Member.COHORT: pd.DataFrame({id_column: sorted(cohort)}, dtype=str)
-        }
-        members |= {
-            name: _spooled(table, working.new()) for name, table in exported.items()
-        }
-        step(msg.STEP_WRITING_SELECTED)
-        _pprl_file.write(
-            out_path,
-            "selected",
-            members,
-            provenance=provenance,
-        )
-    finish_progress()
-    _report(exported)
-    _record(exported, len(cohort))
-    ok_user(msg.WROTE_SELECTED(output=display_name(out_path)))
-    return 0
+        for rule, left_out in zip(table.settings["keep"], table.left_out, strict=True):
+            show(msg.SELECT_RULE_REPORT(count=left_out, rule=described(rule)))
 
 
-def _record(exported: dict[str, _Table], cohort: int) -> None:
-    """Record what select counted in the run's data line (see _facts)."""
+def record(selection: Selection) -> None:
+    """Record what selecting counted in the run's data line (see _facts)."""
     fact(
         "select",
         {
@@ -272,10 +216,26 @@ def _record(exported: dict[str, _Table], cohort: int) -> None:
                 "kept": table.kept_buckets.rows,
                 "left_out": list(table.left_out),
             }
-            for name, table in exported.items()
+            for name, table in selection.tables.items()
         },
     )
-    fact("cohort", cohort)
+    fact("cohort", len(selection.cohort))
+
+
+def kept_rows(selection: Selection, working: WorkingFiles) -> dict[str, Spooled]:
+    """Return each table's kept rows, by name, ready to write as members of a file.
+
+    The rows are written to working files in ``working``, one bucket at a
+    time.
+    """
+    return {
+        name: _spooled(table, working.new()) for name, table in selection.tables.items()
+    }
+
+
+def kept_count(selection: Selection) -> int:
+    """Count the rows kept from every table."""
+    return sum(t.kept_buckets.rows for t in selection.tables.values())
 
 
 @dataclass
@@ -407,7 +367,6 @@ def _read_table(
                 column=id_column,
                 count=len(bad_ids),
                 rows=bad_ids,
-                command="select",
             ),
         )
     table.whole = not attempt.failed
@@ -482,7 +441,7 @@ def _check_kept(ctx: ValidationContext, name: str, table: _Table) -> None:
 
 
 def _spooled(table: _Table, file: WorkingFile) -> Spooled:
-    """Write a table's kept rows to ``file``, as the selected file's member.
+    """Write a table's kept rows to ``file``, as a member of the file pack reads.
 
     The rows are read from the table's buckets, one bucket at a time.
     """

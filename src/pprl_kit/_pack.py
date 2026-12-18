@@ -1,12 +1,12 @@
-"""Run ``pprl pack``: prepare a site's selected tables for merging.
+"""Run ``pprl pack``: prepare a site's kept tables for merging.
 
-pack reads the rows that pprl select kept from each table the project
-merges. It writes them all into one pprl file. Each row's site id is
-replaced with a person key, so no site id leaves the site. pack gives each
-patient the study_id that pprl clean gave them, and the group id that the
-site's linkage file gives that study_id. A patient who was not hashed has a
-random group id from pprl clean instead. The person key is a keyed hash of
-the group id, under a key made from the project's secret (see
+pack reads the rows that pprl hash kept from each table the project merges.
+It writes them all into one pprl file. Each row's site id is replaced with a
+person key, so no site id leaves the site. pack gives each patient the
+study_id that pprl hash gave them, and the group id that the site's linkage
+file gives that study_id. A patient who was not hashed has a random group
+id from pprl hash instead. The person key is a keyed hash of the group id,
+under a key made from the project's secret (see
 ``_locking.person_key``). Linked patients at different sites share a group
 id, so their rows get the same person key, which only a holder of the
 secret can make. So the merge agent can't join the tables to the link
@@ -14,23 +14,23 @@ agent's hashes by any key, even with the link agent's help (see
 ``_locking``). The tables file is locked to the merge agent's public key,
 which the site's bundle holds beside the secret.
 
-- If a selected file, cleaned patient file, linkage file, bundle or
-  private key file is missing, damaged, or from another run, pack stops and
-  writes nothing. (Clean must have read the same selected file that pack
-  reads.)
+- If the prepared file, linkage file, bundle or private key file is
+  missing, damaged, or from another run, pack stops and writes nothing.
 - The linkage file must be locked to this site's public key, as pprl link
   locks it, and is unlocked with the site's private key. It must have been
   linked from the hash file that this site sent, which pprl hash left in
-  its outbox, and from the cleaned patient file that pack reads. It must
-  give each of the cleaned file's study_ids exactly one group id.
+  its outbox, and so from the prepared file that pprl hash wrote with it.
+  It must give each of the prepared file's study_ids exactly one group id.
 - pack also stops if a row breaks one of the project's rules, which means
-  select should not have written it. pack checks every rule again.
-- pack keeps every row that select kept, whether or not its patient could be
-  linked. The rows of a patient who was not hashed get person keys like any
-  others, the same in every table, and the same if pack runs again. So the
-  merge agent can't tell them from a hashed patient whom link left unlinked.
-- pack stops if a row is of a patient whom the cleaned patient file does not
-  list, because clean lists every patient of the selected tables.
+  pprl hash should not have kept it. pack checks every rule again.
+- pack keeps every row that pprl hash kept, whether or not its patient could
+  be linked. The rows of a patient who was not hashed get person keys like
+  any others, the same in every table, and the same if pack runs again. So
+  the merge agent can't tell them from a hashed patient whom link left
+  unlinked.
+- pack stops if a row is of a patient to whom the prepared file gives no
+  study_id or group id, because pprl hash gives one to every patient of the
+  kept rows.
 - Rows are written in person key order, and rows with the same person key
   are ordered by their values, so their order reveals nothing about the
   order of the site's export, or of its study_ids.
@@ -103,24 +103,29 @@ _BUCKET_DIGITS = 8
 
 def _patients(
     ctx: ValidationContext,
-    clean_file: PprlFile | None,
-    cleaned: str | None,
+    prepared_file: PprlFile | None,
     id_column: str | None,
 ) -> tuple[pd.DataFrame | None, pd.DataFrame | None]:
-    """Return the cleaned patient file's study_ids and not_hashed members.
+    """Return the prepared file's study ids and not hashed members.
 
     Check their columns against ``id_column``, unless that is None, and that
     they list each patient once. Return None for both if a member is missing
     or a patient is listed twice; the failure is recorded.
     """
-    if clean_file is None:
+    if prepared_file is None:
         return None, None
-    mapping = clean_file.members.get(Member.STUDY_IDS)
-    not_hashed = clean_file.members.get(Member.NOT_HASHED)
-    damaged = mapping is None or not_hashed is None
-    if not damaged and id_column is not None:
+    name = display_name(prepared_file.path)
+    with ctx.attempt(Label.PREPARED_FILE, PprlFileError) as attempt:
+        mapping, not_hashed = (
+            pd.concat(list(prepared_file.chunks(member, CHUNK_ROWS)))
+            for member in (Member.STUDY_IDS, Member.NOT_HASHED)
+        )
+    if attempt.failed:
+        return None, None
+    damaged = False
+    if id_column is not None:
         columns_ok = [
-            check_exact_columns(ctx, label, member, [id_column, other], cleaned)
+            check_exact_columns(ctx, label, member, [id_column, other], name)
             for label, member, other in (
                 (Label.STUDY_IDS_COLUMNS, mapping, STUDY_ID),
                 (Label.NOT_HASHED_COLUMNS, not_hashed, GROUP_ID),
@@ -130,9 +135,7 @@ def _patients(
             ids = pd.concat([mapping[id_column], not_hashed[id_column]])
             damaged = bool(ids.duplicated().any())
     if damaged:
-        ctx.fail(
-            Label.PATIENTS_FILE, msg.FILE_DAMAGED(name=display_name(clean_file.path))
-        )
+        ctx.fail(Label.PREPARED_FILE, msg.FILE_DAMAGED(name=name))
         return None, None
     return mapping, not_hashed
 
@@ -140,8 +143,7 @@ def _patients(
 def pack(
     tables: dict | None = None,
     id_column: str | None = None,
-    selected: str | None = None,
-    cleaned: str | None = None,
+    prepared: str | None = None,
     *,
     linkage: str | None = None,
     hashes: str | None = None,
@@ -152,7 +154,7 @@ def pack(
     data_folder: Path | str,
     output_folder: Path | str,
 ) -> int:
-    """Write each of a site's selected tables with person keys in place of its ids.
+    """Write each of a site's kept tables with person keys in place of its ids.
 
     Parameters
     ----------
@@ -160,12 +162,11 @@ def pack(
         Each table's columns, primary key and rules, from the bundle.
     id_column : str
         The name of the site's id column (the project's `patient_id`).
-    selected : str
-        Filename of the selected tables file pprl select wrote.
-    cleaned : str
-        Filename of the cleaned patient file pprl clean wrote. Its
-        ``study_ids`` member gives the study_id for each site id that was
-        hashed, and its ``not_hashed`` member the group id of every other.
+    prepared : str
+        Filename of the prepared file pprl hash wrote. It holds the rows
+        kept from each table. Its study ids member gives the study_id for
+        each site id that was hashed, and its not hashed member the group id
+        of every other.
     linkage : str
         Filename of the site's linkage file, which pprl link wrote. It gives
         each study_id its group id.
@@ -194,56 +195,34 @@ def pack(
     id_ok = check_id_column(ctx, id_column)
     tables_ok = check_site_tables(ctx, tables, id_column if id_ok else None)
     out_path = check_output(ctx, Label.OUTPUT_FILE, "output", output, output_folder)
-    selected_file = check_pprl_input(
+    prepared_file = check_pprl_input(
         ctx,
-        Label.SELECTED_FILE,
-        selected,
+        Label.PREPARED_FILE,
+        prepared,
         data_folder,
-        "selected",
+        "prepared",
         provenance=provenance,
         site=site,
         lazy=True,
     )
-    clean_file = check_pprl_input(
-        ctx,
-        Label.PATIENTS_FILE,
-        cleaned,
-        data_folder,
-        "clean",
-        provenance=provenance,
-        site=site,
-    )
     linkage_file = _linkage(
-        ctx, (linkage, hashes, cleaned), clean_file, data_folder, provenance
+        ctx, (linkage, hashes, prepared), prepared_file, data_folder, provenance
     )
     secret, locked, private = unlocked_secret(
         ctx, bundle, private_key, data_folder, provenance, agent=Role.MERGE
     )
     linkage_rows = _unlocked_linkage(ctx, linkage_file, private)
-    if (
-        selected_file
-        and clean_file
-        and lineage_ids(clean_file.header["inputs"], "selected")
-        != {site: selected_file.id}
-    ):
-        ctx.fail(
-            Label.SELECTED_FILE,
-            msg.PACK_OTHER_SELECTION(cleaned=cleaned, selected=selected),
-        )
-        selected_file = None
-    mapping, not_hashed = _patients(
-        ctx, clean_file, cleaned, id_column if id_ok else None
-    )
-    group_of = _group_ids(ctx, linkage_rows, mapping, (linkage, cleaned))
+    mapping, not_hashed = _patients(ctx, prepared_file, id_column if id_ok else None)
+    group_of = _group_ids(ctx, linkage_rows, mapping, (linkage, prepared))
     with working_files(output_folder) as working:
         packed = {}
-        if tables_ok and selected_file and not ctx.has_failures:
+        if tables_ok and prepared_file and not ctx.has_failures:
             # These are None only after a failure.
             tables, mapping = present(tables), present(mapping)
             not_hashed = present(not_hashed)
             id_column, group_of = present(id_column), present(group_of)
             secret = present(secret)
-            described = selected_file.header["members"]
+            described = prepared_file.header["members"]
             size = sum(m["rows"] for m in described if m["name"] in tables)
             stoppable("pack", size)
             step(msg.STEP_REPLACING_IDS, size)
@@ -255,17 +234,15 @@ def pack(
             )
             key_of = _person_keys(group_of_id, secret, provenance)
             packed = _bucketed(
-                ctx, tables, selected_file, key_of, id_column, working=working
+                ctx, tables, prepared_file, key_of, id_column, working=working
             )
             if unknown := sum(table.unknown for table in packed.values()):
                 ctx.fail(
-                    Label.SELECTED_FILE,
-                    msg.PACK_UNKNOWN_PATIENTS(
-                        count=unknown, selected=selected, cleaned=cleaned
-                    ),
+                    Label.PREPARED_FILE,
+                    msg.PACK_UNKNOWN_PATIENTS(count=unknown, prepared=prepared),
                 )
             step(msg.STEP_CHECKING_TABLES, sum(len(t.buckets) for t in packed.values()))
-            with_rows = _check_rules(ctx, packed, selected_file, id_column)
+            with_rows = _check_rules(ctx, packed, prepared_file, id_column)
             fact(
                 "packed",
                 {
@@ -300,18 +277,18 @@ def pack(
 def _linkage(
     ctx: ValidationContext,
     names: tuple[str | None, str | None, str | None],
-    clean_file: PprlFile | None,
+    prepared_file: PprlFile | None,
     data_folder: Path | str,
     provenance: dict,
 ) -> PprlFile | None:
     """Return the site's linkage file, once it is checked against its other files.
 
-    ``names`` are the linkage file's, the sent hash file's and the cleaned
-    patient file's. The linkage file must have been linked from the hash
-    file that the site sent, and from ``clean_file``. Return None if it
-    fails; ``ctx`` records the problem.
+    ``names`` are the linkage file's, the sent hash file's and the prepared
+    file's. The linkage file must have been linked from the hash file that
+    the site sent, and from ``prepared_file``. Return None if it fails;
+    ``ctx`` records the problem.
     """
-    linkage, hashes, cleaned = names
+    linkage, hashes, prepared = names
     site = provenance["site"]
     linkage_file = check_pprl_input(
         ctx,
@@ -341,10 +318,10 @@ def _linkage(
             msg.PACK_OTHER_HASHES(linkage=linkage, hashes=hashes),
         )
         return None
-    if clean_file and lineage_ids(lineage, "clean").get(site) != clean_file.id:
+    if prepared_file and lineage_ids(lineage, "prepared").get(site) != prepared_file.id:
         ctx.fail(
             Label.LINKAGE_FILE,
-            msg.FILE_OTHER_RUN(name=cleaned, linkage=linkage, site=site),
+            msg.FILE_OTHER_RUN(name=prepared, linkage=linkage, site=site),
         )
         return None
     return linkage_file
@@ -385,10 +362,10 @@ def _group_ids(
 ) -> pd.Series | None:
     """Return each study_id's group id, from the rows of the site's linkage file.
 
-    ``mapping`` is the cleaned patient file's study_ids member. The linkage
-    file must give each of its study_ids exactly one group id, and no other
-    study_id any. ``names`` are the linkage file's and the cleaned patient
-    file's. Return None if it does not; ``ctx`` records the problem.
+    ``mapping`` is the prepared file's study ids member. The linkage file
+    must give each of its study_ids exactly one group id, and no other
+    study_id any. ``names`` are the linkage file's and the prepared file's.
+    Return None if it does not; ``ctx`` records the problem.
     """
     if rows is None or mapping is None or STUDY_ID not in mapping:
         return None
@@ -397,10 +374,10 @@ def _group_ids(
         return None
     study_ids = rows[STUDY_ID]
     if study_ids.duplicated().any() or set(study_ids) != set(mapping[STUDY_ID]):
-        linkage, cleaned = names
+        linkage, prepared = names
         ctx.fail(
             Label.LINKAGE_FILE,
-            msg.PACK_LINKAGE_STUDY_IDS(linkage=linkage, cleaned=cleaned),
+            msg.PACK_LINKAGE_STUDY_IDS(linkage=linkage, prepared=prepared),
         )
         return None
     return pd.Series(rows[GROUP_ID].to_numpy(), index=study_ids.to_numpy())
@@ -422,7 +399,7 @@ def _person_keys(group_of: pd.Series, secret: str, provenance: dict) -> pd.Serie
 
 @dataclass
 class _Table:
-    """A selected table's settings, and its rows in buckets on disk.
+    """A kept table's settings, and its rows in buckets on disk.
 
     Each row has its person key in place of its id (see ``_bucketed``).
     ``unknown`` counts the rows whose id has no person key, which are not in
@@ -437,39 +414,39 @@ class _Table:
 def _bucketed(
     ctx: ValidationContext,
     tables: dict,
-    selected_file: PprlFile,
+    prepared_file: PprlFile,
     key_of: pd.Series,
     id_column: str,
     *,
     working: WorkingFiles,
 ) -> dict[str, _Table]:
-    """Write each table of the selected file into buckets in ``working``.
+    """Write each table of the prepared file into buckets in ``working``.
 
     Read one chunk at a time, and count the rows whose id has no person key
     in ``key_of``, which pack refuses. The others go into buckets by person
     key range, using the same ranges for every table. Return the _Tables by
-    name. If the file does not hold the tables in ``tables`` the way select
-    writes them, or cannot be read, record the failure in ``ctx`` and return
+    name. If the file does not hold the tables in ``tables`` the way pprl
+    hash writes them, or cannot be read, record the failure in ``ctx`` and return
     an empty dict.
     """
-    found = {name: selected_file.member(name) for name in tables}
+    found = {name: prepared_file.member(name) for name in tables}
     described = {name: member for name, member in found.items() if member is not None}
     if len(described) != len(found) or any(
         described[name].get("columns") != settings["columns"]
         for name, settings in tables.items()
     ):
         ctx.fail(
-            Label.SELECTED_FILE,
-            msg.FILE_DAMAGED(name=display_name(selected_file.path)),
+            Label.PREPARED_FILE,
+            msg.FILE_DAMAGED(name=display_name(prepared_file.path)),
         )
         return {}
     largest = max(described[name]["rows"] for name in tables)
     count = max(1, math.ceil(largest / BUCKET_ROWS))
     packed = {}
-    with ctx.attempt(Label.SELECTED_FILE, PprlFileError):
+    with ctx.attempt(Label.PREPARED_FILE, PprlFileError):
         for name, settings in tables.items():
             table = _Table(settings, Buckets(working, count, settings["columns"]))
-            for chunk in selected_file.chunks(name, CHUNK_ROWS):
+            for chunk in prepared_file.chunks(name, CHUNK_ROWS):
                 keys = chunk[id_column].map(key_of)
                 known = keys.notna()
                 table.unknown += int((~known).sum())
@@ -505,12 +482,12 @@ def _bucket_of(keys: pd.Series, count: int) -> pd.Series:
 def _check_rules(
     ctx: ValidationContext,
     packed: dict[str, _Table],
-    selected_file: PprlFile,
+    prepared_file: PprlFile,
     id_column: str,
 ) -> dict[str, int]:
     """Check that every row of every ``packed`` table meets the project's rules.
 
-    Select should have written only such rows. Check one bucket at a time,
+    pprl hash should have kept only such rows. Check one bucket at a time,
     every table's in turn. A table that rules look in has its bucket read
     once, both for those rules and for its own check. Record a failure in
     ``ctx`` for each table with a row that does not pass.
@@ -536,7 +513,7 @@ def _check_rules(
             ctx.fail(
                 Label.TABLE(table=name),
                 msg.PACK_NOT_SELECTED(
-                    count=count_bad, table=name, name=display_name(selected_file.path)
+                    count=count_bad, table=name, name=display_name(prepared_file.path)
                 ),
             )
     return with_rows
@@ -547,7 +524,7 @@ def _sorted(table: _Table, file: WorkingFile, id_column: str) -> _locking.Compre
 
     Work from the table's buckets, one bucket at a time. Rows with the same
     person key are ordered by their values, compared as text, so identical
-    rows are interchangeable and the order select wrote them in is lost.
+    rows are interchangeable and the order of the export is lost.
     The person key replaces the id column.
     """
     columns = [PERSON_KEY if c == id_column else c for c in table.settings["columns"]]

@@ -3,7 +3,7 @@
     uv run python -m tests.playground list                every usability case
     uv run python -m tests.playground try hash/12         set up one case, then run it
     uv run python -m tests.playground demo --size medium  every role, start to finish
-    uv run python -m tests.playground demo --messy        ... with raw exports to clean
+    uv run python -m tests.playground demo --messy        ... with messy raw exports
     uv run python -m tests.playground reset               empty the playground
 
 Each command really runs pprl, in your terminal, so you see what a user sees:
@@ -208,11 +208,10 @@ def try_case(case_id: str) -> None:
 def _messy(path: Path, seed: int, *, windows_text: bool) -> None:
     """Rewrite a patient file to look like a raw export.
 
-    Add values that clean repairs (spaces, ZIP+4 codes, lowercase states,
-    times after dates) and values that it sets aside (US dates, 4-digit ZIP
-    codes, states in full, repeated person_ids, rows with no identifying
-    value). With ``windows_text``, save the file as Windows text, which
-    clean converts.
+    Add values that raw exports often have (spaces, ZIP+4 codes, lowercase
+    states, times after dates, US dates, 4-digit ZIP codes, states in full,
+    repeated person_ids, rows with no identifying value), which pprl hash
+    refuses. With ``windows_text``, save the file as Windows text.
     """
     rng = random.Random(seed)
     df = read_csv_frame(path)
@@ -280,7 +279,7 @@ def demo(size: str, *, messy: bool, keep: bool = False) -> None:
     2. Each role creates its workspace from its bundle.
     3. The coordinator locks the secret to each site's public key, and
        sends the merge agent the recipient's public key.
-    4. site_a and site_b select, clean and hash.
+    4. site_a and site_b hash.
     5. The link agent links, and sends each site its linkage file.
     6. site_a and site_b pack their tables.
     7. The merge agent merges the sites' score tables.
@@ -329,7 +328,7 @@ def demo(size: str, *, messy: bool, keep: bool = False) -> None:
 
 
 def _demo_messy(flow: Flow) -> None:
-    """Make each site's patient file a messy raw export, and hash one uncleaned."""
+    """Make each site's patient file a messy raw export."""
     for i, site in enumerate(flow.sites):
         _messy(
             flow.workspace(site) / "patients.csv",
@@ -337,12 +336,6 @@ def _demo_messy(flow: Flow) -> None:
             windows_text=site == "site_b",
         )
     print("\n(Each site's patient file is now a messy raw export.)")
-    _say("What if site_a hashed its raw export without cleaning it?")
-    site_a = flow.workspace("site_a")
-    raw = site_a / "site_a.clean.pprl"
-    shutil.copy(site_a / "patients.csv", raw)
-    _run(site_a, "hash")
-    raw.unlink()
 
 
 def main(argv: list[str] | None = None) -> None:

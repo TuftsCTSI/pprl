@@ -1,1 +1,3 @@
-[ OK ] Wrote the hashes from site_a to site_a.hashes.pprl.
+[NOTE] scores: kept 5 of 5 rows.
+[ OK ] Wrote site_a.prepared.pprl, which pprl pack reads: the rows kept from the tables, and a study_id for each person_id.
+[ OK ] Wrote the hashes from site_a to outbox/link/site_a.hashes.pprl.

@@ -25,6 +25,7 @@ import pytest
 from pprl_kit import _link
 from pprl_kit._encoding import Encoding, settle
 from pprl_kit._hash import hash_all
+from pprl_kit._io import read_csv_frame
 from pprl_kit._schema import PREPARERS
 from tests.helpers import (
     HASHING,
@@ -35,8 +36,8 @@ from tests.helpers import (
     hashed_field,
     linkage_names,
     linked_groups,
-    members,
     provenance,
+    records_name,
     synthesize_sites,
     two_site_scenario,
 )
@@ -298,7 +299,7 @@ class TestQuality:
 
     def _true_pairs(self, tmp_path: Path) -> int:
         return count_true_pairs(
-            [members(tmp_path / f"{site}.clean.pprl", "patients") for site in SITES]
+            [read_csv_frame(tmp_path / records_name(site)) for site in SITES]
         )
 
     def _measure_linkage_accuracy(

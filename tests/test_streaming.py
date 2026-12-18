@@ -147,12 +147,15 @@ class TestCsvChunks:
 
 
 def _written(path: Path, members: dict) -> None:
-    """Write a selected file at ``path`` with ``members``.
+    """Write a prepared file at ``path`` with ``members``.
 
-    The file also holds the cohort member that a selected file needs.
+    The file also holds the members that a prepared file needs.
     """
-    cohort = {Member.COHORT: pd.DataFrame({"person_id": ["1"]})}
-    _pprl_file.write(path, "selected", cohort | members, provenance=provenance())
+    needed = {
+        Member.STUDY_IDS: pd.DataFrame({"person_id": ["1"], "study_id": ["1"]}),
+        Member.NOT_HASHED: pd.DataFrame({"person_id": [], "group_id": []}, dtype=str),
+    }
+    _pprl_file.write(path, "prepared", needed | members, provenance=provenance())
 
 
 class TestPprlFileStreaming:
@@ -210,8 +213,8 @@ def _site_with_tables(
     """Make a site's workspace with a table of ``rows_each`` rows per patient.
 
     The rows are in their own order, with a few rows for patients not in the
-    patient file. If ``prepared``, the table is selected, cleaned and
-    hashed too, and the site's linkage file is written (see write_linkage).
+    patient file. If ``prepared``, the site's patients are hashed too, and
+    the site's linkage file is written (see write_linkage).
     Each row's key is its patient and score.
     """
     make_workspace(folder)
@@ -228,13 +231,13 @@ def _site_with_tables(
     ]
     write_text(folder / "tables" / "scores.csv", "person_id,score\n" + "".join(rows))
     if prepared:
-        for command in ("select", "clean", "hash"):
-            assert run_in(folder, [command])[0] == 0
+        rc, output = run_in(folder, ["hash"])
+        assert rc == 0, output
         write_linkage(folder)
 
 
 class TestSelectInBuckets:
-    """Select working in buckets on disk."""
+    """Pprl hash selecting the tables' rows in buckets on disk."""
 
     def test_same_file(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """Selecting in many small buckets gives the same tables as one bucket.
@@ -250,6 +253,11 @@ class TestSelectInBuckets:
         )
         write_text(
             tmp_path / "tables" / "years.csv", "person_id,year\n" + "".join(years)
+        )
+        write_text(
+            tmp_path / "patients.csv",
+            "person_id,name,city,state,zip,dob\n"
+            + "".join(f"p{i},Pat {i},Boston,MA,02101,\n" for i in range(250)),
         )
         write_bundle(
             tmp_path,
@@ -270,34 +278,35 @@ class TestSelectInBuckets:
                 },
             },
         )
-        selected_file = tmp_path / "site_a.selected.pprl"
+        prepared_file = tmp_path / "site_a.prepared.pprl"
+        hash_file = tmp_path / "outbox" / "link" / "site_a.hashes.pprl"
         selected = {}
         for buckets, size in (("one", 1024**3), ("many", 200)):
             monkeypatch.setattr(_select, "BUCKET_BYTES", size)
-            rc, output = run_in(tmp_path, ["select"])
+            rc, output = run_in(tmp_path, ["hash"])
             assert rc == 0, output
             selected[buckets] = {
                 name: df.sort_values(list(df.columns), ignore_index=True)
-                for name, df in _pprl_file.read(selected_file).members.items()
+                for name, df in _pprl_file.read(prepared_file).members.items()
             }
-            selected_file.unlink()
+            hash_file.unlink()  # Ready for the next run, which replaces the rest
             assert not [n for n in files_in(tmp_path) if ".tmp." in n]
-        for name, df in selected["one"].items():
-            pd.testing.assert_frame_equal(df, selected["many"][name])
+        for name in ("people", "years"):
+            pd.testing.assert_frame_equal(selected["one"][name], selected["many"][name])
         years = selected["many"]["years"]
         assert set(years["year"]) == {"2023", "2024", "2025"}
         people = selected["many"]["people"]
         assert set(people["person_id"]) == set(years["person_id"]) & {
             f"p{i}" for i in range(200)
         }, "Only the people with a row of the study's years"
-        assert set(selected["many"][Member.COHORT]["person_id"]) == set(
+        assert set(selected["many"][Member.STUDY_IDS]["person_id"]) == set(
             years["person_id"]
-        )
+        ), "A study_id for each of the study's patients, and no one else"
 
     def test_problem_writes_nothing(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """A table problem found after the first chunks still stops select.
+        """A table problem found after the first chunks still stops pprl hash.
 
         Nothing is written, and no working file is left behind.
         """
@@ -305,10 +314,11 @@ class TestSelectInBuckets:
         with for_appending(tmp_path / "tables" / "scores.csv") as fh:
             fh.write("p1\n")  # A row without its score, at the end
         monkeypatch.setattr(_select, "BUCKET_BYTES", 200)
-        rc, output = run_in(tmp_path, ["select"])
+        rc, output = run_in(tmp_path, ["hash"])
         assert rc == 1, output
         assert shows(msg.RAGGED_ROWS, output), output
-        assert not (tmp_path / "site_a.selected.pprl").exists()
+        assert not (tmp_path / "site_a.prepared.pprl").exists()
+        assert not (tmp_path / "outbox" / "link" / "site_a.hashes.pprl").exists()
         assert not [n for n in files_in(tmp_path) if ".tmp." in n]
 
 
@@ -319,7 +329,7 @@ class TestPackInBuckets:
         """Packing in many small buckets gives the same table as one bucket.
 
         Rows are in person key order, and rows with the same person key are
-        in order of their values as text, not the order select wrote them
+        in order of their values as text, not the order pprl hash kept them
         in. No working file is left behind.
         """
         _site_with_tables(tmp_path)
@@ -330,7 +340,7 @@ class TestPackInBuckets:
             rc, output = run_in(tmp_path, ["pack"])
             assert rc == 0, output
             packed[buckets] = packed_tables(packed_file)["scores"]
-            packed_file.unlink()  # Ready for the next run, from the same clean
+            packed_file.unlink()  # Ready for the next run, of the same file
             assert not [n for n in files_in(tmp_path) if ".tmp." in n]
         pd.testing.assert_frame_equal(packed["one"], packed["many"])
         assert packed["many"]["person_key"].is_monotonic_increasing
@@ -339,7 +349,7 @@ class TestPackInBuckets:
         assert all(s.is_monotonic_increasing for _, s in scores), (
             "Each person's rows in order of their values as text"
         )
-        # Select writes scores in numeric order, which differs from text order
+        # Pprl hash keeps scores in numeric order, which differs from text order
         # for some people (5 before 305), so this data tells the two apart.
         assert not all(s.astype(int).is_monotonic_increasing for _, s in scores)
 
@@ -351,7 +361,7 @@ class TestPackInBuckets:
         Nothing is written, and no working file is left behind.
         """
         _site_with_tables(tmp_path)
-        study_ids = _pprl_file.read(tmp_path / "site_a.clean.pprl").members[
+        study_ids = _pprl_file.read(tmp_path / "site_a.prepared.pprl").members[
             Member.STUDY_IDS
         ]
         keyed = person_keyed(
@@ -365,7 +375,7 @@ class TestPackInBuckets:
             "primary_key": ["person_id", "score"],
             "keep": [{"one_of": {"score": allowed}}],
         }
-        # The rules change after select ran, so pack is the first to apply them.
+        # The rules change after pprl hash ran, so pack is the first to apply them.
         write_bundle(tmp_path, tables={"scores": keyed})
         monkeypatch.setattr(_pack, "BUCKET_ROWS", 20)
         rc, output = run_in(tmp_path, ["pack"])

@@ -107,12 +107,6 @@ steps:
     guide: {site: export_tables}
     makes: [clinical rows]
     text: Export tables
-  - name: select
-    kind: command
-    outputs: [merged_dataset]
-    roles: [site]
-    guide: {site: select}
-    text: pprl select
   - name: export_patients
     kind: action
     outputs: [merged_dataset]
@@ -120,12 +114,6 @@ steps:
     guide: {site: export_patients}
     makes: [identifiers]
     text: Export identifiers
-  - name: clean
-    kind: command
-    outputs: [merged_dataset]
-    roles: [site]
-    guide: {site: clean}
-    text: pprl clean
   - name: hash
     kind: command
     outputs: [merged_dataset]

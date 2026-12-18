@@ -169,12 +169,9 @@ def site_exports(flow: Flow, *, id_prefix: str = "") -> set[str]:
 
 
 def site_commands(flow: Flow) -> None:
-    """Run each site's select, clean and hash, and send its hashes on."""
+    """Run each site's pprl hash, and send its hashes on."""
     for site in flow.sites:
-        flow.say(f"{site} selects the study's rows of its tables")
-        flow.pprl(site, "select")
-        flow.say(f"{site} cleans and hashes its patient file")
-        flow.pprl(site, "clean")
+        flow.say(f"{site} checks its exports and hashes its patients")
         flow.pprl(site, "hash")
         flow.send(site, "link", f"{site}.hashes.pprl")
 

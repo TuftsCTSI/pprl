@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" class="pprl-process" role="img" viewBox="0 0 950 1122" width="950" height="1122" aria-labelledby="process-title process-desc">
+<svg xmlns="http://www.w3.org/2000/svg" class="pprl-process" role="img" viewBox="0 0 950 1042" width="950" height="1042" aria-labelledby="process-title process-desc">
 <title id="process-title">The steps of a project, with what each file holds</title>
 <desc id="process-desc">1. The coordinator: pprl invite.
 2. Invitation and guide, by encrypted email, from the coordinator to each site participant and the link agent and the merge agent and the recipient.
@@ -7,25 +7,23 @@
 5. The coordinator: pprl bundles. Makes the secret.
 6. Bundle, by encrypted email, from the coordinator to each site participant and the link agent and the merge agent and the recipient. To each site participant: the secret.
 7. Each site participant: Export tables. Makes the clinical rows.
-8. Each site participant: pprl select.
-9. Each site participant: Export identifiers. Makes the identifiers.
-10. Each site participant: pprl clean.
-11. Each site participant: pprl hash. Makes the hashes.
-12. Hash file, through the pair&#x27;s secure channel, from each site participant to the link agent. To the link agent: the hashes.
-13. The link agent: pprl link. Makes the group ids.
-14. Linkage file, through the pair&#x27;s secure channel, from the link agent to each site participant. To each site participant: the group ids.
-15. Each site participant: pprl pack. Makes the person keys.
-16. Tables file, through the pair&#x27;s secure channel, from each site participant to the merge agent. To the merge agent: the person keys, the clinical rows.
-17. The merge agent: pprl merge. Makes the merged tables.
-18. Merge file, through the pair&#x27;s secure channel, from the merge agent to the recipient. To the recipient: the merged tables.
-19. The recipient: pprl unpack.
-20. The recipient: Move to approved storage.
-21. Confirmation, by encrypted email, from the recipient to the coordinator.
-22. Signal to wrap up, by encrypted email, from the coordinator to each site participant and the link agent and the merge agent and the recipient.
-23. Each site participant and the link agent and the merge agent and the recipient: pprl destroy.
-24. Receipt, by encrypted email, from each site participant and the link agent and the merge agent and the recipient to the coordinator.
-25. The coordinator: pprl report.
-26. The coordinator: pprl destroy.</desc>
+8. Each site participant: Export identifiers. Makes the identifiers.
+9. Each site participant: pprl hash. Makes the hashes.
+10. Hash file, through the pair&#x27;s secure channel, from each site participant to the link agent. To the link agent: the hashes.
+11. The link agent: pprl link. Makes the group ids.
+12. Linkage file, through the pair&#x27;s secure channel, from the link agent to each site participant. To each site participant: the group ids.
+13. Each site participant: pprl pack. Makes the person keys.
+14. Tables file, through the pair&#x27;s secure channel, from each site participant to the merge agent. To the merge agent: the person keys, the clinical rows.
+15. The merge agent: pprl merge. Makes the merged tables.
+16. Merge file, through the pair&#x27;s secure channel, from the merge agent to the recipient. To the recipient: the merged tables.
+17. The recipient: pprl unpack.
+18. The recipient: Move to approved storage.
+19. Confirmation, by encrypted email, from the recipient to the coordinator.
+20. Signal to wrap up, by encrypted email, from the coordinator to each site participant and the link agent and the merge agent and the recipient.
+21. Each site participant and the link agent and the merge agent and the recipient: pprl destroy.
+22. Receipt, by encrypted email, from each site participant and the link agent and the merge agent and the recipient to the coordinator.
+23. The coordinator: pprl report.
+24. The coordinator: pprl destroy.</desc>
 <style>
 .pprl-process .backdrop { fill: #ffffff; }
 .pprl-process { width: 100%; height: auto; max-width: 950px; }
@@ -60,7 +58,7 @@
 .pprl-process .item circle { fill: #ffffff; stroke-width: 2.5; }
 .pprl-process .item text { font-weight: 700; }
 </style>
-<rect class="backdrop" x="0" y="0" width="950" height="1122"/>
+<rect class="backdrop" x="0" y="0" width="950" height="1042"/>
 <text class="number-heading" x="28" y="22">Step</text>
 <g class="lane" data-role="coordinator"><rect x="60" y="2" width="160" height="32" rx="4"/><text x="140" y="22">Coordinator</text></g>
 <g class="lane" data-role="site"><rect x="238" y="2" width="160" height="32" rx="4"/><text x="318" y="22">Site participant</text></g>
@@ -92,44 +90,40 @@
 <rect class="band shaded" data-step="22" x="0" y="882" width="950" height="40"/>
 <rect class="band" data-step="23" x="0" y="922" width="950" height="40"/>
 <rect class="band shaded" data-step="24" x="0" y="962" width="950" height="40"/>
-<rect class="band" data-step="25" x="0" y="1002" width="950" height="40"/>
-<rect class="band shaded" data-step="26" x="0" y="1042" width="950" height="40"/>
 </g>
 <line class="lifeline" data-role="coordinator" x1="140" y1="34" x2="140" y2="53"/>
 <line class="lifeline" data-role="coordinator" x1="140" y1="71" x2="140" y2="213"/>
-<line class="lifeline" data-role="coordinator" x1="140" y1="231" x2="140" y2="1013"/>
-<line class="lifeline" data-role="coordinator" x1="140" y1="1031" x2="140" y2="1053"/>
-<line class="lifeline" data-role="coordinator" x1="140" y1="1071" x2="140" y2="1082"/>
+<line class="lifeline" data-role="coordinator" x1="140" y1="231" x2="140" y2="933"/>
+<line class="lifeline" data-role="coordinator" x1="140" y1="951" x2="140" y2="973"/>
+<line class="lifeline" data-role="coordinator" x1="140" y1="991" x2="140" y2="1002"/>
 <line class="lifeline" data-role="site" x1="318" y1="34" x2="318" y2="133"/>
 <line class="lifeline" data-role="site" x1="318" y1="151" x2="318" y2="293"/>
 <line class="lifeline" data-role="site" x1="318" y1="311" x2="318" y2="333"/>
 <line class="lifeline" data-role="site" x1="318" y1="351" x2="318" y2="373"/>
-<line class="lifeline" data-role="site" x1="318" y1="391" x2="318" y2="413"/>
-<line class="lifeline" data-role="site" x1="318" y1="431" x2="318" y2="453"/>
-<line class="lifeline" data-role="site" x1="318" y1="471" x2="318" y2="613"/>
-<line class="lifeline" data-role="site" x1="318" y1="631" x2="318" y2="933"/>
-<line class="lifeline" data-role="site" x1="318" y1="951" x2="318" y2="1082"/>
+<line class="lifeline" data-role="site" x1="318" y1="391" x2="318" y2="533"/>
+<line class="lifeline" data-role="site" x1="318" y1="551" x2="318" y2="853"/>
+<line class="lifeline" data-role="site" x1="318" y1="871" x2="318" y2="1002"/>
 <line class="lifeline" data-role="link" x1="496" y1="34" x2="496" y2="133"/>
-<line class="lifeline" data-role="link" x1="496" y1="151" x2="496" y2="533"/>
-<line class="lifeline" data-role="link" x1="496" y1="551" x2="496" y2="647"/>
-<line class="lifeline" data-role="link" x1="496" y1="677" x2="496" y2="933"/>
-<line class="lifeline" data-role="link" x1="496" y1="951" x2="496" y2="1082"/>
+<line class="lifeline" data-role="link" x1="496" y1="151" x2="496" y2="453"/>
+<line class="lifeline" data-role="link" x1="496" y1="471" x2="496" y2="567"/>
+<line class="lifeline" data-role="link" x1="496" y1="597" x2="496" y2="853"/>
+<line class="lifeline" data-role="link" x1="496" y1="871" x2="496" y2="1002"/>
 <line class="lifeline" data-role="merge" x1="674" y1="34" x2="674" y2="133"/>
-<line class="lifeline" data-role="merge" x1="674" y1="151" x2="674" y2="693"/>
-<line class="lifeline" data-role="merge" x1="674" y1="711" x2="674" y2="933"/>
-<line class="lifeline" data-role="merge" x1="674" y1="951" x2="674" y2="1082"/>
+<line class="lifeline" data-role="merge" x1="674" y1="151" x2="674" y2="613"/>
+<line class="lifeline" data-role="merge" x1="674" y1="631" x2="674" y2="853"/>
+<line class="lifeline" data-role="merge" x1="674" y1="871" x2="674" y2="1002"/>
 <line class="lifeline" data-role="recipient" x1="852" y1="34" x2="852" y2="133"/>
-<line class="lifeline" data-role="recipient" x1="852" y1="151" x2="852" y2="773"/>
-<line class="lifeline" data-role="recipient" x1="852" y1="791" x2="852" y2="813"/>
-<line class="lifeline" data-role="recipient" x1="852" y1="831" x2="852" y2="933"/>
-<line class="lifeline" data-role="recipient" x1="852" y1="951" x2="852" y2="1082"/>
-<g class="item" data-item="merged tables"><path d="M 690 713.5 L 690 743 Q 690 748 695 748 L 847 748 Q 852 748 852 753 L 852 933" style="stroke: #2e7d32"/></g>
-<g class="item" data-item="person keys"><path d="M 342 633.5 L 342 660.5 Q 342 665.5 347 665.5 L 669 665.5 Q 674 665.5 674 670.5 L 674 933" style="stroke: #8e3fb5"/></g>
-<g class="item" data-item="group ids"><path d="M 496 553.5 L 496 583 Q 496 588 491 588 L 339 588 Q 334 588 334 593 L 334 933" style="stroke: #4a3fd1"/></g>
-<g class="item" data-item="hashes"><path d="M 342 473.5 L 342 503 Q 342 508 347 508 L 491 508 Q 496 508 496 513 L 496 533" style="stroke: #c2185b"/></g>
-<g class="item" data-item="identifiers"><path d="M 318 393.5 L 318 933" style="stroke: #d1420f"/></g>
-<g class="item" data-item="clinical rows"><path class="back" d="M 326 670.5 H 666"/><path d="M 326 313.5 L 326 665.5 Q 326 670.5 331 670.5 L 661 670.5 Q 666 670.5 666 675.5 L 666 933 M 326 313.5 L 326 933" style="stroke: #0b7a75"/></g>
-<g class="item" data-item="secret"><path d="M 140 233.5 L 140 278 Q 140 283 145 283 L 305 283 Q 310 283 310 288 L 310 933" style="stroke: #1d1d1f"/></g>
+<line class="lifeline" data-role="recipient" x1="852" y1="151" x2="852" y2="693"/>
+<line class="lifeline" data-role="recipient" x1="852" y1="711" x2="852" y2="733"/>
+<line class="lifeline" data-role="recipient" x1="852" y1="751" x2="852" y2="853"/>
+<line class="lifeline" data-role="recipient" x1="852" y1="871" x2="852" y2="1002"/>
+<g class="item" data-item="merged tables"><path d="M 690 633.5 L 690 663 Q 690 668 695 668 L 847 668 Q 852 668 852 673 L 852 853" style="stroke: #2e7d32"/></g>
+<g class="item" data-item="person keys"><path d="M 342 553.5 L 342 580.5 Q 342 585.5 347 585.5 L 669 585.5 Q 674 585.5 674 590.5 L 674 853" style="stroke: #8e3fb5"/></g>
+<g class="item" data-item="group ids"><path d="M 496 473.5 L 496 503 Q 496 508 491 508 L 339 508 Q 334 508 334 513 L 334 853" style="stroke: #4a3fd1"/></g>
+<g class="item" data-item="hashes"><path d="M 342 393.5 L 342 423 Q 342 428 347 428 L 491 428 Q 496 428 496 433 L 496 453" style="stroke: #c2185b"/></g>
+<g class="item" data-item="identifiers"><path d="M 318 353.5 L 318 853" style="stroke: #d1420f"/></g>
+<g class="item" data-item="clinical rows"><path class="back" d="M 326 590.5 H 666"/><path d="M 326 313.5 L 326 585.5 Q 326 590.5 331 590.5 L 661 590.5 Q 666 590.5 666 595.5 L 666 853 M 326 313.5 L 326 853" style="stroke: #0b7a75"/></g>
+<g class="item" data-item="secret"><path d="M 140 233.5 L 140 278 Q 140 283 145 283 L 305 283 Q 310 283 310 288 L 310 853" style="stroke: #1d1d1f"/></g>
 <g class="row" data-step="1">
 <text class="number" x="28" y="66">1</text>
 <g class="pill command" data-role="coordinator"><rect x="95.7" y="53" width="88.6" height="18" rx="9"/><text x="140" y="66">pprl invite</text></g>
@@ -178,136 +172,128 @@
 </g>
 <g class="row" data-step="8">
 <text class="number" x="28" y="346">8</text>
-<g class="pill command" data-role="site"><rect x="273.7" y="333" width="88.6" height="18" rx="9"/><text x="318" y="346">pprl select</text></g>
+<g class="pill action" data-role="site"><rect x="250.6" y="333" width="134.8" height="18" rx="9"/><text x="318" y="346">Export identifiers</text></g>
 </g>
 <g class="row" data-step="9">
 <text class="number" x="28" y="386">9</text>
-<g class="pill action" data-role="site"><rect x="250.6" y="373" width="134.8" height="18" rx="9"/><text x="318" y="386">Export identifiers</text></g>
+<g class="pill command" data-role="site"><rect x="280.3" y="373" width="75.4" height="18" rx="9"/><text x="318" y="386">pprl hash</text></g>
 </g>
 <g class="row" data-step="10">
 <text class="number" x="28" y="426">10</text>
-<g class="pill command" data-role="site"><rect x="277" y="413" width="82" height="18" rx="9"/><text x="318" y="426">pprl clean</text></g>
+<g class="arrow channel" data-from="site" data-to="link"><polygon points="350,407 475,407 475,402 488,422 475,442 475,437 350,437"/><text class="label" x="412.5" y="419">Hash file</text><g class="item" data-item="hashes"><path class="edge" d="M 350 428 H 488"/><path d="M 350 428 H 488" style="stroke: #c2185b"/></g></g>
 </g>
 <g class="row" data-step="11">
 <text class="number" x="28" y="466">11</text>
-<g class="pill command" data-role="site"><rect x="280.3" y="453" width="75.4" height="18" rx="9"/><text x="318" y="466">pprl hash</text></g>
+<g class="pill command" data-role="link"><rect x="458.3" y="453" width="75.4" height="18" rx="9"/><text x="496" y="466">pprl link</text></g>
 </g>
 <g class="row" data-step="12">
 <text class="number" x="28" y="506">12</text>
-<g class="arrow channel" data-from="site" data-to="link"><polygon points="350,487 475,487 475,482 488,502 475,522 475,517 350,517"/><text class="label" x="412.5" y="499">Hash file</text><g class="item" data-item="hashes"><path class="edge" d="M 350 508 H 488"/><path d="M 350 508 H 488" style="stroke: #c2185b"/></g></g>
+<g class="arrow channel" data-from="link" data-to="site"><polygon points="488,487 355,487 355,482 342,502 355,522 355,517 488,517"/><text class="label" x="421.5" y="499">Linkage file</text><g class="item" data-item="group ids"><path class="edge" d="M 488 508 H 342"/><path d="M 488 508 H 342" style="stroke: #4a3fd1"/></g></g>
 </g>
 <g class="row" data-step="13">
 <text class="number" x="28" y="546">13</text>
-<g class="pill command" data-role="link"><rect x="458.3" y="533" width="75.4" height="18" rx="9"/><text x="496" y="546">pprl link</text></g>
+<g class="pill command" data-role="site"><rect x="280.3" y="533" width="75.4" height="18" rx="9"/><text x="318" y="546">pprl pack</text></g>
 </g>
 <g class="row" data-step="14">
 <text class="number" x="28" y="586">14</text>
-<g class="arrow channel" data-from="link" data-to="site"><polygon points="488,567 355,567 355,562 342,582 355,602 355,597 488,597"/><text class="label" x="421.5" y="579">Linkage file</text><g class="item" data-item="group ids"><path class="edge" d="M 488 588 H 342"/><path d="M 488 588 H 342" style="stroke: #4a3fd1"/></g></g>
+<g class="arrow channel" data-from="site" data-to="merge"><polygon points="350,567 645,567 645,562 658,582 645,602 645,597 350,597"/><text class="label" x="497.5" y="579">Tables file</text><g class="item" data-item="person keys"><path class="edge" d="M 350 585.5 H 658"/><path d="M 350 585.5 H 658" style="stroke: #8e3fb5"/></g><g class="item" data-item="clinical rows"><path class="edge" d="M 350 590.5 H 658"/><path d="M 350 590.5 H 658" style="stroke: #0b7a75"/></g></g>
 </g>
 <g class="row" data-step="15">
 <text class="number" x="28" y="626">15</text>
-<g class="pill command" data-role="site"><rect x="280.3" y="613" width="75.4" height="18" rx="9"/><text x="318" y="626">pprl pack</text></g>
+<g class="pill command" data-role="merge"><rect x="633" y="613" width="82" height="18" rx="9"/><text x="674" y="626">pprl merge</text></g>
 </g>
 <g class="row" data-step="16">
 <text class="number" x="28" y="666">16</text>
-<g class="arrow channel" data-from="site" data-to="merge"><polygon points="350,647 645,647 645,642 658,662 645,682 645,677 350,677"/><text class="label" x="497.5" y="659">Tables file</text><g class="item" data-item="person keys"><path class="edge" d="M 350 665.5 H 658"/><path d="M 350 665.5 H 658" style="stroke: #8e3fb5"/></g><g class="item" data-item="clinical rows"><path class="edge" d="M 350 670.5 H 658"/><path d="M 350 670.5 H 658" style="stroke: #0b7a75"/></g></g>
+<g class="arrow channel" data-from="merge" data-to="recipient"><polygon points="698,647 831,647 831,642 844,662 831,682 831,677 698,677"/><text class="label" x="764.5" y="659">Merge file</text><g class="item" data-item="merged tables"><path class="edge" d="M 698 668 H 844"/><path d="M 698 668 H 844" style="stroke: #2e7d32"/></g></g>
 </g>
 <g class="row" data-step="17">
 <text class="number" x="28" y="706">17</text>
-<g class="pill command" data-role="merge"><rect x="633" y="693" width="82" height="18" rx="9"/><text x="674" y="706">pprl merge</text></g>
+<g class="pill command" data-role="recipient"><rect x="807.7" y="693" width="88.6" height="18" rx="9"/><text x="852" y="706">pprl unpack</text></g>
 </g>
 <g class="row" data-step="18">
 <text class="number" x="28" y="746">18</text>
-<g class="arrow channel" data-from="merge" data-to="recipient"><polygon points="698,727 831,727 831,722 844,742 831,762 831,757 698,757"/><text class="label" x="764.5" y="739">Merge file</text><g class="item" data-item="merged tables"><path class="edge" d="M 698 748 H 844"/><path d="M 698 748 H 844" style="stroke: #2e7d32"/></g></g>
+<g class="pill action" data-role="recipient"><rect x="764.8" y="733" width="174.4" height="18" rx="9"/><text x="852" y="746">Move to approved storage</text></g>
 </g>
 <g class="row" data-step="19">
 <text class="number" x="28" y="786">19</text>
-<g class="pill command" data-role="recipient"><rect x="807.7" y="773" width="88.6" height="18" rx="9"/><text x="852" y="786">pprl unpack</text></g>
+<g class="arrow email" data-from="recipient" data-to="coordinator"><line x1="848" y1="782" x2="154" y2="782"/><polygon points="144,782 154,777.5 154,786.5"/></g>
+<rect class="label-back" x="752.8" y="779" width="89.2" height="6"/>
+<text class="label" x="797.4" y="786">Confirmation</text>
 </g>
 <g class="row" data-step="20">
 <text class="number" x="28" y="826">20</text>
-<g class="pill action" data-role="recipient"><rect x="764.8" y="813" width="174.4" height="18" rx="9"/><text x="852" y="826">Move to approved storage</text></g>
+<g class="arrow email" data-from="coordinator" data-to="recipient"><line x1="144" y1="807" x2="838" y2="807"/><polygon points="848,807 838,802.5 838,811.5"/></g>
+<g class="arrow email" data-from="coordinator" data-to="merge"><line x1="144" y1="817" x2="652" y2="817"/><polygon points="662,817 652,812.5 652,821.5"/></g>
+<g class="arrow email" data-from="coordinator" data-to="link"><line x1="144" y1="827" x2="482" y2="827"/><polygon points="492,827 482,822.5 482,831.5"/></g>
+<g class="arrow email" data-from="coordinator" data-to="site"><line x1="144" y1="837" x2="296" y2="837"/><polygon points="306,837 296,832.5 296,841.5"/></g>
+<rect class="label-back shaded" x="150" y="804" width="122.2" height="36"/>
+<text class="label" x="211.1" y="826">Signal to wrap up</text>
 </g>
 <g class="row" data-step="21">
 <text class="number" x="28" y="866">21</text>
-<g class="arrow email" data-from="recipient" data-to="coordinator"><line x1="848" y1="862" x2="154" y2="862"/><polygon points="144,862 154,857.5 154,866.5"/></g>
-<rect class="label-back" x="752.8" y="859" width="89.2" height="6"/>
-<text class="label" x="797.4" y="866">Confirmation</text>
+<g class="pill command" data-role="site"><rect x="270.4" y="853" width="95.2" height="18" rx="9"/><text x="318" y="866">pprl destroy</text></g>
+<g class="pill command" data-role="link"><rect x="448.4" y="853" width="95.2" height="18" rx="9"/><text x="496" y="866">pprl destroy</text></g>
+<g class="pill command" data-role="merge"><rect x="626.4" y="853" width="95.2" height="18" rx="9"/><text x="674" y="866">pprl destroy</text></g>
+<g class="pill command" data-role="recipient"><rect x="804.4" y="853" width="95.2" height="18" rx="9"/><text x="852" y="866">pprl destroy</text></g>
 </g>
 <g class="row" data-step="22">
 <text class="number" x="28" y="906">22</text>
-<g class="arrow email" data-from="coordinator" data-to="recipient"><line x1="144" y1="887" x2="838" y2="887"/><polygon points="848,887 838,882.5 838,891.5"/></g>
-<g class="arrow email" data-from="coordinator" data-to="merge"><line x1="144" y1="897" x2="652" y2="897"/><polygon points="662,897 652,892.5 652,901.5"/></g>
-<g class="arrow email" data-from="coordinator" data-to="link"><line x1="144" y1="907" x2="482" y2="907"/><polygon points="492,907 482,902.5 482,911.5"/></g>
-<g class="arrow email" data-from="coordinator" data-to="site"><line x1="144" y1="917" x2="296" y2="917"/><polygon points="306,917 296,912.5 296,921.5"/></g>
-<rect class="label-back shaded" x="150" y="884" width="122.2" height="36"/>
-<text class="label" x="211.1" y="906">Signal to wrap up</text>
+<g class="arrow email" data-from="site" data-to="coordinator"><line x1="314" y1="887" x2="154" y2="887"/><polygon points="144,887 154,882.5 154,891.5"/></g>
+<g class="arrow email" data-from="link" data-to="coordinator"><line x1="492" y1="897" x2="154" y2="897"/><polygon points="144,897 154,892.5 154,901.5"/></g>
+<g class="arrow email" data-from="merge" data-to="coordinator"><line x1="670" y1="907" x2="154" y2="907"/><polygon points="144,907 154,902.5 154,911.5"/></g>
+<g class="arrow email" data-from="recipient" data-to="coordinator"><line x1="848" y1="917" x2="154" y2="917"/><polygon points="144,917 154,912.5 154,921.5"/></g>
+<rect class="label-back shaded" x="251.8" y="884" width="56.2" height="36"/>
+<text class="label" x="279.9" y="906">Receipt</text>
 </g>
 <g class="row" data-step="23">
 <text class="number" x="28" y="946">23</text>
-<g class="pill command" data-role="site"><rect x="270.4" y="933" width="95.2" height="18" rx="9"/><text x="318" y="946">pprl destroy</text></g>
-<g class="pill command" data-role="link"><rect x="448.4" y="933" width="95.2" height="18" rx="9"/><text x="496" y="946">pprl destroy</text></g>
-<g class="pill command" data-role="merge"><rect x="626.4" y="933" width="95.2" height="18" rx="9"/><text x="674" y="946">pprl destroy</text></g>
-<g class="pill command" data-role="recipient"><rect x="804.4" y="933" width="95.2" height="18" rx="9"/><text x="852" y="946">pprl destroy</text></g>
+<g class="pill command" data-role="coordinator"><rect x="95.7" y="933" width="88.6" height="18" rx="9"/><text x="140" y="946">pprl report</text></g>
 </g>
 <g class="row" data-step="24">
 <text class="number" x="28" y="986">24</text>
-<g class="arrow email" data-from="site" data-to="coordinator"><line x1="314" y1="967" x2="154" y2="967"/><polygon points="144,967 154,962.5 154,971.5"/></g>
-<g class="arrow email" data-from="link" data-to="coordinator"><line x1="492" y1="977" x2="154" y2="977"/><polygon points="144,977 154,972.5 154,981.5"/></g>
-<g class="arrow email" data-from="merge" data-to="coordinator"><line x1="670" y1="987" x2="154" y2="987"/><polygon points="144,987 154,982.5 154,991.5"/></g>
-<g class="arrow email" data-from="recipient" data-to="coordinator"><line x1="848" y1="997" x2="154" y2="997"/><polygon points="144,997 154,992.5 154,1001.5"/></g>
-<rect class="label-back shaded" x="251.8" y="964" width="56.2" height="36"/>
-<text class="label" x="279.9" y="986">Receipt</text>
-</g>
-<g class="row" data-step="25">
-<text class="number" x="28" y="1026">25</text>
-<g class="pill command" data-role="coordinator"><rect x="95.7" y="1013" width="88.6" height="18" rx="9"/><text x="140" y="1026">pprl report</text></g>
-</g>
-<g class="row" data-step="26">
-<text class="number" x="28" y="1066">26</text>
-<g class="pill command" data-role="coordinator"><rect x="92.4" y="1053" width="95.2" height="18" rx="9"/><text x="140" y="1066">pprl destroy</text></g>
+<g class="pill command" data-role="coordinator"><rect x="92.4" y="973" width="95.2" height="18" rx="9"/><text x="140" y="986">pprl destroy</text></g>
 </g>
 <g class="item" data-item="secret">
 <circle cx="140" cy="233.5" r="4" style="stroke: #1d1d1f"/>
-<line class="bar" x1="306.5" y1="931.5" x2="313.5" y2="931.5" style="stroke: #1d1d1f"/>
+<line class="bar" x1="306.5" y1="851.5" x2="313.5" y2="851.5" style="stroke: #1d1d1f"/>
 <text x="194.6" y="226" style="fill: #1d1d1f">secret</text></g>
 <g class="item" data-item="clinical rows">
 <circle cx="326" cy="313.5" r="4" style="stroke: #0b7a75"/>
-<line class="bar" x1="662.5" y1="931.5" x2="669.5" y2="931.5" style="stroke: #0b7a75"/>
-<line class="bar" x1="322.5" y1="931.5" x2="329.5" y2="931.5" style="stroke: #0b7a75"/>
+<line class="bar" x1="662.5" y1="851.5" x2="669.5" y2="851.5" style="stroke: #0b7a75"/>
+<line class="bar" x1="322.5" y1="851.5" x2="329.5" y2="851.5" style="stroke: #0b7a75"/>
 <text x="375.9" y="306" style="fill: #0b7a75">clinical rows</text></g>
 <g class="item" data-item="identifiers">
-<circle cx="318" cy="393.5" r="4" style="stroke: #d1420f"/>
-<line class="bar" x1="314.5" y1="931.5" x2="321.5" y2="931.5" style="stroke: #d1420f"/>
-<text x="392.4" y="386" style="fill: #d1420f">identifiers</text></g>
+<circle cx="318" cy="353.5" r="4" style="stroke: #d1420f"/>
+<line class="bar" x1="314.5" y1="851.5" x2="321.5" y2="851.5" style="stroke: #d1420f"/>
+<text x="392.4" y="346" style="fill: #d1420f">identifiers</text></g>
 <g class="item" data-item="hashes">
-<circle cx="342" cy="473.5" r="4" style="stroke: #c2185b"/>
-<line class="bar" x1="492.5" y1="531.5" x2="499.5" y2="531.5" style="stroke: #c2185b"/>
-<text x="362.7" y="466" style="fill: #c2185b">hashes</text></g>
+<circle cx="342" cy="393.5" r="4" style="stroke: #c2185b"/>
+<line class="bar" x1="492.5" y1="451.5" x2="499.5" y2="451.5" style="stroke: #c2185b"/>
+<text x="362.7" y="386" style="fill: #c2185b">hashes</text></g>
 <g class="item" data-item="group ids">
-<circle cx="496" cy="553.5" r="4" style="stroke: #4a3fd1"/>
-<line class="bar" x1="330.5" y1="931.5" x2="337.5" y2="931.5" style="stroke: #4a3fd1"/>
-<text x="540.7" y="546" style="fill: #4a3fd1">group ids</text></g>
+<circle cx="496" cy="473.5" r="4" style="stroke: #4a3fd1"/>
+<line class="bar" x1="330.5" y1="851.5" x2="337.5" y2="851.5" style="stroke: #4a3fd1"/>
+<text x="540.7" y="466" style="fill: #4a3fd1">group ids</text></g>
 <g class="item" data-item="person keys">
-<circle cx="342" cy="633.5" r="4" style="stroke: #8e3fb5"/>
-<line class="bar" x1="670.5" y1="931.5" x2="677.5" y2="931.5" style="stroke: #8e3fb5"/>
-<text x="362.7" y="626" style="fill: #8e3fb5">person keys</text></g>
+<circle cx="342" cy="553.5" r="4" style="stroke: #8e3fb5"/>
+<line class="bar" x1="670.5" y1="851.5" x2="677.5" y2="851.5" style="stroke: #8e3fb5"/>
+<text x="362.7" y="546" style="fill: #8e3fb5">person keys</text></g>
 <g class="item" data-item="merged tables">
-<circle cx="690" cy="713.5" r="4" style="stroke: #2e7d32"/>
-<line class="bar" x1="848.5" y1="931.5" x2="855.5" y2="931.5" style="stroke: #2e7d32"/>
-<text x="722" y="706" style="fill: #2e7d32">merged tables</text></g>
+<circle cx="690" cy="633.5" r="4" style="stroke: #2e7d32"/>
+<line class="bar" x1="848.5" y1="851.5" x2="855.5" y2="851.5" style="stroke: #2e7d32"/>
+<text x="722" y="626" style="fill: #2e7d32">merged tables</text></g>
 <g class="key">
-<g class="arrow channel"><polygon points="40,1097 59,1097 59,1092 72,1102 59,1112 59,1107 40,1107"/></g>
-<text x="80" y="1106">Secure channel</text>
-<g class="arrow email"><line x1="190" y1="1102" x2="212" y2="1102"/><polygon points="222,1102 212,1097.5 212,1106.5"/></g>
-<text x="230" y="1106">Encrypted email</text>
-<g class="pill command"><rect x="345" y="1095" width="28" height="14" rx="7"/></g>
-<text x="381" y="1106">pprl command</text>
-<g class="pill action"><rect x="485" y="1095" width="28" height="14" rx="7"/></g>
-<text x="521" y="1106">Other action</text>
-<g class="item"><path d="M 620 1102 H 640" style="stroke: #c2185b"/><circle cx="620" cy="1102" r="4" style="stroke: #c2185b"/></g>
-<text x="648" y="1106">Sensitive item made</text>
-<g class="item"><path d="M 790 1102 H 810 M 810 1097 V 1107" style="stroke: #c2185b"/></g>
-<text x="820" y="1106">Deleted</text>
+<g class="arrow channel"><polygon points="40,1017 59,1017 59,1012 72,1022 59,1032 59,1027 40,1027"/></g>
+<text x="80" y="1026">Secure channel</text>
+<g class="arrow email"><line x1="190" y1="1022" x2="212" y2="1022"/><polygon points="222,1022 212,1017.5 212,1026.5"/></g>
+<text x="230" y="1026">Encrypted email</text>
+<g class="pill command"><rect x="345" y="1015" width="28" height="14" rx="7"/></g>
+<text x="381" y="1026">pprl command</text>
+<g class="pill action"><rect x="485" y="1015" width="28" height="14" rx="7"/></g>
+<text x="521" y="1026">Other action</text>
+<g class="item"><path d="M 620 1022 H 640" style="stroke: #c2185b"/><circle cx="620" cy="1022" r="4" style="stroke: #c2185b"/></g>
+<text x="648" y="1026">Sensitive item made</text>
+<g class="item"><path d="M 790 1022 H 810 M 810 1017 V 1027" style="stroke: #c2185b"/></g>
+<text x="820" y="1026">Deleted</text>
 </g>
 </svg>

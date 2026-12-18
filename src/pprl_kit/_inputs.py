@@ -588,18 +588,16 @@ def check_patients(
     id_column: str = STUDY_ID,
     allow_unhashed: bool = False,
 ) -> pd.DataFrame | None:
-    """Check a cleaned patient file's rows and the fields to hash, as hash does.
+    """Check the rows of a synthetic patient file named ``name``, and the fields.
 
     ``df`` is None if the file could not be read.
 
     The rows must have exactly the columns study_id and the fields. Any other
-    column is an error, so that a file that doesn't match the config stops
-    the run. ``ignore_other_columns`` allows other columns, and
-    ``id_column`` allows an id column other than study_id. These are for
-    callers that never write the rows anywhere, such as a sweep on
-    synthetic patient files. So is ``allow_unhashed``: rows that pprl clean
-    would not pass on to be hashed (see Unhashed) are an error, unless it is
-    set and other rows remain.
+    column is an error, so that a file that doesn't match the fields is
+    refused. ``ignore_other_columns`` allows other columns, and
+    ``id_column`` allows an id column other than study_id. Rows that pprl
+    hash would not hash (see Unhashed) are an error, unless
+    ``allow_unhashed`` is set and other rows remain.
 
     Return the rows ready to hash, or None if anything failed.
     """

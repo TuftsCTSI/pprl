@@ -56,21 +56,19 @@ DEFINED = {
     "seconds": "the seconds the whole run took",
     "peak_memory": "the most memory the run used at one time, in bytes, or null",
     "steps": "the seconds each step of the progress bar took, by its words",
-    # pprl select
+    # pprl hash
     "select": (
         "for each table: its rows in the export (rows), the rows kept (kept), "
         "and the rows each keep rule left out, by the rule's position (left_out)"
     ),
-    "cohort": "the patients in the selected tables",
-    # pprl clean
-    "not_selected": "the rows of the patient file whose id is in no selected table",
-    "kept": "the selected patients to hash, each given a study_id",
+    "cohort": "the patients in the kept rows of the tables",
+    "not_selected": "the rows of the patient file whose id is in no kept row",
+    "kept": "the patients of the kept rows to hash, each given a study_id",
     "not_hashed": (
-        "the other selected patients, each under one reason: no row in the "
+        "the other patients of the kept rows, each under one reason: no row in the "
         "patient file (no_row), no identifying value (no_identifiers), or no "
         "value in a field that the project requires (missing_required)"
     ),
-    # pprl hash
     "records": "the records hashed",
     # pprl link
     "linkage": (
@@ -81,8 +79,8 @@ DEFINED = {
     # pprl pack
     "packed": (
         "for each table, the site's patients with rows (with_rows) and with "
-        "none (without_rows); together they are the patients in the selected "
-        "tables, whether hashed or not"
+        "none (without_rows); together they are the patients of the kept rows, "
+        "whether hashed or not"
     ),
     # pprl merge
     "merge": (

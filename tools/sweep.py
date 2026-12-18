@@ -462,7 +462,7 @@ def _hashed(
     ``patients`` holds each file's rows, as the checks read them. Hashing
     uses the grid entry's shares and the ``hashing`` settings.
     Use the file's ids as study_ids, so the assessment can compare them.
-    Leave out the rows that clean would not pass on to be hashed. The
+    Leave out the rows that pprl hash would not hash. The
     assessment counts their matches as missed, so it shows what a required
     field costs.
     """

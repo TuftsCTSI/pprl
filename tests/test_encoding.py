@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 from bitarray import bitarray
 
-from pprl_kit import _encoding, _hash, _link
+from pprl_kit import _encoding, _link
 from pprl_kit._pprl_file import file_name
 from pprl_kit._ui import ValidationContext, held
 from tests.helpers import (
@@ -21,9 +21,11 @@ from tests.helpers import (
     SYNTH_FIELDS,
     SYNTH_SECRET,
     call_kwargs,
+    hash_records,
     linkage_names,
     linked_groups,
     provenance,
+    records_name,
     synthesize_sites,
     two_site_scenario,
 )
@@ -88,8 +90,8 @@ WHOLE_RECORD = SimpleNamespace(
 
 
 def _hash_site(folder: Path, site: str, hashing: dict) -> int:
-    return _hash.hash_records(
-        patients=file_name("clean", site),
+    return hash_records(
+        patients=records_name(site),
         secret=SYNTH_SECRET,
         fields=SYNTH_FIELDS,
         output=file_name("hashes", site),
@@ -106,7 +108,8 @@ def test_another_scheme(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
     that it scores alike, with a linkage summary.
     """
     for name, module in list(sys.modules.items()):
-        if name.startswith("pprl_kit.") and vars(module).get("_encoding") is _encoding:
+        ours = name.startswith("pprl_kit.") or name == "tests.helpers"
+        if ours and vars(module).get("_encoding") is _encoding:
             monkeypatch.setattr(module, "_encoding", WHOLE_RECORD)
     synthesize_sites(tmp_path, two_site_scenario(shared=SHARED, only_a=10, only_b=5))
     assert _hash_site(tmp_path, SITES[0], {"digest_bytes": 0}) == 1

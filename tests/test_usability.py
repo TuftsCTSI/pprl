@@ -10,6 +10,7 @@ Every message comes from the message catalog, and every case's output
 follows the same rules (see ``style_problems``).
 """
 
+import contextlib
 import io
 import os
 import re
@@ -18,28 +19,23 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import pandas as pd
 import pytest
 
-from pprl_kit import _hash, _histogram, _pprl_file, _ui, _wording, cli
+from pprl_kit import _histogram, _ui, _wording, cli
 from pprl_kit import _messages as msg
-from pprl_kit._io import read_csv_frame, read_text, write_text
+from pprl_kit._io import read_csv_frame, read_text, write_csv_frame, write_text
 from pprl_kit._ui import ANSI
 from tests import message_catalog
 from tests.helpers import (
-    HASHING,
-    SYNTH_FIELDS,
-    SYNTH_SECRET,
     assert_terminal_output_matches,
-    call_kwargs,
     has_log,
     log_info_lines,
     log_sections,
-    provenance,
+    make_workspace,
+    run_in,
     run_scenario,
     shows,
     strip_ansi,
-    write_cleaned,
 )
 from tests.usability_cases import CASES
 from tests.usability_grid import STARTING, build_inputs, run_case
@@ -249,44 +245,33 @@ class TestUsability:
             problems = log_problems(case, result, output, folder)
             assert not problems, "\n".join(problems) + f"\nin:\n{output}"
 
-    def test_all_errors_reported(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        """Independent validation errors are all reported together."""
-        bad = pd.DataFrame({"study_id": ["1", "1"], "wrong_col": ["v", "v2"]})
-        _pprl_file.write(
-            tmp_path / "site_a.clean.pprl",
-            "clean",
-            {"patients": bad, "study_ids": bad[["study_id"]]},
-            provenance=provenance("site_a"),
+    def test_all_errors_reported(self, tmp_path: Path) -> None:
+        """Independent problems in both of a site's exports are reported together."""
+        make_workspace(tmp_path)
+        write_text(
+            tmp_path / "tables" / "scores.csv", "person_id,score\n1,5\n1,7\n2,x\n"
         )
-        write_text(tmp_path / "existing.hashes.pprl", "already here\n")
-
-        rc = _hash.hash_records(
-            patients="site_a.clean.pprl",
-            secret=SYNTH_SECRET,
-            fields=SYNTH_FIELDS,
-            output="existing.hashes.pprl",
-            hashing=HASHING,
-            provenance=provenance("site_a"),
-            **call_kwargs(tmp_path),
+        write_text(
+            tmp_path / "patients.csv",
+            "person_id,name,city,state,zip\n1,Jo,Boston,MA,2101\n1,Al,Salem,MA,01970\n",
         )
-        assert rc == 1, "Multiple validation failures should return 1"
 
-        errors = capsys.readouterr().err
+        rc, output = run_in(tmp_path, ["hash"])
+        assert rc == 1, "Problems in both exports should stop pprl hash"
         for message, what in (
-            (msg.OUTPUT_EXISTS, "Existing output"),
-            (msg.DUPLICATE_IDS, "Duplicate study_ids"),
-            (msg.MISSING_COLUMNS, "Missing fields"),
-            (msg.UNEXPECTED_COLUMNS, "Extra columns"),
+            (msg.SELECT_KEY_REPEATED, "A repeated primary key"),
+            (msg.SELECT_VALUES_BAD, "A score that is not a number"),
+            (msg.MISSING_COLUMNS, "A missing field"),
+            (msg.EXPORT_DUPLICATE_IDS, "A repeated person_id"),
+            (msg.EXPORT_BAD_FORMAT, "A ZIP code of 4 digits"),
         ):
-            assert shows(message, errors), f"{what} should be reported"
-        problems = [
-            text for tag, text in _messages(strip_ansi(errors)) if tag != "IDEA"
-        ]
+            assert shows(message, output), f"{what} should be reported"
+        problems = [text for tag, text in _messages(output) if tag != "IDEA"]
         assert problems[-1].endswith(msg.NOTHING_WRITTEN()), (
             "The table should end by saying that nothing was written"
         )
+        assert not (tmp_path / "site_a.prepared.pprl").exists(), "Nothing written"
+        assert not (tmp_path / "outbox" / "link").exists(), "Nothing written"
 
     def test_terminal_layout(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
@@ -301,31 +286,24 @@ class TestUsability:
         rc = run_scenario(tmp_path, scenario, "terminal")
         assert rc == 0
         assert_terminal_output_matches(capsys.readouterr().out, "terminal_synth")
+        folder = tmp_path / "workspace"
+        make_workspace(folder)
         patients = read_csv_frame(tmp_path / "terminal" / "patients.csv")
-        write_cleaned(patients, tmp_path / "site_a.clean.pprl", "site_a")
+        write_csv_frame(patients, folder / "patients.csv")
+        scores = patients[["person_id"]].assign(score="1")
+        write_csv_frame(scores, folder / "tables" / "scores.csv")
 
-        rc = _hash.hash_records(
-            patients="site_a.clean.pprl",
-            secret=SYNTH_SECRET,
-            fields=SYNTH_FIELDS,
-            output="site_a.hashes.pprl",
-            hashing=HASHING,
-            provenance=provenance("site_a"),
-            **call_kwargs(tmp_path),
-        )
-        assert rc == 0
+        with contextlib.chdir(folder):
+            assert cli.main(["hash"]) == 0
         assert_terminal_output_matches(capsys.readouterr().out, "terminal_hash")
 
-        rc = _hash.hash_records(
-            patients="nonexistent.clean.pprl",
-            secret=SYNTH_SECRET,
-            fields=SYNTH_FIELDS,
-            output="site_a.hashes.pprl",
-            hashing=HASHING,
-            provenance=provenance("site_a"),
-            **call_kwargs(tmp_path),
+        (folder / "outbox" / "link" / "site_a.hashes.pprl").unlink()
+        (folder / "patients.csv").unlink()
+        write_text(
+            folder / "tables" / "scores.csv", "person_id,score\n1,x\n", replace=True
         )
-        assert rc == 1
+        with contextlib.chdir(folder):
+            assert cli.main(["hash"]) == 1
         assert_terminal_output_matches(
             capsys.readouterr().err, "terminal_validation_errors"
         )

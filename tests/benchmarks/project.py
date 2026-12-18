@@ -30,8 +30,6 @@ if TYPE_CHECKING:
 
 # Each step, in order: the workspace it runs in, and its command.
 STEPS = {
-    "select": ("site", ["select"]),
-    "clean": ("site", ["clean"]),
     "hash": ("site", ["hash"]),
     "link": ("link", ["link"]),
     "pack": ("site", ["pack"]),

@@ -32,6 +32,7 @@ from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 from pprl_kit import (
     _bundle,
+    _encoding,
     _facts,
     _hash,
     _link,
@@ -41,12 +42,14 @@ from pprl_kit import (
 )
 from pprl_kit import _messages as msg
 from pprl_kit._config import fingerprint
+from pprl_kit._inputs import check_input_csv, check_output, check_patients
 from pprl_kit._io import (
     read_csv_frame,
     read_text,
     write_csv_frame,
     write_text,
 )
+from pprl_kit._messages import Kind, Label
 from pprl_kit._pprl_file import PprlFile, file_name
 from pprl_kit._shared import (
     DISTRIBUTION,
@@ -57,7 +60,7 @@ from pprl_kit._shared import (
     STUDY_ID,
     Member,
 )
-from pprl_kit._ui import ANSI, logged_runs
+from pprl_kit._ui import ANSI, ValidationContext, logged_runs
 from pprl_kit._workspace import MARKER_NAME, WorkspaceError, is_workspace
 from pprl_kit._workspace import create as create_workspace
 from pprl_kit._workspace import read as _read_marker
@@ -122,7 +125,7 @@ MERGE_TABLES: dict[str, dict] = {
 }
 
 # The same table as a site's bundle gives it: its columns and primary key,
-# with no rules, so that pprl select keeps every row.
+# with no rules, so that pprl hash keeps every row.
 SITE_TABLES = {
     "scores": {
         "columns": ["person_id", "score"],
@@ -1369,6 +1372,14 @@ def run_scenario(folder: Path, scenario: dict, name: str = "scenario") -> int:
     return synthesize(scenario=f"{name}.yml", data_folder=folder, output_folder=folder)
 
 
+def records_name(site: str) -> str:
+    """Return the name of ``site``'s synthetic records file (see ``write_records``).
+
+    It is <site>.records.csv.
+    """
+    return f"{site}.records.csv"
+
+
 def synthesize_patients(
     tmp_path: Path,
     extra_columns: dict | None = None,
@@ -1378,18 +1389,18 @@ def synthesize_patients(
     seed: int | str = 42,
     output: str | None = None,
     pii: dict | None = None,
-    cleaned: bool = True,
+    records: bool = True,
 ) -> int:
-    """Write one site's synthetic patient file to tmp_path/output.
+    """Write one site's synthetic patients to tmp_path/output.
 
     Run a one-site scenario with n generated individuals. By default, the
-    file is a cleaned patient file (site_a.clean.pprl), as pprl clean writes
-    it (see ``write_cleaned``). With ``cleaned=False``, it is the CSV that
-    synth writes, ready for clean (patients.csv by default). Return the exit
-    code.
+    file is a records file (site_a.records.csv), ready for ``hash_records``
+    (see ``write_records``). With ``records=False``, it is the patient file
+    that synth writes, keyed by person_id (patients.csv by default). Return
+    the exit code.
     """
     if output is None:
-        output = file_name("clean", site) if cleaned else "patients.csv"
+        output = records_name(site) if records else "patients.csv"
     scenario = {
         "seed": seed,
         "sites": [site],
@@ -1405,62 +1416,121 @@ def synthesize_patients(
     df = read_csv_frame(tmp_path / name / "patients.csv")
     for col_name, values in (extra_columns or {}).items():
         df[col_name] = [values[i % len(values)] for i in range(len(df))]
-    if cleaned:
-        write_cleaned(df, tmp_path / output, site)
+    if records:
+        write_records(df, tmp_path / output)
     else:
         write_csv_frame(df, tmp_path / output)
     return 0
 
 
-def as_cleaned(df: pd.DataFrame) -> pd.DataFrame:
-    """Return a synthetic patient file's rows as pprl clean writes them.
+def synthesize_exports(
+    folder: Path, *, n: int = 100, site: str = "site_a", pii: dict | None = None
+) -> int:
+    """Write a site workspace's exports that pprl hash reads, synthetic.
+
+    patients.csv holds ``n`` of ``site``'s patients (see
+    ``synthesize_patients``), and tables/scores.csv gives each of them a
+    score of 1. Return the exit code.
+    """
+    rc = synthesize_patients(folder, n=n, site=site, pii=pii, records=False)
+    if rc != 0:
+        return rc
+    patients = read_csv_frame(folder / "patients.csv")
+    scores = patients[["person_id"]].assign(score="1")
+    write_csv_frame(scores, folder / "tables" / "scores.csv")
+    return 0
+
+
+def as_records(df: pd.DataFrame) -> pd.DataFrame:
+    """Return a synthetic patient file's rows keyed by study_id, ready to hash.
 
     This is for tests that hash the rows directly. The person_ids become the
-    study_ids. clean would draw study_ids at random, but keeping synth's
+    study_ids. pprl hash would draw study_ids at random, but keeping synth's
     person_ids keeps the ground truth, because the same individual has the
     same person_id at every site (``person_ids: shared``).
     """
     return df.rename(columns={SYNTH_ID: STUDY_ID})
 
 
-def write_cleaned(
-    df: pd.DataFrame, path: Path, site: str, selected: PprlFile | None = None
-) -> dict:
-    """Write the synthetic patient file ``df`` as ``site``'s cleaned file at ``path``.
+def write_records(df: pd.DataFrame, path: Path) -> None:
+    """Write the synthetic patient file ``df`` as a records file at ``path``.
 
-    The file is written as pprl clean would write it, except that the
-    person_ids become the study_ids (see ``as_cleaned``). ``df`` has the form
-    synth writes. If ``selected`` (a PprlFile) is given, the file records it
-    as its input.
+    The records are ``df``'s rows keyed by study_id (see ``as_records``),
+    as CSV. ``df`` has the form synth writes.
     """
-    study_ids = df[[SYNTH_ID]].assign(**{STUDY_ID: df[SYNTH_ID]})
-    not_hashed = pd.DataFrame(columns=[SYNTH_ID, GROUP_ID], dtype=str)
-    return _pprl_file.write(
-        path,
-        "clean",
-        {
-            "patients": as_cleaned(df),
-            "study_ids": study_ids,
-            "not_hashed": not_hashed,
-        },
-        provenance=provenance(site),
-        inputs=[selected] if selected else [],
+    write_csv_frame(as_records(df), path)
+
+
+def hash_records(
+    patients: str | None = None,
+    secret: str | None = None,
+    fields: dict | None = None,
+    output: str | None = None,
+    *,
+    provenance: dict,
+    data_folder: Path | str,
+    output_folder: Path | str,
+    hashing: dict | None = None,
+    link_key: PprlFile | None = None,
+    inputs: Sequence[PprlFile] = (),
+) -> int:
+    """Hash the records file ``patients`` as pprl hash hashes a site's patients.
+
+    The records file is in ``data_folder`` (see ``write_records``), and the
+    hash file ``output`` is written to ``output_folder``, made from
+    ``inputs``, such as a prepared file. With a ``link_key``, a site's opened
+    bundle, the hash file is locked to the link agent's public key. Return
+    the exit code: 1 if the records or settings are refused, as the table of
+    problems shows.
+    """
+    ctx = ValidationContext()
+    out_path = check_output(ctx, Label.OUTPUT_FILE, "output", output, output_folder)
+    _path, df = check_input_csv(
+        ctx,
+        (Label.PATIENTS_FILE, Label.PATIENTS_CONTENT),
+        "patients",
+        Kind.PATIENTS,
+        patients,
+        folder=data_folder,
     )
+    rows = check_patients(ctx, df, patients, fields)
+    _encoding.check_settings(ctx, hashing, [fields])
+    if ctx.conclude() or rows is None or out_path is None:
+        return 1
+    settled = _encoding.settle(cast("dict", fields), cast("dict", hashing))
+    hashes = _hash.hashes_of(rows, cast("str", secret), settled)
+    _hash.write_hashes(
+        out_path, hashes, provenance=provenance, link_key=link_key, inputs=inputs
+    )
+    return 0
 
 
-def write_selected(
-    path: Path, site: str, tables: dict[str, pd.DataFrame], id_column: str = SYNTH_ID
+def write_prepared(
+    path: Path,
+    site: str,
+    tables: dict[str, pd.DataFrame],
+    id_column: str = SYNTH_ID,
+    *,
+    study_ids: pd.DataFrame | None = None,
+    not_hashed: pd.DataFrame | None = None,
 ) -> PprlFile:
-    """Write ``tables`` as the selected tables file of ``site`` at ``path``.
+    """Write ``tables`` in the prepared file of ``site`` at ``path``.
 
     ``tables`` maps names to DataFrames keyed by the site's ids. They are
-    written as pprl select writes the rows it kept. Return the file, as read.
+    written as pprl hash writes the rows it kept, with each patient's
+    ``study_ids`` and the patients ``not_hashed``. By default, each patient of
+    the tables has their site id as their study_id, and every patient is
+    hashed. Return the file, as read.
     """
     ids = sorted({i for df in tables.values() for i in df[id_column] if i != ""})
+    if study_ids is None:
+        study_ids = pd.DataFrame({id_column: ids, STUDY_ID: ids}, dtype=str)
+    if not_hashed is None:
+        not_hashed = pd.DataFrame(columns=[id_column, GROUP_ID], dtype=str)
     _pprl_file.write(
         path,
-        "selected",
-        {Member.COHORT: pd.DataFrame({id_column: ids}, dtype=str), **tables},
+        "prepared",
+        {Member.STUDY_IDS: study_ids, Member.NOT_HASHED: not_hashed, **tables},
         provenance=provenance(site),
     )
     return _pprl_file.read(path)
@@ -1558,31 +1628,31 @@ def synthesize_sites(
     sites: Sequence[str] = ("site_a", "site_b"),
     name: str = "sites",
 ) -> None:
-    """Run a multi-site scenario, and write each site's cleaned patient file.
+    """Run a multi-site scenario, and write each site's records file.
 
-    Each site in ``sites`` gets its cleaned patient file in tmp_path
-    (site_a.clean.pprl and so on; see ``write_cleaned``). Matching records
+    Each site in ``sites`` gets its records file in tmp_path
+    (site_a.records.csv and so on; see ``write_records``). Matching records
     share a study_id.
     """
     rc = run_scenario(tmp_path, scenario, name)
     assert rc == 0, f"synth failed with exit code {rc}"
     for site in sites:
         df = read_csv_frame(tmp_path / name / site / "patients.csv")
-        write_cleaned(df, tmp_path / file_name("clean", site), site)
+        write_records(df, tmp_path / records_name(site))
 
 
 def hash_both_sites(
     tmp_path: Path, fields: dict | None = None, secret: str | None = None
 ) -> list[int]:
-    """Hash site_a's and site_b's cleaned files, and return the two exit codes.
+    """Hash site_a's and site_b's records files, and return the two exit codes.
 
-    The inputs are site_a.clean.pprl and site_b.clean.pprl, and the outputs
+    The inputs are site_a.records.csv and site_b.records.csv, and the outputs
     are site_a.hashes.pprl and site_b.hashes.pprl.
     """
     results = []
     for site in ("site_a", "site_b"):
-        rc = _hash.hash_records(
-            patients=file_name("clean", site),
+        rc = hash_records(
+            patients=records_name(site),
             secret=secret if secret is not None else SYNTH_SECRET,
             fields=fields if fields is not None else SYNTH_FIELDS,
             output=file_name("hashes", site),

@@ -18,11 +18,11 @@ if TYPE_CHECKING:
 
     from tools.synth.site_records import SiteRecord
 
-# The columns of the pprl patient file. No other column may be added, because
-# pprl clean and pprl hash reject any column that is not one of their fields.
+# The columns of the pprl patient file: the site's id, and the fields that the
+# examples hash.
 PATIENT_COLUMNS = ("person_id", "name", "city", "state", "zip", "dob")
 # The columns of the true linkage. It uses the format of pprl link's output,
-# with each site's person_id in place of the study_id that pprl clean would
+# with each site's person_id in place of the study_id that pprl hash would
 # give it.
 TRUE_LINKAGE_COLUMNS = ("group_id", "site", "person_id")
 

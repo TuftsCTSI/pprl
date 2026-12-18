@@ -1,5 +1,5 @@
-[FAIL] output file: site_a.hashes.pprl already exists, and pprl never replaces a file or folder.
-[FAIL] patients file: Cannot find the cleaned patient file nonexistent.clean.pprl in this workspace.
+[FAIL] scores: tables/scores.csv has 1 row whose score is not a number: row 2 (the header is row 1).
+[FAIL] patients file: Cannot find the patient file patients.csv in this workspace.
 [STOP] Nothing was written.
-[IDEA] output file: To write it again, first delete the earlier site_a.hashes.pprl.
+[IDEA] scores: Correct the export, leaving any unknown value empty, then run pprl hash again.
 [IDEA] patients file: Put it in this workspace, with exactly that name.

@@ -25,7 +25,7 @@ ESTIMATE_AT = 1_500_000
 # How a step's time grows with the number of records per site (the exponent).
 GROWTH = {"link": 2}
 # The steps whose memory does not grow with the number of records per site.
-BOUNDED = {"select", "pack", "merge"}
+BOUNDED = {"pack", "merge"}
 MEMORY_TARGET = "4 GB"
 _UNITS = {"bytes": 1, "KB": 1024, "MB": 1024**2, "GB": 1024**3}
 

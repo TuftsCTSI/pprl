@@ -202,7 +202,7 @@ class TestBundleContents:
                 )
 
     def test_selection_rules_to_sites_only(self, tmp_path: Path) -> None:
-        """Every site gets the same rules for pprl select to apply.
+        """Every site gets the same rules for pprl hash to apply.
 
         The merge agent never gets them. Its bundle holds only how to merge.
         """

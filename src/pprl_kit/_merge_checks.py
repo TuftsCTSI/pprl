@@ -34,7 +34,7 @@ if TYPE_CHECKING:
     from ._ui import ValidationContext
     from ._wording import Message
 
-# The table settings that pprl select applies, which only project.yml gives
+# The table settings that pprl hash applies, which only project.yml gives
 # beside the merge rules.
 SELECTION_KEYS = ("keep",)
 # A table has its rules for each column in one of these two forms.

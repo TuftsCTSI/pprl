@@ -195,14 +195,14 @@ def _never_joined(project: Project, secret: str) -> tuple[set, set]:
     )
     for site in SITES:
         workspace = project.folder / site
-        clean = _pprl_file.read(workspace / f"{site}.clean.pprl")
-        not_hashed = clean.members[Member.NOT_HASHED]
+        prepared = _pprl_file.read(workspace / f"{site}.prepared.pprl")
+        not_hashed = prepared.members[Member.NOT_HASHED]
         assert set(not_hashed["person_id"]) == NOT_HASHED, site
         linkage = linkage_rows(
             _pprl_file.read(workspace / f"{site}.linkage.pprl"),
             _pprl_file.read(workspace / f"{site}.private_key.pprl"),
         )
-        hashed = len(clean.members[Member.PATIENTS])
+        hashed = len(prepared.members[Member.STUDY_IDS])
         assert len(linkage) == hashed, "The link agent has the hashed patients alone"
         packed = _locking.unlock_for_agent(
             _pprl_file.read(project.folder / "merge" / f"{site}.tables.pprl"),
@@ -214,7 +214,7 @@ def _never_joined(project: Project, secret: str) -> tuple[set, set]:
         assert all(re.fullmatch("[0-9a-f]{64}", key) for key in keys)
         groups = {*linkage["group_id"], *not_hashed["group_id"]}
         assert not keys & groups, "No group id reaches the merge agent"
-        rekeying = _locking.rekeying_key(secret, clean.header)
+        rekeying = _locking.rekeying_key(secret, prepared.header)
         assert keys == {_locking.person_key(rekeying, g) for g in groups}, (
             "The secret turns the group ids into the person keys"
         )
@@ -244,8 +244,8 @@ def _linked_truly(project: Project, agent: Path) -> None:
     person_of = {}
     privates = {}
     for site in SITES:
-        clean = _pprl_file.read(project.folder / site / f"{site}.clean.pprl")
-        study_ids = clean.members[Member.STUDY_IDS]
+        prepared = _pprl_file.read(project.folder / site / f"{site}.prepared.pprl")
+        study_ids = prepared.members[Member.STUDY_IDS]
         assert sorted(study_ids["study_id"], key=int) == [
             str(i) for i in range(1, len(study_ids) + 1)
         ], f"{site}'s study_ids are 1 to N"
@@ -380,17 +380,17 @@ def _counted_in_receipts(folder: Path, people: int) -> None:
     with_rows, hashed = {}, 0
     for site in SITES:
         facts = _receipt_facts(folder, site)
-        assert {"select", "clean", "hash", "pack"} <= set(facts), facts
-        assert set(facts["select"]["select"]) == set(MERGE_TABLES), facts["select"]
-        clean = facts["clean"]
-        cohort = facts["select"]["cohort"]
-        assert clean["not_hashed"] == {
+        assert {"hash", "pack"} <= set(facts), facts
+        hashing = facts["hash"]
+        assert set(hashing["select"]) == set(MERGE_TABLES), hashing
+        cohort = hashing["cohort"]
+        assert hashing["not_hashed"] == {
             "no_row": 1,
             "no_identifiers": 1,
             "missing_required": 0,
-        }, clean
-        assert clean["kept"] + len(NOT_HASHED) == cohort, clean
-        assert facts["hash"]["records"] == clean["kept"], "Every kept row is hashed"
+        }, hashing
+        assert hashing["kept"] + len(NOT_HASHED) == cohort, hashing
+        assert hashing["records"] == hashing["kept"], "Every kept row is hashed"
         assert facts["hash"]["steps"], "Each step's time"
         hashed += facts["hash"]["records"]
         packed = facts["pack"]["packed"]

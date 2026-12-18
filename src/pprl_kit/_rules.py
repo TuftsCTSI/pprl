@@ -1,7 +1,7 @@
 """Define the selection rules that decide which rows of each table are in the study.
 
 Each table a site sends has an entry in the site's bundle. The entry gives
-the table's columns, its primary key, and the rules that pprl select
+the table's columns, its primary key, and the rules that pprl hash
 applies to it, as the coordinator wrote them in project.yml:
 
     {"columns": ["person_id", "year", "neighborhood"],
@@ -13,31 +13,32 @@ applies to it, as the coordinator wrote them in project.yml:
                    "compare": {"latest": "year"}}]}
 
 ``keep`` lists the rules a row must meet to be kept. They are applied in
-order, so select can report how many rows each rule left out. The kinds of
+order, so pprl hash can report how many rows each rule left out. The kinds of
 rule are:
 
 * ``not_empty: <column>``: the column has a value. An empty cell is NULL.
 * ``one_of: {<column>: [<value>, ...]}``: the column's value exactly
   matches one of these values, compared as text.
 * ``found_in: {table: <table>, on: [<column>, ...]}``: the other table, as
-  select kept it, has a row with the same values in these columns. The id
+  pprl hash kept it, has a row with the same values in these columns. The id
   column must be one of them.
 
 Each table's primary key must be unique among the kept rows, with a value
 in each of its columns.
 
-``partitions`` and ``compared`` say what merge will compare, so that select
+``partitions`` and ``compared`` say what merge will compare, so that pprl hash
 can refuse a value that merge could not use (see ``requirements``).
 ``partitions`` maps the column that splits the table, if one does, to the
 values it may have. ``compared`` lists each comparison, as the merge rules
 write it, with the partition whose rows it applies to, or None for every
 row. pprl bundles derives both from the merge rules.
 
-pack checks everything again on what select wrote (see ``violations``).
+pack checks everything again on the rows that pprl hash kept (see
+``violations``).
 
 Each kind of rule is a class, listed in ``KINDS``. The class says what can
 be wrong with the rule's settings, which rows it keeps, how to describe a
-row it leaves out (for select's summary), and how a guide shows it (for
+row it leaves out (for pprl hash's summary), and how a guide shows it (for
 pprl invite).
 
 All rows of one patient share the patient's id, and ``found_in`` always
@@ -600,7 +601,7 @@ def repeats_key(settings: dict, rows: pd.DataFrame) -> pd.Series:
 
 
 def violations(settings: dict, rows: pd.DataFrame, keys: Callable) -> int:
-    """Count the ``rows`` that a table's settings would not have let select write.
+    """Count the ``rows`` that a table's settings would not have let pprl hash keep.
 
     Such a row fails a rule, shares its primary key with another row, or
     lacks what merge needs.
@@ -615,7 +616,7 @@ def violations(settings: dict, rows: pd.DataFrame, keys: Callable) -> int:
 
 
 def described(rule: dict) -> str:
-    """Describe a row that does not meet ``rule``, for select's summary."""
+    """Describe a row that does not meet ``rule``, for pprl hash's summary."""
     kind, setting = parts(rule)
     return KINDS[kind].described(setting)
 

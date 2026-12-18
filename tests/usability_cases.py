@@ -22,7 +22,6 @@ import yaml
 from pprl_kit import _bundle, _pprl_file, _wording
 from pprl_kit import _messages as msg
 from pprl_kit._io import read_strings_csv, read_text, write_text
-from pprl_kit._shared import Member
 from tests.helpers import (
     HASHING,
     LINKAGE,
@@ -44,7 +43,6 @@ from tests.helpers import (
     with_sites,
     write_again,
     write_locked_tables,
-    write_selected,
 )
 from tests.helpers import SYNTH_FIELDS as FIELDS
 from tests.usability_grid import (
@@ -65,17 +63,11 @@ if TYPE_CHECKING:
     from pprl_kit._wording import Message
 
 PATIENTS_HEADER = "person_id,name,city,state,zip,dob\n"
-CLEANED_HEADER = "study_id,name,city,state,zip,dob\n"
 
 
 def patients(*rows: str) -> str:
     """Make patient file text, as a site exports it (keyed by person_id)."""
     return PATIENTS_HEADER + "".join(f"{row}\n" for row in rows)
-
-
-def cleaned_patients(*rows: str) -> str:
-    """Make patient file text, as pprl clean writes it (keyed by study_id)."""
-    return CLEANED_HEADER + "".join(f"{row}\n" for row in rows)
 
 
 JOHN = "1,John Example,Boston,MA,02101,1990-01-01"
@@ -252,7 +244,7 @@ PPRL = [
         "pprl",
         "valid",
         "ran pprl pack --help, in a workspace (the private key among its files)",
-        "site_a.clean.pprl, site_a.private_key.pprl, site_a.linkage.pprl",
+        "site_a.prepared.pprl, site_a.private_key.pprl, site_a.linkage.pprl",
         argv=("pack", "--help"),
         accepted=True,
     ),
@@ -972,9 +964,11 @@ def bundle_cases() -> list[Case]:
         Case(
             command,
             "bundle-changed",
-            "put in a bundle from a later set, but kept the files of the earlier",
-            (msg.FILE_OTHER_SET, CLEANED_FILE),
+            "put in a bundle from a later set, with the earlier set's prepared file "
+            "(replaced)",
+            HASHED,
             bundle_text=_replaced,
+            accepted=True,
         ),
         Case(
             command,
@@ -1122,14 +1116,18 @@ def pprl_cases(
 
 
 # ---------------------------------------------------------------------------
-# select
+# hash
 # ---------------------------------------------------------------------------
 
-SELECTED = "Wrote the selected tables to site_a.selected.pprl."
+# The end of the message that hash shows once it has written the hash file.
+HASHED = "from site_a to outbox/link/site_a.hashes.pprl."
+PREPARED = "Wrote site_a.prepared.pprl, which pprl pack reads"
+PREPARED_FILE = "site_a.prepared.pprl"
+DOB_REQUIRED = FIELDS | {"dob": FIELDS["dob"] | {"required": True}}
 
 
 def exported(text: str) -> dict:
-    """Make case files: tables/scores.csv, the table that select reads."""
+    """Make case files: tables/scores.csv, the table that hash reads, as ``text``."""
     return {"files": {"tables/scores.csv": text}}
 
 
@@ -1141,48 +1139,67 @@ def _scores_selection(**selection: object) -> dict:
     return {"bundle": {"tables": {"scores": SITE_TABLES["scores"] | selection}}}
 
 
-SELECT = [
-    setting_case("select"),
+def raw_file(text: str) -> dict:
+    """Make case files: patients.csv, the raw export hash reads, as ``text``."""
+    return {"files": {"patients.csv": text}}
+
+
+def raw(*rows: str) -> dict:
+    """Make case files: patients.csv, the raw export that hash reads."""
+    return {"files": {"patients.csv": patients(*rows)}}
+
+
+def copied(name: str) -> Callable[[Path], bytes]:
+    """Make file bytes: the workspace's file ``name``, unchanged."""
+
+    def data(folder: Path) -> bytes:
+        return (Path(folder) / name).read_bytes()
+
+    return data
+
+
+HASH = [
+    *bundle_cases(),
+    setting_case("hash"),
     Case(
-        "select",
+        "hash",
+        "input-missing",
+        "has no private key (it was deleted)",
+        (msg.PRIVATE_KEY_MISSING, "site_a.private_key.pprl"),
+        files={"site_a.private_key.pprl": DROP},
+    ),
+    # The tables
+    Case(
+        "hash",
         "input-missing",
         "has no scores table in tables/",
         (msg.SELECT_TABLE_MISSING, "tables/scores.csv"),
         files={"tables/scores.csv": DROP},
     ),
+    Case("hash", "input-empty", "gave an empty table", msg.FILE_EMPTY, **exported("")),
     Case(
-        "select", "input-empty", "gave an empty table", msg.FILE_EMPTY, **exported("")
-    ),
-    Case(
-        "select",
+        "hash",
         "header-only",
         "gave a table with only a header, and no other table",
         ("scores: kept 0 of 0 rows.", msg.SELECT_NOTHING_KEPT),
         **exported("person_id,score\n"),
     ),
     Case(
-        "select",
+        "hash",
         "bad-format",
         "gave a value other than a number, which highest needs",
-        (msg.SELECT_VALUES_BAD, "row 3", "run pprl select again"),
+        (msg.SELECT_VALUES_BAD, "row 3", "run pprl hash again"),
         **exported("person_id,score\n1,5\n2,high\n3,\n"),
     ),
     Case(
-        "select",
-        "output-exists",
-        "already has the file it writes",
-        (msg.OUTPUT_EXISTS, "site_a.selected.pprl"),
-        files={"site_a.selected.pprl": "earlier output\n"},
-    ),
-    Case(
-        "select",
+        "hash",
         "missing-column",
         "gave a table without its score column",
         (msg.MISSING_COLUMNS, "missing the column score"),
         **exported("person_id\n1\n"),
     ),
     Case(
-        "select",
+        "hash",
         "extra-columns",
         "gave a table with a column the bundle does not name (ignored)",
         (msg.IGNORED_COLUMNS, "the column ward of tables/scores.csv"),
@@ -1190,37 +1207,37 @@ SELECT = [
         accepted=True,
     ),
     Case(
-        "select",
+        "hash",
         "bad-format",
-        "gave an empty person_id, and one with a space after it",
-        (msg.EXPORT_IDS_INVALID, "rows 2, 4", "run pprl select again"),
+        "gave an empty person_id in a table, and one with a space after it",
+        (msg.EXPORT_IDS_INVALID, "rows 2, 4", "run pprl hash again"),
         **exported("person_id,score\n,5\n2,7\n3 ,3\n"),
     ),
     Case(
-        "select",
+        "hash",
         "duplicate-id",
-        "gave two rows with the same primary key",
+        "gave two rows of a table with the same primary key",
         (msg.SELECT_KEY_REPEATED, "rows 2, 3"),
         **exported("person_id,score\n1,5\n1,7\n2,3\n"),
     ),
     Case(
-        "select",
+        "hash",
         "duplicate-id",
         "gave two rows with the same primary key, one left out by a rule",
-        ("scores: kept 2 of 3 rows.", SELECTED),
+        ("scores: kept 2 of 3 rows.", HASHED),
         **_scores_selection(keep=[{"not_empty": "score"}]),
         **exported("person_id,score\n1,5\n1,\n2,3\n"),
         accepted=True,
     ),
     Case(
-        "select",
+        "hash",
         "selection",
         "has rows its rules leave out, said rule by rule",
         (
             "scores: kept 2 of 4 rows.",
             "Left out 1 row: score is empty.",
             "Left out 1 row: score is not one of 2 listed values.",
-            SELECTED,
+            HASHED,
         ),
         **_scores_selection(
             keep=[{"not_empty": "score"}, {"one_of": {"score": ["5", "7"]}}]
@@ -1229,141 +1246,87 @@ SELECT = [
         accepted=True,
     ),
     Case(
-        "select",
+        "hash",
         "selection",
         "has a bundle whose rule names a column the table does not have",
         (msg.RULE_INVALID, "names ward", _wording.ESCALATE),
         **_scores_selection(keep=[{"not_empty": "ward"}]),
     ),
+    # The patient file
     Case(
-        "select",
-        "valid",
-        "selected the rows of the site's tables",
-        (SELECTED, "scores: kept 10 of 10 rows."),
-        accepted=True,
-        creates="site_a.selected.pprl",
-    ),
-]
-
-# ---------------------------------------------------------------------------
-# clean
-# ---------------------------------------------------------------------------
-
-DOB_REQUIRED = FIELDS | {"dob": FIELDS["dob"] | {"required": True}}
-ALL_CLEAR = "Wrote site_a.clean.pprl, with a new study_id"
-
-
-def raw_file(text: str) -> dict:
-    """Make case files: patients.csv, the raw export clean reads, as ``text``."""
-    return {"files": {"patients.csv": text}}
-
-
-def raw(*rows: str) -> dict:
-    """Make case files: patients.csv, the raw export that clean reads."""
-    return {"files": {"patients.csv": patients(*rows)}}
-
-
-SELECTED_FILE = "site_a.selected.pprl"
-
-
-def _only_patients(count: int) -> Callable[[Path], bytes]:
-    """Make file bytes for site_a's selected tables, with only some patients.
-
-    Only the first ``count`` patients are the study's patients.
-    """
-    return repacked(SELECTED_FILE, lambda df: df.iloc[:count], member=Member.COHORT)
-
-
-CLEAN = [
-    setting_case("clean"),
-    Case(
-        "clean",
-        "input-missing",
-        "has no selected tables file (pprl select was not run)",
-        (msg.FILE_NOT_FOUND, SELECTED_FILE),
-        files={SELECTED_FILE: DROP},
-    ),
-    Case(
-        "clean",
+        "hash",
         "selection",
-        "gave patients that pprl select did not keep (left out)",
-        (msg.CLEAN_NOT_SELECTED, "Left out 6 rows of patients.csv", ALL_CLEAR),
-        files={SELECTED_FILE: _only_patients(4)},
+        "gave patients whose rows the tables do not have (left out)",
+        (msg.PATIENTS_NOT_SELECTED, "Left out 6 rows of patients.csv", HASHED),
+        files={"tables/scores.csv": edited("tables/scores.csv", lambda df: df[:4])},
         accepted=True,
     ),
     Case(
-        "clean",
+        "hash",
         "selection",
         "has no row for some of the study's patients",
-        (msg.CLEAN_NO_ROW, "8 patients in the selected tables"),
+        (msg.PATIENTS_NO_ROW, "8 patients in the rows kept from the tables"),
         **raw(JOHN, JANE),
         accepted=True,
     ),
     Case(
-        "clean",
+        "hash",
         "selection",
         "wrote each person_id with a leading zero that the tables do not have",
-        (msg.CLEAN_NOBODY, "person_id"),
+        (msg.PATIENTS_NOBODY, "person_id"),
         **raw("0" + JOHN, "0" + JANE),
     ),
     Case(
-        "clean",
+        "hash",
         "bad-format",
         "gave an empty person_id, and one with a space before it",
-        (msg.EXPORT_IDS_INVALID, "rows 2, 3", "run pprl clean again"),
+        (msg.EXPORT_IDS_INVALID, "rows 2, 3", "run pprl hash again"),
         **raw(JOHN.replace("1,", ",", 1), " " + JANE),
     ),
     Case(
-        "clean",
+        "hash",
         "input-missing",
         "has no patients.csv",
         (msg.FILE_NOT_FOUND, "patients.csv"),
         files={"patients.csv": DROP},
     ),
     Case(
-        "clean",
+        "hash",
         "input-empty",
         "gave an empty patient file",
         (msg.FILE_EMPTY, "patients.csv"),
         files={"patients.csv": ""},
     ),
     Case(
-        "clean",
+        "hash",
         "header-only",
         "gave a patient file with only a header",
         msg.FILE_NO_ROWS,
         files={"patients.csv": PATIENTS_HEADER},
     ),
     Case(
-        "clean",
+        "hash",
         "input-malformed",
         "gave a malformed CSV",
         (msg.FILE_MALFORMED, "patients.csv"),
         files={"patients.csv": MALFORMED_CSV},
     ),
     Case(
-        "clean",
-        "output-exists",
-        "already has the cleaned file",
-        (msg.OUTPUT_EXISTS, "site_a.clean.pprl"),
-        files={"site_a.clean.pprl": "earlier output\n"},
-    ),
-    Case(
-        "clean",
+        "hash",
         "missing-column",
-        "gave a file without the fields' columns",
+        "gave a patient file without the fields' columns",
         (msg.MISSING_COLUMNS, "missing the columns name, city, state, zip, dob"),
         files={"patients.csv": "person_id,nickname\n1,Jo\n"},
     ),
     Case(
-        "clean",
+        "hash",
         "missing-column",
-        "gave a file without its id column",
+        "gave a patient file without its id column",
         (msg.MISSING_COLUMNS, "missing the column person_id"),
         files={"patients.csv": "patient_id,name,city,state,zip,dob\n1,Jo,,,,\n"},
     ),
     Case(
-        "clean",
+        "hash",
         "extra-columns",
         "gave a patient file with a column that is not a field (ignored)",
         (msg.IGNORED_COLUMNS, "the column ward of patients.csv"),
@@ -1371,14 +1334,14 @@ CLEAN = [
         accepted=True,
     ),
     Case(
-        "clean",
+        "hash",
         "duplicate-id",
         "gave two rows with the same person_id",
         (msg.EXPORT_DUPLICATE_IDS, "of person_id on more than one row: rows 2, 3"),
         **raw(JOHN, JANE_AS_1),
     ),
     *(
-        Case("clean", "bad-format", did, (msg.EXPORT_BAD_FORMAT, *says), **raw(*rows))
+        Case("hash", "bad-format", did, (msg.EXPORT_BAD_FORMAT, *says), **raw(*rows))
         for did, says, rows in (
             (
                 "wrote a date of birth as mm/dd/yyyy",
@@ -1389,6 +1352,11 @@ CLEAN = [
                 "gave a date of birth with a time, as Excel writes it",
                 ("dob column", "row 2"),
                 (JOHN.replace("1990-01-01", "1990-01-01 00:00:00"), JANE),
+            ),
+            (
+                "gave a date of birth that does not exist",
+                ("dob column", "row 2"),
+                (JOHN.replace("1990-01-01", "1990-02-30"), JANE),
             ),
             (
                 "gave a ZIP code of 4 digits",
@@ -1412,245 +1380,89 @@ CLEAN = [
             ),
         )
     ),
-    *(
-        Case("clean", "kept-values", did, says, **raw(row, JANE), accepted=True)
-        for did, says, row in (
-            (
-                "gave a row with no identifying value (not hashed)",
-                (msg.CLEAN_NO_IDENTIFIERS, "1 patient in patients.csv", "row 2"),
-                "1,,,,,",
-            ),
-            (
-                "gave names with spaces, accents and odd characters (kept as they are)",
-                ALL_CLEAR,
-                JOHN.replace("John Example", " José ??? O'Example "),
-            ),
-            (
-                "gave a placeholder name, NULL (kept: names are never judged)",
-                ALL_CLEAR,
-                JOHN.replace("John Example", "NULL"),
-            ),
-        )
-    ),
-    Case(
-        "clean",
-        "kept-values",
-        "gave a row with no value in a required field (not hashed)",
-        (msg.CLEAN_NO_REQUIRED, "in the dob column", "row 2"),
-        bundle={"fields": DOB_REQUIRED},
-        **raw(JOHN.replace("1990-01-01", ""), JANE),
-        accepted=True,
-    ),
-    Case(
-        "clean",
-        "kept-values",
-        "gave no row with a value in a required field",
-        (msg.CLEAN_NOBODY, "8 have no row in patients.csv, 1 have no identifying"),
-        bundle={"fields": DOB_REQUIRED},
-        **raw(JOHN.replace("1990-01-01", ""), "2,,,,,"),
-    ),
-    Case(
-        "clean",
-        "valid",
-        "cleaned a patient file that needed no changes",
-        ALL_CLEAR,
-        accepted=True,
-        creates="site_a.clean.pprl",
-    ),
-]
-
-
-def copied(name: str) -> Callable[[Path], bytes]:
-    """Make file bytes: the workspace's file ``name``, unchanged."""
-
-    def data(folder: Path) -> bytes:
-        return (Path(folder) / name).read_bytes()
-
-    return data
-
-
-# ---------------------------------------------------------------------------
-# hash
-# ---------------------------------------------------------------------------
-
-# The end of the message that hash shows once it has written its file.
-HASHED = "from site_a to outbox/link/site_a.hashes.pprl."
-CLEANED_FILE = "site_a.clean.pprl"
-
-
-def _clean_file(text: str) -> Callable[[Path], bytes]:
-    """Make file bytes for a cleaned patient file of site_a, as pprl clean writes it.
-
-    The file's rows are the CSV ``text``.
-    """
-
-    def data(folder: Path) -> bytes:
-        rows = read_strings_csv(io.StringIO(text))
-        staged = Path(folder) / ".cleaned.pprl"
-        _pprl_file.write(
-            staged,
-            "clean",
-            {"patients": rows},
-            provenance=provenance("site_a"),
-        )
-        result = staged.read_bytes()
-        staged.unlink()
-        return result
-
-    return data
-
-
-def cleaned(text: str) -> dict:
-    """Make case files: site_a.clean.pprl, the cleaned file that hash reads.
-
-    The file holds the rows of the CSV ``text``.
-    """
-    return {"files": {CLEANED_FILE: _clean_file(text)}}
-
-
-HASH = [
-    *bundle_cases(),
-    setting_case("hash"),
-    *pprl_cases("hash", CLEANED_FILE, skip=("pprl-other-kind",)),
-    Case(
-        "hash",
-        "pprl-other-kind",
-        "gave its packed tables under the cleaned file's name",
-        msg.FILE_OTHER_KIND,
-        files={CLEANED_FILE: copied("site_a.tables.pprl")},
-    ),
-    Case(
-        "hash",
-        "input-missing",
-        "has no cleaned file (pprl clean was not run)",
-        (msg.FILE_NOT_FOUND, CLEANED_FILE),
-        files={CLEANED_FILE: DROP},
-    ),
-    Case(
-        "hash",
-        "input-missing",
-        "has no private key (it was deleted)",
-        (msg.PRIVATE_KEY_MISSING, "site_a.private_key.pprl"),
-        files={"site_a.private_key.pprl": DROP},
-    ),
-    Case(
-        "hash",
-        "input-empty",
-        "gave an empty cleaned file",
-        msg.NOT_A_PPRL_FILE,
-        files={CLEANED_FILE: ""},
-    ),
-    Case(
-        "hash",
-        "header-only",
-        "gave a cleaned file without rows",
-        msg.FILE_NO_ROWS,
-        **cleaned(CLEANED_HEADER),
-    ),
-    Case(
-        "hash",
-        "missing-column",
-        "gave a cleaned file without the fields' columns",
-        (msg.MISSING_COLUMNS, "missing the columns name, city, state, zip, dob"),
-        **cleaned("study_id,nickname\n1,Jo\n"),
-    ),
-    Case(
-        "hash",
-        "missing-column",
-        "gave a cleaned file without study_id",
-        (msg.MISSING_COLUMNS, "missing the column study_id"),
-        **cleaned(patients(JOHN)),
-    ),
-    Case(
-        "hash",
-        "duplicate-id",
-        "gave two rows with the same study_id",
-        (msg.DUPLICATE_IDS, "of study_id on more than one row"),
-        **cleaned(cleaned_patients(JOHN, JANE_AS_1)),
-    ),
-    Case(
-        "hash",
-        "extra-columns",
-        "gave a column that is not a field",
-        (msg.UNEXPECTED_COLUMNS, "ward"),
-        files={
-            CLEANED_FILE: repacked(
-                CLEANED_FILE, lambda df: df.assign(ward="7"), member="patients"
-            )
-        },
-    ),
-    *(
-        Case("hash", "bad-format", did, says, **cleaned(text))
-        for did, says, text in (
-            (
-                "wrote a date of birth as mm/dd/yyyy",
-                (msg.BAD_FORMAT, "dob column", "row 2"),
-                cleaned_patients(JOHN.replace("1990-01-01", "03/15/1990")),
-            ),
-            (
-                "gave a date of birth that does not exist",
-                (msg.BAD_FORMAT, "dob column", "row 2"),
-                cleaned_patients(JOHN.replace("1990-01-01", "1990-02-30")),
-            ),
-            (
-                "gave a ZIP code that lost its leading zero",
-                (msg.BAD_FORMAT, "zip column", "row 2"),
-                cleaned_patients(JOHN.replace("02101", "2101")),
-            ),
-            (
-                "wrote a state in lowercase (pprl clean refuses it)",
-                (msg.BAD_FORMAT, "state column", "row 2"),
-                cleaned_patients(JOHN.replace(",MA,", ",ma,")),
-            ),
-            (
-                "put spaces around a study_id",
-                (msg.IDS_INVALID, "row 2"),
-                cleaned_patients(" " + JOHN, JANE),
-            ),
-            (
-                "gave a row with no identifying value (pprl clean sets it aside)",
-                (msg.NO_IDENTIFIERS, "row 3"),
-                cleaned_patients(JOHN, "3,,,,,"),
-            ),
-            (
-                "listed every row in the wrong format, not just the first",
-                (msg.BAD_FORMAT, "rows 2, 3"),
-                cleaned_patients(
-                    JOHN.replace("02101", "2101"), JANE.replace("01970", "1970")
-                ),
-            ),
-        )
-    ),
     Case(
         "hash",
         "bad-format",
         "left a date of birth empty (a missing value)",
         HASHED,
-        **cleaned(cleaned_patients(JOHN.replace("1990-01-01", ""))),
+        **raw(JOHN.replace("1990-01-01", ""), JANE),
+        accepted=True,
+    ),
+    *(
+        Case("hash", "kept-values", did, says, **raw(row, JANE), accepted=True)
+        for did, says, row in (
+            (
+                "gave a row with no identifying value (not hashed)",
+                (msg.PATIENTS_NO_IDENTIFIERS, "1 patient in patients.csv", "row 2"),
+                "1,,,,,",
+            ),
+            (
+                "gave names with spaces, accents and odd characters (kept as they are)",
+                HASHED,
+                JOHN.replace("John Example", " José ??? O'Example "),
+            ),
+            (
+                "gave a placeholder name, NULL (kept: names are never judged)",
+                HASHED,
+                JOHN.replace("John Example", "NULL"),
+            ),
+        )
+    ),
+    Case(
+        "hash",
+        "kept-values",
+        "gave a row with no value in a required field (not hashed)",
+        (msg.PATIENTS_NO_REQUIRED, "in the dob column", "row 2"),
+        bundle={"fields": DOB_REQUIRED},
+        **raw(JOHN.replace("1990-01-01", ""), JANE),
         accepted=True,
     ),
     Case(
         "hash",
+        "kept-values",
+        "gave no row with a value in a required field",
+        (msg.PATIENTS_NOBODY, "8 have no row in patients.csv, 1 have no identifying"),
+        bundle={"fields": DOB_REQUIRED},
+        **raw(JOHN.replace("1990-01-01", ""), "2,,,,,"),
+    ),
+    Case(
+        "hash",
+        "bad-format",
+        "gave a problem in a table and one in the patient file (both reported)",
+        (msg.SELECT_VALUES_BAD, msg.EXPORT_BAD_FORMAT),
+        files={
+            "tables/scores.csv": "person_id,score\n1,5\n2,high\n",
+            "patients.csv": patients(JOHN.replace("02101", "2101"), JANE),
+        },
+    ),
+    # Earlier runs
+    Case(
+        "hash",
         "output-exists",
-        "already has the hash file",
-        (msg.OUTPUT_EXISTS, "outbox/link/site_a.hashes.pprl"),
+        "already has the hash file in its outbox",
+        (msg.HASH_FILE_EXISTS, "outbox/link/site_a.hashes.pprl"),
         files={"outbox/link/site_a.hashes.pprl": "earlier output\n"},
     ),
     Case(
         "hash",
-        "valid",
-        "gave names with spaces, accents and odd characters (kept as they are)",
-        HASHED,
-        **cleaned(
-            cleaned_patients(JOHN.replace("John Example", " José ??? O'Example "))
-        ),
+        "output-exists",
+        "has packed its tables already",
+        (msg.HASH_AFTER_PACK, "outbox/merge/site_a.tables.pprl"),
+        files={"outbox/merge/site_a.tables.pprl": copied("site_a.tables.pprl")},
+    ),
+    Case(
+        "hash",
+        "output-exists",
+        "has the prepared file of a run whose hash file was deleted (replaced)",
+        (PREPARED, HASHED),
+        files={PREPARED_FILE: "earlier output\n"},
         accepted=True,
     ),
     Case(
         "hash",
         "valid",
-        "hashed a cleaned file",
-        HASHED,
+        "checked the site's exports, and hashed the study's patients",
+        ("scores: kept 10 of 10 rows.", PREPARED, HASHED),
         accepted=True,
         creates="outbox/link/site_a.hashes.pprl",
     ),
@@ -1661,23 +1473,27 @@ HASH = [
 # ---------------------------------------------------------------------------
 
 PACKED = (
-    "Wrote the selected tables to outbox/merge/site_a.tables.pprl, with person "
-    "keys in place of person_id."
+    "Wrote the kept rows of the tables to outbox/merge/site_a.tables.pprl, with "
+    "person keys in place of person_id."
 )
 LINKAGE_FILE = "site_a.linkage.pprl"
 SENT_HASHES = "outbox/link/site_a.hashes.pprl"
 
 
-def _selected_file(text: str) -> Callable[[Path], bytes]:
-    """Make file bytes for site_a's selected tables file, as pprl select writes it.
+def _prepared_file(text: str) -> Callable[[Path], bytes]:
+    """Make file bytes for site_a's prepared file, with other rows of the tables.
 
-    Its scores table holds the rows of the CSV ``text``.
+    Its scores table holds the rows of the CSV ``text``. The file keeps its
+    id, its study ids and the patients not hashed, so that the linkage file
+    still names it.
     """
 
     def data(folder: Path) -> bytes:
-        rows = read_strings_csv(io.StringIO(text))
-        staged = Path(folder) / ".selected.pprl"
-        write_selected(staged, "site_a", {"scores": rows})
+        original = _pprl_file.read(Path(folder) / PREPARED_FILE)
+        members = original.members | {"scores": read_strings_csv(io.StringIO(text))}
+        staged = Path(folder) / ".prepared.pprl"
+        kept = ("kind", "project", "bundle_set", "site", "id", "inputs")
+        write_again(staged, members, {key: original.header[key] for key in kept})
         result = staged.read_bytes()
         staged.unlink()
         return result
@@ -1685,51 +1501,27 @@ def _selected_file(text: str) -> Callable[[Path], bytes]:
     return data
 
 
-def _recleaned(folder: Path) -> bytes:
-    """Make file bytes for site_a's cleaned file, from the workspace's selected file.
-
-    The file is written as clean writes it, but keeps the cleaned file's id,
-    so that the linkage file still names it.
-    """
-    original = _pprl_file.read(Path(folder) / CLEANED_FILE)
-    selected_file = _pprl_file.read(Path(folder) / SELECTED_FILE, lazy=True)
-    staged = Path(folder) / ".cleaned.pprl"
-    kept = ("kind", "project", "bundle_set", "site", "id")
-    write_again(
-        staged,
-        original.members,
-        {key: original.header[key] for key in kept}
-        | {"inputs": [selected_file.lineage]},
-    )
-    result = staged.read_bytes()
-    staged.unlink()
-    return result
-
-
-def selected(text: str) -> dict:
-    """Make case files: site_a.selected.pprl, the selected tables that pack reads.
-
-    It holds the rows of the CSV ``text``, and comes with the cleaned file
-    made from it.
-    """
-    return {"files": {SELECTED_FILE: _selected_file(text), CLEANED_FILE: _recleaned}}
+def prepared(text: str) -> dict:
+    """Make case files: site_a.prepared.pprl, with the rows of the CSV ``text``."""
+    return {"files": {PREPARED_FILE: _prepared_file(text)}}
 
 
 PACK = [
     setting_case("pack"),
+    *pprl_cases("pack", PREPARED_FILE, skip=("pprl-other-kind",)),
     Case(
         "pack",
-        "input-missing",
-        "has no selected tables file (pprl select was not run)",
-        (msg.FILE_NOT_FOUND, SELECTED_FILE),
-        files={SELECTED_FILE: DROP},
+        "pprl-other-kind",
+        "gave its packed tables under the prepared file's name",
+        msg.FILE_OTHER_KIND,
+        files={PREPARED_FILE: copied("site_a.tables.pprl")},
     ),
     Case(
         "pack",
         "input-missing",
-        "has no cleaned file (pprl clean was not run)",
-        (msg.FILE_NOT_FOUND, CLEANED_FILE),
-        files={CLEANED_FILE: DROP},
+        "has no prepared file (pprl hash was not run)",
+        (msg.FILE_NOT_FOUND, PREPARED_FILE),
+        files={PREPARED_FILE: DROP},
     ),
     Case(
         "pack",
@@ -1755,16 +1547,16 @@ PACK = [
     Case(
         "pack",
         "input-empty",
-        "gave an empty selected tables file",
+        "gave an empty prepared file",
         msg.NOT_A_PPRL_FILE,
-        files={SELECTED_FILE: ""},
+        files={PREPARED_FILE: ""},
     ),
     Case(
         "pack",
         "header-only",
-        "gave a selected table without rows (written as it is)",
+        "gave a kept table without rows (written as it is)",
         PACKED,
-        **selected("person_id,score\n"),
+        **prepared("person_id,score\n"),
         accepted=True,
     ),
     Case(
@@ -1777,49 +1569,42 @@ PACK = [
     Case(
         "pack",
         "missing-column",
-        "gave a selected table without its score column",
-        (msg.FILE_DAMAGED, SELECTED_FILE),
-        **selected("person_id\n1\n"),
+        "gave a kept table without its score column",
+        (msg.FILE_DAMAGED, PREPARED_FILE),
+        **prepared("person_id\n1\n"),
     ),
     Case(
         "pack",
         "extra-columns",
-        "gave a selected table with a column the bundle does not name",
-        (msg.FILE_DAMAGED, SELECTED_FILE),
-        **selected("person_id,score,ward\n1,5,7\n"),
+        "gave a kept table with a column the bundle does not name",
+        (msg.FILE_DAMAGED, PREPARED_FILE),
+        **prepared("person_id,score,ward\n1,5,7\n"),
     ),
     Case(
         "pack",
         "duplicate-id",
-        "gave a selected table whose primary key repeats",
+        "gave a kept table whose primary key repeats",
         (msg.PACK_NOT_SELECTED, "2 rows of the table scores"),
-        **selected("person_id,score\n1,5\n1,7\n2,3\n"),
+        **prepared("person_id,score\n1,5\n1,7\n2,3\n"),
     ),
     Case(
         "pack",
         "selection",
-        "gave a selected row that the project's rules leave out",
+        "gave a kept row that the project's rules leave out",
         (msg.PACK_NOT_SELECTED, "1 row of the table scores"),
         bundle={
             "tables": {
                 "scores": SITE_TABLES["scores"] | {"keep": [{"not_empty": "score"}]}
             }
         },
-        **selected("person_id,score\n1,5\n2,\n"),
+        **prepared("person_id,score\n1,5\n2,\n"),
     ),
     Case(
         "pack",
         "unknown-ids",
-        "gave rows of patients whom the cleaned file does not list",
+        "gave rows of patients to whom the prepared file gives no study_id",
         (msg.PACK_UNKNOWN_PATIENTS, "2 rows of the tables"),
-        **selected("person_id,score\n1,5\n999,7\n,3\n"),
-    ),
-    Case(
-        "pack",
-        "other-selection",
-        "ran select again after clean",
-        (msg.PACK_OTHER_SELECTION, "site_a.clean.pprl was not made from"),
-        files={CLEANED_FILE: repacked(CLEANED_FILE, inputs=[])},
+        **prepared("person_id,score\n1,5\n999,7\n,3\n"),
     ),
     Case(
         "pack",
@@ -1852,9 +1637,9 @@ PACK = [
     Case(
         "pack",
         "other-linkage",
-        "ran pprl clean again after the hashes were sent",
-        (msg.FILE_OTHER_RUN, "site_a.clean.pprl and site_a.linkage.pprl"),
-        files={CLEANED_FILE: repacked(CLEANED_FILE)},
+        "has the prepared file of another run of pprl hash",
+        (msg.FILE_OTHER_RUN, "site_a.prepared.pprl and site_a.linkage.pprl"),
+        files={PREPARED_FILE: repacked(PREPARED_FILE)},
     ),
     Case(
         "pack",
@@ -1877,7 +1662,7 @@ PACK = [
     Case(
         "pack",
         "valid",
-        "packed the site's selected tables",
+        "packed the site's kept tables",
         PACKED,
         accepted=True,
         creates="outbox/merge/site_a.tables.pprl",
@@ -2428,7 +2213,7 @@ INSPECT = [
             DESCRIBED,
             described("Type:", "hash file"),
             described("Site:", "site_a"),
-            described("Made from:", "cleaned patient file (site_a)"),
+            described("Made from:", "prepared file (site_a)"),
         ),
         argv=("inspect", "site_a.hashes.pprl"),
         accepted=True,
@@ -2436,9 +2221,9 @@ INSPECT = [
     Case(
         "inspect",
         "valid",
-        "described a cleaned patient file",
-        described("Holds:", "patients: 10 rows"),
-        argv=("inspect", "site_a.clean.pprl"),
+        "described a prepared file",
+        (described("Holds:", "study ids: 10 rows"), "scores: 10 rows"),
+        argv=("inspect", "site_a.prepared.pprl"),
         accepted=True,
     ),
     Case(
@@ -2474,7 +2259,7 @@ NOT_UTF8_CASES = [
         argv=("inspect", "latin.csv"),
     ),
     Case(
-        "clean",
+        "hash",
         "not-utf8",
         "gave a patient file saved in a Windows encoding",
         (msg.FILE_NOT_UTF8, "patients.csv"),
@@ -2510,10 +2295,10 @@ def _short_row(text: str) -> str:
 
 # For each command: the file it reads (its fixed name, or for inspect, the name
 # it is given), the input file it is a copy of, and what the command says when
-# it reads that file without problems. select and sweep read CSV files with
-# the same code, so they have no cases here.
+# it reads that file without problems. A table and sweep's files are read
+# with the same code, so they have no cases here.
 SAVED_FILES = (
-    ("clean", "patients.csv", "patients_a.csv", ALL_CLEAR),
+    ("hash", "patients.csv", "patients_a.csv", HASHED),
     ("inspect", "saved.csv", "patients_a.csv", "Rows:     10"),
 )
 
@@ -2521,7 +2306,7 @@ SAVED_FILES = (
 def _naming(command: str, name: str, text: str | Callable[[Path], str]) -> dict:
     """Make case arguments that give the file ``name``, with ``text``, to a command.
 
-    inspect gets the name on the command line. clean reads it by its fixed
+    inspect gets the name on the command line. hash reads it by its fixed
     name.
     """
     files = {name: text}
@@ -2573,11 +2358,11 @@ SAVED_CASES = [
 
 COLUMN_NAME_CASES = [
     Case(
-        "clean",
+        "hash",
         "column-names",
         "gave a file with two empty columns at the right, as a spreadsheet can "
         "leave (ignored)",
-        msg.WROTE_CLEANED,
+        HASHED,
         **raw_file(patients(JOHN, JANE).replace("\n", ",,\n")),
         accepted=True,
     ),
@@ -2590,14 +2375,14 @@ COLUMN_NAME_CASES = [
         argv=("inspect", "odd.csv"),
     ),
     Case(
-        "clean",
+        "hash",
         "column-names",
         "gave a file with a column name written twice",
         (msg.DUPLICATE_COLUMNS, "named name"),
         **raw_file(patients(JOHN).replace("dob", "name", 1)),
     ),
     Case(
-        "clean",
+        "hash",
         "column-names",
         "gave a file with spaces after the commas of its header",
         (msg.SPACED_COLUMNS, '" name"'),
@@ -2609,8 +2394,6 @@ CASES = [
     *PPRL,
     *INVITE,
     *BUNDLES,
-    *SELECT,
-    *CLEAN,
     *HASH,
     *PACK,
     *UNPACK,

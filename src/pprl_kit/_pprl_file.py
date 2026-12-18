@@ -15,7 +15,7 @@ where it came from, with the same keys for every kind of file:
      "site": "site_a", "release": "3.0.0", "created": "2026-11-16T10:15:02-05:00",
      "members": [{"name": "hashes", "type": "csv", "rows": 812,
                   "columns": ["study_id", "hash"]}],
-     "inputs": [{"kind": "clean", "id": "<its id>", "site": "site_a",
+     "inputs": [{"kind": "prepared", "id": "<its id>", "site": "site_a",
                  "inputs": [...]}]}
 
 An invitation and the two halves of a key pair belong to a project and its
@@ -87,8 +87,7 @@ KINDS = (
     "bundle",
     "private_key",
     "public_key",
-    "selected",
-    "clean",
+    "prepared",
     "hashes",
     "tables",
     "linkage",
@@ -100,8 +99,7 @@ _REQUIRED_MEMBERS = {
     "bundle": {Member.KEY: ()},
     "private_key": {Member.KEY: ()},
     "public_key": {Member.KEY: ()},
-    "selected": {Member.COHORT: ()},
-    "clean": {Member.PATIENTS: ()},
+    "prepared": {Member.STUDY_IDS: (), Member.NOT_HASHED: ()},
     "hashes": {Member.HASHES: HASH_COLUMNS},
     "tables": {Member.KEY: ()},
     "linkage": {Member.LINKAGE: LINKAGE_COLUMNS},
@@ -139,8 +137,8 @@ _HEADER_KEYS = frozenset(
 # writes, but short enough that a file declaring a huge header can't fill the
 # memory.
 MAX_HEADER = 1 << 20
-# How deeply a header's ``inputs`` may nest. The longest real chain is 6
-# (selected, clean, hashes, linkage, tables, merged).
+# How deeply a header's ``inputs`` may nest. The longest real chain is 5
+# (prepared, hashes, linkage, tables, merged).
 MAX_LINEAGE = 8
 _RELEASE = re.compile(r"[0-9A-Za-z.+!-]{1,64}")
 # The most bytes read for a pprl file's first line: a little more than the
@@ -263,12 +261,12 @@ class PprlFile:
     @property
     def lineage(self) -> dict:
         """Describe this file as a later file's ``inputs`` records it, by ids only."""
-        return {
-            "kind": self.header["kind"],
-            "id": self.header["id"],
-            "site": self.header["site"],
-            "inputs": self.header["inputs"],
-        }
+        return lineage_of(self.header)
+
+
+def lineage_of(header: dict) -> dict:
+    """Describe the file with ``header`` as a later file's ``inputs`` records it."""
+    return {key: header[key] for key in ("kind", "id", "site", "inputs")}
 
 
 @dataclass
@@ -821,9 +819,9 @@ def lineage_ids(lineage: list[dict], kind: str) -> dict[str, str]:
 
     The search covers all levels of ``inputs``.
 
-    >>> clean = {"kind": "clean", "id": "c", "site": "a", "inputs": []}
-    >>> lineage = [{"kind": "hashes", "id": "h", "site": "a", "inputs": [clean]}]
-    >>> lineage_ids(lineage, "clean")
+    >>> prepared = {"kind": "prepared", "id": "c", "site": "a", "inputs": []}
+    >>> lineage = [{"kind": "hashes", "id": "h", "site": "a", "inputs": [prepared]}]
+    >>> lineage_ids(lineage, "prepared")
     {'a': 'c'}
     """
     found = {}

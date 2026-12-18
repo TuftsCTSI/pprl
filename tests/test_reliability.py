@@ -48,7 +48,7 @@ from pprl_kit._io import (
 from pprl_kit._link import _candidate_pairs, _comparing
 from pprl_kit._project import site_tables
 from pprl_kit._rules import in_order
-from pprl_kit._shared import PERSON_KEY, STUDY_ID
+from pprl_kit._shared import PERSON_KEY, STUDY_ID, Member
 from pprl_kit._workers import worker_pool
 from tests.helpers import (
     CONFIG_DIR,
@@ -68,6 +68,7 @@ from tests.helpers import (
     files_in,
     groups_of,
     hash_both_sites,
+    hash_records,
     hash_rows,
     hashed_field,
     linkage_names,
@@ -88,10 +89,10 @@ from tests.helpers import (
     synthesize_patients,
     synthesize_sites,
     two_site_scenario,
+    write_again,
     write_bundle,
-    write_cleaned,
     write_linkage,
-    write_selected,
+    write_records,
     write_yaml,
     written,
 )
@@ -165,7 +166,7 @@ EVENT_TABLES = [
 def _run_case(folder: Path, case: str) -> tuple[Path, list[str], pd.DataFrame]:
     """Run a test case through synth, hash and link in ``folder``.
 
-    Each site's patient file is hashed in the form clean writes, but with
+    Each site's patient file is hashed as pprl hash hashes it, but with
     its person_ids as study_ids. This keeps the
     hashes and linkage the same every time, and the person_ids give the
     ground truth.
@@ -181,11 +182,11 @@ def _run_case(folder: Path, case: str) -> tuple[Path, list[str], pd.DataFrame]:
     hashes = []
     for site in SITES:
         output = f"{case}_{site}.hashes.pprl"
-        cleaned = f"{case}_{site}.clean.pprl"
+        records = f"{case}_{site}.records.csv"
         patients = read_csv_frame(folder / f"synth_{case}/{site}/patients.csv")
-        write_cleaned(patients, folder / cleaned, site)
-        rc = _hash.hash_records(
-            patients=cleaned,
+        write_records(patients, folder / records)
+        rc = hash_records(
+            patients=records,
             output=output,
             provenance=provenance(site),
             **hash_config,
@@ -339,9 +340,9 @@ class TestReliability:
                 ],
             }
         )
-        write_cleaned(rows, tmp_path / "site_a.clean.pprl", "site_a")
-        rc = _hash.hash_records(
-            patients="site_a.clean.pprl",
+        write_records(rows, tmp_path / "site_a.records.csv")
+        rc = hash_records(
+            patients="site_a.records.csv",
             secret=SYNTH_SECRET,
             fields=SYNTH_FIELDS,
             output="site_a.hashes.pprl",
@@ -536,8 +537,8 @@ class TestReliability:
             return hash_all(rows, secret, settled, workers, chunk_rows)
 
         monkeypatch.setattr("pprl_kit._hash.hash_all", recorded)
-        rc = _hash.hash_records(
-            patients="site_a.clean.pprl",
+        rc = hash_records(
+            patients="site_a.records.csv",
             secret=SYNTH_SECRET,
             fields=SYNTH_FIELDS,
             output="site_a.hashes.pprl",
@@ -577,12 +578,12 @@ class TestReliability:
         """Every file holds exactly the columns its command writes.
 
         A hash file holds study_id and hash. A column that is not declared
-        stops clean and hash, and nothing is written.
+        stops hash, and nothing is written.
         """
-        assert synthesize_patients(tmp_path, n=20, cleaned=False) == 0
+        assert synthesize_patients(tmp_path, n=20, records=False) == 0
         assert synthesize_patients(tmp_path, n=20) == 0
-        rc = _hash.hash_records(
-            patients="site_a.clean.pprl",
+        rc = hash_records(
+            patients="site_a.records.csv",
             secret=SYNTH_SECRET,
             fields=SYNTH_FIELDS,
             output="site_a.hashes.pprl",
@@ -595,11 +596,11 @@ class TestReliability:
         assert list(hashes.columns) == ["study_id", "hash"]
 
         raw = read_csv_frame(tmp_path / "patients.csv")
-        write_cleaned(raw.assign(ward="7"), tmp_path / "extra.clean.pprl", "site_a")
+        write_records(raw.assign(ward="7"), tmp_path / "extra.records.csv")
         before = files_in(tmp_path)
         assert (
-            _hash.hash_records(
-                patients="extra.clean.pprl",
+            hash_records(
+                patients="extra.records.csv",
                 secret=SYNTH_SECRET,
                 fields=SYNTH_FIELDS,
                 output="new.hashes.pprl",
@@ -740,17 +741,17 @@ class TestReliability:
     ) -> None:
         """A file that appears while a command writes it is never overwritten.
 
-        Here, something else writes clean's output after clean has checked
-        for it. Clean leaves that file as it is, and says the file exists.
+        Here, something else writes hash's prepared file after hash has
+        checked for it. Hash leaves that file as it is, and says the file
+        exists.
         """
         make_workspace(tmp_path)
         write_text(
             tmp_path / "patients.csv",
             "person_id,name,city,state,zip,dob\n1,Jo Last,Boston,MA,02101,1990-01-01\n",
         )
-        scores = pd.DataFrame({SYNTH_ID: ["1"], "score": ["5"]})
-        write_selected(tmp_path / "site_a.selected.pprl", "site_a", {"scores": scores})
-        output_path = tmp_path / "site_a.clean.pprl"
+        write_text(tmp_path / "tables" / "scores.csv", "person_id,score\n1,5\n")
+        output_path = tmp_path / "site_a.prepared.pprl"
         written = _pprl_file.write
 
         def written_meanwhile(*args: Any, **kwargs: Any) -> dict:  # noqa: ANN401 (passed on)
@@ -759,7 +760,7 @@ class TestReliability:
 
         with monkeypatch.context() as patched:
             patched.setattr(_pprl_file, "write", written_meanwhile)
-            rc, output = run_in(tmp_path, ["clean"])
+            rc, output = run_in(tmp_path, ["hash"])
         assert rc == 1, output
         assert shows(msg.OUTPUT_EXISTS, output), output
         assert output_path.read_bytes() == b"left here", "The file is left as it is"
@@ -770,11 +771,12 @@ class TestReliability:
             "patients.csv",
             "pprl-workspace.yml",
             "site_a.bundle.pprl",
-            "site_a.clean.pprl",
             "site_a.log",
+            "site_a.prepared.pprl",
             "site_a.private_key.pprl",
-            "site_a.selected.pprl",
-        ], "No part of clean's own output is left"
+            "tables",
+            "tables/scores.csv",
+        ], "No part of hash's own output is left"
 
     @pytest.mark.parametrize("command", ["invite", "bundles"])
     def test_files_that_appear(
@@ -879,7 +881,7 @@ class TestReliability:
     def test_sweep_required_field(self, tmp_path: Path) -> None:
         """A sweep shows what a required field costs.
 
-        Records without a value in it are not hashed, as clean leaves them,
+        Records without a value in it are not hashed, as pprl hash leaves them,
         so their matches count as missed.
         """
         rc = run_scenario(tmp_path, two_site_scenario(shared=20), "sites")
@@ -1180,6 +1182,9 @@ class TestReliability:
 # A study's three tables, with its rules. The rules keep the patients
 # living in a neighborhood of the city during the study's years, and the
 # measures the study uses.
+# What pprl hash writes in a site's workspace.
+PREPARED = "site_a.prepared.pprl"
+HASHES = "outbox/link/site_a.hashes.pprl"
 STUDY_TABLES = {
     "demographics": {
         "columns": ["person_id", "sex"],
@@ -1212,12 +1217,12 @@ STUDY_TABLES = {
 
 
 class TestSelection:
-    """Pprl select, and what clean and pack keep after it."""
+    """What pprl hash selects from the tables, and what it and pack keep."""
 
     def _site(self, folder: Path) -> None:
         """Make a site's workspace with the study's tables.
 
-        Patients 1 to 4 are in the patient file. Patient 9 is only in the tables.
+        Patients 1 to 5 are in the patient file. Patient 9 is only in the tables.
         """
         make_workspace(folder)
         write_bundle(folder, tables=STUDY_TABLES)
@@ -1240,16 +1245,27 @@ class TestSelection:
             ),
         )
 
-    def test_rules_in_order(self, tmp_path: Path) -> None:
-        """Select applies each table's rules in order, and clean and pack follow it.
+    @staticmethod
+    def _written(folder: Path) -> list[Path]:
+        """Return the files that pprl hash has written in ``folder``."""
+        paths = (PREPARED, HASHES)
+        return [folder / path for path in paths if (folder / path).exists()]
 
-        Each table is selected after the tables its rules look in. Select
-        shows what each rule left out.
-        Clean and pack keep only the study's patients and rows. They keep the
-        rows of patient 9, who has no row in the patient file.
+    def _unwritten(self, folder: Path) -> None:
+        """Delete what pprl hash has written in ``folder``, so it can run again."""
+        for path in self._written(folder):
+            path.unlink()
+
+    def test_rules_in_order(self, tmp_path: Path) -> None:
+        """Hash applies each table's rules in order, and pack follows it.
+
+        Each table is selected after the tables its rules look in. Hash
+        shows what each rule left out. Hash and pack keep only the study's
+        patients and rows. They keep the rows of patient 9, who has no row
+        in the patient file.
         """
         self._site(tmp_path)
-        rc, output = run_in(tmp_path, ["select"])
+        rc, output = run_in(tmp_path, ["hash"])
         assert rc == 0, output
         for line in (
             "demographics: kept 2 of 4 rows.",
@@ -1265,15 +1281,13 @@ class TestSelection:
         facts = log_facts(tmp_path)[-1]
         assert facts is not None
         assert facts["cohort"] == 3
-        rc, output = run_in(tmp_path, ["clean"])
-        assert rc == 0, output
-        assert shows(msg.CLEAN_NOT_SELECTED, read_text(log_of(tmp_path)))
+        assert shows(msg.PATIENTS_NOT_SELECTED, read_text(log_of(tmp_path)))
         assert "Left out 3 rows" in read_text(log_of(tmp_path))
-        assert shows(msg.CLEAN_NO_ROW, output)
-        assert "1 patient in the selected tables" in output
-        study_ids = members(tmp_path / "site_a.clean.pprl", "study_ids")
+        assert shows(msg.PATIENTS_NO_ROW, output)
+        assert "1 patient in the rows kept from the tables" in output
+        study_ids = members(tmp_path / PREPARED, Member.STUDY_IDS)
         assert sorted(study_ids["person_id"]) == ["1", "3"], "Only the study's"
-        assert run_in(tmp_path, ["hash"])[0] == 0
+        assert len(hash_rows(sent_hashes(tmp_path))) == 2
         keyed = person_keyed(study_ids, write_linkage(tmp_path))
         rc, output = run_in(tmp_path, ["pack"])
         assert rc == 0, output
@@ -1300,7 +1314,7 @@ class TestSelection:
         }
 
     def test_values_for_merge(self, tmp_path: Path) -> None:
-        """Select refuses the kept values that merge could not use, naming rows.
+        """Hash refuses the kept values that merge could not use, naming rows.
 
         A partition's rules apply only to its own rows. Rows that are left out
         and empty values pass, but a primary key is never empty. One
@@ -1345,6 +1359,12 @@ class TestSelection:
             },
         }
         write_bundle(tmp_path, tables=site_tables(rules))
+        write_text(
+            tmp_path / "patients.csv",
+            "person_id,name,city,state,zip,dob\n"
+            "1,Pat,Boston,MA,02101,1990-01-01\n"
+            "2,Pat,Boston,MA,02101,1990-01-02\n",
+        )
         results = tmp_path / "tables" / "results.csv"
         people = tmp_path / "tables" / "people.csv"
         good = (
@@ -1356,9 +1376,9 @@ class TestSelection:
         )
         write_text(results, good)
         write_text(people, "person_id,born\n1,1990-01-01\n2,\n")
-        rc, output = run_in(tmp_path, ["select"])
+        rc, output = run_in(tmp_path, ["hash"])
         assert rc == 0, output
-        (tmp_path / "site_a.selected.pprl").unlink()
+        self._unwritten(tmp_path)
 
         bad = (
             good + "2,score,a,high,\n"  # Row 6: not a number
@@ -1371,7 +1391,7 @@ class TestSelection:
         )
         write_text(results, bad, replace=True)
         write_text(people, "person_id,born,x\n1,1990,\n2,,\n", replace=True)
-        rc, output = run_in(tmp_path, ["select"])
+        rc, output = run_in(tmp_path, ["hash"])
         assert rc == 1, output
         for text in (
             "1 row whose value is not a number (where kind is score): row 6 (",
@@ -1386,15 +1406,15 @@ class TestSelection:
         for message in (msg.EXPORT_IDS_INVALID, msg.RAGGED_ROWS):
             assert shows(message, output), message.text
         assert not shows(msg.SELECT_KEY_REPEATED, output), output
-        assert not (tmp_path / "site_a.selected.pprl").exists()
+        assert self._written(tmp_path) == [], "Nothing is written"
 
     def test_ids_compared_as_written(self, tmp_path: Path) -> None:
         """A site's ids are compared exactly as written, and never repaired.
 
-        Select refuses a table with a blank or spaced id, even in a row that
-        its rules leave out, and clean refuses such a patient file. Clean
-        also refuses a patient file with none of the study's patients. Each
-        writes nothing, and names rows, never ids.
+        Hash refuses a table with a blank or spaced id, even in a row that
+        its rules leave out, and a patient file with one. It also refuses a
+        patient file with none of the study's patients. Each time, it writes
+        nothing, and names rows, never ids.
         """
         self._site(tmp_path)
         residence = tmp_path / "tables" / "residence.csv"
@@ -1406,38 +1426,36 @@ class TestSelection:
                 tables_text.replace("\n2,2024,", f"\n{bad},2024,"),
                 replace=True,
             )
-            rc, output = run_in(tmp_path, ["select"])
+            rc, output = run_in(tmp_path, ["hash"])
             assert rc == 1, repr(bad)
             assert shows(msg.EXPORT_IDS_INVALID, output), output
             assert "row 4" in output, output
-            assert not (tmp_path / "site_a.selected.pprl").exists(), (
-                "Nothing is written"
-            )
+            assert self._written(tmp_path) == [], "Nothing is written"
         write_text(residence, tables_text, replace=True)
-        assert run_in(tmp_path, ["select"])[0] == 0
         for bad in ("", " ", " 2", "2 "):
             write_text(
                 patients, patients_text.replace("\n2,", f"\n{bad},"), replace=True
             )
-            rc, output = run_in(tmp_path, ["clean"])
+            rc, output = run_in(tmp_path, ["hash"])
             assert rc == 1, repr(bad)
             assert shows(msg.EXPORT_IDS_INVALID, output), output
             assert "row 3" in output, output
-            assert not (tmp_path / "site_a.clean.pprl").exists(), "Nothing is written"
+            assert self._written(tmp_path) == [], "Nothing is written"
         padded = patients_text.replace("\n", "\n0").removesuffix("0")
         write_text(patients, padded, replace=True)
-        rc, output = run_in(tmp_path, ["clean"])
+        rc, output = run_in(tmp_path, ["hash"])
         assert rc == 1, "01 is not 1"
-        assert shows(msg.CLEAN_NOBODY, output), output
-        assert not (tmp_path / "site_a.clean.pprl").exists(), "Nothing is written"
+        assert shows(msg.PATIENTS_NOBODY, output), output
+        assert self._written(tmp_path) == [], "Nothing is written"
 
     def test_values_never_changed(self, tmp_path: Path) -> None:
-        """Clean writes each value of the study's patients exactly as exported.
+        """Hash hashes each value of the study's patients exactly as exported.
 
         Rows of patients outside the study are left out, so nothing wrong
         with their values or ids (if not blank or spaced) stops the site.
         """
         self._site(tmp_path)
+        columns = ["person_id", "name", "city", "state", "zip", "dob"]
         rows = [
             ["1", " José  O'Example ", "ST. PAUL", "MN", "02101", "1990-01-01"],
             ["3", "NULL", "", "", "", ""],
@@ -1445,23 +1463,33 @@ class TestSelection:
         outside = ["2", "Pat", "Boston", "Massachusetts", "2101", "3/4/90"]
         (tmp_path / "patients.csv").unlink()
         write_csv_frame(
-            pd.DataFrame(
-                [*rows, outside, outside],
-                columns=["person_id", "name", "city", "state", "zip", "dob"],
-            ),
+            pd.DataFrame([*rows, outside, outside], columns=columns),
             tmp_path / "patients.csv",
         )
         # Patient 2's row in residence has no neighborhood, so no table keeps it.
-        assert run_in(tmp_path, ["select"])[0] == 0
-        rc, output = run_in(tmp_path, ["clean"])
+        rc, output = run_in(tmp_path, ["hash"])
         assert rc == 0, output
-        path = tmp_path / "site_a.clean.pprl"
-        cleaned = members(path, "patients").merge(members(path, "study_ids"))
-        written = cleaned[["person_id", "name", "city", "state", "zip", "dob"]]
-        assert sorted(written.to_numpy().tolist()) == rows
+        study_ids = members(tmp_path / PREPARED, Member.STUDY_IDS)
+        exported = pd.DataFrame(rows, columns=columns).merge(study_ids)
+        write_csv_frame(
+            exported.drop(columns="person_id"), tmp_path / "exported.records.csv"
+        )
+        rc = hash_records(
+            patients="exported.records.csv",
+            secret=SYNTH_SECRET,
+            fields=SYNTH_FIELDS,
+            output="exported.hashes.pprl",
+            hashing=HASHING,
+            provenance=provenance("site_a"),
+            **call_kwargs(tmp_path),
+        )
+        assert rc == 0
+        expected = members(tmp_path / "exported.hashes.pprl", "hashes")
+        found = hash_rows(sent_hashes(tmp_path))
+        assert sorted(found.to_numpy().tolist()) == sorted(expected.to_numpy().tolist())
 
     def test_unused_columns_ignored(self, tmp_path: Path) -> None:
-        """Select and clean name an export's unused columns, and write none of them.
+        """Hash names an export's unused columns, and writes none of them.
 
         Such a column may have the name of one of pprl's own columns, no
         name, or another's name. The files written hold the same columns and
@@ -1479,20 +1507,22 @@ class TestSelection:
             lines = [",".join([header, *unused])]
             lines += [",".join([row, *["Unused7"] * len(unused)]) for row in rows]
             write_text(wide / name, "\n".join(lines) + "\n", replace=True)
-        for command, name in zip(("select", "clean"), exports, strict=True):
-            assert run_in(plain, [command])[0] == 0
-            rc, output = run_in(wide, [command])
-            assert rc == 0, output
-            assert shows(msg.IGNORED_COLUMNS, output), output
-            named = "study_id, Ward A, group_id, __row__"
+        assert run_in(plain, ["hash"])[0] == 0
+        rc, output = run_in(wide, ["hash"])
+        assert rc == 0, output
+        assert shows(msg.IGNORED_COLUMNS, output), output
+        named = "study_id, Ward A, group_id, __row__"
+        for name in exports:
             assert f"the columns {named} of {name}" in " ".join(output.split()), output
-        for name, member in (
-            ("site_a.selected.pprl", "residence"),
-            ("site_a.clean.pprl", "patients"),
-        ):
-            expected, found = (members(f / name, member) for f in (plain, wide))
+        for name, member in ((PREPARED, "residence"), (HASHES, "hashes")):
+            expected, found = (
+                hash_rows(sent_hashes(f))
+                if name == HASHES
+                else members(f / name, member)
+                for f in (plain, wide)
+            )
             assert list(found.columns) == list(expected.columns)
-            # Clean numbers the patients at random, so their order differs.
+            # Hash numbers the patients at random, so their study_ids differ.
             expected, found = (
                 sorted(df.drop(columns="study_id", errors="ignore").to_numpy().tolist())
                 for df in (expected, found)
@@ -1500,40 +1530,30 @@ class TestSelection:
             assert found == expected, name
         assert "Ward A" not in read_text(wide / "site_a.log")
 
-        (wide / "site_a.clean.pprl").unlink()
+        self._unwritten(wide)
         text = read_text(wide / "patients.csv")
         for header, message in (
             (text.replace("Ward A", "name", 1), msg.DUPLICATE_COLUMNS),
             (text.replace(",city,", ", city,", 1), msg.SPACED_COLUMNS),
         ):
             write_text(wide / "patients.csv", header, replace=True)
-            rc, output = run_in(wide, ["clean"])
+            rc, output = run_in(wide, ["hash"])
             assert rc == 1, output
             assert shows(message, output), output
 
     def test_every_problem_at_once(self, tmp_path: Path) -> None:
-        """Select and clean report every problem in a file in one run.
+        """Hash reports every problem in the tables and the patient file in one run.
 
         No problem hides another: not the encoding, a missing column, a
-        malformed row, or an id that hides whose row it is. Nothing is
-        written.
+        malformed row, or an id that hides whose row it is, in either file.
+        Until the tables say who the study's patients are, only the patient
+        file's form and ids are checked. Nothing is written.
         """
         self._site(tmp_path)
-        tables = tmp_path / "tables"
-        good = read_text(tables / "residence.csv")
+        residence = tmp_path / "tables" / "residence.csv"
+        good = read_text(residence)
         bad = "person_id,year,area\n 1,2023,José\n2,2024\n"
-        (tables / "residence.csv").write_bytes(bad.encode("cp1252"))
-        rc, output = run_in(tmp_path, ["select"])
-        assert rc == 1, output
-        for message in (
-            msg.FILE_NOT_UTF8,
-            msg.RAGGED_ROWS,
-            msg.MISSING_COLUMNS,
-            msg.EXPORT_IDS_INVALID,
-        ):
-            assert shows(message, output), message.text
-        write_text(tables / "residence.csv", good, replace=True)
-        assert run_in(tmp_path, ["select"])[0] == 0
+        residence.write_bytes(bad.encode("cp1252"))
         text = (
             "person_id,name,ward,state,zip,dob\n"
             "1,José,7,ma,02101-1234,1990-01-01 00:00:00\n"
@@ -1543,14 +1563,32 @@ class TestSelection:
             "3,Pat,7, MA,2101,1990-01-01\n"
         )
         (tmp_path / "patients.csv").write_bytes(text.encode("cp1252"))
-        rc, output = run_in(tmp_path, ["clean"])
-        assert rc == 1, output
-        for message, rows in (
-            (msg.FILE_NOT_UTF8, ""),
+        found_first = (
             (msg.BLANK_ROWS, "row 5"),
             (msg.RAGGED_ROWS, "row 4"),
             (msg.MISSING_COLUMNS, "city"),
             (msg.EXPORT_IDS_INVALID, "row 3"),
+        )
+        rc, output = run_in(tmp_path, ["hash"])
+        assert rc == 1, output
+        for message, rows in (
+            (msg.FILE_NOT_UTF8, "tables/residence.csv"),
+            (msg.FILE_NOT_UTF8, "patients.csv"),
+            (msg.MISSING_COLUMNS, "neighborhood"),
+            (msg.RAGGED_ROWS, "row 3"),
+            (msg.EXPORT_IDS_INVALID, "row 2"),
+            *found_first,
+        ):
+            assert shows(message, output), message.text
+            assert rows in output, rows
+        assert self._written(tmp_path) == [], "Nothing is written"
+
+        write_text(residence, good, replace=True)
+        rc, output = run_in(tmp_path, ["hash"])
+        assert rc == 1, output
+        for message, rows in (
+            (msg.FILE_NOT_UTF8, "patients.csv"),
+            *found_first,
             (msg.EXPORT_DUPLICATE_IDS, "rows 2, 3"),
             (msg.EXPORT_BAD_FORMAT, "rows 2, 6"),
             (msg.EXPORT_BAD_FORMAT, "rows 2, 3"),
@@ -1559,12 +1597,12 @@ class TestSelection:
             assert rows in output, rows
         for column in ("dob", "zip", "state"):
             assert f"The {column} column" in output, column
-        assert not (tmp_path / "site_a.clean.pprl").exists(), "Nothing is written"
+        assert self._written(tmp_path) == [], "Nothing is written"
 
     def test_unlinked_patients_kept(self, tmp_path: Path) -> None:
         """Pack keeps the rows of every patient who can't be linked, for any reason.
 
-        Clean hashes none of them, and warns with a count for each reason,
+        Hash hashes none of them, and warns with a count for each reason,
         with row numbers but never ids. Each gets a person key of their own,
         of the same form as the others and the same in every table, and the
         same again if pack runs again.
@@ -1591,14 +1629,13 @@ class TestSelection:
             "3,Pat,Boston,MA,02101,\n"
             "4,-,Boston,MA,02101,\n",
         )
-        assert run_in(tmp_path, ["select"])[0] == 0
-        rc, output = run_in(tmp_path, ["clean"])
+        rc, output = run_in(tmp_path, ["hash"])
         assert rc == 0, output
         for message, count, rows in (
-            (msg.CLEAN_NO_ROW, "1 patient in the selected tables", ""),
-            (msg.CLEAN_NO_IDENTIFIERS, "1 patient in patients.csv", "row 3"),
-            (msg.CLEAN_NO_REQUIRED, "2 patients in patients.csv", "rows 4, 5"),
-            (msg.CLEAN_NO_REQUIRED, "in the name column", "row 5"),
+            (msg.PATIENTS_NO_ROW, "1 patient in the rows kept from the tables", ""),
+            (msg.PATIENTS_NO_IDENTIFIERS, "1 patient in patients.csv", "row 3"),
+            (msg.PATIENTS_NO_REQUIRED, "2 patients in patients.csv", "rows 4, 5"),
+            (msg.PATIENTS_NO_REQUIRED, "in the name column", "row 5"),
         ):
             assert shows(message, output), message.text
             assert count in output, output
@@ -1612,7 +1649,6 @@ class TestSelection:
             "no_identifiers": 1,
             "missing_required": 2,
         }
-        assert run_in(tmp_path, ["hash"])[0] == 0
         assert len(hash_rows(sent_hashes(tmp_path))) == 1, "Only patient 1 is hashed"
         write_linkage(tmp_path)
         packed = tmp_path / "outbox" / "merge" / "site_a.tables.pprl"
@@ -1632,36 +1668,19 @@ class TestSelection:
         assert all(re.fullmatch("[0-9a-f]{64}", key) for key in keys_of[0].values())
 
     def test_pack_checks_again(self, tmp_path: Path) -> None:
-        """Pack refuses rows that the rules would not have let select write.
+        """Pack refuses rows that the rules would not have let hash keep.
 
-        This holds however the rows got into the selected file. Nothing is
+        This holds however the rows got into the prepared file. Nothing is
         written.
         """
         self._site(tmp_path)
-        assert run_in(tmp_path, ["select"])[0] == 0
-        assert run_in(tmp_path, ["clean"])[0] == 0
-        path = tmp_path / "site_a.selected.pprl"
-        selected = _pprl_file.read(path)
-        tables = dict(selected.members)
+        assert run_in(tmp_path, ["hash"])[0] == 0
+        path = tmp_path / PREPARED
+        prepared = _pprl_file.read(path)
+        tables = dict(prepared.members)
         # The rows no longer meet the rule that a neighborhood has a value.
         tables["residence"] = tables["residence"].assign(neighborhood="")
-        path.unlink()
-        _pprl_file.write(
-            path,
-            "selected",
-            tables,
-            provenance=selected.header,
-        )
-        clean = _pprl_file.read(tmp_path / "site_a.clean.pprl")
-        (tmp_path / "site_a.clean.pprl").unlink()
-        _pprl_file.write(
-            tmp_path / "site_a.clean.pprl",
-            "clean",
-            clean.members,
-            provenance=clean.header,
-            inputs=[_pprl_file.read(path, lazy=True)],
-        )
-        assert run_in(tmp_path, ["hash"])[0] == 0
+        write_again(path, tables, prepared.header)
         write_linkage(tmp_path)
         rc, output = run_in(tmp_path, ["pack"])
         assert rc == 1, output

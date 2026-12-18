@@ -12,6 +12,7 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | --- | --- |
 | Nothing was written. |  |
 | Wrote the hashes from {site} to {output}. |  |
+| Wrote {output}, which pprl pack reads: the rows kept from the tables, and a study_id for each {id}. |  |
 | Wrote each site's linkage file: {names}. |  |
 | Deleted every site's hashes from the workspace: {names}. |  |
 | Could not delete {names}, which hold a site's hashes. | Close any program that has them open, and delete them permanently. |
@@ -23,9 +24,7 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | {first} and {second}: how often each bit is set does not agree (correlation {correlation:.2f}). The sites may have hashed with different secrets, or the project's `record_salt` or `xor_folds` may have lowered the correlation. |  |
 | {table}: kept {kept:,} of {rows:row(s)}. |  |
 | Left out {count:row(s)}: {rule}. |  |
-| Wrote the selected tables to {output}. |  |
-| Left out {count:row(s)} of {name}, whose {id} is in none of the selected tables. |  |
-| Wrote {output}, with a new study_id in place of each {id}. |  |
+| Left out {count:row(s)} of {name}, whose {id} is in no row kept from the tables. |  |
 | Where the sites' values tie, the first site's is kept, in this order: {sites}. |  |
 | {table}: {rows_in:row(s)} from the sites, merged into {rows_out:row(s)}. |  |
 | {column}: {conflicts:merged row(s)} where the sites differed{how}; {changed:site value(s)} not kept; {empty:merged row(s)} with no value. |  |
@@ -239,7 +238,7 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | {name} holds the records of {found}, not {site}. | Use {site}'s own file, saved under the name your guide gives. |
 | {name} was not locked to this workspace's public key. | Ask the coordinator to check that the public key in {site}'s bundle is this workspace's, and then ask the {site} participant for a new {file}, sent over a secure channel. |
 | {name} was not locked to this workspace's public key. | Ask the coordinator to check that the public key for {site} in the link agent's bundle is this workspace's, and then ask the link agent for a new linkage file, sent over a secure channel. |
-| {name} and {linkage} come from different runs of pprl clean at {site}: the study_ids would join the wrong patients' records. | Send your log (the .log file in this folder) to the coordinator by encrypted email. |
+| {name} and {linkage} come from different runs of pprl hash at {site}: the study_ids would join the wrong patients' records. | Send your log (the .log file in this folder) to the coordinator by encrypted email. |
 
 ## File contents
 
@@ -249,11 +248,11 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | Ignored the {columns:column(s)} of {name}, which this project does not use. |  |
 | {name} has the {columns:column(s)}, which pprl does not use. | Use the file pprl wrote, unchanged. |
 | {name} uses {count:value(s)} of {column} on more than one row: {rows:row(s)}. | Use the file pprl wrote, unchanged. |
-| {name} uses {count:value(s)} of {column} on more than one row: {rows:row(s)} (the header is row 1). | Correct the export, so that each patient has one row, then run pprl clean again. |
+| {name} uses {count:value(s)} of {column} on more than one row: {rows:row(s)} (the header is row 1). | Correct the export, so that each patient has one row, then run pprl hash again. |
 | The {column} column of {name} has {count:value(s)} not {format}: {rows:row(s)}. | Use the file pprl wrote, unchanged. |
-| The {column} column of {name} has {count:value(s)} not {format}: {rows:row(s)} (the header is row 1). | {how} Leave an unknown value empty. Correct the export, then run pprl clean again. |
+| The {column} column of {name} has {count:value(s)} not {format}: {rows:row(s)} (the header is row 1). | {how} Leave an unknown value empty. Correct the export, then run pprl hash again. |
 | {name} has {count:row(s)} whose {column} is empty, or has spaces around it: {rows:row(s)} (the header is row 1). | Use the file pprl wrote, unchanged. |
-| {name} has {count:row(s)} whose {column} is empty, or has spaces around it: {rows:row(s)} (the header is row 1). | Correct the export, then run pprl {command} again. |
+| {name} has {count:row(s)} whose {column} is empty, or has spaces around it: {rows:row(s)} (the header is row 1). | Correct the export, then run pprl hash again. |
 | {name} has {count:row(s)} with no identifying value at all, or none in a required field: {rows:row(s)}. | Use the file pprl wrote, unchanged. |
 
 ## Hashing: secret, fields and hashing settings
@@ -290,14 +289,21 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | {name} is not locked to this site's public key, as pprl link locks it. | Ask the link agent for the linkage file that pprl link wrote to outbox/{site}/, sent over a secure channel. |
 | The hash files have different lengths: {details}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. |
 
-## Cleaning
+## Hashing a site's patients
 
 | Message | [IDEA] |
 | --- | --- |
-| {count:patient(s)} in the selected tables can't be linked, having no row in {name}. | Check that {name} and the tables were exported together, with each {id} written exactly the same. If your records have what is missing, correct the export, delete {output}, and run pprl clean again. Otherwise, carry on: their rows in the tables are kept. |
-| {count:patient(s)} in {name} can't be linked, having no identifying value at all: {rows:row(s)} (the header is row 1). | If your records have what is missing, correct the export, delete {output}, and run pprl clean again. Otherwise, carry on: their rows in the tables are kept. |
-| {count:patient(s)} in {name} can't be linked, having no value in the {column} column, which this project requires: {rows:row(s)} (the header is row 1). | If your records have what is missing, correct the export, delete {output}, and run pprl clean again. Otherwise, carry on: their rows in the tables are kept. |
-| No patient can be hashed. Of the {count:patient(s)} in the selected tables, {no_row:,} have no row in {name}, {no_identifiers:,} have no identifying value, and {missing_required:,} have no value in a column that this project requires. | Export {name} and the tables together, with each {id} written exactly the same, then run pprl select and pprl clean again. |
+| {name} is already written, by an earlier run of pprl hash. | If you have sent it, don't run pprl hash again. To correct your exports before you send it, delete {name}, then run pprl hash again. |
+| {tables} is already written: pprl pack has packed your tables, so pprl hash can't run again. | If your exports must change, ask the coordinator, who will start the project again. |
+
+## Checking the patient file
+
+| Message | [IDEA] |
+| --- | --- |
+| {count:patient(s)} in the rows kept from the tables can't be linked, having no row in {name}. | Check that {name} and the tables were exported together, with each {id} written exactly the same. If your records have what is missing, correct the export, delete {output} before you send it, and run pprl hash again. Otherwise, carry on: their rows in the tables are kept. |
+| {count:patient(s)} in {name} can't be linked, having no identifying value at all: {rows:row(s)} (the header is row 1). | If your records have what is missing, correct the export, delete {output} before you send it, and run pprl hash again. Otherwise, carry on: their rows in the tables are kept. |
+| {count:patient(s)} in {name} can't be linked, having no value in the {column} column, which this project requires: {rows:row(s)} (the header is row 1). | If your records have what is missing, correct the export, delete {output} before you send it, and run pprl hash again. Otherwise, carry on: their rows in the tables are kept. |
+| No patient can be hashed. Of the {count:patient(s)} in the rows kept from the tables, {no_row:,} have no row in {name}, {no_identifiers:,} have no identifying value, and {missing_required:,} have no value in a column that this project requires. | Export {name} and the tables together, with each {id} written exactly the same, then run pprl hash again. |
 
 ## Selecting a site's rows
 
@@ -309,23 +315,22 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | Rule {n} of the table {table}'s `keep` {problem}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Write each rule on a line of its own under `keep`, as one of `- not_empty: score`, `- one_of: {{year: ["2023", "2024"]}}` or `- found_in: {{table: visits, on: [person_id]}}`.) |
 | The `found_in` rules of {tables} look in each other's tables, in a loop. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Let each table look only in tables that do not look back in it.) |
 | Cannot find {name} in this workspace. | Save each table your guide names in the folder {folder}, with that name. |
-| {count:row(s)} of {name} that the project's rules keep share their {columns} with another: {rows:row(s)} (the header is row 1). | Correct the export, then run pprl select again. |
-| {name} has {count:row(s)} whose {column} is empty, though it helps to identify the row: {rows:row(s)} (the header is row 1). | Give every row a value there in the export, then run pprl select again. |
-| {name} has {count:row(s)} whose {column} is not {needs}{where}: {rows:row(s)} (the header is row 1). | Correct the export, leaving any unknown value empty, then run pprl select again. |
-| {name} has {count:row(s)} whose {column} is not one of {values}{where}: {rows:row(s)} (the header is row 1). | Correct the export, then run pprl select again. If its values are already right, the project's rules need to list them. Send your log (the .log file in this folder) to the coordinator by encrypted email. |
+| {count:row(s)} of {name} that the project's rules keep share their {columns} with another: {rows:row(s)} (the header is row 1). | Correct the export, then run pprl hash again. |
+| {name} has {count:row(s)} whose {column} is empty, though it helps to identify the row: {rows:row(s)} (the header is row 1). | Give every row a value there in the export, then run pprl hash again. |
+| {name} has {count:row(s)} whose {column} is not {needs}{where}: {rows:row(s)} (the header is row 1). | Correct the export, leaving any unknown value empty, then run pprl hash again. |
+| {name} has {count:row(s)} whose {column} is not one of {values}{where}: {rows:row(s)} (the header is row 1). | Correct the export, then run pprl hash again. If its values are already right, the project's rules need to list them. Send your log (the .log file in this folder) to the coordinator by encrypted email. |
 |  (where {column} is {value}) |  |
-| No table has a row that the project's rules keep, so nobody is in the study. | Check that the exports hold the rows your guide describes, then run pprl select again. |
+| No table has a row that the project's rules keep, so nobody is in the study. | Check that the exports hold the rows your guide describes, then run pprl hash again. |
 
 ## Packing a site's tables
 
 | Message | [IDEA] |
 | --- | --- |
-| {cleaned} was not made from {selected}: pprl select ran again after pprl clean. | Send your log (the .log file in this folder) to the coordinator by encrypted email. |
 | {linkage} was not linked from {hashes}, the hashes this site sent: it is from another run of pprl link, or pprl hash ran again after the hashes were sent. | Send your log (the .log file in this folder) to the coordinator by encrypted email. |
-| {linkage} does not give each study_id in {cleaned} exactly one group id, as pprl link writes it. | Send your log (the .log file in this folder) to the coordinator by encrypted email. |
-| {count:row(s)} of the tables in {selected} are of patients whom {cleaned} does not list, though pprl clean lists every one. | Send your log (the .log file in this folder) to the coordinator by encrypted email. |
-| {count:row(s)} of the table {table} in {name} do not meet the project's rules for it, so pprl select did not write them. | Send your log (the .log file in this folder) to the coordinator by encrypted email. |
-| Wrote the selected tables to {output}, with person keys in place of {id}. |  |
+| {linkage} does not give each study_id in {prepared} exactly one group id, as pprl link writes it. | Send your log (the .log file in this folder) to the coordinator by encrypted email. |
+| {count:row(s)} of the tables in {prepared} are of patients to whom it gives no study_id or group id, though pprl hash gives every one either. | Send your log (the .log file in this folder) to the coordinator by encrypted email. |
+| {count:row(s)} of the table {table} in {name} do not meet the project's rules for it, so pprl hash did not keep them. | Send your log (the .log file in this folder) to the coordinator by encrypted email. |
+| Wrote the kept rows of the tables to {output}, with person keys in place of {id}. |  |
 
 ## Merging
 
@@ -419,8 +424,7 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | a kind of pprl file | bundle |
 | a kind of pprl file | private key file |
 | a kind of pprl file | public key file |
-| a kind of pprl file | selected tables file |
-| a kind of pprl file | cleaned patient file |
+| a kind of pprl file | prepared file |
 | a kind of pprl file | hash file |
 | a kind of pprl file | packed tables file |
 | a kind of pprl file | linkage file |

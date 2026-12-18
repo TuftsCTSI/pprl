@@ -105,7 +105,7 @@ HKDF-SHA256 (see ``rekeying_key``). The key's label is pprl's own, distinct
 from every other use of the secret, and the key is bound to the project and
 bundle set. Linked records at different sites share a group id, so they get
 the same person key. A patient who was not hashed gets a random group id
-from ``pprl clean``, which never leaves the site.
+from ``pprl hash``, which never leaves the site.
 
 So the link and merge agents hold no key that joins their data, even if they
 work together. The link agent knows the group id of every hash, and the

@@ -26,7 +26,7 @@ followed by the fixes of the [FAIL] lines above it. A [WARN] may have an
 A message's fix is the line of its text that starts with the [IDEA] tag
 (see _wording.FIX_PREFIX). It is shown with its tag at the tag column:
 
-    [STOP] Cannot find the cleaned patient file x.clean.pprl in this workspace.
+    [STOP] Cannot find the prepared file x.prepared.pprl in this workspace.
     [IDEA] Put it in this workspace, with exactly that name.
 
 When a command's checks find problems, they are shown in a table. Each
@@ -36,14 +36,14 @@ the order of the [FAIL] lines, each after the label of its problem. A fix
 that several problems share is shown once, after all of their labels.
 Checks that pass show nothing. In a terminal 80 columns wide:
 
-    [FAIL] output file: site_a.hashes.pprl already exists, and pprl never replaces a
+    [FAIL] output file: site_a.tables.pprl already exists, and pprl never replaces a
            file or folder.
-    [FAIL] patients file: Cannot find the cleaned patient file
-           nonexistent.clean.pprl in this workspace.
+    [FAIL] prepared file: Cannot find the prepared file site_a.prepared.pprl in
+           this workspace.
     [STOP] Nothing was written.
     [IDEA] output file: To write it again, first delete the earlier
-           site_a.hashes.pprl.
-    [IDEA] patients file: Put it in this workspace, with exactly that name.
+           site_a.tables.pprl.
+    [IDEA] prepared file: Put it in this workspace, with exactly that name.
 
 Every line's text starts at the text column, after its tag, and so does
 every other line of a message, and every untagged line (such as inspect's
@@ -736,10 +736,9 @@ def note_user(message: str) -> None:
 # (measured with the benchmarks). At this size, the user is told how to cancel it
 # (see stoppable).
 STOPPABLE_FROM = {
-    "select": 80 * 1024**2,  # Bytes of the site's tables
-    "clean": 500_000,  # Patients
-    "hash": 200_000,  # Patients
-    "pack": 4_000_000,  # Rows of the selected tables
+    "tables": 80 * 1024**2,  # Bytes of the site's tables, which pprl hash reads
+    "patients": 200_000,  # Patients that pprl hash hashes
+    "pack": 4_000_000,  # Rows kept from the site's tables
     "link": 10_000_000_000,  # Pairs of records compared
     "merge": 2_500_000,  # Rows of every site's tables
 }

@@ -18,7 +18,7 @@ These tests check what pprl promises:
 
 - MESSAGES: No message shows a patient's details, site data, or the secret.
 
-- SET ASIDE: The rows that clean sets aside are listed for the site by row
+- SET ASIDE: The rows that pprl hash sets aside are listed for the site by row
   number and id only, never with a patient's details.
 """
 
@@ -34,10 +34,16 @@ from typing import TYPE_CHECKING, Any, Never, cast
 import pytest
 from bitarray import bitarray
 
-from pprl_kit import _clean, _hash, _io, _link, _pprl_file
+from pprl_kit import _io, _link, _pprl_file
 from pprl_kit import _messages as msg
 from pprl_kit._encoding import hash_from_text
-from pprl_kit._io import read_strings_csv, read_text, validated_name, write_text
+from pprl_kit._io import (
+    read_csv_frame,
+    read_strings_csv,
+    read_text,
+    validated_name,
+    write_text,
+)
 from pprl_kit._ui import held
 from tests.commands import DESTROY_YES
 from tests.helpers import (
@@ -45,10 +51,10 @@ from tests.helpers import (
     PROJECT_SETTINGS,
     SITES,
     SYNTH_FIELDS,
-    SYNTH_ID,
     SYNTH_SECRET,
     call_kwargs,
     files_in,
+    hash_records,
     linked_records,
     log_of,
     make_workspace,
@@ -143,7 +149,7 @@ class TestSecurity:
             tmp_path, patients_file, secret, "irrev_hashes.hashes.pprl"
         )
 
-        patients_df = members(patients_file, "patients")
+        patients_df = read_csv_frame(patients_file)
         hashes_df = members(hashes_file, "hashes")
 
         identifier_cols = [c for c in patients_df.columns if c != "study_id"]
@@ -339,7 +345,7 @@ class TestSecurity:
         for every command.
         """
         assert synthesize_patients(tmp_path, n=5) == 0
-        assert synthesize_patients(tmp_path, n=5, cleaned=False) == 0
+        assert synthesize_patients(tmp_path, n=5, records=False) == 0
         write_yaml(
             tmp_path / "scenario.yml",
             {
@@ -352,10 +358,10 @@ class TestSecurity:
 
         def hash_with(**paths: str) -> int:
             config: dict[str, Any] = {
-                "patients": "site_a.clean.pprl",
+                "patients": "site_a.records.csv",
                 "output": "out.pprl",
             } | paths
-            return _hash.hash_records(
+            return hash_records(
                 secret=SYNTH_SECRET,
                 fields=SYNTH_FIELDS,
                 hashing=HASHING,
@@ -364,25 +370,12 @@ class TestSecurity:
                 **call_kwargs(tmp_path),
             )
 
-        def clean_with(**paths: str) -> int:
-            config: dict[str, Any] = {
-                "patients": "patients.csv",
-                "id_column": SYNTH_ID,
-                "fields": SYNTH_FIELDS,
-                "output": "new.clean.pprl",
-            } | paths
-            return _clean.clean(
-                **config, provenance=provenance("site_a"), **call_kwargs(tmp_path)
-            )
-
         write_text(
             tmp_path.parent / "outside.csv", read_text(tmp_path / "patients.csv")
         )
         for path in (str(tmp_path / "file.csv"), "../outside.csv", "a/../../b.csv"):
             assert hash_with(patients=path) == 1, f"hash: patients {path}"
             assert hash_with(output=path) == 1, f"hash: output {path}"
-            assert clean_with(patients=path) == 1, f"clean: patients {path}"
-            assert clean_with(output=path) == 1, f"clean: output {path}"
         assert not (tmp_path.parent / "b.csv").exists(), "Nothing written outside"
         assert (
             synthesize(str(tmp_path / "scenario.yml"), **call_kwargs(tmp_path)) == 1
@@ -394,7 +387,7 @@ class TestSecurity:
             ("coordinator", "bundles", "outbox", msg.OUTPUT_OUTSIDE),
             ("coordinator", "invite", "outbox/site_b", msg.OUTPUT_OUTSIDE),
             ("site", "destroy", "outbox", msg.OUTPUT_OUTSIDE),
-            ("site", "select", "site_a.log", msg.LOG_OPEN_FAILED),
+            ("site", "hash", "site_a.log", msg.LOG_OPEN_FAILED),
         ],
     )
     def test_links_confined(
@@ -560,7 +553,6 @@ class TestSecurity:
             f"1,First Last,City,{hidden},{hidden},{hidden}\n"
             "2,???,City,MA,02101,1990-01-01\n"
         )
-        header = "study_id,name,city,state,zip,dob\n"
         patients = "person_id,name,city,state,zip,dob\n" + rows
         repeated_ids = (
             "person_id,name,city,state,zip,dob\n"
@@ -608,22 +600,24 @@ class TestSecurity:
                 )
             return folder
 
-        cleaned = ("clean", {"patients": header + rows}, "site_a")
-        site = {"patients.csv": patients, "site_a.clean.pprl": cleaned}
+        scores = f"person_id,score\n1,{hidden}\n2,1\n"
+        site = {"patients.csv": patients, "tables/scores.csv": scores}
         runs = [
             (workspace(site), ["hash"]),
-            (workspace(site), ["clean"]),
-            (workspace({"patients.csv": repeated_ids}), ["clean"]),
+            (
+                workspace({"patients.csv": repeated_ids, "tables/scores.csv": scores}),
+                ["hash"],
+            ),
             (
                 workspace(
                     {
                         "tables/scores.csv": f"person_id,score\n{hidden},{hidden}\n",
-                        "site_a.clean.pprl": (
-                            "clean",
+                        "site_a.prepared.pprl": (
+                            "prepared",
                             {
-                                "patients": header + rows,
-                                "study_ids": "person_id,study_id\n1,1\n",
-                                "not_hashed": "person_id,group_id\n",
+                                "scores": f"person_id,score\n{hidden},{hidden}\n",
+                                "study ids": "person_id,study_id\n1,1\n",
+                                "not hashed": "person_id,group_id\n",
                             },
                             "site_a",
                         ),
@@ -690,12 +684,13 @@ class TestSecurity:
             reason = f"{hidden}, born {hidden}"
             raise ValueError(reason)
 
-        clean = (
-            "clean",
-            {"patients": header + "1,A,B,MA,02101,1990-01-01\n"},
-            "site_a",
+        folder = workspace(
+            {
+                "patients.csv": "person_id,name,city,state,zip,dob\n"
+                "1,A,B,MA,02101,1990-01-01\n",
+                "tables/scores.csv": "person_id,score\n1,1\n",
+            }
         )
-        folder = workspace({"site_a.clean.pprl": clean})
         monkeypatch.setattr("pprl_kit._pprl_file.zlib.compressobj", broken)
         rc, output = run_in(folder, ["hash"])
         assert rc == 1, output
@@ -710,8 +705,8 @@ class TestSecurity:
     def _generate_patients(
         self, tmp_path: Path, n: int, seed: int | str, prefix: str = "test"
     ) -> Path:
-        """Generate synthetic patients as the cleaned file of the site ``prefix``."""
-        output_file = f"{prefix}.clean.pprl"
+        """Generate synthetic patients as the records file of the site ``prefix``."""
+        output_file = f"{prefix}.records.csv"
         rc = synthesize_patients(
             tmp_path, n=n, site=prefix, seed=seed, output=output_file
         )
@@ -726,21 +721,9 @@ class TestSecurity:
         output_name: str,
         site: str = "site_a",
     ) -> Path:
-        """Hash a cleaned patient file with the given secret, as ``site``'s file.
-
-        The records are the same, presented as that site's cleaned file.
-        """
-        cleaned = _pprl_file.read(patients_file)
-        site_file = tmp_path / f"{site}_{patients_file.name}"
-        if not site_file.exists():
-            _pprl_file.write(
-                site_file,
-                "clean",
-                cleaned.members,
-                provenance=provenance(site),
-            )
-        rc = _hash.hash_records(
-            patients=site_file.name,
+        """Hash a records file with the given secret, as ``site``'s file."""
+        rc = hash_records(
+            patients=patients_file.name,
             fields=SYNTH_FIELDS,
             secret=read_text(secret_file).strip(),
             output=output_name,

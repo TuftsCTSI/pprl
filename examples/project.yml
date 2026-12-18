@@ -40,7 +40,7 @@ site_priority: [site_a, site_b, site_c]  # merge's tie-breaking order: the defin
 tables:  # each table's rows in the study, and how its columns are merged
   scores:
     primary_key: [person_id]
-    keep:  # the rules a row must meet for pprl select to keep it, in order
+    keep:  # the rules a row must meet for pprl hash to keep it, in order
       - not_empty: score
     columns:  # prefer, same_row_as or drop for each other column
       score: {prefer: [{highest: score}]}

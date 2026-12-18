@@ -60,15 +60,15 @@ $overview
   #missing: in a receipt that was not received.#if $via_used [ #super[‡]: taken from another role's receipt, because the receipt that holds it was not received.] #flag[Bold]: outside the limit in the table's note. The report contains exact counts, so review your project's rules before sharing it.
 ]
 
-== Choosing rows #pprl-step[pprl select]
+== Choosing rows #pprl-step[pprl hash]
 
 Rows in each site's export, and the rows each of the table's rules left out.
 
-$select
+$kept
 
-== Preparing identifiers #pprl-step[pprl clean]
+== Preparing identifiers #pprl-step[pprl hash]
 
-$clean
+$patients
 
 == Hashing #pprl-step[pprl hash]
 

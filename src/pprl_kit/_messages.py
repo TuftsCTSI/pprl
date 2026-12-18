@@ -9,7 +9,7 @@ Rules for every message:
 
 * No patient information. Never show a value from a patient, hash, linkage
   or site data file. Instead, name the file, the column and the study_id
-  (study_ids are made by pprl clean, for the study only). Identify rows of
+  (study_ids are made by pprl hash, for the study only). Identify rows of
   a file the site exported by their row number, never by the site's own
   id. Counts, column names, site names and measurements (such as the
   secret check's agreement) are fine.
@@ -60,6 +60,10 @@ NOTHING_WRITTEN = Message(
     "Nothing was written.",
 )
 WROTE_HASHES = Message("Wrote the hashes from {site} to {output}.")
+WROTE_PREPARED = Message(
+    "Wrote {output}, which pprl pack reads: the rows kept from the tables, and a "
+    "study_id for each {id}.",
+)
 WROTE_LINKAGES = Message("Wrote each site's linkage file: {names}.")
 # Link deletes every site's hashes once its outputs are written.
 DELETED_HASHES = Message("Deleted every site's hashes from the workspace: {names}.")
@@ -94,12 +98,8 @@ LINK_SECRET_UNCONFIRMED = Message(
 )
 SELECT_TABLE_REPORT = Message("{table}: kept {kept:,} of {rows:row(s)}.")
 SELECT_RULE_REPORT = Message("Left out {count:row(s)}: {rule}.")
-WROTE_SELECTED = Message("Wrote the selected tables to {output}.")
-CLEAN_NOT_SELECTED = Message(
-    "Left out {count:row(s)} of {name}, whose {id} is in none of the selected tables.",
-)
-WROTE_CLEANED = Message(
-    "Wrote {output}, with a new study_id in place of each {id}.",
+PATIENTS_NOT_SELECTED = Message(
+    "Left out {count:row(s)} of {name}, whose {id} is in no row kept from the tables.",
 )
 # What merge decided, by table and then by column.
 MERGE_SITE_ORDER = Message(
@@ -579,7 +579,7 @@ REPORT_RARE_COMBINATIONS = Message(
     "Combinations of sites shared by {limit} or fewer linked patients: "
     "{combinations}, holding {groups} patients."
 )
-# Why patients are not hashed, by the keys of clean's count of them.
+# Why patients are not hashed, by the keys of pprl hash's count of them.
 REPORT_NOT_HASHED = {
     "no_row": "No row in the patient file",
     "no_identifiers": "No identifying value",
@@ -890,8 +890,7 @@ FILE_KINDS = {
     "bundle": "bundle",
     "private_key": "private key file",
     "public_key": "public key file",
-    "selected": "selected tables file",
-    "clean": "cleaned patient file",
+    "prepared": "prepared file",
     "hashes": "hash file",
     "tables": "packed tables file",
     "linkage": "linkage file",
@@ -954,7 +953,7 @@ LINKAGE_OTHER_KEY = Message(
     "new linkage file, sent over a secure channel.",
 )
 FILE_OTHER_RUN = Message(
-    "{name} and {linkage} come from different runs of pprl clean at {site}: the "
+    "{name} and {linkage} come from different runs of pprl hash at {site}: the "
     "study_ids would join the wrong patients' records.",
     kind=ESCALATES,
 )
@@ -984,7 +983,7 @@ DUPLICATE_IDS = Message(
 EXPORT_DUPLICATE_IDS = Message(
     "{name} uses {count:value(s)} of {column} on more than one row: {rows:row(s)} "
     "(the header is row 1).",
-    "Correct the export, so that each patient has one row, then run pprl clean again.",
+    "Correct the export, so that each patient has one row, then run pprl hash again.",
 )
 BAD_FORMAT = Message(
     "The {column} column of {name} has {count:value(s)} not {format}: {rows:row(s)}.",
@@ -994,8 +993,7 @@ BAD_FORMAT = Message(
 EXPORT_BAD_FORMAT = Message(
     "The {column} column of {name} has {count:value(s)} not {format}: {rows:row(s)} "
     "(the header is row 1).",
-    "{how} Leave an unknown value empty. Correct the export, then run pprl clean "
-    "again.",
+    "{how} Leave an unknown value empty. Correct the export, then run pprl hash again.",
 )
 FORMATS = {
     "date": (
@@ -1026,7 +1024,7 @@ IDS_INVALID = Message(
 EXPORT_IDS_INVALID = Message(
     "{name} has {count:row(s)} whose {column} is empty, or has spaces around "
     "it: {rows:row(s)} (the header is row 1).",
-    "Correct the export, then run pprl {command} again.",
+    "Correct the export, then run pprl hash again.",
 )
 NO_IDENTIFIERS = Message(
     "{name} has {count:row(s)} with no identifying value at all, or none in a "
@@ -1189,37 +1187,55 @@ HASH_LENGTH_MISMATCH = Message(
 
 
 # ---------------------------------------------------------------------------
-begin_section("Cleaning")
+begin_section("Hashing a site's patients")
+# ---------------------------------------------------------------------------
+
+HASH_FILE_EXISTS = Message(
+    "{name} is already written, by an earlier run of pprl hash.",
+    "If you have sent it, don't run pprl hash again. To correct your exports "
+    "before you send it, delete {name}, then run pprl hash again.",
+)
+HASH_AFTER_PACK = Message(
+    "{tables} is already written: pprl pack has packed your tables, so pprl hash "
+    "can't run again.",
+    "If your exports must change, ask the coordinator, who will start the project "
+    "again.",
+)
+
+# ---------------------------------------------------------------------------
+begin_section("Checking the patient file")
 # ---------------------------------------------------------------------------
 
 # The patients who are not hashed, by reason, and what to do about them.
 _NOT_LINKED = (
-    "If your records have what is missing, correct the export, delete {output}, "
-    "and run pprl clean again. Otherwise, carry on: their rows in the tables are "
-    "kept."
+    "If your records have what is missing, correct the export, delete {output} "
+    "before you send it, and run pprl hash again. Otherwise, carry on: their rows "
+    "in the tables are kept."
 )
-CLEAN_NO_ROW = Message(
-    "{count:patient(s)} in the selected tables can't be linked, having no row in "
+PATIENTS_NO_ROW = Message(
+    "{count:patient(s)} in the rows kept from the tables can't be linked, having no "
+    "row in "
     "{name}.",
     "Check that {name} and the tables were exported together, with each {id} "
     "written exactly the same. " + _NOT_LINKED,
 )
-CLEAN_NO_IDENTIFIERS = Message(
+PATIENTS_NO_IDENTIFIERS = Message(
     "{count:patient(s)} in {name} can't be linked, having no identifying value at "
     "all: {rows:row(s)} (the header is row 1).",
     _NOT_LINKED,
 )
-CLEAN_NO_REQUIRED = Message(
+PATIENTS_NO_REQUIRED = Message(
     "{count:patient(s)} in {name} can't be linked, having no value in the {column} "
     "column, which this project requires: {rows:row(s)} (the header is row 1).",
     _NOT_LINKED,
 )
-CLEAN_NOBODY = Message(
-    "No patient can be hashed. Of the {count:patient(s)} in the selected tables, "
+PATIENTS_NOBODY = Message(
+    "No patient can be hashed. Of the {count:patient(s)} in the rows kept from the "
+    "tables, "
     "{no_row:,} have no row in {name}, {no_identifiers:,} have no identifying value, "
     "and {missing_required:,} have no value in a column that this project requires.",
     "Export {name} and the tables together, with each {id} written exactly the "
-    "same, then run pprl select and pprl clean again.",
+    "same, then run pprl hash again.",
 )
 
 # ---------------------------------------------------------------------------
@@ -1282,22 +1298,22 @@ SELECT_TABLE_MISSING = Message(
 SELECT_KEY_REPEATED = Message(
     "{count:row(s)} of {name} that the project's rules keep share their "
     "{columns} with another: {rows:row(s)} (the header is row 1).",
-    "Correct the export, then run pprl select again.",
+    "Correct the export, then run pprl hash again.",
 )
 SELECT_KEY_EMPTY = Message(
     "{name} has {count:row(s)} whose {column} is empty, though it helps to identify "
     "the row: {rows:row(s)} (the header is row 1).",
-    "Give every row a value there in the export, then run pprl select again.",
+    "Give every row a value there in the export, then run pprl hash again.",
 )
 SELECT_VALUES_BAD = Message(
     "{name} has {count:row(s)} whose {column} is not {needs}{where}: {rows:row(s)} "
     "(the header is row 1).",
-    "Correct the export, leaving any unknown value empty, then run pprl select again.",
+    "Correct the export, leaving any unknown value empty, then run pprl hash again.",
 )
 SELECT_VALUES_NOT_LISTED = Message(
     "{name} has {count:row(s)} whose {column} is not one of {values}{where}: "
     "{rows:row(s)} (the header is row 1).",
-    "Correct the export, then run pprl select again. If its values are already "
+    "Correct the export, then run pprl hash again. If its values are already "
     "right, the project's rules need to list them.",
     kind=ESCALATES,
 )
@@ -1306,9 +1322,9 @@ SELECT_WHERE = Message(" (where {column} is {value})")
 SELECT_NOTHING_KEPT = Message(
     "No table has a row that the project's rules keep, so nobody is in the study.",
     "Check that the exports hold the rows your guide describes, then run pprl "
-    "select again.",
+    "hash again.",
 )
-# What select left out, by rule, for SELECT_RULE_REPORT.
+# What a rule left out, for SELECT_RULE_REPORT.
 RULE_DESCRIPTIONS = {
     "not_empty": Message("{column} is empty"),
     "one_of": Message("{column} is not one of {count:listed value(s)}"),
@@ -1319,10 +1335,6 @@ RULE_DESCRIPTIONS = {
 begin_section("Packing a site's tables")
 # ---------------------------------------------------------------------------
 
-PACK_OTHER_SELECTION = Message(
-    "{cleaned} was not made from {selected}: pprl select ran again after pprl clean.",
-    kind=ESCALATES,
-)
 PACK_OTHER_HASHES = Message(
     "{linkage} was not linked from {hashes}, the hashes this site sent: it is "
     "from another run of pprl link, or pprl hash ran again after the hashes were "
@@ -1330,22 +1342,22 @@ PACK_OTHER_HASHES = Message(
     kind=ESCALATES,
 )
 PACK_LINKAGE_STUDY_IDS = Message(
-    "{linkage} does not give each study_id in {cleaned} exactly one group id, as "
+    "{linkage} does not give each study_id in {prepared} exactly one group id, as "
     "pprl link writes it.",
     kind=ESCALATES,
 )
 PACK_UNKNOWN_PATIENTS = Message(
-    "{count:row(s)} of the tables in {selected} are of patients whom {cleaned} does "
-    "not list, though pprl clean lists every one.",
+    "{count:row(s)} of the tables in {prepared} are of patients to whom it gives no "
+    "study_id or group id, though pprl hash gives every one either.",
     kind=ESCALATES,
 )
 PACK_NOT_SELECTED = Message(
     "{count:row(s)} of the table {table} in {name} do not meet the project's "
-    "rules for it, so pprl select did not write them.",
+    "rules for it, so pprl hash did not keep them.",
     kind=ESCALATES,
 )
 WROTE_TABLES = Message(
-    "Wrote the selected tables to {output}, with person keys in place of {id}."
+    "Wrote the kept rows of the tables to {output}, with person keys in place of {id}."
 )
 
 # ---------------------------------------------------------------------------
@@ -1566,7 +1578,7 @@ class Label:
     OUTPUT_FOLDER = "output folder"
     STUDY_IDS_COLUMNS = "study_ids columns"
     NOT_HASHED_COLUMNS = "not hashed columns"
-    SELECTED_FILE = "selected tables"
+    PREPARED_FILE = "prepared file"
     TABLE_KEY = Message("{table} primary key")
     SELECTION = "selection rules"
     TABLE_COLUMNS = Message("{table} columns")
@@ -1640,14 +1652,12 @@ PROGRESS_DONE = Message("{command} ({time})")
 # characters and never changes: no file name, site name, table name or count.
 STEP_READING_TABLES = "Reading tables"
 STEP_SELECTING = "Selecting rows"
-STEP_WRITING_SELECTED = "Writing selected file"
 STEP_READING_PATIENTS = "Reading patient file"
-STEP_CLEANING = "Cleaning records"
-STEP_WRITING_CLEANED = "Writing cleaned file"
-STEP_READING_CLEANED = "Reading cleaned file"
+STEP_CHECKING_PATIENTS = "Checking patients"
 STEP_HASHING = "Hashing records"
+STEP_WRITING_PREPARED = "Writing prepared file"
 STEP_WRITING_HASHES = "Writing hash file"
-STEP_READING_SELECTED = "Reading selected file"
+STEP_READING_PREPARED = "Reading prepared file"
 STEP_REPLACING_IDS = "Replacing ids"
 STEP_CHECKING_TABLES = "Checking tables"
 STEP_SORTING = "Sorting rows"
@@ -1703,7 +1713,7 @@ HELP_TITLE = Message(
 HELP_GROUPS = (
     ("Workspace", ("init", "inspect <file>", "destroy")),
     ("Coordinator", ("invite", "bundles", "report")),
-    ("Site", ("select", "clean", "hash", "pack")),
+    ("Site", ("hash", "pack")),
     ("Link", ("link",)),
     ("Merge", ("merge",)),
     ("Recipient", ("unpack",)),
@@ -1717,9 +1727,7 @@ HELP_DESCRIPTIONS = {
     "invite": "Start a project from project.yml, with every invitation and guide",
     "bundles": "Write every role's bundle, with a new secret, from project.yml",
     "report": "Write the final report from the receipts of every role",
-    "select": "Filter and validate data files for merging",
-    "clean": "Filter and validate patient identifiers for hashing",
-    "hash": "Hash a set of patient identifiers",
+    "hash": "Check a site's exports, and hash the study's patients",
     "pack": "Pack a site's tables for the merge agent",
     "unpack": "Unlock the merged dataset that the merge agent sent",
     "link": "Link the sites' hash files",

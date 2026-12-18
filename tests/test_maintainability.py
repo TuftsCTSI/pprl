@@ -776,7 +776,7 @@ class TestMaintainability:
                 to_create = created.group(1)
             elif step := re.search(r"(In|From) (`[^`]+`|your clone), run:", line):
                 where = _RUN_FROM.get(step.group(2), step.group(2).strip("`"))
-        assert n_run["pprl"] >= 23, "The walkthrough's pprl commands were not found"
+        assert n_run["pprl"] >= 21, "The walkthrough's pprl commands were not found"
         assert n_run[TRANSFER] >= 26, "The walkthrough's copy commands were not found"
         _assert_own_receipts_alone(root)
 

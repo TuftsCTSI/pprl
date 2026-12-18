@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, cast, overload
 
-from pprl_kit import _bundle, _hash, _link, _merge, _pprl_file
+from pprl_kit import _bundle, _link, _merge, _pprl_file
 from pprl_kit._encoding import hash_from_text, hash_text
 from pprl_kit._io import read_csv_frame, write_csv_frame, write_text
 from pprl_kit._pprl_file import file_name
@@ -44,9 +44,10 @@ from tests.helpers import (
     SYNTH_FIELDS,
     SYNTH_ID,
     SYNTH_SECRET,
-    as_cleaned,
+    as_records,
     call_kwargs,
     cli_in,
+    hash_records,
     linkage_names,
     linkage_rows,
     locked_copy,
@@ -57,6 +58,7 @@ from tests.helpers import (
     packed_tables,
     provenance,
     recipient_key_pair,
+    records_name,
     run_scenario,
     save_public_keys,
     strip_ansi,
@@ -65,11 +67,11 @@ from tests.helpers import (
     write_agent_key_pair,
     write_bundle,
     write_bundle_file,
-    write_cleaned,
     write_locked_linkage,
     write_locked_tables,
     write_packed,
-    write_selected,
+    write_prepared,
+    write_records,
     write_yaml,
 )
 
@@ -128,36 +130,17 @@ COMMANDS = {
             "output",
         ),
         _command(
-            "select",
-            "Select the study's rows of the site's tables (a site)",
-            "bundle",
-            "files",
-            "csv",
-            "contents",
-            "output",
-        ),
-        _command(
-            "clean",
-            "Prepare patients.csv for hashing (a site)",
-            "bundle",
-            "files",
-            "csv",
-            "pprl-files",
-            "contents",
-            "output",
-        ),
-        _command(
             "hash",
-            "Hash the cleaned records (a site)",
+            "Check the site's exports, and hash the study's patients (a site)",
             "bundle",
             "files",
-            "pprl-files",
+            "csv",
             "contents",
             "output",
         ),
         _command(
             "pack",
-            "Prepare the site's selected tables for merge (a site)",
+            "Prepare the site's kept tables for merge (a site)",
             "bundle",
             "files",
             "pprl-files",
@@ -242,7 +225,7 @@ ROLES = {
     "bundles": "coordinator",
 }
 FIXED_INPUTS = {
-    "clean": {"patients.csv": "patients_a.csv"},
+    "hash": {"patients.csv": "patients_a.csv"},
     # The hash file as the site keeps it once sent, which its linkage file
     # was linked from.
     "pack": {"outbox/link/site_a.hashes.pprl": file_name("hashes", "site_a")},
@@ -254,7 +237,7 @@ FIXED_INPUTS = {
         for site in ("site_a", "site_b")
     },
 }
-LEFT_OUT = {"select": ("site_a.selected.pprl",), "clean": ("site_a.clean.pprl",)}
+LEFT_OUT: dict[str, tuple[str, ...]] = {}
 
 
 # The commands whose cases run in a folder that is not yet a workspace, as
@@ -340,67 +323,65 @@ INPUTS = {
         ),
         Input("input-missing", "Files", "Input file not found", "files"),
         Input("input-empty", "Files", "Input file empty (0 bytes)", "files"),
-        Input("input-malformed", "Files", "Malformed CSV", ("clean", "inspect")),
+        Input("input-malformed", "Files", "Malformed CSV", ("hash", "inspect")),
         Input(
-            "not-utf8", "Files", "Not UTF-8 (such as from Excel)", ("clean", "inspect")
+            "not-utf8", "Files", "Not UTF-8 (such as from Excel)", ("hash", "inspect")
         ),
         Input(
             "saved-variants",
             "Files",
             "Byte-order mark, Windows line endings",
-            ("clean", "inspect"),
+            ("hash", "inspect"),
         ),
-        Input(
-            "blank-rows", "Files", "Empty rows within the file", ("clean", "inspect")
-        ),
+        Input("blank-rows", "Files", "Empty rows within the file", ("hash", "inspect")),
         Input(
             "ragged-rows",
             "Files",
             "Rows with too few or too many values",
-            ("clean", "inspect"),
+            ("hash", "inspect"),
         ),
         Input(
-            "wrong-separator", "Files", "Separated by semicolons", ("clean", "inspect")
+            "wrong-separator", "Files", "Separated by semicolons", ("hash", "inspect")
         ),
         Input(
             "column-names",
             "Files",
             "Columns unnamed, repeated, or with spaces in the name",
-            ("clean", "inspect"),
+            ("hash", "inspect"),
         ),
         Input("output-exists", "Files", "Output already exists", "output"),
-        Input("not-pprl", "pprl files", "A file that is not a pprl file", ("hash",)),
+        Input("not-pprl", "pprl files", "A file that is not a pprl file", ("pack",)),
         Input(
             "pprl-damaged",
             "pprl files",
             "A pprl file opened and saved in a spreadsheet or editor",
-            ("hash", "inspect"),
+            ("pack", "inspect"),
         ),
-        Input("pprl-other-kind", "pprl files", "Another kind of pprl file", ("hash",)),
+        Input("pprl-other-kind", "pprl files", "Another kind of pprl file", ("pack",)),
         Input(
             "pprl-bundle",
             "pprl files",
             "A bundle where a data file belongs",
-            ("hash",),
+            ("pack",),
         ),
         Input(
             "pprl-other-project",
             "pprl files",
             "A file of another project",
-            ("hash",),
+            ("pack",),
         ),
         Input(
             "pprl-other-set",
             "pprl files",
             "A file made with an earlier set of bundles",
-            ("hash",),
+            ("pack",),
         ),
-        Input("pprl-other-site", "pprl files", "Another site's file", ("hash",)),
+        Input("pprl-other-site", "pprl files", "Another site's file", ("pack",)),
         Input(
             "pprl-other-release",
             "pprl files",
             "A file written by another release",
-            ("hash", "inspect"),
+            ("pack", "inspect"),
         ),
         Input("header-only", "File contents", "Header but no rows", "contents"),
         Input("missing-column", "File contents", "Required column missing", "contents"),
@@ -413,7 +394,7 @@ INPUTS = {
             "contents",
         ),
         Input("valid", "Valid input", "Typical valid input", "any"),
-        Input("kept-values", "Command-specific", "Odd or missing values", "clean"),
+        Input("kept-values", "Command-specific", "Odd or missing values", "hash"),
         Input("hash-length", "Command-specific", "Hash lengths differ", "link"),
         Input(
             "different-secrets",
@@ -425,18 +406,12 @@ INPUTS = {
             "selection",
             "Command-specific",
             "Rows the project's rules leave out, or should have",
-            ("select", "clean", "pack"),
+            ("hash", "pack"),
         ),
         Input(
             "unknown-ids",
             "Command-specific",
             "Rows whose patient has no study_id",
-            "pack",
-        ),
-        Input(
-            "other-selection",
-            "Command-specific",
-            "Cleaned file of another run of select",
             "pack",
         ),
         Input(
@@ -609,12 +584,14 @@ def build_inputs(folder: Path) -> None:
 
     patients_a.csv, patients_b.csv  two sites sharing 8 individuals, as
                                     synth writes them, keyed by person_id
-    tables/scores.csv               site_a's table for select, by person_id
-    site_a.selected.pprl, site_b... each site's table, every row selected
-    site_a.clean.pprl, site_b...    each site's cleaned patient file, made
-                                    from it (with person_ids as study_ids:
-                                    see write_cleaned)
-    site_a.hashes.pprl, site_b...   their hashes
+    tables/scores.csv               site_a's table, by person_id
+    site_a.prepared.pprl, site_b... each site's table, every row kept, with
+                                    person_ids as study_ids, as pprl hash
+                                    writes it
+    site_a.records.csv, site_b...   each site's patients to hash, keyed by
+                                    those study_ids (see write_records)
+    site_a.hashes.pprl, site_b...   their hashes, made from the prepared
+                                    file
     512.hashes.pprl                 site_b's hashes with 512 bits, not 1024
     other_secret.hashes.pprl        site_b's hashes, made with another secret
     locked_site_a.hashes.pprl, ...  each hash file above, locked to the link
@@ -632,17 +609,17 @@ def build_inputs(folder: Path) -> None:
     rc = run_scenario(staging, two_site_scenario(shared=8, only_a=2, only_b=2))
     assert rc == 0, "Could not build the usability inputs"
     folder.mkdir(parents=True, exist_ok=True)
-    scored = {}
+    scored, prepared = {}, {}
     for site, suffix in (("site_a", "a"), ("site_b", "b")):
         patients = read_csv_frame(staging / "scenario" / site / "patients.csv")
         write_csv_frame(patients, folder / f"patients_{suffix}.csv")
         scores = patients[[SYNTH_ID]].copy()
         scores["score"] = [str(len(name)) for name in patients["name"]]
-        selected = write_selected(
-            folder / file_name("selected", site), site, {"scores": scores}
+        prepared[site] = write_prepared(
+            folder / file_name("prepared", site), site, {"scores": scores}
         )
-        write_cleaned(patients, folder / file_name("clean", site), site, selected)
-        scored[site] = as_cleaned(scores)
+        write_records(patients, folder / records_name(site))
+        scored[site] = as_records(scores)
         if site == "site_a":
             (folder / "tables").mkdir()
             write_csv_frame(scores, folder / "tables" / "scores.csv")
@@ -651,13 +628,14 @@ def build_inputs(folder: Path) -> None:
         ("site_b", file_name("hashes", "site_b"), SYNTH_SECRET),
         ("site_b", "other_secret.hashes.pprl", "9" * 64),
     ):
-        rc = _hash.hash_records(
-            patients=file_name("clean", site),
+        rc = hash_records(
+            patients=records_name(site),
             secret=secret,
             fields=SYNTH_FIELDS,
             output=output,
             hashing=HASHING,
             provenance=provenance(site),
+            inputs=[prepared[site]],
             **call_kwargs(folder),
         )
         assert rc == 0, f"Could not hash {output}"
