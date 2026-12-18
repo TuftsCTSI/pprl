@@ -49,7 +49,10 @@ folder itself. For site_a, and the other roles:
 
 A file for a role that the writer's participant also holds is not sent, and
 stays in the workspace: a merge agent who is the recipient has merged.pprl
-there, and their pprl unpack deletes the sites' tables files too.
+there, and their pprl unpack deletes the sites' tables files too. A link
+agent who is also the merge agent has their pprl link delete
+link.private_key.pprl with the hash files, and their pprl merge refuses to
+run while either is in the workspace.
 
 Every command but init also reads the role's bundle, site_a.bundle.pprl,
 link.bundle.pprl and so on, which the coordinator sends once every public
@@ -325,14 +328,20 @@ def _private_key(path: Path, marker: Marker) -> _pprl_file.PprlFile:
     """Read the workspace's private key file at ``path``, which opens its bundle.
 
     It must belong to the workspace's project and site. Raise WorkspaceError
-    if there is none, and PprlFileError if it cannot be used.
+    if there is none, and PprlFileError if it cannot be used. A link agent
+    who is also the merge agent has no link agent's key once pprl link has
+    run, and is told so.
     """
     try:
         return _pprl_file.read(
             path, "private_key", project=marker.project, site=marker.site
         )
     except FileNotFoundError:
-        raise WorkspaceError(msg.PRIVATE_KEY_MISSING(name=path.name)) from None
+        deleted = Role.MERGE in marker.roles and path.name == FILES[
+            "private_key"
+        ].named(str(Role.LINK))
+        missing = msg.LINK_KEY_DELETED if deleted else msg.PRIVATE_KEY_MISSING
+        raise WorkspaceError(missing(name=path.name)) from None
 
 
 def _files(bundle: dict) -> dict[str, str]:
@@ -475,6 +484,7 @@ COMMANDS = {
             "summary": True,
             "sites": bundle["sites"],
             "delete_hashes": True,
+            "delete_key": Role.MERGE in held,
         },
         # Reading gets a small fixed share. The other steps get their shares
         # once the file sizes are known (see _link.work). Comparing grows with
@@ -495,6 +505,12 @@ COMMANDS = {
             "bundle": _bundle_file(bundle, held),
             "private_key": _own("private_key", bundle),
             "output": FILES["merged"].written(held=held),
+            "link_files": [
+                *FILES["hashes"].each(sites=bundle["sites"]),
+                FILES["private_key"].named(str(Role.LINK)),
+            ]
+            if Role.LINK in held
+            else [],
         },
         # Reading checks that every site's file is complete. Scanning and
         # merging each decrypt and read every table.

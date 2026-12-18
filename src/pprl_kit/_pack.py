@@ -9,9 +9,11 @@ id from pprl hash instead. The person key is a keyed hash of the group id,
 under a key made from the project's secret (see
 ``_locking.person_key``). Linked patients at different sites share a group
 id, so their rows get the same person key, which only a holder of the
-secret can make. So the merge agent can't join the tables to the link
-agent's hashes by any key, even with the link agent's help (see
-``_locking``). The tables file is locked to the merge agent's public key,
+secret can make. So a separate merge agent can't join the tables to the
+link agent's hashes by any key, even with the link agent's help. One agent
+who both links and merges has deleted the hashes before any tables file can
+reach them: pack needs the linkage file, which they send only once the
+hashes are gone. The tables file is locked to the merge agent's public key,
 which the site's bundle holds beside the secret.
 
 - If the prepared file, linkage file, bundle or private key file is

@@ -7,6 +7,12 @@ file is locked to the link agent's public key, and link unlocks it with the
 link agent's private key. Link locks each site's linkage file to that
 site's public key, from the link agent's bundle.
 
+Link deletes the hash files once it has written every linkage file. For a
+link agent who is also the merge agent, it deletes the link agent's private
+key too, so that no copy of a hash file left by mistake can be opened once
+the sites' tables arrive. It records the key's fingerprint in the run's
+data line, so that the receipt still names the workspace's key.
+
 The command checks all of its inputs before it writes any output. It reads
 input files from ``data_folder`` and writes output to ``output_folder``.
 The CLI passes the workspace for both.
@@ -292,6 +298,7 @@ def link(
     summary: bool = False,
     provenance: dict | None = None,
     delete_hashes: bool = False,
+    delete_key: bool = False,
     private_key: str | None = None,
     bundle: str | None = None,
     data_folder: Path | str,
@@ -334,6 +341,11 @@ def link(
         Whether to delete every hash file once every output is written, as
         pprl link does in the link agent's workspace. A link that stops
         deletes nothing.
+    delete_key : bool, optional
+        Whether to delete the link agent's private key with the hash files,
+        as pprl link does for a link agent who is also the merge agent, and
+        record its fingerprint. It needs ``delete_hashes`` and
+        ``private_key``.
     private_key : str, optional
         Filename of the link agent's private key file (in data_folder). With
         it, as in pprl link, every hash file must be locked to the link
@@ -444,7 +456,13 @@ def link(
     if quality is not None:
         _log_quality(quality)
     if delete_hashes:
-        delete_spent([file.path for file in files])
+        spent = [file.path for file in files]
+        if delete_key and private_file is not None:
+            fact(
+                "key_fingerprints", {str(Role.LINK): _locking.fingerprint(private_file)}
+            )
+            spent.append(private_file.path)
+        delete_spent(spent)
     return 0
 
 

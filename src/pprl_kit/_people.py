@@ -14,7 +14,8 @@ or a role and a site, holds a combination. pprl allows only the
 combinations in COMBINATIONS, and only if the coordinator waives role
 separation with `waive_role_separation: true`. Without a combination, it is
 false. A combination that adds a risk is explained, and pprl invite asks
-the coordinator to accept it (see ``risks``).
+the coordinator to accept it (see ``risks``): the coordinator who is also a
+site's participant, and one link and merge agent.
 
 The sites are in the order of `people`. People's names and email addresses
 go into the guides, and nowhere else: a message names a person by what they
@@ -49,6 +50,7 @@ HELD_ROLES = (Role.COORDINATOR, Role.LINK, Role.MERGE, Role.RECIPIENT)
 COMBINATIONS: dict[frozenset[Role], Message | None] = {
     frozenset({Role.MERGE, Role.RECIPIENT}): None,
     frozenset({Role.COORDINATOR, Role.SITE}): msg.RISK_COORDINATOR_SITE,
+    frozenset({Role.LINK, Role.MERGE}): msg.RISK_LINK_MERGE,
 }
 # The fewest sites a project can have.
 FEWEST_SITES = 2

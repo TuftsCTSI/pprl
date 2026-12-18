@@ -470,6 +470,11 @@ RISK_COORDINATOR_SITE = Message(
     "roles, change `people`. Otherwise, continue only if every site has agreed "
     "to this."
 )
+RISK_LINK_MERGE = Message(
+    "One person will receive both hashes made from identifiers and health data. "
+    "pprl deletes the hash files before the merge, but can't prove that no copy "
+    "was kept."
+)
 WAIVE_INVALID = Message(
     "`waive_role_separation` should be true or false, but is {value}.",
     "Write `waive_role_separation: false`.",
@@ -590,6 +595,12 @@ PRIVATE_KEY_MISSING = Message(
     "Put the private key back if it was moved. If it was deleted, make a new "
     "workspace from your invitation, and send its public key to the "
     "coordinator for a new bundle.",
+)
+LINK_KEY_DELETED = Message(
+    "The private key {name} is not in this workspace. pprl link deletes it once "
+    "it has linked, in the workspace of a link agent who is also the merge agent.",
+    "If pprl link has not run yet, put the private key back. Otherwise the sites "
+    "can't be linked again: ask the coordinator, who will start the project again.",
 )
 BUNDLE_UNUSABLE = Message(
     "The bundle {name} cannot be used: {reason}.",
@@ -1448,6 +1459,12 @@ MERGE_OTHER_LINKAGE = Message(
     "The tables of {sites} were packed with linkage files from another run of "
     "pprl link than {first}'s: their person keys would join the wrong records.",
     kind=ESCALATES,
+)
+MERGE_LINK_FILES_LEFT = Message(
+    "The workspace still holds {names}, which must be deleted before the sites' "
+    "tables are merged.",
+    "Delete {names}, and every other copy of the hash files, then run pprl merge "
+    "again.",
 )
 MERGE_SITES_NOT_LIST = Message(
     "`sites` should list the sites to merge, such as [site_a, site_b], but is {value}.",

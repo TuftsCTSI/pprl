@@ -2710,15 +2710,32 @@ class TestCombinedBundle:
 
     def test_destroyed(self, tmp_path: Path) -> None:
         """Pprl destroy deletes every role's key and files in the workspace."""
-        folder = _combined(tmp_path, ("link", "merge"))
+        folder = _combined(tmp_path, ("merge", "recipient"))
         rc, output = run_in(folder, ["merge"])
         assert rc == 0, output
         rc, output = run_in(folder, ["destroy"], DESTROY_YES)
         assert rc == 0, output
-        for name in ("link.private_key.pprl", "merge.private_key.pprl"):
+        for name in ("merge.private_key.pprl", "recipient.private_key.pprl"):
             assert not (folder / name).exists(), name
         assert not list(folder.glob("*.tables.pprl"))
-        assert not (folder / "outbox" / "recipient" / "merged.pprl").exists()
+        assert not (folder / "merged.pprl").exists()
+
+    @pytest.mark.parametrize("left", ["link.private_key.pprl", "site_b.hashes.pprl"])
+    def test_link_files_refused(self, tmp_path: Path, left: str) -> None:
+        """A link agent who is also the merge agent merges nothing beside link's files.
+
+        pprl link deletes the hash files and the link agent's private key.
+        While either is in the workspace, pprl merge names it and stops.
+        """
+        folder = _combined(tmp_path, ("link", "merge"))
+        if left != "link.private_key.pprl":
+            (folder / "link.private_key.pprl").unlink()
+            write_text(folder / left, "a hash file\n")
+        rc, output = run_in(folder, ["merge"])
+        assert rc == 1, output
+        assert shows(msg.MERGE_LINK_FILES_LEFT, output), output
+        assert left in output, output
+        assert not (folder / "outbox" / "recipient").exists()
 
     def test_part_without_other_key(self, tmp_path: Path) -> None:
         """Each part opens with its own role's key alone.

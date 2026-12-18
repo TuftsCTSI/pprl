@@ -123,9 +123,10 @@ DEFINED = {
         "if unknown"
     ),
     "key_fingerprints": (
-        "the SHA-256 of each role's public key (see _locking.fingerprint), by "
-        "role, null for a role whose key is unknown; empty for a workspace "
-        "with no key, or null if its roles are unknown"
+        "pprl link: the SHA-256 of the link agent's public key, if it deleted "
+        "the private key; pprl destroy: the SHA-256 of each role's public key, "
+        "by role, null for a role whose key is unknown or was deleted earlier; "
+        "empty for a workspace with no key, or null if its roles are unknown"
     ),
 }
 

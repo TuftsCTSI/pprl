@@ -29,9 +29,10 @@ like the rest.
 The command writes no log, since it deletes the log. The receipt serves
 as its log. Its data line names the workspace's participant and project,
 the bundle set of the bundle in it, and the fingerprint of each role's
-public key (see _locking.fingerprint), which lets the coordinator's report
-match the receipt to the bundles and the public key file the coordinator
-saved for the participant.
+public key, which lets the coordinator's report match the receipt to the
+bundles and the public key file the coordinator saved for the participant.
+A key that pprl link deleted has no fingerprint here, but link's own data
+line, earlier in the receipt, gives it.
 """
 
 import contextlib
@@ -338,8 +339,8 @@ def _fingerprints(folder: Path, marker: Marker) -> dict[str, str | None]:
     """Return the fingerprint of each role's public key, by role.
 
     Each is read from the role's private key, and is None if that file
-    cannot be read. The coordinator's private key only signs, so it has
-    none.
+    cannot be read, or was deleted earlier. The coordinator's private key
+    only signs, so it has none.
     """
     from ._locking import fingerprint  # noqa: PLC0415 (loads cryptography)
 

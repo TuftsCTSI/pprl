@@ -125,16 +125,24 @@ bundle set. Linked records at different sites share a group id, so they get
 the same person key. A patient who was not hashed gets a random group id
 from ``pprl hash``, which never leaves the site.
 
-So the link and merge agents hold no key that joins their data, even if they
-work together. The link agent knows the group id of every hash, and the
-merge agent the person key of every row, but only the secret turns one into
-the other, and only the sites hold it. The same is true of the patients who
-were not hashed: from a site's numbers of hashes and person keys, the two
-agents could count them, but the keys don't show which they are. What the
-agents could still compare is the sites where each group and each person key
-has records. A combination of sites that few people share narrows the match,
-and one that a single person has gives it away (see ``rare_combinations`` in
-_quality). The values in the tables could narrow it further.
+So separate link and merge agents hold no key that joins their data, even
+if they work together. The link agent knows the group id of every hash, and
+the merge agent the person key of every row, but only the secret turns one
+into the other, and only the sites hold it. The same is true of the patients
+who were not hashed: from a site's numbers of hashes and person keys, the
+two agents could count them, but the keys don't show which they are. What
+the agents could still compare is the sites where each group and each
+person key has records. A combination of sites that few people share
+narrows the match, and one that a single person has gives it away. The
+values in the tables could narrow it further.
+
+One person who is both agents holds no such key either, but would hold the
+hashes and the tables together if both were in the workspace at once. They
+never are: ``pprl link`` deletes the hash files and the link
+agent's private key once it has linked, a site can't pack its tables until
+its linkage file arrives, and ``pprl merge`` refuses to run while a hash
+file or that key is in the workspace. pprl can't tell whether a copy was
+kept elsewhere.
 """
 
 import contextlib

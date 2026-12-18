@@ -88,7 +88,9 @@ class _Runs:
     computer. ``owners`` holds the participant named in each data line.
     ``records`` holds what each data line of pprl destroy says of the
     workspace's project and bundle set, and ``fingerprints`` the fingerprint
-    of each role's key, by role, leaving out what it could not tell.
+    of each role's key, by role, as any data line gives it, leaving out what
+    it could not tell. A key that a command deleted before pprl destroy is
+    given by that command's data line.
     """
 
     ran: dict[str, dict] = field(default_factory=dict)
@@ -133,10 +135,10 @@ def _read_run(runs: _Runs, facts: dict) -> None:
         for key in ("project", "bundle_set"):
             if facts.get(key) is not None:
                 runs.records.setdefault(key, set()).add(facts[key])
-        keys = facts.get("key_fingerprints")
-        for held, code in (keys if isinstance(keys, dict) else {}).items():
-            if code is not None:
-                runs.fingerprints.setdefault(held, set()).add(code)
+    keys = facts.get("key_fingerprints")
+    for held, code in (keys if isinstance(keys, dict) else {}).items():
+        if code is not None:
+            runs.fingerprints.setdefault(held, set()).add(code)
     if facts.get("exit_code") != 0 or not command or facts.get("checked"):
         return  # A check of the exports, before the bundle, is not hashing.
     if command == "destroy":

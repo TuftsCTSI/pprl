@@ -545,6 +545,39 @@ class TestProjectCommands:
         assert facts is not None, logged
         assert facts["accepted"] == [["coordinator", "site"]], facts
 
+    @pytest.mark.parametrize("answers", ["yes\nno\n", "yes\nyes\n"])
+    def test_invite_asks_for_each_risk(self, tmp_path: Path, answers: str) -> None:
+        """Pprl invite asks the coordinator to accept each risk at a prompt of its own.
+
+        The coordinator is also a site's participant, and one person is the
+        link and merge agent. The coordinator must accept both, and pprl
+        invite makes nothing unless they do.
+        """
+        coordinator = {**people()[0], "site": "site_a"}
+        others = [
+            {**p, "role": ["link", "merge"]} if p.get("role") == "link" else p
+            for p in people(SITES)[1:]
+            if p.get("site") != "site_a" and p.get("role") != "merge"
+        ]
+        project = PROJECT | {
+            "people": [coordinator, *others],
+            "waive_role_separation": True,
+        }
+        write_yaml(tmp_path / "project.yml", project)
+        rc, output = run_in(tmp_path, ["invite"], answers)
+        assert shows(msg.RISK_COORDINATOR_SITE, output), output
+        assert shows(msg.RISK_LINK_MERGE, output), output
+        assert output.count(msg.INVITE_RISK_PROMPT) == 2, output
+        if answers != "yes\nyes\n":
+            assert rc == 1, output
+            assert shows(msg.INVITE_RISK_DECLINED, output), output
+            assert files_in(tmp_path) == ["project.yml"]
+            return
+        assert rc == 0, output
+        [facts] = log_facts(tmp_path)
+        assert facts is not None
+        assert facts["accepted"] == [["coordinator", "site"], ["link", "merge"]], facts
+
     def test_invite_in_a_workspace(self, tmp_path: Path) -> None:
         """Pprl invite refuses to start a project where one has begun."""
         _coordinator(tmp_path)

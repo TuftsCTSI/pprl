@@ -12,6 +12,10 @@ works is encrypted too. merge writes
 the merged tables into one merged dataset file for the recipient, locked
 to the recipient's public key, which is in the merge agent's bundle, and
 signed with the merge agent's signing key.
+A merge agent who is also the link agent held the sites' hashes, and must
+not hold them with the sites' tables. pprl link deleted the hash files and
+the link agent's private key, and merge stops if any of them is still in
+the workspace.
 When several sites' records belong to the same person, strategies resolve
 the conflicts. A column's ``prefer`` lists strategies in order, each
 comparing a column it names. A tie under one strategy goes to the next. A
@@ -25,6 +29,7 @@ in _merge_checks.
 import math
 import secrets
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -71,7 +76,6 @@ from ._working import Buckets, working_files
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
-    from pathlib import Path
 
     from ._locking import Unlocked
     from ._pprl_file import PprlFile
@@ -91,6 +95,7 @@ def merge(
     output: str | None = None,
     *,
     private_key: str | None = None,
+    link_files: Sequence[str] = (),
     provenance: dict,
     data_folder: Path | str,
     output_folder: Path | str,
@@ -122,6 +127,10 @@ def merge(
         Filename of the merge agent's private key file (in data_folder). It
         unlocks every site's tables file, which pprl pack locks to the merge
         agent's public key.
+    link_files : list of str, optional
+        For a merge agent who is also the link agent: the filenames of
+        every site's hash file and of the link agent's private key (in
+        data_folder). merge stops if any of them is there.
     provenance : dict
         The ``project`` and ``bundle_set`` that every file must belong to.
 
@@ -135,6 +144,7 @@ def merge(
     id_ok = check_id_column(ctx, id_column)
     check_tables(ctx, tables, id_column if id_ok else None)
     out_path = check_output(ctx, Label.OUTPUT, "output", output, output_folder)
+    _check_link_files_gone(ctx, link_files, data_folder)
     site_files = _site_files(ctx, sites, data_folder, provenance)
     _check_same_linkage(ctx, site_files)
     private_file = checked_key_file(
@@ -203,6 +213,17 @@ def merge(
     _report_merged(reports, output)
     fact("people_by_sites", by_sites)
     return 0
+
+
+def _check_link_files_gone(
+    ctx: ValidationContext, link_files: Sequence[str], data_folder: Path | str
+) -> None:
+    """Check that none of ``link_files`` is in ``data_folder`` (see ``merge``)."""
+    folder = Path(data_folder)
+    if left := [name for name in link_files if (folder / name).exists()]:
+        ctx.fail(
+            Label.HASH_FILES, msg.MERGE_LINK_FILES_LEFT(names=_wording.listed(left))
+        )
 
 
 def _site_files(

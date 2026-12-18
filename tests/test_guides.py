@@ -66,9 +66,14 @@ COMBINATIONS: dict[str, list[dict]] = {
     "separate": [],
     "merge and recipient": [{"role": ["merge", "recipient"]}],
     "coordinator and site": [{"role": ["coordinator"], "site": "site_a"}],
+    "link and merge": [{"role": ["link", "merge"]}],
     "coordinator and site, merge and recipient": [
         {"role": ["coordinator"], "site": "site_a"},
         {"role": ["merge", "recipient"]},
+    ],
+    "coordinator and site, link and merge": [
+        {"role": ["coordinator"], "site": "site_a"},
+        {"role": ["link", "merge"]},
     ],
 }
 _FILE_LIKE = re.compile(r"/|\.(csv|pprl|pdf|txt|log|yml|md)\b")

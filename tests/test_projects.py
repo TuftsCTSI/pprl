@@ -47,6 +47,7 @@ from tests.helpers import (
     files_in,
     linkage_rows,
     linked_records,
+    log_facts,
     log_of,
     open_to_others,
     run_in,
@@ -75,6 +76,11 @@ PROJECTS = {"separate roles": _SEPARATE} | {
         (
             "coordinator and site, merge agent and recipient",
             "coordinator and site, merge and recipient",
+        ),
+        ("link and merge agent", "link and merge"),
+        (
+            "coordinator and site, link and merge agent",
+            "coordinator and site, link and merge",
         ),
     )
 }
@@ -516,22 +522,25 @@ def _spent_deleted(flow: Flow) -> None:
 def _never_joined(
     project: Project,
     flow: Flow,
-    secret: str,
+    holdings: Holdings,
     prepared_files: dict[str, _pprl_file.PprlFile],
 ) -> None:
-    """Check that the link and merge agents hold nothing they could join.
+    """Check that the link agent's files and the merge agent's share no key.
 
     No group id or study_id reaches the merge agent, and no person key
     reaches the link agent, for patients who were hashed or not. The merge
     agent can't tell them apart, and the link agent never hears of those who
-    were not hashed. Only the sites' ``secret`` turns the group ids into the
+    were not hashed. Only the sites' secret turns the group ids into the
     person keys. ``prepared_files`` are the sites' prepared files, as pprl
-    hash wrote them.
+    hash wrote them. The link agent's private key is read as ``holdings``
+    first found it, since one link and merge agent no longer has it. That
+    agent never holds the hashes and the tables at once, which Holdings
+    checks.
     """
     link, merge = (
         flow.workspace(flow.protocol.holder(role)) for role in ("link", "merge")
     )
-    link_key = _pprl_file.read(link / "link.private_key.pprl")
+    link_key = holdings.keys[f"{link.name}/link.private_key.pprl"]
     merge_key = _pprl_file.read(merge / "merge.private_key.pprl")
     for site in flow.sites:
         workspace = flow.workspace(flow.site_participant(site))
@@ -554,7 +563,7 @@ def _never_joined(
         assert all(re.fullmatch("[0-9a-f]{64}", key) for key in keys)
         groups = {*linkage["group_id"], *not_hashed["group_id"]}
         assert not keys & groups, "No group id is a person key"
-        rekeying = _locking.rekeying_key(secret, prepared.header)
+        rekeying = _locking.rekeying_key(holdings.secret, prepared.header)
         assert keys == {_locking.person_key(rekeying, g) for g in groups}, (
             "The secret turns the group ids into the person keys"
         )
@@ -611,14 +620,32 @@ def _linked_truly(flow: Flow) -> None:
 
 
 def _linked(flow: Flow) -> None:
-    """Check what pprl link leaves, and that it can't run again."""
-    agent = flow.workspace(flow.protocol.holder("link"))
+    """Check what pprl link leaves, and that it can't run again.
+
+    It deletes the hash files, and for one link and merge agent the link
+    agent's private key too, which the log names with its fingerprint. A
+    separate link agent keeps theirs. Run again, link stops: one link and
+    merge agent is told that the sites can't be linked again.
+    """
+    holder = flow.protocol.holder("link")
+    agent = flow.workspace(holder)
     assert not any(".hashes." in name for name in files_in(agent)), "Deleted"
+    key = agent / "link.private_key.pprl"
+    if holder == flow.protocol.holder("merge"):
+        assert not key.exists(), "One link and merge agent's link key is deleted"
+        [facts] = [f for f in log_facts(agent) if f and f["command"] == "link"]
+        assert re.fullmatch("[0-9a-f]{64}", facts["key_fingerprints"]["link"])
+        assert key.name in read_text(log_of(agent)), "The log names the key"
+    else:
+        assert key.is_file(), "A separate link agent keeps their key"
     rc, output = run_in(agent, ["link"])
     assert rc == 1, output
-    assert shows(msg.FILE_NOT_FOUND, output), output
-    for site in flow.sites:
-        assert f"{site}.hashes.pprl" in output, output
+    if holder == flow.protocol.holder("merge"):
+        assert shows(msg.LINK_KEY_DELETED, output), output
+    else:
+        assert shows(msg.FILE_NOT_FOUND, output), output
+        for site in flow.sites:
+            assert f"{site}.hashes.pprl" in output, output
     _linked_truly(flow)
     coordinator = flow.workspace(flow.coordinator)
     rc, output = run_in(coordinator, ["review"])
@@ -626,23 +653,48 @@ def _linked(flow: Flow) -> None:
     assert shows(msg.UNKNOWN_COMMAND, output), output
 
 
+def _hashes_refused(project: Project, flow: Flow) -> None:
+    """Check that one link and merge agent's pprl merge refuses a hash file.
+
+    A copy of a site's hash file is put back in the workspace, once every
+    site's tables are in. pprl merge names it and stops, and the copy is
+    deleted again. A separate merge agent is not checked.
+    """
+    holder = flow.protocol.holder("merge")
+    if holder != flow.protocol.holder("link"):
+        return
+    workspace = flow.workspace(holder)
+    name = f"{flow.sites[0]}.hashes.pprl"
+    shutil.copy(project.sent / holder / name, workspace / name)
+    rc, output = run_in(workspace, ["merge"])
+    assert rc == 1, output
+    assert shows(msg.MERGE_LINK_FILES_LEFT, output), output
+    assert name in output, output
+    assert not (workspace / OUTBOX / "recipient").exists(), "Nothing is merged"
+    (workspace / name).unlink()
+
+
 def _merged(flow: Flow) -> None:
     """Check that pprl merge writes one merged dataset file, for the recipient alone.
 
     It is in the outbox, to send to the recipient. A merge agent who is the
-    recipient has it in the workspace, where pprl unpack reads it.
+    recipient has it in the workspace, where pprl unpack reads it. One link
+    and merge agent also keeps the linkage files in the outbox, to send a
+    site its file again.
     """
     holder = flow.protocol.holder("merge")
     workspace = flow.workspace(holder)
     outbox = workspace / OUTBOX
     sent = sorted(p.relative_to(outbox).as_posix() for p in outbox.glob("*/*"))
     keys = [f"coordinator/{holder}.public_key.pprl"]
+    if holder == flow.protocol.holder("link"):
+        keys += [f"{site}/{site}.linkage.pprl" for site in flow.sites]
     if holder == flow.protocol.holder("recipient"):
-        assert sent == keys, "Nothing to send but the public key"
+        assert sent == sorted(keys), "Nothing more to send"
         assert (workspace / "merged.pprl").is_file(), "The merged file is kept"
     else:
-        assert sent == [*keys, "recipient/merged.pprl"], (
-            "One merged dataset file, for the recipient alone, and the public key"
+        assert sent == sorted([*keys, "recipient/merged.pprl"]), (
+            "One merged dataset file, for the recipient alone, and what was there"
         )
 
 
@@ -915,7 +967,7 @@ def _from_other_workspace(flow: Flow, coordinator: Path) -> None:
     write_text(path, text, replace=True)
 
 
-def _report_without(project: Project, coordinator: Path) -> None:
+def _report_without(project: Project, flow: Flow) -> None:
     """Have the coordinator write a report with a receipt missing, and one not used.
 
     The report is written even when site_b's receipt is missing: it names
@@ -924,11 +976,13 @@ def _report_without(project: Project, coordinator: Path) -> None:
     used. The report holds no site's ids and no withheld text. Then the
     report is deleted, and the receipts are as they were.
     """
+    coordinator = flow.workspace(flow.coordinator)
     [held_back] = coordinator.glob("site_b.receipt*.txt")
     aside = project.folder / held_back.name
     held_back.rename(aside)
     other = coordinator / "other.receipt.txt"
-    shutil.copy(next(coordinator.glob("link.receipt*.txt")), other)
+    link = flow.protocol.holder("link")
+    shutil.copy(next(coordinator.glob(f"{link}.receipt*.txt")), other)
     source = _written_report(project, coordinator)
     assert 'flag("site_b")' in source, "The report names the receipt missing"
     assert "[Not used], flag(" in source, "The report names the receipt not used"
@@ -995,6 +1049,7 @@ class Checks:
             "hash": lambda _: self.prepared.update(_prepared_files(flow)),
             "link": lambda _: _linked(flow),
             "pack": lambda _: self._packed(),
+            "send_tables": lambda _: _hashes_refused(project, flow),
             "merge": lambda _: _merged(flow),
             "unpack": lambda _: _unpacked(flow),
             "end": lambda _: _lengthen_logs(flow),
@@ -1017,11 +1072,11 @@ class Checks:
 
     def _packed(self) -> None:
         _spent_deleted(self.flow)
-        _never_joined(self.project, self.flow, self.holdings.secret, self.prepared)
+        _never_joined(self.project, self.flow, self.holdings, self.prepared)
 
     def _received(self) -> None:
         _counted_in_receipts(self.flow)
-        _report_without(self.project, self.flow.workspace(self.flow.coordinator))
+        _report_without(self.project, self.flow)
 
     def _destroyed(self, step: Step) -> None:
         for person in step.people:

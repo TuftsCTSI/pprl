@@ -121,6 +121,7 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | In `people`, {who} holds {roles}, which may be unsafe. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: If you accept this risk, add `waive_role_separation: true`.) |
 | In `people`, {who} holds {roles}. {risk} | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: To accept this risk, add `waive_role_separation: true`.) |
 | The coordinator is also the participant for {site}. This person will hold the secret that protects every site's hashes, and choose the key that those hashes are locked to. They will also see every site's exact counts, in the receipts and the report. If someone else can take one of these roles, change `people`. Otherwise, continue only if every site has agreed to this. |  |
+| One person will receive both hashes made from identifiers and health data. pprl deletes the hash files before the merge, but can't prove that no copy was kept. |  |
 | `waive_role_separation` should be true or false, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Write `waive_role_separation: false`.) |
 | `waive_role_separation` is true, but every role in `people` is held by a different person. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Write `waive_role_separation: false`.) |
 | `site_priority` should list every site once, the one whose values merge prefers first, but is {value}. The sites are: {sites}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Write them as a list, such as `site_priority: [site_a, site_b, site_c]`.) |
@@ -140,6 +141,7 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | {name} was not signed by the coordinator who sent this workspace's invitation, or has changed since it was signed. | Ask the coordinator whether they sent it, and to send it again. If they have sent you a new invitation, make a new workspace from it. |
 | {name} was not locked to this workspace's public key. | Send outbox/coordinator/{owner}.public_key.pprl to the coordinator by encrypted email, and ask for a new bundle. |
 | The private key {name} is not in this workspace, so the bundle cannot be opened. | Put the private key back if it was moved. If it was deleted, make a new workspace from your invitation, and send its public key to the coordinator for a new bundle. |
+| The private key {name} is not in this workspace. pprl link deletes it once it has linked, in the workspace of a link agent who is also the merge agent. | If pprl link has not run yet, put the private key back. Otherwise the sites can't be linked again: ask the coordinator, who will start the project again. |
 | The bundle {name} cannot be used: {reason}. | Put the copy you received back in this folder, unchanged, or ask the coordinator to send it again. |
 | {command} needs the setting `{setting}`, which the bundle {name} does not have. | Run {command} in a workspace whose bundle has it. |
 | {command} needs the setting `{setting}`, and this workspace has no bundle. | Run {command} in a workspace whose bundle has it. |
@@ -347,6 +349,7 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | Message | [IDEA] |
 | --- | --- |
 | The tables of {sites} were packed with linkage files from another run of pprl link than {first}'s: their person keys would join the wrong records. | Send your log (the .log file in this folder) to the coordinator by encrypted email. |
+| The workspace still holds {names}, which must be deleted before the sites' tables are merged. | Delete {names}, and every other copy of the hash files, then run pprl merge again. |
 | `sites` should list the sites to merge, such as [site_a, site_b], but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: List each site's folder name, in the order that breaks ties.) |
 | `tables` should describe each table to merge, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Give each table its `primary_key`, and under `columns` a rule for each other column: `prefer`, `same_row_as` or `drop: true`, such as `score: {{prefer: [{{highest: score}}]}}`.) |
 | {name} has no table {table}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. |

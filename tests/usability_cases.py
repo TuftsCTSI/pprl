@@ -200,6 +200,13 @@ _COORDINATOR_SITE = [
     for entry in _people_without("site_a")
 ]
 
+# The test project's `people`, with the link agent as the merge agent too.
+_LINK_MERGE = [
+    entry
+    for entry in _people_with("link", role=["link", "merge"])
+    if not _holds(entry, "merge")
+]
+
 
 PPRL = [
     Case(
@@ -480,6 +487,34 @@ PEOPLE_CASES = [
             "people": _people_with("merge", role=["merge", "recipient"])[:-1],
             "waive_role_separation": True,
         },
+        accepted=True,
+    ),
+    Case(
+        "invite",
+        "project",
+        "gave the link agent the merge agent's role too, without waiving role "
+        "separation",
+        (
+            msg.WAIVE_RISKY,
+            (
+                "the person with `role: link` holds the roles link and merge. "
+                "One person will receive both hashes"
+            ),
+        ),
+        config={"people": _LINK_MERGE},
+    ),
+    Case(
+        "invite",
+        "every-choice",
+        "gave the link agent the merge agent's role too, and accepted the risk at "
+        "the prompt",
+        (
+            *INVITED,
+            "outbox/merge/",
+            "the invitation and guide to send the link agent and the merge agent",
+        ),
+        config={"people": _LINK_MERGE, "waive_role_separation": True},
+        answers="yes\n",
         accepted=True,
     ),
     Case(
