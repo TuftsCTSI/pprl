@@ -14,7 +14,7 @@ import numpy as np
 import pytest
 from bitarray import bitarray
 
-from pprl_kit import _encoding, _histogram, _link, _pprl_file, _quality
+from pprl_kit import _encoding, _histogram, _inputs, _link, _pprl_file, _quality
 from pprl_kit import _messages as msg
 from pprl_kit._encoding import hash_from_text
 from pprl_kit._link import _comparing, best_scores
@@ -473,8 +473,8 @@ class TestLinkageFile:
             assert not (tmp_path / file_name("hashes", site)).exists(), site
         for name in linkage_names():
             assert (tmp_path / name).is_file(), name
-        assert shows(msg.DELETED_HASHES, "\n".join(lines)), lines
-        assert not shows(msg.DELETED_HASHES, captured.out), captured.out
+        assert shows(msg.DELETED_SPENT, "\n".join(lines)), lines
+        assert not shows(msg.DELETED_SPENT, captured.out), captured.out
         assert not style_problems(captured.out, rejected=False), captured.out
 
     def test_hashes_left(
@@ -485,10 +485,10 @@ class TestLinkageFile:
     ) -> None:
         """A hashes file that link can't delete is named in a warning.
 
-        Link still deletes the others, and succeeds, since its outputs are
-        written.
+        Link still deletes the others, logs that it did, and succeeds, since
+        its outputs are written.
         """
-        real = _link.remove
+        real = _inputs.remove
         kept = file_name("hashes", SITES[0])
 
         def in_use(path: Path) -> None:
@@ -496,14 +496,18 @@ class TestLinkageFile:
                 raise PermissionError(13, "in use")
             real(path)
 
-        monkeypatch.setattr(_link, "remove", in_use)
-        _linked(tmp_path, summary=True, delete_hashes=True)
+        monkeypatch.setattr(_inputs, "remove", in_use)
+        with held() as lines:
+            _linked(tmp_path, summary=True, delete_hashes=True)
         captured = capsys.readouterr()
+        [deleted] = [line for line in lines if shows(msg.DELETED_SPENT, line)]
+        assert file_name("hashes", SITES[1]) in deleted, deleted
+        assert kept not in deleted, deleted
         assert (tmp_path / kept).is_file()
         assert not (tmp_path / file_name("hashes", SITES[1])).exists()
-        assert shows(msg.HASHES_LEFT, captured.out), captured.out
+        assert shows(msg.SPENT_LEFT, captured.out), captured.out
         assert kept in captured.out, captured.out
-        assert not shows(msg.DELETED_HASHES, captured.out), captured.out
+        assert not shows(msg.DELETED_SPENT, captured.out), captured.out
 
     def test_rare_combination_not_stopped(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]

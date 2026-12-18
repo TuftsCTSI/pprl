@@ -43,6 +43,12 @@ rules one bucket at a time. Once every table has passed, it sorts each
 bucket in turn and writes the buckets in order (see ``_bucketed`` and
 ``_sorted``).
 
+Once the tables file is written, pack deletes what the site exported and
+every file made from it: the patient file, the project's tables, the
+prepared file, the linkage file, and the hash file in the outbox. No
+command can use them again, and pprl hash refuses to run while the tables
+file is there. A pack that stops deletes nothing.
+
 The packed file names the linkage file it took the group ids from as its
 input. Its lineage holds every site's hash file, which lets merge confirm
 that every site packed with linkage files from the same run of pprl link.
@@ -50,6 +56,7 @@ that every site packed with linkage files from the same run of pprl link.
 
 import math
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -62,6 +69,7 @@ from ._inputs import (
     check_id_column,
     check_output,
     check_pprl_input,
+    delete_spent,
     unlocked_secret,
 )
 from ._io import CHUNK_ROWS, display_name
@@ -89,8 +97,6 @@ from ._ui import (
 from ._working import Buckets, working_files
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from ._pprl_file import PprlFile
     from ._working import WorkingFile, WorkingFiles
 
@@ -145,6 +151,8 @@ def pack(
     id_column: str | None = None,
     prepared: str | None = None,
     *,
+    exports: str | None = None,
+    patients: str | None = None,
     linkage: str | None = None,
     hashes: str | None = None,
     bundle: str | None = None,
@@ -167,6 +175,14 @@ def pack(
         kept from each table. Its study ids member gives the study_id for
         each site id that was hashed, and its not hashed member the group id
         of every other.
+    exports : str, optional
+        Name of the folder that holds the site's exported tables, one CSV
+        file per table, which pprl hash read. Once the tables file is
+        written, pack deletes the project's tables from it, and the folder
+        too if nothing else is left in it.
+    patients : str, optional
+        Filename of the site's patient file, which pprl hash read. Once the
+        tables file is written, pack deletes it.
     linkage : str
         Filename of the site's linkage file, which pprl link wrote. It gives
         each study_id its group id.
@@ -255,6 +271,7 @@ def pack(
         # These are None only after a failure, which conclude has reported.
         id_column, out_path = present(id_column), present(out_path)
         linkage_file, locked = present(linkage_file), present(locked)
+        prepared_file = present(prepared_file)
 
         step(msg.STEP_SORTING, sum(t.buckets.rows for t in packed.values()))
         compressed = {}
@@ -271,7 +288,41 @@ def pack(
         )
     finish_progress()
     ok_user(msg.WROTE_TABLES(output=display_name(out_path), id=id_column))
+    _delete_spent(
+        Path(data_folder),
+        present(tables),
+        exports=exports,
+        patients=patients,
+        made=[prepared_file.path, linkage_file.path],
+        sent=Path(data_folder) / present(hashes),
+    )
     return 0
+
+
+def _delete_spent(
+    folder: Path,
+    tables: dict,
+    *,
+    exports: str | None,
+    patients: str | None,
+    made: list[Path],
+    sent: Path,
+) -> None:
+    """Delete what the site exported, and every file made from it, once packed.
+
+    These are the patient file and the project's ``tables`` in the
+    ``exports`` folder, in ``folder``; the ``made`` files, which are the
+    prepared and linkage files; and the hash file that was ``sent``, in
+    the outbox. No command can use them once the tables file is written.
+    The exports folder, and the hash file's outbox folder, are deleted too
+    if they are left empty.
+    """
+    exported = [folder / patients] if patients else []
+    folders = [sent.parent]
+    if exports:
+        exported += [folder / exports / f"{name}.csv" for name in tables]
+        folders.insert(0, folder / exports)
+    delete_spent([*exported, *made, sent], folders)
 
 
 def _linkage(

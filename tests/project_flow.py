@@ -217,7 +217,9 @@ def unpack(flow: Flow) -> Path:
     """Have the recipient unpack the merged dataset. Return the folder it is in."""
     flow.say("The recipient unpacks the merged dataset")
     flow.pprl("recipient", "unpack")
-    return flow.workspace("recipient") / "merged"
+    workspace = flow.workspace("recipient")
+    assert not (workspace / "merged.pprl").exists(), "Unpack deletes the merged file"
+    return workspace / "merged"
 
 
 def destroy(flow: Flow, role: str) -> Path:

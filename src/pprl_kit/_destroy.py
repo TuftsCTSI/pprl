@@ -259,7 +259,7 @@ def _notes(marker: Marker | None) -> list:
 def destroy() -> int:
     """Run ``pprl destroy`` in a workspace and return the exit code.
 
-    Permanently delete every file in the workspace. Leave the folder, with
+    Delete every file in the workspace. Leave the folder, with
     the receipt in it.
     """
     folder = workspace()
@@ -346,7 +346,7 @@ def _delete(
     *,
     known: set[str],
 ) -> int:
-    """Permanently delete every file in the workspace ``folder``.
+    """Delete every file in the workspace ``folder``.
 
     Files never go to a recycle bin. The private key is deleted first. The
     marker is deleted last, once nothing else is left, including files that

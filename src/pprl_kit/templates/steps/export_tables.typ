@@ -1,6 +1,6 @@
 == #step[$letter.] Export your tables$covers
 
-Prepare a script that writes a CSV for each table below to $tables_folder in your workspace. These files are permanently deleted at the end of the project (step $step_end).
+Prepare a script that writes a CSV for each table below to $tables_folder in your workspace. These files are deleted when you pack your tables (step $step_pack).
 
 $site_tables
 

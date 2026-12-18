@@ -675,8 +675,13 @@ def _site_workspace(folder: Path, site: str) -> None:
 
 @pytest.fixture(scope="module")
 def written(tmp_path_factory: pytest.TempPathFactory) -> list[Path]:
-    """Return every pprl file that a project's roles write, as the commands write it."""
+    """Return every pprl file that a project's roles write, as the commands write it.
+
+    A copy is kept of each file that a later command deletes.
+    """
     root = tmp_path_factory.mktemp("project")
+    kept = root / "kept"
+    kept.mkdir()
     coordinator_workspace(root / "coordinator")
     invited = root / "invited"
     invited.mkdir()
@@ -698,6 +703,8 @@ def written(tmp_path_factory: pytest.TempPathFactory) -> list[Path]:
     for site in SITES:
         folder = root / site
         shutil.copy(linker / "outbox" / site / f"{site}.linkage.pprl", folder)
+        for name in (f"{site}.prepared.pprl", f"outbox/link/{site}.hashes.pprl"):
+            shutil.copy(folder / name, kept)
         rc, output = run_in(folder, ["pack"])
         assert rc == 0, output
         shutil.copy(folder / "outbox" / "merge" / f"{site}.tables.pprl", merger)

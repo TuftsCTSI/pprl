@@ -19,6 +19,8 @@ from ._io import (
     OutsideWorkspaceError,
     csv_chunks,
     display_name,
+    remove,
+    remove_folder,
     spreadsheet_rows,
     validated_file_path,
     validated_out_path,
@@ -39,10 +41,10 @@ from ._shared import (
     is_whole_number,
     repeated,
 )
-from ._ui import ValidationContext, info_log, note_user
+from ._ui import ValidationContext, info_log, note_user, warn_user
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection, Iterable
+    from collections.abc import Callable, Collection, Iterable, Sequence
 
     from ._pprl_file import PprlFile
 
@@ -932,3 +934,41 @@ def _check_hashes(
                 msg.HASH_BITS(name=hashes[i], bits=bits) for i, bits in bit_lengths
             )
             ctx.fail(Label.HASH_LENGTH, msg.HASH_LENGTH_MISMATCH(details=details))
+
+
+# ---------------------------------------------------------------------------
+# Inputs that are no longer needed
+# ---------------------------------------------------------------------------
+
+
+def delete_spent(files: Sequence[Path], folders: Sequence[Path] = ()) -> None:
+    """Delete ``files``, which no later command can need.
+
+    Then delete each of ``folders`` that is left empty. Log every file that
+    was deleted, and warn of every one that could not be. The command has
+    done its work, so it succeeds either way.
+    """
+    deleted, left = [], []
+    for path in files:
+        try:
+            remove(path)
+        except FileNotFoundError:
+            continue
+        except OSError:
+            left.append(path)
+        else:
+            deleted.append(path)
+    for folder in folders:
+        try:
+            remove_folder(folder)
+        except OSError:  # It is missing, or still holds something.
+            continue
+    if deleted:
+        info_log(msg.DELETED_SPENT(names=_listed_names(deleted)))
+    if left:
+        warn_user(msg.SPENT_LEFT(names=_listed_names(left)))
+
+
+def _listed_names(paths: Sequence[Path]) -> str:
+    """List the names of ``paths`` as the user knows them."""
+    return _wording.listed([display_name(p) for p in paths])

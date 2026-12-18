@@ -14,8 +14,8 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | Wrote the hashes from {site} to {output}. |  |
 | Wrote {output}, which pprl pack reads: the rows kept from the tables, and a study_id for each {id}. |  |
 | Wrote each site's linkage file: {names}. |  |
-| Deleted every site's hashes from the workspace: {names}. |  |
-| Could not delete {names}, which hold a site's hashes. | Close any program that has them open, and delete them permanently. |
+| Deleted {names}, which are no longer needed. |  |
+| Could not delete {names}, which are no longer needed. | Close any program that has them open, and delete them permanently. |
 | {first} and {second} linked {share:.0%} of the records of {smaller}, the smaller site. This can be right, if nearly every patient of one site is the other's too. |  |
 | {first} and {second}: roughly {share:.0%} of the linked pairs may be false, from the records with two or more candidates. |  |
 | {first} and {second}: about half or more of the linked pairs may be false, from the records with two or more candidates. |  |

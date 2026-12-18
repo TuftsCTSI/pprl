@@ -65,10 +65,11 @@ WROTE_PREPARED = Message(
     "study_id for each {id}.",
 )
 WROTE_LINKAGES = Message("Wrote each site's linkage file: {names}.")
-# Link deletes every site's hashes once its outputs are written.
-DELETED_HASHES = Message("Deleted every site's hashes from the workspace: {names}.")
-HASHES_LEFT = Message(
-    "Could not delete {names}, which hold a site's hashes.",
+# Link, pack and unpack delete their inputs once no later command can need
+# them.
+DELETED_SPENT = Message("Deleted {names}, which are no longer needed.")
+SPENT_LEFT = Message(
+    "Could not delete {names}, which are no longer needed.",
     "Close any program that has them open, and delete them permanently.",
 )
 # Findings about a linkage, which link writes into the linkage summary for the

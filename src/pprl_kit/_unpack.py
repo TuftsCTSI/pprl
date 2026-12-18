@@ -12,13 +12,15 @@ private key, and writes each table as a CSV file in a new folder.
 - A file that the merge agent did not sign, or that has changed since, is
   refused before anything is unlocked.
 - If any check fails, or the file does not unlock whole, nothing is written.
+- Once every table is written, unpack deletes the merged dataset file,
+  which nothing else can use.
 """
 
 from typing import TYPE_CHECKING
 
 from . import _locking
 from . import _messages as msg
-from ._inputs import check_output, check_pprl_input, opened_bundle
+from ._inputs import check_output, check_pprl_input, delete_spent, opened_bundle
 from ._io import display_name
 from ._messages import Label
 from ._pprl_file import PprlFileError
@@ -45,7 +47,8 @@ def unpack(
     Parameters
     ----------
     merged : str
-        Filename of the merged dataset file the merge agent sent.
+        Filename of the merged dataset file the merge agent sent. unpack
+        deletes it once the folder is written.
     bundle : str
         Filename of the recipient's bundle, which holds the merge agent's
         public signing key.
@@ -108,4 +111,5 @@ def unpack(
     finish_progress()
     fact("tables", rows)
     ok_user(msg.UNPACKED(name=merged, output=display_name(out_path) + "/"))
+    delete_spent([present(merged_file).path])
     return 0

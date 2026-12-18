@@ -31,9 +31,10 @@ from ._inputs import (
     check_pprl_input,
     check_workers,
     checked_hash_files,
+    delete_spent,
     opened_bundle,
 )
-from ._io import display_name, for_writing_together, remove
+from ._io import display_name, for_writing_together
 from ._messages import Label
 from ._shared import GROUP_ID, LINKAGE_COLUMNS, STUDY_ID, Member, Role, present
 from ._ui import (
@@ -41,7 +42,6 @@ from ._ui import (
     advance,
     fact,
     finish_progress,
-    info_log,
     logged_only,
     note_user,
     ok_user,
@@ -49,7 +49,6 @@ from ._ui import (
     show,
     step,
     stoppable,
-    warn_user,
 )
 from ._workers import worker_pool
 from .derived.data61.anonlink import probabilistic_greedy_solve, split_to_chunks
@@ -445,28 +444,8 @@ def link(
     if quality is not None:
         _log_quality(quality)
     if delete_hashes:
-        _delete_hashes(files)
+        delete_spent([file.path for file in files])
     return 0
-
-
-def _delete_hashes(files: list[_pprl_file.PprlFile]) -> None:
-    """Permanently delete each of the hash files ``files``, as pprl destroy does.
-
-    Warn of any that could not be deleted, and log the rest.
-    """
-    left = []
-    for file in files:
-        try:
-            remove(file.path)
-        except OSError:
-            left.append(file.path)
-    if left:
-        warn_user(
-            msg.HASHES_LEFT(names=_wording.listed([display_name(p) for p in left]))
-        )
-    else:
-        names = _wording.listed([display_name(f.path) for f in files])
-        info_log(msg.DELETED_HASHES(names=names))
 
 
 def _linkage_outputs(

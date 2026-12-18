@@ -2004,6 +2004,7 @@ class TestNeverReadable:
         """Pprl pack writes no id, person key or clinical value that can be read."""
         _ready_to_pack(tmp_path, tables=_clinical_tables)
         linkage_file = _pprl_file.read(tmp_path / file_name("linkage", "site_a"))
+        groups = linkage_rows(linkage_file)[GROUP_ID]
         with written() as found:
             rc, output = run_in(tmp_path, ["pack"])
         assert rc == 0, output
@@ -2011,7 +2012,7 @@ class TestNeverReadable:
         assert sorted(packed["scores"]["score"]) == CLINICAL
         assert found.working().contents, "It has working files"
         for secret in (
-            linkage_rows(linkage_file)[GROUP_ID],
+            groups,
             packed["scores"][PERSON_KEY],
             CLINICAL,
         ):
@@ -2586,8 +2587,8 @@ class TestUnpack:
     def test_unpacks(self, tmp_path: Path) -> None:
         """The recipient unpacks the merged dataset file into merged/.
 
-        Each table is a CSV file, as merge wrote it. The locked file stays
-        in the workspace, for pprl destroy.
+        Each table is a CSV file, as merge wrote it. The locked file is then
+        deleted, and the log says so.
         """
         folder = tmp_path / "recipient"
         _sent(folder, _ready_to_unpack(folder))
@@ -2603,7 +2604,8 @@ class TestUnpack:
         )
         for name, frame in MERGED_TABLES.items():
             assert read_strings_csv(merged / f"{name}.csv").equals(frame), name
-        assert (folder / "merged.pprl").is_file()
+        assert not (folder / "merged.pprl").exists()
+        assert shows(msg.DELETED_SPENT, read_text(log_of(folder))), "Logged"
 
     @pytest.mark.parametrize("role", ["site", "link", "merge"])
     def test_not_recipient(self, tmp_path: Path, role: str) -> None:

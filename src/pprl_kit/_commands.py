@@ -26,11 +26,14 @@ folder itself. For site_a, and the other roles:
              pack   site_a.prepared.pprl, site_a.private_key.pprl,
                     site_a.linkage.pprl, outbox/link/site_a.hashes.pprl
                         -> outbox/merge/site_a.tables.pprl
+                    then deletes the exports, the prepared file, the
+                    linkage file and the hash file
     link     init   link.invitation.pprl
                         -> link.private_key.pprl,
                            outbox/coordinator/link.public_key.pprl
              link   site_X.hashes.pprl for every site, link.private_key.pprl
                         -> outbox/site_X/site_X.linkage.pprl for each site
+                    then deletes every hash file
     merge    init   merge.invitation.pprl
                         -> merge.private_key.pprl,
                            outbox/coordinator/merge.public_key.pprl
@@ -42,6 +45,7 @@ folder itself. For site_a, and the other roles:
                            outbox/coordinator/recipient.public_key.pprl
              unpack merged.pprl, recipient.private_key.pprl
                         -> merged/<table>.csv
+                    then deletes merged.pprl
 
 Every command but init also reads the role's bundle, site_a.bundle.pprl,
 link.bundle.pprl and so on, which the coordinator sends once every public
@@ -338,6 +342,8 @@ COMMANDS = {
             "tables": bundle["tables"],
             "id_column": bundle["patient_id"],
             "prepared": _files(bundle)["prepared"],
+            "exports": TABLES,
+            "patients": PATIENTS,
             "private_key": _files(bundle)["private_key"],
             "bundle": _bundle_file(bundle),
             "linkage": _files(bundle)["linkage"],

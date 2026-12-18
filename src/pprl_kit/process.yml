@@ -164,6 +164,7 @@ steps:
     roles: [site]
     guide: {site: pack}
     makes: [person keys]
+    deletes: [identifiers, group ids]
     text: pprl pack
   - name: send_tables
     kind: transfer
@@ -174,7 +175,7 @@ steps:
     file: tables
     guide: {site: send_tables, merge: merge}
     carries: {merge: [clinical rows, person keys]}
-    keeps: [clinical rows]
+    keeps: []
     text: Tables file
   - name: merge
     kind: command
@@ -233,13 +234,7 @@ steps:
     roles: [site, link, merge, recipient]
     unless_also: coordinator
     guide: {site: end, link: end, merge: end, recipient: end}
-    deletes:
-      - secret
-      - clinical rows
-      - identifiers
-      - group ids
-      - person keys
-      - merged tables
+    deletes: [secret, clinical rows, person keys, merged tables]
     text: pprl destroy
   - name: send_receipts
     kind: transfer
@@ -266,5 +261,5 @@ steps:
     roles: [coordinator]
     guide: {coordinator: coordinator_end}
     # What the coordinator has if they are also a site participant
-    deletes: [secret, clinical rows, identifiers, group ids]
+    deletes: [secret]
     text: pprl destroy

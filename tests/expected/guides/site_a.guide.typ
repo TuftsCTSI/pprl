@@ -377,7 +377,7 @@ Send your public key, #file("outbox/coordinator/site_a.public_key.pprl");, to Jo
 
 == #step[E.] Export your tables #pprl-step[(PPRL step 7)]
 
-Prepare a script that writes a CSV for each table below to #file("tables/"); in your workspace. These files are permanently deleted at the end of the project (step L).
+Prepare a script that writes a CSV for each table below to #file("tables/"); in your workspace. These files are deleted when you pack your tables (step J).
 
 - #file("tables/scores.csv");: the columns #code("person_id"); and #code("score");; one row for each #code("person_id");. Only rows where #code("score"); is not empty are kept. #code("score"); must be a number.
 
@@ -387,7 +387,7 @@ Leave an unknown value empty, except in a column that identifies a row.
 
 == #step[F.] Export your patient file #pprl-step[(PPRL step 8)]
 
-Prepare a script that exports your patients, from the same records as your tables, to a secure place outside your workspace, then copies the export to #file("patients.csv"); in your workspace. The copy is permanently deleted at the end of the project (step L).
+Prepare a script that exports your patients, from the same records as your tables, to a secure place outside your workspace, then copies the export to #file("patients.csv"); in your workspace. The copy is deleted when you pack your tables (step J).
 
 Name each column below exactly as it is here. Other columns are ignored.
 

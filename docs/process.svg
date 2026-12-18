@@ -119,10 +119,10 @@
 <line class="lifeline" data-role="recipient" x1="852" y1="871" x2="852" y2="1002"/>
 <g class="item" data-item="merged tables"><path d="M 690 633.5 L 690 663 Q 690 668 695 668 L 847 668 Q 852 668 852 673 L 852 853" style="stroke: #2e7d32"/></g>
 <g class="item" data-item="person keys"><path d="M 342 553.5 L 342 580.5 Q 342 585.5 347 585.5 L 669 585.5 Q 674 585.5 674 590.5 L 674 853" style="stroke: #8e3fb5"/></g>
-<g class="item" data-item="group ids"><path d="M 496 473.5 L 496 503 Q 496 508 491 508 L 339 508 Q 334 508 334 513 L 334 853" style="stroke: #4a3fd1"/></g>
+<g class="item" data-item="group ids"><path d="M 496 473.5 L 496 503 Q 496 508 491 508 L 339 508 Q 334 508 334 513 L 334 533" style="stroke: #4a3fd1"/></g>
 <g class="item" data-item="hashes"><path d="M 342 393.5 L 342 423 Q 342 428 347 428 L 491 428 Q 496 428 496 433 L 496 453" style="stroke: #c2185b"/></g>
-<g class="item" data-item="identifiers"><path d="M 318 353.5 L 318 853" style="stroke: #d1420f"/></g>
-<g class="item" data-item="clinical rows"><path class="back" d="M 326 590.5 H 666"/><path d="M 326 313.5 L 326 585.5 Q 326 590.5 331 590.5 L 661 590.5 Q 666 590.5 666 595.5 L 666 853 M 326 313.5 L 326 853" style="stroke: #0b7a75"/></g>
+<g class="item" data-item="identifiers"><path d="M 318 353.5 L 318 533" style="stroke: #d1420f"/></g>
+<g class="item" data-item="clinical rows"><path d="M 326 313.5 L 326 585.5 Q 326 590.5 331 590.5 L 661 590.5 Q 666 590.5 666 595.5 L 666 853" style="stroke: #0b7a75"/></g>
 <g class="item" data-item="secret"><path d="M 140 233.5 L 140 278 Q 140 283 145 283 L 305 283 Q 310 283 310 288 L 310 853" style="stroke: #1d1d1f"/></g>
 <g class="row" data-step="1">
 <text class="number" x="28" y="66">1</text>
@@ -260,11 +260,10 @@
 <g class="item" data-item="clinical rows">
 <circle cx="326" cy="313.5" r="4" style="stroke: #0b7a75"/>
 <line class="bar" x1="662.5" y1="851.5" x2="669.5" y2="851.5" style="stroke: #0b7a75"/>
-<line class="bar" x1="322.5" y1="851.5" x2="329.5" y2="851.5" style="stroke: #0b7a75"/>
 <text x="375.9" y="306" style="fill: #0b7a75">clinical rows</text></g>
 <g class="item" data-item="identifiers">
 <circle cx="318" cy="353.5" r="4" style="stroke: #d1420f"/>
-<line class="bar" x1="314.5" y1="851.5" x2="321.5" y2="851.5" style="stroke: #d1420f"/>
+<line class="bar" x1="314.5" y1="531.5" x2="321.5" y2="531.5" style="stroke: #d1420f"/>
 <text x="392.4" y="346" style="fill: #d1420f">identifiers</text></g>
 <g class="item" data-item="hashes">
 <circle cx="342" cy="393.5" r="4" style="stroke: #c2185b"/>
@@ -272,7 +271,7 @@
 <text x="362.7" y="386" style="fill: #c2185b">hashes</text></g>
 <g class="item" data-item="group ids">
 <circle cx="496" cy="473.5" r="4" style="stroke: #4a3fd1"/>
-<line class="bar" x1="330.5" y1="851.5" x2="337.5" y2="851.5" style="stroke: #4a3fd1"/>
+<line class="bar" x1="330.5" y1="531.5" x2="337.5" y2="531.5" style="stroke: #4a3fd1"/>
 <text x="540.7" y="466" style="fill: #4a3fd1">group ids</text></g>
 <g class="item" data-item="person keys">
 <circle cx="342" cy="553.5" r="4" style="stroke: #8e3fb5"/>

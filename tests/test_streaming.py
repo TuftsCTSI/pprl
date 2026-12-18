@@ -333,6 +333,8 @@ class TestPackInBuckets:
         in. No working file is left behind.
         """
         _site_with_tables(tmp_path)
+        # Keep pack's inputs, to pack them again.
+        monkeypatch.setattr(_pack, "delete_spent", lambda *_args: None)
         packed_file = tmp_path / "outbox" / "merge" / "site_a.tables.pprl"
         packed = {}
         for buckets, size in (("one", 10**9), ("many", 20)):

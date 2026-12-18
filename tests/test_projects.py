@@ -35,6 +35,7 @@ from pprl_kit._io import read_csv_frame, read_text, write_text
 from pprl_kit._merge_rules import column_rules, merged_columns
 from pprl_kit._shared import HASH_COLUMNS, PERSON_KEY, PROJECT_FILE, RELEASE, Member
 from pprl_kit._ui import logged_runs
+from pprl_kit._workspace import MARKER_NAME
 from pprl_kit._workspace import read as read_workspace
 from tests import project_flow as steps
 from tests.commands import DESTROY_YES
@@ -179,14 +180,57 @@ def _with_unhashed(project: Project) -> None:
         write_text(scores, read_text(scores) + rows, replace=True)
 
 
-def _never_joined(project: Project, secret: str) -> tuple[set, set]:
+def _prepared_files(project: Project) -> dict[str, _pprl_file.PprlFile]:
+    """Read each site's prepared file, which pprl pack deletes."""
+    return {
+        site: _pprl_file.read(project.folder / site / f"{site}.prepared.pprl")
+        for site in SITES
+    }
+
+
+def _spent_deleted(project: Project) -> None:
+    """Check that each site's pprl pack deleted what no command can need again.
+
+    These are the site's exports, the files pprl hash made from them, and
+    the linkage file. What is left is the workspace's own files and the
+    tables file to send. The log names what was deleted.
+    """
+    for site in SITES:
+        workspace = project.folder / site
+        left = set(files_in(workspace))
+        assert left == {
+            f"{site}.{kind}.pprl" for kind in ("invitation", "private_key", "bundle")
+        } | {
+            f"{site}.log",
+            MARKER_NAME,
+            "outbox",
+            "outbox/coordinator",
+            f"outbox/coordinator/{site}.public_key.pprl",
+            "outbox/merge",
+            f"outbox/merge/{site}.tables.pprl",
+        }, left
+        logged = read_text(workspace / f"{site}.log")
+        for name in (
+            "patients.csv",
+            *(f"tables/{table}.csv" for table in MERGE_TABLES),
+            f"{site}.prepared.pprl",
+            f"{site}.linkage.pprl",
+            f"outbox/link/{site}.hashes.pprl",
+        ):
+            assert name in logged, name
+
+
+def _never_joined(
+    project: Project, secret: str, prepared_files: dict[str, _pprl_file.PprlFile]
+) -> tuple[set, set]:
     """Check that the link and merge agents hold nothing they could join.
 
     No group id or study_id reaches the merge agent, and no person key
     reaches the link agent, for patients who were hashed or not. The merge
     agent can't tell them apart, and the link agent never hears of those who
     were not hashed. Only the sites' ``secret`` turns the group ids into the
-    person keys. Return every group id, and every person key.
+    person keys. ``prepared_files`` are the sites' prepared files, as pprl
+    hash wrote them. Return every group id, and every person key.
     """
     all_groups, all_keys = set(), set()
     link_key, merge_key = (
@@ -194,13 +238,14 @@ def _never_joined(project: Project, secret: str) -> tuple[set, set]:
         for agent in ("link", "merge")
     )
     for site in SITES:
-        workspace = project.folder / site
-        prepared = _pprl_file.read(workspace / f"{site}.prepared.pprl")
+        prepared = prepared_files[site]
         not_hashed = prepared.members[Member.NOT_HASHED]
         assert set(not_hashed["person_id"]) == NOT_HASHED, site
         linkage = linkage_rows(
-            _pprl_file.read(workspace / f"{site}.linkage.pprl"),
-            _pprl_file.read(workspace / f"{site}.private_key.pprl"),
+            _pprl_file.read(
+                project.folder / "link" / "outbox" / site / f"{site}.linkage.pprl"
+            ),
+            _pprl_file.read(project.folder / site / f"{site}.private_key.pprl"),
         )
         hashed = len(prepared.members[Member.STUDY_IDS])
         assert len(linkage) == hashed, "The link agent has the hashed patients alone"
@@ -626,8 +671,10 @@ class TestProjects:
         for site in SITES:
             assert f"{site}.hashes.pprl" in output, output
         _linked_truly(project, agent)
+        prepared_files = _prepared_files(project)
         steps.pack(flow)
-        groups, keys = _never_joined(project, secret)
+        _spent_deleted(project)
+        groups, keys = _never_joined(project, secret, prepared_files)
         assert [p.name for p in (agent / "outbox" / "coordinator").iterdir()] == [
             "link.public_key.pprl"
         ], "Nothing to send but the public key it sent before"

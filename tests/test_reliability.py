@@ -24,7 +24,7 @@ import pytest
 import yaml
 from bitarray import bitarray
 
-from pprl_kit import _hash, _link, _pprl_file, _ui
+from pprl_kit import _hash, _inputs, _link, _pack, _pprl_file, _ui
 from pprl_kit import _messages as msg
 from pprl_kit._encoding import (
     HASH_LENGTH_MAX,
@@ -1599,7 +1599,9 @@ class TestSelection:
             assert f"The {column} column" in output, column
         assert self._written(tmp_path) == [], "Nothing is written"
 
-    def test_unlinked_patients_kept(self, tmp_path: Path) -> None:
+    def test_unlinked_patients_kept(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Pack keeps the rows of every patient who can't be linked, for any reason.
 
         Hash hashes none of them, and warns with a count for each reason,
@@ -1651,6 +1653,8 @@ class TestSelection:
         }
         assert len(hash_rows(sent_hashes(tmp_path))) == 1, "Only patient 1 is hashed"
         write_linkage(tmp_path)
+        # Keep pack's inputs, to pack them again.
+        monkeypatch.setattr(_pack, "delete_spent", lambda *_args: None)
         packed = tmp_path / "outbox" / "merge" / "site_a.tables.pprl"
         keys_of = []
         for _ in range(2):
@@ -1749,6 +1753,83 @@ def _groups(
         for name in linkage_names(sites):
             (folder / name).unlink()
     return found
+
+
+class TestPackDeletes:
+    """What pack deletes once it has written the tables file."""
+
+    SPENT = (
+        "patients.csv",
+        *(f"tables/{name}.csv" for name in STUDY_TABLES),
+        PREPARED,
+        "site_a.linkage.pprl",
+        "outbox/link/site_a.hashes.pprl",
+    )
+
+    def _ready(self, folder: Path) -> None:
+        """Make a site's workspace that has hashed, and has its linkage file."""
+        TestSelection()._site(folder)
+        rc, output = run_in(folder, ["hash"])
+        assert rc == 0, output
+        write_linkage(folder)
+
+    def test_spent_deleted(self, tmp_path: Path) -> None:
+        """Pack deletes the exports and the files made from them, and logs each.
+
+        A file in the tables folder that the project doesn't name stays, and
+        so does the folder. The site can't then hash or pack again.
+        """
+        self._ready(tmp_path)
+        write_text(tmp_path / "tables" / "notes.csv", "note\nkept\n")
+        rc, output = run_in(tmp_path, ["pack"])
+        assert rc == 0, output
+        assert (tmp_path / "outbox" / "merge" / "site_a.tables.pprl").is_file()
+        for name in self.SPENT:
+            assert not (tmp_path / name).exists(), name
+        assert not (tmp_path / "outbox" / "link").exists(), "No empty folder"
+        assert (tmp_path / "tables" / "notes.csv").is_file()
+        [logged] = [
+            line
+            for line in read_text(log_of(tmp_path)).splitlines()
+            if shows(msg.DELETED_SPENT, line)
+        ]
+        assert all(name in logged for name in self.SPENT), logged
+        assert not shows(msg.DELETED_SPENT, output), "Only logged"
+        for command in ("hash", "pack"):
+            rc, output = run_in(tmp_path, [command])
+            assert rc == 1, output
+
+    def test_failed_pack_deletes_nothing(self, tmp_path: Path) -> None:
+        """A pack that stops leaves every file it needs to run again."""
+        self._ready(tmp_path)
+        (tmp_path / "site_a.linkage.pprl").write_bytes(b"damaged")
+        rc, output = run_in(tmp_path, ["pack"])
+        assert rc == 1, output
+        assert "site_a.linkage.pprl" in output, output
+        for name in self.SPENT:
+            assert (tmp_path / name).is_file(), name
+
+    def test_spent_left(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A file that pack can't delete is named in a warning.
+
+        Pack still deletes the others, and succeeds, since its tables file is
+        written.
+        """
+        self._ready(tmp_path)
+        real = _inputs.remove
+
+        def in_use(path: Path) -> None:
+            if path.name == "patients.csv":
+                raise PermissionError(13, "in use")
+            real(path)
+
+        monkeypatch.setattr(_inputs, "remove", in_use)
+        rc, output = run_in(tmp_path, ["pack"])
+        assert rc == 0, output
+        assert shows(msg.SPENT_LEFT, output), output
+        assert "patients.csv" in output, output
+        assert (tmp_path / "patients.csv").is_file()
+        assert not (tmp_path / PREPARED).exists()
 
 
 class TestLinkageRules:
