@@ -5,7 +5,11 @@ its place in the list. A diagram has one lane for each participant and one
 row for each step, read from top to bottom. The coordinator's lane comes
 first, then each site's, then the link agent's, the merge agent's and the
 recipient's. Each site's lane is headed by the site's name, on a card of a
-stack that shows every name, under one heading for them all.
+stack that shows every name, under one heading for them all. A participant
+who holds several roles has one lane, in the place of the first, headed
+with each of their roles. A site whose participant is the coordinator is in
+the coordinator's lane, and not in the stack. A heading too long for its box
+is set on two lines, and the box is widened if a line is still too long.
 
 A pprl command is a pill with a solid outline in each lane that runs it, and
 any other action a pill with a dashed one. A step that every site does is
@@ -134,8 +138,10 @@ SITE_CARD_HEIGHT = 24
 HEADER_TOP = 2
 # The height of the sites' heading, above their cards
 HEADING_HEIGHT = 16
-# How far a header's text is from its card's sides, at least
+# How far a header's text is from its card's sides, at least, and how far
+# apart the middles of a header's two lines are
 CARD_PADDING = 10
+HEADER_LEADING = 13
 # How far the rows start below the headers
 ROWS_GAP = 8
 # The height of every row, unless a project has so many sites that its arrows
@@ -267,6 +273,31 @@ RULES = """\
 .pprl-process .item .edge { stroke: var(--background); stroke-width: 7; }
 .pprl-process .item circle { fill: var(--background); stroke-width: 2.5; }
 .pprl-process .item text { font-weight: 700; }"""
+
+
+def header_lines(label: str) -> list[str]:
+    """Split a lane's heading into the lines that its box shows: one, or two.
+
+    A heading too wide for HEADER_WIDTH is split after the " /" that leaves
+    the longer of its two lines shortest.
+
+    >>> header_lines("Recipient"), header_lines("Merge agent / Recipient")
+    (['Recipient'], ['Merge agent /', 'Recipient'])
+    """
+    if bold_width(label) + 2 * CARD_PADDING <= HEADER_WIDTH or " / " not in label:
+        return [label]
+    parts = label.split(" / ")
+    splits = [
+        [" / ".join(parts[:n]) + " /", " / ".join(parts[n:])]
+        for n in range(1, len(parts))
+    ]
+    return min(splits, key=lambda lines: max(map(len, lines)))
+
+
+def header_width(label: str) -> float:
+    """Return the width of the box that holds a lane's heading, ``label``."""
+    widest = max(bold_width(line) for line in header_lines(label))
+    return max(HEADER_WIDTH, widest + 2 * CARD_PADDING)
 
 
 def text_width(text: str) -> float:
@@ -474,17 +505,23 @@ class _Drawing:
     def __init__(self, protocol: Protocol, highlight: str | None) -> None:
         self.protocol = protocol
         self.highlight = highlight
+        # The sites in the stack of cards: all but the coordinator's
         self.sites = [
             person
             for person, who in protocol.participants.items()
-            if Role.SITE in who.roles
+            if Role.SITE in who.roles and Role.COORDINATOR not in who.roles
         ]
+        self.labels = {
+            person: lane_label(who.roles, who.site)
+            for person, who in protocol.participants.items()
+        }
         self.card_width = max(
             2 * SITE_GAP, *(bold_width(s) + 2 * CARD_PADDING for s in self.sites)
         )
         self.x = self._lanes()
         self.width = max(
-            KEY_WIDTH, max(self.x.values()) + HEADER_WIDTH / 2 + HEADER_GAP
+            KEY_WIDTH,
+            *(x + self._half(person) + HEADER_GAP for person, x in self.x.items()),
         )
         self.cards_top = HEADER_TOP + HEADING_HEIGHT
         cards_bottom = (
@@ -504,7 +541,9 @@ class _Drawing:
 
     def _half(self, person: str) -> float:
         """Return half the width of a participant's header."""
-        return self.card_width / 2 if person in self.sites else HEADER_WIDTH / 2
+        if person in self.sites:
+            return self.card_width / 2
+        return header_width(self.labels[person]) / 2
 
     def _lanes(self) -> dict[str, float]:
         """Place each lane's middle, from left to right.
@@ -738,12 +777,18 @@ class _Drawing:
         for person, x in self.x.items():
             if person in self.sites:
                 continue
-            held = self.protocol.participants[person]
+            lines = header_lines(self.labels[person])
+            width = header_width(self.labels[person])
+            first = middle - (len(lines) - 1) * HEADER_LEADING / 2
+            texts = "".join(
+                _text(x, first + n * HEADER_LEADING, line)
+                for n, line in enumerate(lines)
+            )
             parts.append(
-                f'<g class="lane{self._own(person)}" data-lane="{person}">'
-                f'<rect x="{_n(x - HEADER_WIDTH / 2)}" y="{_n(self.headers_top)}" '
-                f'width="{HEADER_WIDTH}" height="{HEADER_HEIGHT}" rx="4"/>'
-                f"{_text(x, middle, lane_label(held.roles, held.site))}</g>"
+                f'<g class="lane{self._own(person)}" data-lane="{_escaped(person)}">'
+                f'<rect x="{_n(x - width / 2)}" y="{_n(self.headers_top)}" '
+                f'width="{_n(width)}" height="{HEADER_HEIGHT}" rx="4"/>'
+                f"{texts}</g>"
             )
         left, right = self.x[self.sites[0]], self.x[self.sites[-1]]
         parts.append(
@@ -973,10 +1018,12 @@ class _Drawing:
     def _title(self) -> str:
         if not self.highlight:
             return "with what each file holds"
-        if self.highlight in self.sites:
-            return f"with {self.highlight}'s steps highlighted"
-        [role, *_] = self.protocol.participants[self.highlight].roles
-        return f"with {ROLE_WORDS[role]}'s steps highlighted"
+        who = self.protocol.participants[self.highlight]
+        names = [
+            str(who.site) if role == Role.SITE else ROLE_WORDS[role]
+            for role in who.roles
+        ]
+        return f"with the steps of {' and '.join(names)} highlighted"
 
     def svg(self) -> str:
         """Draw the whole diagram, with CSS variables for its colours."""

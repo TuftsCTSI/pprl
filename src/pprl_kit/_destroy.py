@@ -56,8 +56,8 @@ from ._io import (
     workspace,
     write_text,
 )
+from ._people import HELD_ROLES
 from ._shared import (
-    AGENTS,
     KEY_ROLES,
     OUTBOX,
     PROJECT_FILE,
@@ -68,6 +68,7 @@ from ._shared import (
     is_text,
     outbox,
     owner_name,
+    participant_name,
 )
 from ._ui import (
     Recorded,
@@ -173,24 +174,32 @@ def known_names(marker: Marker | None, settings: dict | None) -> set:
 def _guides(settings: dict) -> list[str]:
     """List the guides that pprl invite writes in the coordinator's workspace.
 
-    The coordinator's own guide is in the workspace itself, and every other
-    role's in that role's outbox folder. ``settings`` are the project's, in
-    which only the sites in `people` that are text are listed.
+    There is one for each entry in `people` that holds anything, named as
+    that participant's files are. The coordinator's own guide is in the
+    workspace itself, and every other in the outbox folder named for its
+    reader. ``settings`` are the project's, in which only the roles and
+    sites that are text are read.
 
-    >>> _guides({"people": [{"site": "site_a"}, {"site": 2}, "jo"]})[:2]
-    ['coordinator.guide.pdf', 'outbox/site_a/site_a.guide.pdf']
+    >>> _guides({"people": [{"site": "site_a"}, {"site": 2}, "jo"]})
+    ['outbox/site_a/site_a.guide.pdf']
+    >>> _guides({"people": [{"role": ["coordinator"], "site": "a"}, {"role": "x"}]})
+    ['a.guide.pdf']
     """
     people = settings.get("people")
-    entries = people if isinstance(people, list) else []
-    sites = [
-        e["site"] for e in entries if isinstance(e, dict) and is_text(e.get("site"))
-    ]
-    others = (*AGENTS, Role.RECIPIENT)
-    sent = [*((Role.SITE, s) for s in sites), *((r, None) for r in others)]
-    return [
-        guide_name(Role.COORDINATOR),
-        *(outbox(site or role, guide_name(role, site)) for role, site in sent),
-    ]
+    found = []
+    for entry in people if isinstance(people, list) else []:
+        if not isinstance(entry, dict):
+            continue
+        listed = entry.get("role")
+        roles = listed if isinstance(listed, list) else [listed]
+        site = entry.get("site") if is_text(entry.get("site")) else None
+        held = [Role(r) for r in roles if isinstance(r, str) and r in HELD_ROLES]
+        held += [Role.SITE] if site else []
+        if held:
+            owner = participant_name(held, site)
+            name = guide_name(owner)
+            found.append(name if Role.COORDINATOR in held else outbox(owner, name))
+    return found
 
 
 def _written(file: File, site: str | None, settings: dict) -> list[str]:

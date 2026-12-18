@@ -300,13 +300,13 @@ def participant_name(roles: Iterable[str], site: str | None = None) -> str:
     return owner_name(naming_role(roles), site)
 
 
-def guide_name(role: str, site: str | None = None) -> str:
-    """Return the file name of a role's guide.
+def guide_name(owner: str) -> str:
+    """Return the file name of a participant's guide, from the name of their files.
 
-    >>> guide_name(Role.SITE, "site_a"), guide_name(Role.LINK)
-    ('site_a.guide.pdf', 'link.guide.pdf')
+    >>> guide_name("site_a"), guide_name("merge")
+    ('site_a.guide.pdf', 'merge.guide.pdf')
     """
-    return f"{owner_name(role, site)}.guide.pdf"
+    return f"{owner}.guide.pdf"
 
 
 def log_name(role: str, site: str | None = None) -> str:

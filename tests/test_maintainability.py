@@ -391,14 +391,13 @@ def fixture_problems() -> list[str]:
     """Find the stored outputs no test compares with, and those missing.
 
     Each tracked file in tests/expected belongs to one stored output: a file
-    at the top, or a folder in synth/, examples/ or guides/ (the test that
-    compares a folder checks that it holds exactly the files it should). The
-    outputs the tests use come from the same names the tests use: the
+    at the top, or a folder in synth/ or examples/ (the test that compares a
+    folder checks that it holds exactly the files it should). The outputs
+    the tests use come from the same names the tests use: the
     reliability cases, the example scenarios, and the terminal outputs.
     """
     used = {
         "same_hashes.csv",
-        "guides",
         "known_answers",
         *(f"link_{case}.csv" for case in reliability.CASES),
         *(f"synth/{case}" for case in reliability.CASES),

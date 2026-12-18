@@ -42,12 +42,11 @@ from ._io import (
     workspace,
 )
 from ._messages import Label
-from ._people import Person, invited, sites_of
+from ._people import Person, holder, invited
 from ._pprl_file import file_name
 from ._project import (
     check_project,
     load_project,
-    roles_sent_to,
     site_tables,
 )
 from ._runs import in_workspace
@@ -122,13 +121,10 @@ def _checked(project: dict, folder: Path) -> list[Person] | None:
     """
     ctx = ValidationContext()
     people = check_project(ctx, project)
-    paths = [folder / _KEY, folder / guide_path(Role.COORDINATOR), folder / _LOG]
+    paths = [folder / _KEY, folder / _LOG]
     if people is not None:
         paths += [folder / _invitation_path(person) for person in invited(people)]
-        paths += [
-            folder / guide_path(role, site)
-            for role, site in roles_sent_to(sites_of(people))
-        ]
+        paths += [folder / guide_path(person) for person in people]
     for path in paths:
         if path.exists():
             ctx.fail(Label.OUTPUT_FILE, msg.OUTPUT_EXISTS(name=display_name(path)))
@@ -205,7 +201,7 @@ def _made(people: list[Person]) -> list[tuple[str, str]]:
 
     return [
         (_KEY, line(msg.INVITE_WHAT["key"])),
-        (guide_path(Role.COORDINATOR), line(msg.INVITE_WHAT["guide"])),
+        (guide_path(holder(people, Role.COORDINATOR)), line(msg.INVITE_WHAT["guide"])),
         *(
             (
                 f"{OUTBOX}/{person.owner}/",

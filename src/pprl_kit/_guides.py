@@ -1,27 +1,28 @@
 """Render the guides that ``pprl invite`` writes from project.yml.
 
-Each participant follows a guide, which is one PDF file. pprl puts each guide
-together from the text of each of its steps, in Typst's markup, using the
-project's settings, then compiles it to PDF/A with Typst. A guide is a
+Each participant follows one guide, a PDF file, whatever roles they hold.
+pprl puts each guide together from the text of each of its steps, in Typst's
+markup, using the project's settings, then compiles it to PDF/A with Typst. A guide is a
 checklist: its steps each have a box to tick, and say only what to do and how
 to tell it worked. The rules that hold for every step are said once, before
 the first, in the same words for every role. A step that is an exception to
 a rule says so itself. Each guide is addressed to its reader by name, and
 starts with the process diagram. The text of each step is stored once,
 whichever guides have it, and the project's protocol decides which guides
-those are.
+those are. A guide never tells its reader to send a file to themself, or to
+save one that their own command wrote.
 
 The guides are the only files that hold the names and email addresses in
 `people`. Every guide installs the release that `pprl_version` names, from
 PyPI.
 
-``pprl invite`` writes every other role's guide into that role's outbox
-folder, next to its invitation: outbox/site_a/site_a.guide.pdf and one for each
-other site, outbox/link/link.guide.pdf, outbox/merge/merge.guide.pdf and
-outbox/recipient/recipient.guide.pdf. The coordinator's own guide,
-coordinator.guide.pdf, is never sent, so it goes in the workspace itself.
-Every guide names the running pprl-kit release, as the bundles do. A guide
-holds nothing from another role's bundle unless its own role needs it.
+``pprl invite`` writes each other participant's guide into the outbox folder
+named for them, next to their invitation, such as
+outbox/site_a/site_a.guide.pdf. A guide is named as its reader's files are.
+The coordinator's own guide is never sent, so it goes in the workspace
+itself. Every guide names the running pprl-kit release, as the bundles do. A
+guide holds nothing from another participant's bundle unless one of its
+reader's roles needs it.
 
 Wherever a guide says to send a file, it names the person who receives it.
 Questions and problems always go to the coordinator.
@@ -40,15 +41,11 @@ from . import _wording
 from ._bundle import bundle_name, invitation_name
 from ._commands import FILES, ROLE_FILES, SITE
 from ._destroy import RECEIPTS, REPORT, receipt_name
-from ._diagram import draw
+from ._diagram import draw, lane_label
 from ._io import read_text
-from ._people import HELD_ROLES, Person, project_roles, read_people, sites_of
+from ._people import HELD_ROLES, Person, invited, project_roles, read_people, sites_of
 from ._process import Protocol, protocol
-from ._project import (
-    BUNDLE_ROLES,
-    roles_sent_to,
-    site_tables,
-)
+from ._project import site_tables
 from ._rules import rendered, rendered_requirements
 from ._schema import field_types, required_fields
 from ._shared import (
@@ -57,34 +54,33 @@ from ._shared import (
     PROJECT_FILE,
     Role,
     guide_name,
-    log_name,
     outbox,
     owner_name,
 )
-from ._workspace import MARKER_NAME
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
     from datetime import datetime
 
-# Every role other than the sites that gets a guide: the agents, the
-# recipient, and the coordinator, last.
-GUIDE_ROLES = (*BUNDLE_ROLES, Role.COORDINATOR)
 # The steps that every guide begins and ends with, which are not part of a
 # project's protocol.
 FIRST_STEPS = ("install_uv", "install")
 LAST_STEPS = ("uninstall", "remove_uv")
 TEMPLATES = Path(__file__).parent / "templates"
 # The text that a guide or its steps place within their own, as the value
-# part_<name>: the text that several steps share, and the text on whom to ask,
-# which is empty in the guide of the coordinator, whom everyone else asks.
-SHARED_PARTS = ("workspace", "destroy")
-QUESTIONS_PARTS = (
-    "questions_heading",
-    "questions",
-    "questions_install",
-    "questions_end",
-)
+# part_<name>. Each is shown in a guide whose reader holds the first role
+# given, if any, unless they hold the second. The text on whom to ask is not
+# for the coordinator, whom everyone else asks. Nor does the recipient save a
+# merged dataset that they wrote themself, as the merge agent.
+PARTS: dict[str, tuple[Role | None, Role | None]] = {
+    "workspace": (None, None),
+    "destroy": (None, None),
+    "questions_heading": (None, Role.COORDINATOR),
+    "questions": (None, Role.COORDINATOR),
+    "questions_install": (None, Role.COORDINATOR),
+    "questions_end": (None, Role.COORDINATOR),
+    "save_merged": (Role.RECIPIENT, Role.MERGE),
+}
 # Where every guide sends the reader to install uv, and to remove it.
 UV_INSTALL_URL = "https://docs.astral.sh/uv/getting-started/installation/"
 UV_UNINSTALL_URL = f"{UV_INSTALL_URL}#uninstallation"
@@ -116,14 +112,19 @@ _FIELD_FORMATS = {
 }
 
 
-def guide_path(role: str, site: str | None = None) -> str:
-    """Return where ``pprl invite`` writes a role's guide.
+def guide_path(person: Person) -> str:
+    """Return where ``pprl invite`` writes a participant's guide.
 
-    In the coordinator's workspace, every guide goes in its role's outbox
-    folder to be sent, except the coordinator's own.
+    In the coordinator's workspace, every guide goes in the outbox folder of
+    its reader, to be sent, except the coordinator's own.
+
+    >>> guide_path(Person("Ana Example", "ana@example.org", site="site_a"))
+    'outbox/site_a/site_a.guide.pdf'
+    >>> guide_path(Person("Jo Example", "jo@example.org", (Role.COORDINATOR,)))
+    'coordinator.guide.pdf'
     """
-    name = guide_name(role, site)
-    return name if role == Role.COORDINATOR else outbox(site or role, name)
+    name = guide_name(person.owner)
+    return name if Role.COORDINATOR in person.held else outbox(person.owner, name)
 
 
 # ---------------------------------------------------------------------------
@@ -275,27 +276,29 @@ def step_letters(steps: Protocol, person: str) -> dict[str, str]:
 def _values(
     project: dict,
     release: str,
-    role: str,
-    site: str | None = None,
+    person: Person,
     *,
     steps: Protocol,
     generated: datetime,
 ) -> dict:
     """Return every placeholder value a template may use, escaped or as Typst.
 
-    A command is a Typst string, which the template shows on a line of its
-    own or in a sentence.
+    The values are those of every role that ``person`` holds. A command is a
+    Typst string, which the template shows on a line of its own or in a
+    sentence.
     """
     requirement = f"{DISTRIBUTION}=={release}"
-    contacts = {person.owner: person for person in read_people(project)}
+    people = read_people(project)
+    contacts = {p.owner: p for p in people}
     contact = contacts[steps.holder(Role.COORDINATOR)]
+    owner, held = person.owner, person.held
     values = {
         "project": _e(project["name"]),
         "release": _e(release),
         "generated": _e(
             f"{generated:{GENERATED_FORMAT}} {_wording.utc_offset(generated)}"
         ),
-        "reader": _e(contacts[owner_name(role, site)].name),
+        "reader": _e(person.name),
         # The coordinator, whom every role writes to with questions
         "contact_name": _e(contact.name),
         "contact": _person(contact),
@@ -309,38 +312,34 @@ def _values(
         "uv_uninstall": f"#link({_literal(UV_UNINSTALL_URL)})",
         "init": _literal("pprl init"),
         "destroy": _literal("pprl destroy"),
-        "receipt": code(
-            f"{RECEIPTS}/{receipt_name(owner_name(role, site), 1)}", "file"
-        ),
-        "log": code(log_name(role, site), "file"),
-        "marker": code(MARKER_NAME, "file"),
+        "receipt": code(f"{RECEIPTS}/{receipt_name(owner, 1)}", "file"),
+        "log": code(f"{owner}.log", "file"),
         "outbox": code(f"{OUTBOX}/", "file"),
         **{
             f"step_{name}": letter
-            for name, letter in step_letters(steps, owner_name(role, site)).items()
+            for name, letter in step_letters(steps, owner).items()
         },
-        "diagram": f"#diagram(```svg\n{draw(steps, owner_name(role, site))}```.text)",
+        "diagram": f"#diagram(```svg\n{draw(steps, owner)}```.text)",
     }
-    if role != Role.COORDINATOR:
-        values["bundle"] = code(bundle_name(owner_name(role, site)), "file")
-        values["invitation"] = code(invitation_name(owner_name(role, site)), "file")
-        values["key_out"] = code(
-            FILES["public_key"].written(owner_name(role, site)), "file"
-        )
-    if role in ROLE_FILES:
-        values |= _file_values(role, site, sites_of(read_people(project)))
-    if role == Role.SITE:
+    if Role.COORDINATOR not in held:
+        values["bundle"] = code(bundle_name(owner), "file")
+        values["invitation"] = code(invitation_name(owner), "file")
+        values["key_out"] = code(FILES["public_key"].written(owner), "file")
+    for role in held:
+        if role in ROLE_FILES:
+            values |= _file_values(role, person, sites_of(people))
+    if Role.SITE in held:
         values |= {
             "patient_columns": _patient_columns(
                 project["patient_id"], project["fields"]
             ),
             "site_tables": _site_tables(project["tables"]),
         }
-    if role == Role.LINK:
+    if Role.LINK in held:
         values["linkage_sends"] = _sends(
             "linkage", steps.receivers("send_linkage"), contacts
         )
-    if role == Role.COORDINATOR:
+    if Role.COORDINATOR in held:
         values |= _coordinator_values(steps, contacts)
         values |= {
             command: _literal(f"pprl {command}")
@@ -356,13 +355,17 @@ def _fragment(name: str, values: dict) -> str:
     return Template(read_text(TEMPLATES / name)).substitute(values).rstrip("\n")
 
 
-def _parts(steps: Protocol, person: str, values: dict) -> dict[str, str]:
-    """Render the text placed within ``person``'s guide, keyed as part_<name>."""
-    asks = Role.COORDINATOR not in steps.participants[person].roles
-    shown = {*SHARED_PARTS, *(QUESTIONS_PARTS if asks else ())}
+def _parts(person: Person, values: dict) -> dict[str, str]:
+    """Render the text placed within ``person``'s guide, keyed as part_<name>.
+
+    A part that PARTS leaves out of their guide is empty.
+    """
+    held = person.held
     return {
-        f"part_{name}": _fragment(f"parts/{name}.typ", values) if name in shown else ""
-        for name in (*SHARED_PARTS, *QUESTIONS_PARTS)
+        f"part_{name}": _fragment(f"parts/{name}.typ", values)
+        if (needed is None or needed in held) and unless not in held
+        else ""
+        for name, (needed, unless) in PARTS.items()
     }
 
 
@@ -385,13 +388,14 @@ def _step_texts(steps: Protocol, person: str, values: dict) -> list[str]:
     ]
 
 
-def _file_values(role: str, site: str | None, sites: list[str]) -> dict:
-    """List a role's files, keyed by what they are (the keys of FILES).
+def _file_values(role: str, person: Person, sites: list[str]) -> dict:
+    """List the files of one of ``person``'s roles, keyed as FILES keys them.
 
     - A file the role reads or writes is listed by its name.
-    - A file the role uploads is listed by its name in the outbox, under the
-      key with ``_out`` added. An agent's file with a copy for each site it
-      is sent to is listed as each copy together with its site.
+    - A file the role uploads is listed by where it is written, under the
+      key with ``_out`` added: in the outbox, unless it is for another of
+      the person's roles. An agent's file with a copy for each site it is
+      sent to is listed as each copy together with its site.
     - A file the role downloads is listed by its name, or as a list of each
       site's copy together with its site, under the key with ``_received``
       added.
@@ -399,6 +403,7 @@ def _file_values(role: str, site: str | None, sites: list[str]) -> dict:
     ``sites`` are the project's sites, in order.
     """
     files = ROLE_FILES[Role(role)]
+    site = person.site
     values = {}
     for key in (*files.reads, *files.writes):
         values[key] = code(FILES[key].named(owner_name(role, site)), "file")
@@ -409,7 +414,7 @@ def _file_values(role: str, site: str | None, sites: list[str]) -> dict:
                 f"- {code(file.written(s), 'file')}, for {_e(s)}" for s in sites
             )
         else:
-            values[f"{key}_out"] = code(file.written(site), "file")
+            values[f"{key}_out"] = code(file.written(site, person.held), "file")
     for key in files.downloads:
         file = FILES[key]
         if file.of_site and file.sent_to != SITE:
@@ -439,22 +444,16 @@ def _sends(key: str, sites: list[str], contacts: dict[str, Person]) -> str:
 def _coordinator_values(steps: Protocol, contacts: dict[str, Person]) -> dict:
     """List which files the coordinator's guide sends to whom, by name alone."""
 
-    def guide_of(person: str) -> str:
-        """Name the guide of ``person``, a participant in the project."""
-        held = steps.participants[person]
-        return guide_name(held.roles[0], held.site)
-
     def sends(step: str, *names: Callable[[str], str]) -> str:
         """Give each receiver in ``step`` a row, with the files that ``names`` name.
 
-        Each of ``names`` names a file from its receiver's name, for their
-        own files.
+        A row labels its receiver as the diagram labels their lane. Each of
+        ``names`` names a file from its receiver's name, for their own files.
         """
         rows = []
         for person in steps.receivers(step):
-            site = steps.participants[person].site
-            [role] = steps.participants[person].roles
-            who = msg.owner(role, site) if site else msg.SENT_TO[role]
+            held = steps.participants[person]
+            who = lane_label(held.roles, held.site)
             files = _listed(code(name(person), "file") for name in names)
             rows.append(_cells(_e(who), _person(contacts[person]), files))
         return "\n".join(rows)
@@ -465,32 +464,24 @@ def _coordinator_values(steps: Protocol, contacts: dict[str, Person]) -> dict:
     return {
         "project_file": code(PROJECT_FILE, "file"),
         "keys": _listed(code(key, "file") for key in keys),
-        "invitation_sends": sends("send_invitations", invitation_name, guide_of),
+        "invitation_sends": sends("send_invitations", invitation_name, guide_name),
         "bundle_sends": sends("send_bundles", bundle_name),
     }
 
 
-def render(
-    project: dict,
-    release: str,
-    role: str,
-    site: str | None = None,
-    *,
-    generated: datetime,
-) -> str:
-    """Render a role's guide as a complete Typst document.
+def render(project: dict, release: str, person: Person, *, generated: datetime) -> str:
+    """Render the guide of ``person``, one of `people`, as a complete Typst document.
 
     ``generated`` is when ``pprl invite`` ran, which the guide shows.
     """
     steps = protocol(project["output"], project_roles(read_people(project)))
-    values = _values(project, release, role, site, steps=steps, generated=generated)
-    person = owner_name(role, site)
-    values |= _parts(steps, person, values)
+    values = _values(project, release, person, steps=steps, generated=generated)
+    values |= _parts(person, values)
     body = [
         _fragment("parts/process.typ", values),
         values["part_questions"],
         _fragment("parts/rules.typ", values),
-        *_step_texts(steps, person, values),
+        *_step_texts(steps, person.owner, values),
     ]
     page = Template(read_text(TEMPLATES / "base.typ"))
     return page.substitute(values | {"body": "\n\n".join(filter(None, body)) + "\n"})
@@ -513,14 +504,15 @@ def pdf(source: str, generated: datetime) -> bytes:
 
 
 def guides(project: dict, release: str, generated: datetime) -> dict:
-    """Return every guide's Typst document, keyed by its path in the workspace.
+    """Return each participant's guide as a Typst document, keyed by its path.
 
-    The path is the one in the coordinator's workspace. Every guide shows
-    the same time, ``generated``.
+    The path is the one in the coordinator's workspace. The guides are in the
+    order of the invitations, then the coordinator's. Every guide shows the
+    same time, ``generated``.
     """
+    people = read_people(project)
+    [coordinator] = [p for p in people if Role.COORDINATOR in p.held]
     return {
-        guide_path(role, site): render(
-            project, release, role, site, generated=generated
-        )
-        for role, site in roles_sent_to(sites_of(read_people(project)), GUIDE_ROLES)
+        guide_path(person): render(project, release, person, generated=generated)
+        for person in [*invited(people), coordinator]
     }

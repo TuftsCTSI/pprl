@@ -330,19 +330,20 @@ class TestDeleting:
     def test_coordinator_guides_named(self, tmp_path: Path) -> None:
         """The receipt names the guides in the coordinator's workspace.
 
-        pprl invite named them: the coordinator's own, and each other role's,
-        for each site in project.yml.
+        pprl invite named them: one for each participant in project.yml,
+        named as their files are.
         """
         study = tmp_path / "study"
         make_workspace(study, role="coordinator")
         write_text(
             study / "project.yml",
-            "people: [{site: north}, {site: south}]\n",
+            "people: [{role: coordinator}, {site: north}, {site: south},"
+            " {role: [link, merge]}]\n",
             replace=True,
         )
         guides = [
             "coordinator.guide.pdf",
-            *(f"outbox/{who}/{who}.guide.pdf" for who in ("north", "south", "link")),
+            *(f"outbox/{who}/{who}.guide.pdf" for who in ("north", "south", "merge")),
         ]
         for name in guides:
             write_text(study / name, "a guide\n")

@@ -6,7 +6,7 @@ import pytest
 
 from pprl_kit import _commands
 from pprl_kit._commands import FILES
-from pprl_kit._diagram import draw
+from pprl_kit._diagram import CARD_PADDING, bold_width, draw, lane_label
 from pprl_kit._process import (
     KINDS,
     MERGED_DATASET,
@@ -212,21 +212,29 @@ class TestProtocol:
         assert not left, f"Never deleted: {left}"
 
 
-@pytest.mark.parametrize("count", [1, 2, 3])
-def test_diagram_lanes(count: int) -> None:
-    """A diagram has a lane for each participant, and each pair an arrow of its own.
+def _check_lanes(project: Protocol) -> None:
+    """Check that a diagram has a lane for each participant, and each pair an arrow.
 
     So it is in the README's diagram and in every guide's. Each participant
-    in a command or action has one pill, which the sites share.
+    in a command or action has one pill, which the sites in the stack share.
+    Each lane's heading fits its box.
     """
-    project = protocol(
-        MERGED_DATASET, separate_roles(["site_a", "site_b", "site_c"][:count])
-    )
-    sites = [p for p, who in project.participants.items() if who.site]
+    stacked = [
+        p
+        for p, who in project.participants.items()
+        if who.site and Role.COORDINATOR not in who.roles
+    ]
     for reader in (None, *project.participants):
         drawn = draw(project, reader)
         lanes = re.findall(r'<g class="lane[^"]*" data-lane="([^"]+)"', drawn)
         assert sorted(lanes) == sorted(project.participants), reader
+        for width, texts in re.findall(
+            r'<g class="lane[^"]*" data-lane="[^"]+"><rect [^>]*width="([\d.]+)"'
+            r"[^>]*/>(.*?)</g>",
+            drawn,
+        ):
+            for line in re.findall(r">([^<]+)</text>", texts):
+                assert bold_width(line) + 2 * CARD_PADDING <= float(width), line
         for step in project.steps:
             [row] = re.findall(
                 rf'<g class="row[^"]*" data-step="{step.number}">(.*?)\n</g>\n',
@@ -239,8 +247,39 @@ def test_diagram_lanes(count: int) -> None:
             assert sorted(p for pill in pills for p in pill) == sorted(
                 [] if step.method else step.people
             ), (reader, step.name)
-            shared = [pill for pill in pills if set(pill) & set(sites)]
-            assert shared in ([], [sites]), (reader, step.name)
+            shared = [pill for pill in pills if set(pill) & set(stacked)]
+            assert shared in ([], [stacked]), (reader, step.name)
+
+
+@pytest.mark.parametrize("count", [1, 2, 3])
+def test_diagram_lanes(count: int) -> None:
+    """Every site has a lane of its own, however many there are."""
+    _check_lanes(
+        protocol(MERGED_DATASET, separate_roles(["site_a", "site_b", "site_c"][:count]))
+    )
+
+
+@pytest.mark.parametrize("combination", COMBINATIONS)
+def test_combined_lanes(combination: str) -> None:
+    """A participant who holds several roles has one lane, headed with each role.
+
+    A site that the coordinator holds is in the coordinator's lane, and not
+    among the stacked sites.
+    """
+    project = _combined(combination)
+    _check_lanes(project)
+    headings = draw(project)
+    for person, who in project.participants.items():
+        label = lane_label(who.roles, who.site)
+        [shown] = re.findall(rf'data-lane="{re.escape(person)}">(.*?)</g>', headings)
+        assert " ".join(re.findall(r">([^<]+)</text>", shown)) == label
+
+
+def test_long_combined_lane() -> None:
+    """A lane whose heading is too long for one line is widened to fit it."""
+    site = "s" * 64
+    roles = separate_roles([site, "site_b", "site_c"]) | {"coordinator": site}
+    _check_lanes(protocol(MERGED_DATASET, roles))
 
 
 @pytest.mark.parametrize(
