@@ -15,7 +15,7 @@ The following diagram shows each step of the process:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/process-dark.svg">
-  <img alt="The linking and merging process, with one row per step and one lane per role" src="docs/process.svg">
+  <img alt="The linking and merging process, with one row per step and one lane per participant" src="docs/process.svg">
 </picture>
 
 Our linking and merging process involves the following participants:

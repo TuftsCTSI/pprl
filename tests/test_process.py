@@ -1,5 +1,7 @@
 """Test the steps of a project: process.yml, the protocols it gives, and diagrams."""
 
+import re
+
 import pytest
 
 from pprl_kit import _commands
@@ -208,6 +210,37 @@ class TestProtocol:
                 readers[item] -= set(step.people)
         left = {item: people for item, people in readers.items() if people}
         assert not left, f"Never deleted: {left}"
+
+
+@pytest.mark.parametrize("count", [1, 2, 3])
+def test_diagram_lanes(count: int) -> None:
+    """A diagram has a lane for each participant, and each pair an arrow of its own.
+
+    So it is in the README's diagram and in every guide's. Each participant
+    in a command or action has one pill, which the sites share.
+    """
+    project = protocol(
+        MERGED_DATASET, separate_roles(["site_a", "site_b", "site_c"][:count])
+    )
+    sites = [p for p, who in project.participants.items() if who.site]
+    for reader in (None, *project.participants):
+        drawn = draw(project, reader)
+        lanes = re.findall(r'<g class="lane[^"]*" data-lane="([^"]+)"', drawn)
+        assert sorted(lanes) == sorted(project.participants), reader
+        for step in project.steps:
+            [row] = re.findall(
+                rf'<g class="row[^"]*" data-step="{step.number}">(.*?)\n</g>\n',
+                drawn,
+                re.DOTALL,
+            )
+            arrows = re.findall(r'data-from="([^"]+)" data-to="([^"]+)"', row)
+            assert sorted(arrows) == sorted(step.sends), (reader, step.name)
+            pills = [p.split() for p in re.findall(r'data-lanes="([^"]+)"', row)]
+            assert sorted(p for pill in pills for p in pill) == sorted(
+                [] if step.method else step.people
+            ), (reader, step.name)
+            shared = [pill for pill in pills if set(pill) & set(sites)]
+            assert shared in ([], [sites]), (reader, step.name)
 
 
 @pytest.mark.parametrize(

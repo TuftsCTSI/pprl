@@ -319,7 +319,7 @@ def _values(
             f"step_{name}": letter
             for name, letter in step_letters(steps, owner_name(role, site)).items()
         },
-        "diagram": f"#diagram(```svg\n{draw(steps, role)}```.text)",
+        "diagram": f"#diagram(```svg\n{draw(steps, owner_name(role, site))}```.text)",
     }
     if role != Role.COORDINATOR:
         values["bundle"] = code(bundle_name(role, site), "file")
