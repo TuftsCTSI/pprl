@@ -50,25 +50,26 @@ check the settings again: the same file, read by the same release, passes
 the same checks.
 
 Once every public key is saved, ``pprl bundles`` writes one bundle for each
-role into the outbox in the same way: outbox/site_a/site_a.bundle.pprl,
-outbox/link/link.bundle.pprl, outbox/merge/merge.bundle.pprl,
-outbox/recipient/recipient.bundle.pprl and so on. Each bundle holds only its
-role's settings:
+participant but the coordinator into the outbox in the same way:
+outbox/site_a/site_a.bundle.pprl, outbox/link/link.bundle.pprl,
+outbox/merge/merge.bundle.pprl, outbox/recipient/recipient.bundle.pprl and so
+on. Each bundle has a part for each of its participant's roles, which holds
+only that role's settings:
 
-- A site's bundle gives each table's columns, its primary key, the rules that
+- A site's part gives each table's columns, its primary key, the rules that
   ``pprl hash`` applies, and the columns that merge will compare.
-- The link agent's bundle gives the linkage settings, and no tables.
-- The merge agent's bundle gives the merge rules, without the selection
+- The link agent's part gives the linkage settings, and no tables.
+- The merge agent's part gives the merge rules, without the selection
   rules.
-- The recipient's bundle holds no settings of its own.
+- The recipient's part holds no settings of its own.
 
-Each bundle also holds the keys its role needs. ``pprl bundles`` makes one
-new secret, and puts it in each site's bundle, with both agents' public
-keys; it keeps no copy. The link agent's bundle holds each site's public
+Each part also holds the keys its role needs. ``pprl bundles`` makes one
+new secret, and puts it in each site's part, with both agents' public
+keys; it keeps no copy. The link agent's part holds each site's public
 key, the merge agent's the recipient's public key, and the recipient's the
-merge agent's public signing key. Each bundle is locked, whole, to its
-owner's public key, so a bundle sent to the wrong person cannot be opened,
-and signed with the coordinator's signing key, so nobody else can make one.
+merge agent's public signing key. Each part is locked to its role's public
+key, so a bundle sent to the wrong person cannot be opened, and the bundle
+is signed with the coordinator's signing key, so nobody else can make one.
 
 The project's id is the workspace's. The bundle set is a new id on each
 run, and each run makes a new secret. The keys belong to no bundle set, so
@@ -100,7 +101,7 @@ from ._merge_checks import (
 )
 from ._merge_rules import table_columns
 from ._messages import Label
-from ._people import Person, check_people, read_people, sites_of
+from ._people import Person, check_people, invited, read_people, sites_of
 from ._pprl_file import PprlFileError, file_name
 from ._process import OUTPUTS
 from ._rules import check_site_tables
@@ -112,12 +113,13 @@ from ._shared import (
     Role,
     is_text,
     outbox,
+    owner_name,
     present,
 )
 from ._ui import ValidationContext, add_work, advance, fact, finish_progress, ok_user
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable
+    from collections.abc import Iterable
     from pathlib import Path
 
     from ._messages import Message
@@ -219,17 +221,6 @@ def roles_sent_to(sites: list[str], roles: Iterable[str] = BUNDLE_ROLES) -> list
     [('site', 'site_a'), ('link', None), ('merge', None), ('recipient', None)]
     """
     return [(Role.SITE, site) for site in sites] + [(r, None) for r in roles]
-
-
-def outbox_paths(sites: list[str], name: Callable[[str], str]) -> dict:
-    """Map each role to its file's path in the outbox: the sites, then the others.
-
-    ``name`` gives the file's name from its owner's, such as bundle_name.
-    """
-    return {
-        site or role: outbox(site or role, name(site or role))
-        for role, site in roles_sent_to(sites)
-    }
 
 
 def site_tables(tables: dict) -> dict:
@@ -429,38 +420,39 @@ def _signing_file(
 
 
 def _public_keys(
-    ctx: ValidationContext, sites: list[str], folder: Path, project: str
+    ctx: ValidationContext, people: list[Person], folder: Path, project: str
 ) -> dict[str, PprlFile]:
-    """Read the public key of each of ``sites``, both agents and the recipient.
+    """Read the public key of every role of each of ``people`` but the coordinator.
 
-    The keys are saved in the coordinator's workspace ``folder``, and must
-    belong to the project with id ``project``, and each to its owner. Each
-    role's key is taken from its owner's public key file (see
-    _locking.role_key). Return each key that can be read and locked to, by
-    its owner, as a file of its own; ``ctx`` records each problem.
+    Each participant's public key file is saved in the coordinator's
+    workspace ``folder``, named for them, and must belong to the project
+    with id ``project``, and to their site if they hold one. Each role's key
+    is taken from it (see _locking.role_key). Return each key that can be
+    read and locked to, as a file of its own, by its role's owner: the site,
+    or else the role. ``ctx`` records each problem.
     """
     found = {}
-    for role, site in roles_sent_to(sites):
-        owner = site or role
-        label = Label.OWNER_KEY(owner=owner)
-        key = check_pprl_input(
+    for person in invited(people):
+        label = Label.OWNER_KEY(owner=person.owner)
+        key_file = check_pprl_input(
             ctx,
             label,
-            file_name("public_key", owner),
+            file_name("public_key", person.owner),
             folder,
             "public_key",
             provenance={"project": project},
-            site=site,
+            site=person.site,
         )
-        if key is None:
+        if key_file is None:
             continue
-        with ctx.attempt(label, PprlFileError) as attempt:
-            key = _locking.role_key(key, role)
-            _locking.check_public_key(key)
-            if role == Role.MERGE:
-                _locking.signing_key(key)
-        if not attempt.failed:
-            found[owner] = key
+        for role in person.held:
+            with ctx.attempt(label, PprlFileError) as attempt:
+                key = _locking.role_key(key_file, role)
+                _locking.check_public_key(key)
+                if role == Role.MERGE:
+                    _locking.signing_key(key)
+            if not attempt.failed:
+                found[owner_name(role, person.site)] = key
     return found
 
 
@@ -491,25 +483,30 @@ def _key_members(
 
 
 def write_bundles(marker: Marker, folder: Path) -> int:
-    """Run ``pprl bundles``: write every role's bundle to the outbox.
+    """Run ``pprl bundles``: write every participant's bundle to the outbox.
 
     Read project.yml in the workspace ``folder``, whose marker is
     ``marker``, unchanged since pprl invite (see ``fixed_project``). Check
     the coordinator's signing key there, and the public key of every role
-    saved there. Then write the bundles for the workspace's project, each
-    signed, and locked to its owner's public key, with one new secret in
-    each site's. The secret is kept nowhere else, so each run makes a
-    different secret. Return the exit code.
+    saved there. Then write the bundles for the workspace's project, one for
+    each participant but the coordinator, with a part for each of their
+    roles. Each bundle is signed, and each part locked to its role's public
+    key, with one new secret in each site's. The secret is kept nowhere
+    else, so each run makes a different secret. Return the exit code.
     """
     project = fixed_project(marker)
     if isinstance(project, int):
         return project
 
     ctx = ValidationContext()
-    sites = sites_of(read_people(project))
-    paths = outbox_paths(sites, bundle_name)
+    people = read_people(project)
+    sites = sites_of(people)
+    paths = {
+        person.owner: outbox(person.owner, bundle_name(person.owner))
+        for person in invited(people)
+    }
     _refuse_existing(ctx, folder, paths, (Label.BUNDLE, msg.BUNDLE_EXISTS))
-    found = _public_keys(ctx, sites, folder, marker.project)
+    found = _public_keys(ctx, people, folder, marker.project)
     signing_file = _signing_file(ctx, folder, marker.project)
     if ctx.conclude():
         return 1
@@ -518,25 +515,22 @@ def write_bundles(marker: Marker, folder: Path) -> int:
     signing_file = present(signing_file)
     bundles = _bundles(project, sites, marker.project)
     keys = _key_members(sites, found)
-    paths = {owner: folder / path for owner, path in paths.items()}
     add_work(len(paths))
-    with for_writing_together(*paths.values()):
-        for owner, path in paths.items():
-            key, inputs = keys[owner]
+    with for_writing_together(*(folder / path for path in paths.values())):
+        for person in invited(people):
+            owners = [owner_name(role, person.site) for role in person.held]
             _bundle.write(
-                path,
-                bundles[owner],
-                key,
-                found[owner],
+                folder / paths[person.owner],
+                [_bundle.Part(bundles[o], keys[o][0], found[o]) for o in owners],
                 signing_file=signing_file,
-                inputs=inputs,
+                inputs=[key for o in owners for key in keys[o][1]],
             )
             advance()
     fact("bundle_set", bundles[sites[0]]["bundle_set"])
     finish_progress()
     ok_user(
         msg.WROTE_BUNDLES(
-            names=_wording.listed(display_name(p) for p in paths.values())
+            names=_wording.listed(display_name(folder / p) for p in paths.values())
         )
     )
     return 0

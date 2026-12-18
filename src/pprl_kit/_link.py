@@ -387,7 +387,7 @@ def link(
             private_file,
             data_folder,
             provenance or {},
-            owner=Role.LINK,
+            role=Role.LINK,
             check=lambda opened: _check_site_keys(opened, sites),
         )
     hash_files = check_hash_files(

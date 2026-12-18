@@ -532,6 +532,7 @@ def _main(argv: list[str]) -> int:
         needs_bundle=argv[0] in ROLE_COMMANDS,
         bundle_optional=argv[0] in ROLE_COMMANDS
         and bool(ROLE_COMMANDS[argv[0]].checks),
+        role=ROLE_COMMANDS[argv[0]].role if argv[0] in ROLE_COMMANDS else None,
     )
 
 

@@ -914,9 +914,13 @@ def _replaced(path: Path) -> bytes:
     public = path.parent / "outbox" / "coordinator" / f"{site}.public_key.pprl"
     _bundle.write(
         staged,
-        contents,
-        site_key(),
-        _locking.role_key(_pprl_file.read(public), "site"),
+        [
+            _bundle.Part(
+                contents,
+                site_key(),
+                _locking.role_key(_pprl_file.read(public), "site"),
+            )
+        ],
         signing_file=coordinator_key_file(),
     )
     data = staged.read_bytes()
@@ -930,9 +934,7 @@ def _forged(path: Path) -> bytes:
     staged = path.with_name("forged.tmp")
     _bundle.write(
         staged,
-        contents,
-        site_key("0" * 64),
-        owner_key_files("site_a")[1],
+        [_bundle.Part(contents, site_key("0" * 64), owner_key_files("site_a")[1])],
         signing_file=coordinator_key_file(bytes([9]) * 32),
     )
     data = staged.read_bytes()
@@ -1018,18 +1020,21 @@ def _bundle_bytes(folder: Path) -> bytes:
     if bundles:
         return bundles[0].read_bytes()
     staged = Path(folder) / ".staged.pprl"
+    merge = {
+        "project": {"id": TEST_PROJECT, "name": PROJECT_SETTINGS["name"]},
+        "bundle_set": TEST_SET,
+        "role": "merge",
+        "patient_id": SYNTH_ID,
+        "sites": list(SITES),
+        "tables": MERGE_TABLES,
+    }
     _bundle.write(
         staged,
-        {
-            "project": {"id": TEST_PROJECT, "name": PROJECT_SETTINGS["name"]},
-            "bundle_set": TEST_SET,
-            "role": "merge",
-            "patient_id": SYNTH_ID,
-            "sites": list(SITES),
-            "tables": MERGE_TABLES,
-        },
-        {"public": other_public_key()},
-        owner_key_files("merge")[1],
+        [
+            _bundle.Part(
+                merge, {"public": other_public_key()}, owner_key_files("merge")[1]
+            )
+        ],
         signing_file=coordinator_key_file(),
     )
     data = staged.read_bytes()

@@ -39,6 +39,7 @@ from ._shared import (
     CHECKED_FIELD_KEYS,
     STUDY_ID,
     Member,
+    Role,
     is_number,
     is_whole_number,
     repeated,
@@ -720,16 +721,16 @@ def opened_bundle(
     folder: Path | str,
     provenance: dict,
     *,
-    owner: str,
+    role: str,
     check: Callable[[PprlFile], object],
 ) -> PprlFile | None:
-    """Open ``owner``'s ``bundle`` in ``folder`` with the owner's ``private_file``.
+    """Open ``role``'s part of ``bundle`` in ``folder`` with its ``private_file``.
 
-    Check the bundle as check_pprl_input does, open it, then check the keys
-    it holds with ``check``, which raises PprlFileError if a key the command
-    needs is not usable. Return the opened bundle (see _locking.open_bundle),
-    or None if any of this fails or ``private_file`` is None; ``ctx``
-    records the problem.
+    Check the bundle as check_pprl_input does, open the part, then check the
+    keys it holds with ``check``, which raises PprlFileError if a key the
+    command needs is not usable. Return the opened part (see
+    _locking.open_bundle), or None if any of this fails or ``private_file``
+    is None; ``ctx`` records the problem.
     """
     bundle_file = check_pprl_input(
         ctx,
@@ -743,7 +744,7 @@ def opened_bundle(
     if bundle_file is None or private_file is None:
         return None
     with ctx.attempt(Label.OWN_BUNDLE, _pprl_file.PprlFileError) as attempt:
-        opened = _locking.open_bundle(bundle_file, private_file, owner)
+        opened = _locking.open_bundle(bundle_file, private_file, role)
         check(opened)
     return None if attempt.failed else opened
 
@@ -780,7 +781,7 @@ def unlocked_secret(
         _locking.check_public_key(opened, agent)
 
     opened = opened_bundle(
-        ctx, bundle, private, folder, provenance, owner=site, check=usable
+        ctx, bundle, private, folder, provenance, role=Role.SITE, check=usable
     )
     if opened is None:
         return None, None, private

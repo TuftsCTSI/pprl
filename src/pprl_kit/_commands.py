@@ -78,12 +78,12 @@ from . import _bundle, _pprl_file, _wording
 from . import _messages as msg
 from ._config import run_command
 from ._pprl_file import file_name
-from ._shared import OUTBOX, Role, naming_role, outbox, owner_name
+from ._shared import OUTBOX, Role, naming_role, outbox, owner_name, participant_name
 from ._ui import fail, info_log, progress
 from ._workspace import WorkspaceError
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Iterable, Sequence
 
     from ._workspace import Marker
 
@@ -130,14 +130,20 @@ class File:
         """
         return self.name.replace(SITE, str(site)) + ("/" if self.folder else "")
 
-    def written(self, site: str | None = None) -> str:
+    def written(self, site: str | None = None, held: Iterable[str] = ()) -> str:
         """Return where the writing role keeps the file: in its outbox, if sent.
+
+        A file for a role in ``held``, the roles of the writer's participant,
+        is not sent. It stays in the workspace, where the command of that role
+        reads it.
 
         >>> FILES["hashes"].written("site_a"), FILES["linkage"].written("site_a")
         ('outbox/link/site_a.hashes.pprl', 'outbox/site_a/site_a.linkage.pprl')
+        >>> FILES["merged"].written(held=["merge", "recipient"])
+        'merged.pprl'
         """
         name = self.named(site)
-        if self.sent_to is None:
+        if self.sent_to is None or self.sent_to in held:
             return name
         return outbox(self.sent_to.replace(SITE, str(site)), name)
 
@@ -204,22 +210,29 @@ def provenance(bundle: dict) -> dict:
 
 
 def workspace_bundle(
-    marker: Marker, folder: Path, *, missing_ok: bool = False
+    marker: Marker,
+    folder: Path,
+    role: str | None = None,
+    *,
+    missing_ok: bool = False,
 ) -> dict | None:
-    """Return the settings of the bundle in the workspace ``folder``.
+    """Return the settings of one part of the bundle in the workspace ``folder``.
 
-    ``marker`` is the workspace's marker. The bundle is opened with the
-    private key of the workspace's naming role (see _shared.naming_role),
-    and must be for this workspace's project, that role and its site. Raise
+    ``marker`` is the workspace's marker. The part is ``role``'s, if the
+    workspace holds that role, and otherwise that of its naming role (see
+    _shared.naming_role), whose settings then lack what a command of
+    ``role`` needs. The part is opened with its role's private key, and
+    must be for this workspace's project, that role and its site. Raise
     WorkspaceError if not. Return None for the coordinator's workspace,
-    which has no bundle, and with ``missing_ok``, for a workspace
-    whose bundle has not arrived. Any set of bundles will do: the bundle's
-    set is the one every file a command reads must belong to.
+    which has no bundle, and with ``missing_ok``, for a workspace whose
+    bundle has not arrived. Any set of bundles will do: the bundle's set is
+    the one every file a command reads must belong to.
     """
     name = marker.bundle_name
     if name is None:  # This is the coordinator's workspace.
         return None
-    role = naming_role(marker.roles)
+    if role not in marker.roles:
+        role = naming_role(marker.roles)
     private_name = file_name("private_key", owner_name(role, marker.site))
     if not (folder / name).is_file():
         if missing_ok:
@@ -227,7 +240,7 @@ def workspace_bundle(
         raise WorkspaceError(msg.BUNDLE_MISSING(name=name))
     try:
         private = _private_key(folder / private_name, marker)
-        bundle = _bundle.read(folder / name, private, marker.name)
+        bundle = _bundle.read(folder / name, private, role)
     except FileNotFoundError:  # The bundle was removed after it was found.
         raise WorkspaceError(msg.BUNDLE_MISSING(name=name)) from None
     except _bundle.BundleError as e:
@@ -237,7 +250,7 @@ def workspace_bundle(
     if (
         bundle["project"]["id"] != marker.project
         or bundle["role"] != role
-        or bundle.get("site") != marker.site
+        or (role == Role.SITE and bundle.get("site") != marker.site)
     ):
         raise WorkspaceError(
             msg.BUNDLE_UNUSABLE(
@@ -290,14 +303,20 @@ def _files(bundle: dict) -> dict[str, str]:
     return site_files(bundle["site"])
 
 
-def _written(key: str, bundle: dict) -> str:
-    """Return where FILES[key] is written in the workspace of ``bundle``'s role."""
-    return FILES[key].written(bundle.get("site"))
+def _written(key: str, bundle: dict, held: Sequence[str]) -> str:
+    """Return where FILES[key] is written in the workspace of ``bundle``'s role.
+
+    ``held`` are the roles of the workspace's participant (see File.written).
+    """
+    return FILES[key].written(bundle.get("site"), held)
 
 
-def _bundle_file(bundle: dict) -> str:
-    """Return the file name of the workspace's ``bundle``."""
-    return _bundle.bundle_name(owner_name(bundle["role"], bundle.get("site")))
+def _bundle_file(bundle: dict, held: Sequence[str]) -> str:
+    """Return the file name of the workspace's bundle, of which ``bundle`` is a part.
+
+    It is named for the workspace's participant, who holds the roles ``held``.
+    """
+    return _bundle.bundle_name(participant_name(held, bundle.get("site")))
 
 
 def _own(key: str, bundle: dict) -> str:
@@ -315,8 +334,9 @@ class Command:
 
     It records the role whose guide lists the command, the module and name of
     the function it runs, and the files it reads and writes (keys of FILES).
-    It also records how to build the function's settings from the bundle and
-    the fixed file names, and the steps of its progress bar, with each step's
+    It also records how to build the function's settings from the bundle's
+    part for the role, the roles that the workspace holds, and the fixed
+    file names, and the steps of its progress bar, with each step's
     share of the bar. ``run`` imports the module, and adds the provenance and
     the folders.
 
@@ -331,7 +351,7 @@ class Command:
     function: str
     reads: tuple[str, ...]
     writes: tuple[str, ...]
-    settings: Callable[[dict], dict]
+    settings: Callable[[dict, Sequence[str]], dict]
     steps: tuple
     checks: tuple = ()
 
@@ -344,18 +364,18 @@ COMMANDS = {
         "hash_site",
         ("tables_folder", "patients", "private_key"),
         ("prepared", "hashes"),
-        lambda bundle: {
+        lambda bundle, held: {
             "tables": bundle["tables"],
             "id_column": bundle["patient_id"],
             "fields": bundle["fields"],
             "hashing": bundle.get("hashing"),
             "exports": TABLES,
             "patients": PATIENTS,
-            "bundle": _bundle_file(bundle),
+            "bundle": _bundle_file(bundle, held),
             "private_key": _files(bundle)["private_key"],
             "prepared": _files(bundle)["prepared"],
-            "output": _written("hashes", bundle),
-            "packed": _written("tables", bundle),
+            "output": _written("hashes", bundle, held),
+            "packed": _written("tables", bundle, held),
         },
         # Writing the prepared file has two steps: first the working files,
         # then the pprl file.
@@ -381,17 +401,17 @@ COMMANDS = {
         "pack",
         ("prepared", "private_key", "linkage", "hashes"),
         ("tables",),
-        lambda bundle: {
+        lambda bundle, held: {
             "tables": bundle["tables"],
             "id_column": bundle["patient_id"],
             "prepared": _files(bundle)["prepared"],
             "exports": TABLES,
             "patients": PATIENTS,
             "private_key": _files(bundle)["private_key"],
-            "bundle": _bundle_file(bundle),
+            "bundle": _bundle_file(bundle, held),
             "linkage": _files(bundle)["linkage"],
-            "hashes": _written("hashes", bundle),
-            "output": _written("tables", bundle),
+            "hashes": _written("hashes", bundle, held),
+            "output": _written("tables", bundle, held),
         },
         (
             (msg.STEP_READING_PREPARED, 2),
@@ -407,12 +427,14 @@ COMMANDS = {
         "link",
         ("hashes", "private_key"),
         ("linkage",),
-        lambda bundle: {
+        lambda bundle, held: {
             "hashes": FILES["hashes"].each(sites=bundle["sites"]),
             "private_key": _own("private_key", bundle),
-            "bundle": _bundle_file(bundle),
+            "bundle": _bundle_file(bundle, held),
             "threshold": bundle["linkage"]["threshold"],
-            "outputs": [FILES["linkage"].written(site) for site in bundle["sites"]],
+            "outputs": [
+                FILES["linkage"].written(site, held) for site in bundle["sites"]
+            ],
             "summary": True,
             "sites": bundle["sites"],
             "delete_hashes": True,
@@ -429,13 +451,13 @@ COMMANDS = {
         "merge",
         ("tables", "private_key"),
         ("merged",),
-        lambda bundle: {
+        lambda bundle, held: {
             "sites": bundle["sites"],
             "id_column": bundle["patient_id"],
             "tables": bundle["tables"],
-            "bundle": _bundle_file(bundle),
+            "bundle": _bundle_file(bundle, held),
             "private_key": _own("private_key", bundle),
-            "output": FILES["merged"].written(),
+            "output": FILES["merged"].written(held=held),
         },
         # Reading checks that every site's file is complete. Scanning and
         # merging each decrypt and read every table.
@@ -455,10 +477,10 @@ COMMANDS = {
         "unpack",
         ("merged", "private_key"),
         ("merged_folder",),
-        lambda bundle: {
+        lambda bundle, held: {
             "role": bundle["role"],
             "merged": FILES["merged"].named(),
-            "bundle": _bundle_file(bundle),
+            "bundle": _bundle_file(bundle, held),
             "private_key": _own("private_key", bundle),
             "output": FILES["merged_folder"].name,
         },
@@ -535,7 +557,7 @@ def run(command: str, marker: Marker, bundle: dict | None, folder: Path) -> int:
             return fail(str(e))
         steps = role_command.checks
     try:
-        settings = role_command.settings(bundle or {})
+        settings = role_command.settings(bundle or {}, marker.roles)
     except KeyError as e:
         (setting,) = e.args
         if bundle is None:

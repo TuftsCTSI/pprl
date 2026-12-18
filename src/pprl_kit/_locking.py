@@ -50,15 +50,23 @@ role:
                   merge.public_key.pprl     {"merge": {"public": "...",
                                                        "signing": "..."},
                                              "recipient": {"public": "..."}}
-    bundle        site_a.bundle.pprl        {"locked": "...", "signature": "..."}
+    bundle        site_a.bundle.pprl        {"locked": {"site": "..."},
+                                             "signature": "..."}
+                  merge.bundle.pprl         {"locked": {"merge": "...",
+                                                        "recipient": "..."},
+                                             "signature": "..."}
 
 ``coordinator`` is the coordinator's public signing key, as the
 participant's invitation gave it. The last public key file is that of a
 merge agent who is also the recipient. ``role_key`` takes one role's key
 from a public key file, as a file of its own.
 
-A bundle's ``locked`` is an HPKE seal of its contents, as JSON: the
-``settings`` (see _bundle) and, once opened, a ``key`` member of its own:
+A bundle has a part for each role of its participant. Its ``locked`` holds
+each part's HPKE seal, by role, locked to that role's public key. Each part
+is sealed as if a different person held the role, so one role's private key
+opens its own part and no other. A part's seal holds its contents, as JSON:
+the ``settings`` (see _bundle) and, once opened, a ``key`` member of its
+own:
 
     site_a        {"secret": "...", "link": "...", "merge": "..."}
     link          {"site_a": "...", "site_b": "..."}
@@ -67,13 +75,13 @@ A bundle's ``locked`` is an HPKE seal of its contents, as JSON: the
 
 A site's holds the project's secret and both agents' public keys. The link
 agent's holds each site's public key, the merge agent's the recipient's
-public key, and the recipient's the merge agent's public signing key. The
-seal's ``info`` binds it to the project, bundle set and site in the
-bundle's header, so it cannot be passed off as another project's, bundle
-set's or site's bundle. Anyone with a role's public key could lock a bundle
-to it, with a secret and agents' keys of their own, and the link agent holds
-every site's. The ``signature``, described below, shows that the coordinator
-made the bundle.
+public key, and the recipient's the merge agent's public signing key. Each
+seal's ``info`` binds it to its role, and to the project, bundle set and
+site in the bundle's header, so it cannot be passed off as another role's
+part, or another project's, bundle set's or site's bundle. Anyone with a
+role's public key could lock a bundle to it, with a secret and agents' keys
+of their own, and the link agent holds every site's. The ``signature``,
+described below, shows that the coordinator made the bundle.
 
 A hash file that ``pprl hash`` writes, ``site_a.hashes.pprl``, is locked to
 the link agent's public key, a linkage file, ``site_a.linkage.pprl``, to its
@@ -97,7 +105,9 @@ could fill the disk. Unlocking stops once a table grows past a ceiling (see
 
 The ``key`` member of a bundle or a merged dataset file also holds a
 ``signature``: an Ed25519 signature of pprl's own label, the seal's ``info``
-and the seal (see ``_signed``). The coordinator signs the bundles, and the
+and the seal (see ``_signed``). A bundle's covers every part's seal at once,
+with the bundle's header in place of a seal's ``info``, so no part can be
+dropped, added or swapped. The coordinator signs the bundles, and the
 merge agent the merged dataset file. For that file, the lock shows that only
 the recipient can open it, but anyone with the recipient's public key could
 lock a file to it. The signature shows that the merge agent made the file.
@@ -196,8 +206,10 @@ _SUITE = Suite(KEM.MLKEM768_X25519, KDF.HKDF_SHA256, AEAD.AES_256_GCM)
 # first in a public key and a private key.
 _MLKEM_PUBLIC = 1184
 _MLKEM_SEED = 64
-# The label of a bundle's seal's ``info``.
-_BUNDLE_INFO = b"pprl bundle 1 "
+# The label of what a bundle's signature is bound to, and of each of its
+# parts' seal's ``info``.
+_BUNDLE_INFO = b"pprl bundle 2 "
+_PART_INFO = b"pprl bundle part 1 "
 # The agent that each kind of file a site locks is for.
 AGENT_OF = {"hashes": Role.LINK, "tables": Role.MERGE}
 # The labels of locked files' ``info``, by kind.
@@ -361,13 +373,36 @@ def _damaged(pprl_file: PprlFile) -> PprlFileError:
 
 
 def _bundle_info(header: dict) -> bytes:
-    """Return the HPKE ``info`` bytes that a bundle's seal is bound to.
+    """Return the bytes that a bundle's signature is bound to, besides its seals.
 
     They hold pprl's own label, and the project, bundle set and site from
     the bundle's header.
     """
     fields = {key: header[key] for key in ("project", "bundle_set", "site")}
     return _BUNDLE_INFO + json.dumps(fields, sort_keys=True).encode("utf-8")
+
+
+def _part_info(header: dict, role: str) -> bytes:
+    """Return the HPKE ``info`` bytes that the seal of ``role``'s part is bound to.
+
+    They hold pprl's own label, the role, and the project, bundle set and
+    site from the bundle's header.
+    """
+    fields = {key: header[key] for key in ("project", "bundle_set", "site")}
+    fields["role"] = str(role)
+    return _PART_INFO + json.dumps(fields, sort_keys=True).encode("utf-8")
+
+
+def _parts_data(parts: object) -> bytes:
+    """Return the bytes of a bundle's seals that its signature covers.
+
+    ``parts`` gives each role's seal, in hexadecimal, as the bundle holds
+    them. They are written as JSON, with the roles in order.
+
+    >>> _parts_data({"recipient": "02", "merge": "01"})
+    b'{"merge": "01", "recipient": "02"}'
+    """
+    return json.dumps(parts, sort_keys=True).encode("utf-8")
 
 
 def public_key(public_file: PprlFile) -> str:
@@ -435,44 +470,93 @@ def public_signing_key(private_file: PprlFile) -> str:
 
 
 def lock_bundle(
-    contents: dict, key_file: PprlFile, provenance: dict, signing_file: PprlFile
+    parts: Mapping[str, tuple[dict, PprlFile]],
+    provenance: dict,
+    signing_file: PprlFile,
 ) -> dict:
-    """Lock a bundle's ``contents`` to the public key in ``key_file``, and sign it.
+    """Lock each part of a bundle to its role's public key, and sign them all.
 
-    ``contents`` are the bundle's members, as ``open_bundle`` gives them:
-    its ``settings``, and any ``key``. ``provenance`` is the project, bundle
-    set and site of the bundle. ``signing_file`` is the coordinator's private
-    key file, whose signing key signs the bundle. Return the bundle's ``key``
-    member, as it is written. Raise PprlFileError if ``key_file`` holds no
-    usable public key, or ``signing_file`` no usable signing key.
+    ``parts`` gives, by role, the part's contents and the public key file to
+    lock it to. The contents are the part's members, as ``open_bundle``
+    gives them: its ``settings``, and any ``key``. ``provenance`` is the
+    project, bundle set and site of the bundle. ``signing_file`` is the
+    coordinator's private key file, whose signing key signs the bundle as a
+    whole. Return the bundle's ``key`` member, as it is written. Raise
+    PprlFileError if a key file holds no usable public key, or
+    ``signing_file`` no usable signing key.
     """
     signer = _signer(signing_file)
-    # The members keep their order: a project's fields are listed in order.
-    data = json.dumps(contents).encode("utf-8")
-    info = _bundle_info(provenance)
-    return _with_signature(signer, info, _sealed(key_file, data, info))
+    locked = {}
+    for role, (contents, key_file) in parts.items():
+        # The members keep their order: a project's fields are listed in order.
+        data = json.dumps(contents).encode("utf-8")
+        info = _part_info(provenance, role)
+        locked[str(role)] = _sealed(key_file, data, info).hex()
+    signed = _signed(_bundle_info(provenance), _parts_data(locked))
+    return {"locked": locked, "signature": signer.sign(signed).hex()}
 
 
-def open_bundle(bundle_file: PprlFile, private_file: PprlFile, owner: str) -> PprlFile:
-    """Open ``bundle_file``, the bundle of ``owner``, with the owner's ``private_file``.
+def bundle_roles(bundle_file: PprlFile) -> list[str]:
+    """List the roles that ``bundle_file`` has a part for, as it is on disk.
 
-    First check the coordinator's signature, with the public signing key that
-    the private key file keeps. Return the bundle with its members as they
-    were locked: its ``settings`` and any ``key``. Raise PprlFileError if
-    either file is unusable, or if the bundle was not signed by the
-    coordinator, or was changed, or was locked to a different key.
+    Raise PprlFileError if the file holds no parts.
+    """
+    key = bundle_file.members.get(Member.KEY)
+    locked = key.get("locked") if isinstance(key, dict) else None
+    if not (
+        isinstance(locked, dict)
+        and locked
+        and all(isinstance(v, str) for v in locked.values())
+    ):
+        raise _damaged(bundle_file)
+    return list(locked)
+
+
+def _is_signed_bundle(bundle_file: PprlFile, verifier: Ed25519PublicKey) -> bool:
+    """Tell whether ``verifier`` verifies the signature of every part of a bundle.
+
+    A bundle with no signature is not signed. Raise PprlFileError if the
+    bundle holds no parts.
+    """
+    bundle_roles(bundle_file)
+    locked = bundle_file.members[Member.KEY]["locked"]
+    try:
+        signature = bytes.fromhex(bundle_file.members[Member.KEY]["signature"])
+    except KeyError, TypeError, ValueError, AttributeError:
+        return False
+    signed = _signed(_bundle_info(bundle_file.header), _parts_data(locked))
+    try:
+        verifier.verify(signature, signed)
+    except InvalidSignature:
+        return False
+    return True
+
+
+def open_bundle(bundle_file: PprlFile, private_file: PprlFile, role: str) -> PprlFile:
+    """Open ``role``'s part of ``bundle_file`` with that role's ``private_file``.
+
+    First check the coordinator's signature of the whole bundle, with the
+    public signing key that the private key file keeps. Return the part as
+    it was locked: its ``settings`` and any ``key``, as the bundle's
+    members. Raise PprlFileError if either file is unusable, if the bundle
+    has no part for the role, or if it was not signed by the coordinator,
+    or was changed, or the part was locked to a different key.
     """
     try:
         private_key = _private_key(_value(private_file, "private"))
     except ValueError:
         raise _damaged(private_file) from None
-    info = _bundle_info(bundle_file.header)
-    if not _is_signed(bundle_file, info, _verifier(private_file, "coordinator")):
+    roles = bundle_roles(bundle_file)
+    if not _is_signed_bundle(bundle_file, _verifier(private_file, "coordinator")):
         raise PprlFileError(msg.BUNDLE_NOT_SIGNED(name=display_name(bundle_file.path)))
-    locked = _value(bundle_file, "locked")
+    if str(role) not in roles:
+        raise _damaged(bundle_file)
+    info = _part_info(bundle_file.header, role)
     try:
+        locked = bytes.fromhex(bundle_file.members[Member.KEY]["locked"][str(role)])
         opened = _SUITE.decrypt(locked, private_key, info=info)
     except InvalidTag, ValueError:
+        owner = bundle_file.path.name.partition(".")[0]
         raise PprlFileError(
             msg.BUNDLE_OTHER_KEY(name=display_name(bundle_file.path), owner=owner)
         ) from None

@@ -134,6 +134,7 @@ def in_workspace(
     *,
     needs_bundle: bool = True,
     bundle_optional: bool = False,
+    role: str | None = None,
 ) -> int:
     """Run ``body(marker, bundle)`` in the workspace and return its exit code.
 
@@ -143,6 +144,8 @@ def in_workspace(
     for it: a workspace is made before its bundle arrives. With
     ``bundle_optional``, a bundle that has not arrived is not a problem, and
     ``body`` gets None for it too, but one that is there must be usable.
+    ``body`` gets the bundle's part for ``role``, whose work the command
+    does (see _commands.workspace_bundle).
 
     Every run in a workspace starts the same way: find the marker, open the
     log, check the marker and the bundle, and then run the body. A problem
@@ -154,11 +157,11 @@ def in_workspace(
         marker = read_workspace(folder)
     except WorkspaceError as e:
         return fail(str(e))
-    role = msg.log_holder(marker.roles, marker.site)
+    holder = msg.log_holder(marker.roles, marker.site)
     about = {"role": marker.name, "command": command}
     try:
         with (
-            run_log(folder / marker.log_name, role, command_line, about) as run,
+            run_log(folder / marker.log_name, holder, command_line, about) as run,
             warnings.catch_warnings(),
         ):
             # This is the documented hook, though typeshed declares it a
@@ -171,6 +174,7 @@ def in_workspace(
                     body,
                     needs_bundle=needs_bundle,
                     bundle_optional=bundle_optional,
+                    role=role,
                 )
             )
     except LogFailedError as e:  # shown on screen, but not logged
@@ -185,6 +189,7 @@ def _verified(
     *,
     needs_bundle: bool,
     bundle_optional: bool,
+    role: str | None,
 ) -> int:
     """Check the marker and the bundle, then run ``body(marker, bundle)``.
 
@@ -195,7 +200,7 @@ def _verified(
     try:
         verify_workspace(marker)
         bundle = (
-            workspace_bundle(marker, folder, missing_ok=bundle_optional)
+            workspace_bundle(marker, folder, role, missing_ok=bundle_optional)
             if needs_bundle
             else None
         )

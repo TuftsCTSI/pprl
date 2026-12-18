@@ -225,9 +225,9 @@ def contents(folder: Path, marker: Marker | None) -> list[tuple[str, int]]:
 def _settings(folder: Path, marker: Marker | None) -> dict | None:
     """Return the workspace's settings, or None if they cannot be read.
 
-    These are the bundle's, or in the coordinator's workspace project.yml's.
-    A missing or damaged marker, bundle or project.yml must not stop a
-    workspace from being destroyed.
+    These are those of every part of the bundle that can be opened, or in
+    the coordinator's workspace project.yml's. A missing or damaged marker,
+    bundle or project.yml must not stop a workspace from being destroyed.
     """
     if marker is None:
         return {}
@@ -236,10 +236,11 @@ def _settings(folder: Path, marker: Marker | None) -> dict | None:
             return read_config(folder / PROJECT_FILE)
         except ConfigError, OSError:
             return {}
-    try:
-        return workspace_bundle(marker, folder)
-    except WorkspaceError:
-        return {}
+    settings: dict = {}
+    for role in marker.roles:
+        with contextlib.suppress(WorkspaceError):
+            settings |= workspace_bundle(marker, folder, role) or {}
+    return settings
 
 
 def _notes(marker: Marker | None) -> list:

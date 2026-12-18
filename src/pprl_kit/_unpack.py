@@ -94,7 +94,7 @@ def unpack(
         private_file,
         data_folder,
         provenance,
-        owner=Role.RECIPIENT,
+        role=Role.RECIPIENT,
         check=_locking.check_verifier,
     )
     rows = None

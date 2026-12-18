@@ -29,17 +29,18 @@ hashes:
      "fields": {"dob": {"type": "date", "required": false}, ...},
      "tables": {...}}
 
-A bundle is a pprl file of kind ``bundle``, named for its owner like
-every other pprl file: site_a.bundle.pprl, link.bundle.pprl,
-merge.bundle.pprl, recipient.bundle.pprl. Its header gives the project,
-the bundle set (a new id each time ``pprl bundles`` writes the bundles),
-the pprl release it is for, and for a site's bundle, the site.
+A bundle is a pprl file of kind ``bundle``, named for its participant like
+the invitation: site_a.bundle.pprl, link.bundle.pprl, merge.bundle.pprl,
+recipient.bundle.pprl. Its header gives the project, the bundle set (a new
+id each time ``pprl bundles`` writes the bundles), the pprl release it is
+for, and for a site participant's bundle, the site.
 
-A bundle is locked, whole, to its owner's public key, so only its owner
-can open it, with their private key, and the coordinator signs it, so nobody
-else can make one (see _locking). Its one member on disk, ``key``, holds the
-seal and the signature. Opened, it holds two members. ``settings``
-holds the project's name, the role, and the role's settings:
+A bundle has a part for each role of its participant. Each part is locked
+to its role's public key, so only that role's private key opens it, and the
+coordinator signs the bundle as a whole, so nobody else can make one, or
+drop or add a part (see _locking). Its one member on disk, ``key``, holds
+the parts' seals and the signature. Each part, opened, holds two members.
+``settings`` holds the project's name, the role, and the role's settings:
 
     {"name": "Study 2026", "role": "site", "patient_id": "person_id",
      "fields": {"dob": {"type": "date", "share": 0.3, "required": false}, ...},
@@ -56,6 +57,7 @@ command writes belongs to the bundle set of the bundle it ran with, so a
 file from an earlier set is refused once a later bundle replaces it.
 """
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from . import _locking, _pprl_file
@@ -172,51 +174,67 @@ def write_invitation(path: Path, contents: dict) -> None:
     )
 
 
+@dataclass(frozen=True)
+class Part:
+    """One role's part of a bundle, as ``write`` takes it.
+
+    ``contents`` has the form ``read`` returns, ``key`` is the opened part's
+    ``key`` member (see KEY_MEMBERS), and ``owner_key`` the public key file
+    of the role, which the part is locked to.
+    """
+
+    contents: dict
+    key: dict
+    owner_key: PprlFile
+
+
 def write(
     path: Path,
-    contents: dict,
-    key: dict,
-    owner_key: PprlFile,
+    parts: Iterable[Part],
     *,
     signing_file: PprlFile,
     inputs: Iterable[PprlFile] = (),
 ) -> None:
-    """Write a signed bundle to ``path``, locked to the public key in ``owner_key``.
+    """Write a signed bundle to ``path``, with each of ``parts``.
 
-    ``contents`` has the form ``read`` returns. ``key`` is the opened
-    bundle's ``key`` member (see KEY_MEMBERS). ``signing_file`` is the
-    coordinator's private key file, which signs the bundle, and ``inputs``
-    are the public key files it was made from. Raise PprlFileError if
-    ``owner_key`` holds no usable public key, or ``signing_file`` no usable
-    signing key.
+    Every part is for the same project and bundle set, and each for a role
+    of its own. Each part is locked to its role's public key. A part for a
+    site names it, and the bundle's header names it too. ``signing_file`` is
+    the coordinator's private key file, which signs the whole bundle, and
+    ``inputs`` are the public key files it was made from, besides those it is
+    locked to. Raise PprlFileError if an owner's key file holds no usable
+    public key, or ``signing_file`` no usable signing key.
     """
-    role = contents["role"]
-    settings = {name: contents[name] for name in _STORED[role]}
-    members = {
-        Member.SETTINGS: {
-            "name": contents["project"]["name"],
-            "role": str(role),
-            **settings,
-        },
-        Member.KEY: key,
-    }
-    if not _has_key_member(role, members):
-        raise ValueError(role)
+    parts = list(parts)
+    locked = {}
+    sites = {part.contents.get("site") for part in parts} - {None}
+    for part in parts:
+        role = part.contents["role"]
+        settings = {name: part.contents[name] for name in _STORED[role]}
+        members = {
+            Member.SETTINGS: {
+                "name": part.contents["project"]["name"],
+                "role": str(role),
+                **settings,
+            },
+            Member.KEY: part.key,
+        }
+        if not _has_key_member(role, members) or role in locked:
+            raise ValueError(role)
+        locked[role] = (members, part.owner_key)
+    first = parts[0].contents
     provenance = {
-        "project": contents["project"]["id"],
-        "bundle_set": contents["bundle_set"],
-        "site": contents.get("site"),
+        "project": first["project"]["id"],
+        "bundle_set": first["bundle_set"],
+        "site": next(iter(sites), None),
     }
+    keys = {f.header["id"]: f for f in (*(p.owner_key for p in parts), *inputs)}
     _pprl_file.write(
         path,
         "bundle",
-        {
-            Member.KEY: _locking.lock_bundle(
-                members, owner_key, provenance, signing_file
-            )
-        },
+        {Member.KEY: _locking.lock_bundle(locked, provenance, signing_file)},
         provenance=provenance,
-        inputs=[owner_key, *inputs],
+        inputs=list(keys.values()),
     )
 
 
@@ -225,8 +243,7 @@ def _role(header: dict, settings: object, stored: dict) -> Role | None:
 
     ``stored`` gives the settings that each role's file holds besides its
     name and role. Return None if the settings are not those of a valid file
-    for the role. A site's file must name a site in its header, and any
-    other role's no site.
+    for the role. A site's file must name a site in its header.
     """
     if not isinstance(settings, dict) or settings.get("role") not in ROLE_KEYS:
         return None
@@ -234,7 +251,7 @@ def _role(header: dict, settings: object, stored: dict) -> Role | None:
     if (
         set(settings) != {"name", "role", *stored[role]}
         or not is_text(settings["name"])
-        or (header["site"] is None) != (role != Role.SITE)
+        or (role == Role.SITE and header["site"] is None)
     ):
         return None
     return role
@@ -305,32 +322,39 @@ def _check_release(header: dict) -> None:
         )
 
 
-def read(path: Path, private_key: PprlFile, owner: str) -> dict:
-    """Read, open and check the bundle at ``path``, which is ``owner``'s.
+def read(path: Path, private_key: PprlFile, role: str) -> dict:
+    """Read the bundle at ``path``, and open and check its part for ``role``.
 
     The file must be a complete bundle for this release of pprl, signed by
-    the coordinator whose key ``private_key``, the owner's private key file,
-    keeps, and locked to that file's public key. Return the project (its id
-    and name), the bundle set, the release, the role and the role's settings.
+    the coordinator whose key ``private_key``, the role's private key file,
+    keeps, with a part for the role locked to that file's public key. Return
+    the project (its id and name), the bundle set, the release, the role
+    and the role's settings.
 
     Raise BundleError if the bundle is not valid, PprlFileError if it was
-    not signed by the coordinator or was locked to another key, or if
-    ``private_key`` is unusable, and FileNotFoundError if there is no file.
-    The commands that use the settings check the settings themselves, and
-    those that use the keys open the bundle again (see _locking.open_bundle).
+    not signed by the coordinator or the part was locked to another key, or
+    if ``private_key`` is unusable, and FileNotFoundError if there is no
+    file. The commands that use the settings check the settings themselves,
+    and those that use the keys open the part again (see
+    _locking.open_bundle).
     """
     header, members = _read_kind(path, "bundle")
     sealed = members.get(Member.KEY)
     if set(members) != {Member.KEY} or not (
-        isinstance(sealed, dict) and {"locked"} <= set(sealed) <= _SEAL_MEMBERS
+        isinstance(sealed, dict)
+        and {"locked"} <= set(sealed) <= _SEAL_MEMBERS
+        and isinstance(sealed["locked"], dict)
+        and sealed["locked"]
     ):
         raise BundleError(msg.BUNDLE_REASONS["not a bundle"]())
     _check_release(header)
+    if str(role) not in sealed["locked"]:
+        raise BundleError(msg.BUNDLE_REASONS["other workspace"]())
     opened = _locking.open_bundle(
-        _pprl_file.PprlFile(header, path, members), private_key, owner
+        _pprl_file.PprlFile(header, path, members), private_key, role
     )
     contents = _contents(header, opened.members)
-    if contents is None:
+    if contents is None or contents["role"] != role:
         raise BundleError(msg.BUNDLE_REASONS["not a bundle"]())
     return contents
 

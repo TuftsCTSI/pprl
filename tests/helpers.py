@@ -310,6 +310,66 @@ def _default_key(role: str, sites: object) -> dict:
     return recipient_key()
 
 
+def bundle_contents(role: str, site: str | None = None, **settings: object) -> dict:
+    """Return the opened settings of ``role``'s part of a test bundle.
+
+    They are the role's test settings, for ``site`` if a site's, with
+    ``settings`` replacing any of them, in the test project and bundle set
+    unless ``settings`` give another.
+    """
+    return {
+        "project": {"id": TEST_PROJECT, "name": PROJECT_SETTINGS["name"]},
+        "bundle_set": TEST_SET,
+        "release": version(DISTRIBUTION),
+        "role": role,
+        **role_settings(role, site),
+        **settings,
+    }
+
+
+def write_combined_bundle(folder: Path, keys: dict[str, dict]) -> Path:
+    """Write the bundle of the combined workspace ``folder``, as pprl bundles would.
+
+    It has a part for each role in ``keys``, holding the role's test
+    settings and its ``key`` member from ``keys``, locked to the role's key
+    in the workspace's public key file. It is signed with the coordinator's
+    test key. Return its path.
+    """
+    marker = read_workspace(folder)
+    assert marker.bundle_name is not None  # No coordinator holds other roles.
+    public = _pprl_file.read(
+        Path(folder) / OUTBOX / "coordinator" / file_name("public_key", marker.name)
+    )
+    path = Path(folder) / marker.bundle_name
+    _bundle.write(
+        path,
+        [
+            _bundle.Part(bundle_contents(role), key, _locking.role_key(public, role))
+            for role, key in keys.items()
+        ],
+        signing_file=coordinator_key_file(),
+    )
+    return path
+
+
+def invited_folder(folder: Path, roles: Sequence[str], name: str) -> Path:
+    """Put in the new folder ``folder`` an invitation for one person with ``roles``.
+
+    It is as pprl invite writes it, named ``name``, for the test project.
+    Return the folder.
+    """
+    folder.mkdir(parents=True)
+    _bundle.write_invitation(
+        folder / _bundle.invitation_name(name),
+        {
+            "project": {"id": TEST_PROJECT, "name": PROJECT_SETTINGS["name"]},
+            "roles": list(roles),
+            "signing": _locking.public_signing_key(coordinator_key_file()),
+        },
+    )
+    return folder
+
+
 def write_bundle_file(
     path: Path,
     role: str,
@@ -329,20 +389,15 @@ def write_bundle_file(
     key (see owner_key_files). It belongs to the test project and
     bundle set, unless ``settings`` give another. Return its contents.
     """
-    contents = {
-        "project": {"id": TEST_PROJECT, "name": PROJECT_SETTINGS["name"]},
-        "bundle_set": TEST_SET,
-        "release": version(DISTRIBUTION),
-        "role": role,
-        **role_settings(role, site),
-        **settings,
-    }
+    contents = bundle_contents(role, site, **settings)
     owner = site or role
     if owner_key is None:
         owner_key = owner_key_files(owner)[1]
     key = _default_key(role, contents.get("sites")) if key is None else key
     _bundle.write(
-        Path(path), contents, key, owner_key, signing_file=coordinator_key_file()
+        Path(path),
+        [_bundle.Part(contents, key, owner_key)],
+        signing_file=coordinator_key_file(),
     )
     return contents
 
@@ -386,12 +441,19 @@ def write_bundle(
     )
 
 
+def owner_role(owner: str) -> str:
+    """Return the role of ``owner``, a site or a role, in a test: a site's is "site"."""
+    return owner if owner in _ROLES else "site"
+
+
 def open_test_bundle(path: Path, owner: str) -> PprlFile:
-    """Open ``owner``'s bundle at ``path`` with the owner's test private key.
+    """Open ``owner``'s part of the bundle at ``path`` with the owner's test key.
 
     Return it with its members as they were locked (see _locking.open_bundle).
     """
-    return _locking.open_bundle(_pprl_file.read(path), owner_key_files(owner)[0], owner)
+    return _locking.open_bundle(
+        _pprl_file.read(path), owner_key_files(owner)[0], owner_role(owner)
+    )
 
 
 def read_test_bundle(path: Path, owner: str) -> dict:
@@ -399,7 +461,7 @@ def read_test_bundle(path: Path, owner: str) -> dict:
 
     Return its contents, as _bundle.read gives them.
     """
-    return _bundle.read(Path(path), owner_key_files(owner)[0], owner)
+    return _bundle.read(Path(path), owner_key_files(owner)[0], owner_role(owner))
 
 
 def workspace_provenance(folder: Path) -> dict:

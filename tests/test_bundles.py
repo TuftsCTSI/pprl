@@ -41,6 +41,7 @@ from tests.helpers import (
     make_workspace,
     open_test_bundle,
     owner_key_files,
+    owner_role,
     people,
     project_sites,
     read_test_bundle,
@@ -255,7 +256,7 @@ class TestBundleContents:
                 if other == owner:
                     continue
                 with pytest.raises(PprlFileError) as problem:
-                    _bundle.read(path, owner_key_files(other)[0], owner)
+                    _bundle.read(path, owner_key_files(other)[0], owner_role(owner))
                 assert shows(msg.BUNDLE_OTHER_KEY, str(problem.value)), (owner, other)
 
     def test_new_set_each_run(self, tmp_path: Path) -> None:
@@ -380,7 +381,9 @@ class TestReadingBundles:
         def written(contents: dict) -> bytes:
             path.unlink(missing_ok=True)
             _bundle.write(
-                path, contents, key, site_a_key, signing_file=coordinator_key_file()
+                path,
+                [_bundle.Part(contents, key, site_a_key)],
+                signing_file=coordinator_key_file(),
             )
             return path.read_bytes()
 
@@ -410,8 +413,7 @@ class TestReadingBundles:
             keyed = {} if own_key is None else {"key": own_key}
             of = of_site_a | {"site": site}
             sealed = _locking.lock_bundle(
-                {"settings": settings, **keyed},
-                site_a_key,
+                {"site": ({"settings": settings, **keyed}, site_a_key)},
                 of,
                 coordinator_key_file(),
             )

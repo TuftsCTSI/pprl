@@ -143,7 +143,8 @@ class Opened:
 
     ``members`` holds what can be read: every member of a file that is not
     locked, and the opened members of a bundle or a locked file that one of
-    the keys opens. ``text`` is the header and those members, as text.
+    the keys opens. A bundle's are those of each part that a key opens.
+    ``text`` is the header and those members, as text.
     """
 
     name: str
@@ -169,12 +170,17 @@ def _open(path: Path, name: str, keys: Iterable[_pprl_file.PprlFile]) -> Opened:
     header = pprl_file.header
     members: dict = {}
     if header["kind"] == "bundle":
-        for key in keys:
-            try:
-                members = dict(_locking.open_bundle(pprl_file, key, "").members)
-            except PprlFileError:
-                continue
-            break
+        # Each part that a key opens. Their members are joined, a member of
+        # each name holding what every part's does.
+        for role in _locking.bundle_roles(pprl_file):
+            for key in keys:
+                try:
+                    part = _locking.open_bundle(pprl_file, key, role).members
+                except PprlFileError:
+                    continue
+                for member, value in part.items():
+                    members[member] = members.get(member, {}) | value
+                break
     elif pprl_file.locked:
         for key in keys:
             try:

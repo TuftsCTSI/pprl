@@ -152,7 +152,7 @@ def merge(
         private_file,
         data_folder,
         provenance,
-        owner=Role.MERGE,
+        role=Role.MERGE,
         check=_locking.check_public_key,
     )
 

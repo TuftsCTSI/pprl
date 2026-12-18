@@ -19,13 +19,12 @@ from pprl_kit._io import write_text
 from pprl_kit._shared import HASH_COLUMNS, Member
 from tests.helpers import (
     PROJECT_SETTINGS,
-    TEST_PROJECT,
     TEST_SET,
-    coordinator_key_file,
     coordinator_workspace,
     files_in,
     has_log,
     invitations_workspace,
+    invited_folder,
     log_sections,
     rewrite_header,
     run_in,
@@ -214,24 +213,6 @@ class TestCreating:
         assert _workspace.read(downloads).roles == ("site",)
 
 
-def _invited(folder: Path, roles: Sequence[str], name: str) -> Path:
-    """Put in the new folder ``folder`` an invitation for one person with ``roles``.
-
-    It is as pprl invite writes it, named ``name``, for the test project.
-    Return the folder.
-    """
-    folder.mkdir(parents=True)
-    _bundle.write_invitation(
-        folder / _bundle.invitation_name(name),
-        {
-            "project": {"id": TEST_PROJECT, "name": PROJECT_SETTINGS["name"]},
-            "roles": roles,
-            "signing": _locking.public_signing_key(coordinator_key_file()),
-        },
-    )
-    return folder
-
-
 class TestSeveralRoles:
     """Pprl init for a participant who holds several roles."""
 
@@ -247,7 +228,7 @@ class TestSeveralRoles:
         Only the merge agent's has a signing key. The marker lists every
         role, and init says whose workspace it is, and which key is whose.
         """
-        folder = _invited(tmp_path / "w", roles, name)
+        folder = invited_folder(tmp_path / "w", roles, name)
         rc, output = _init(folder)
         assert rc == 0, output
         assert not style_problems(output, rejected=False), output
@@ -292,7 +273,7 @@ class TestSeveralRoles:
 
     def test_logged_for_every_role(self, tmp_path: Path) -> None:
         """The log's header names every role of the workspace."""
-        folder = _invited(tmp_path / "w", ("merge", "recipient"), "merge")
+        folder = invited_folder(tmp_path / "w", ("merge", "recipient"), "merge")
         rc, output = _init(folder)
         assert rc == 0, output
         [(header, *_)] = log_sections(folder)
