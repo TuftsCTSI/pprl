@@ -102,9 +102,6 @@ def two_sites(name: str) -> Callable[[Path], str]:
 # ---------------------------------------------------------------------------
 
 
-_READ_ALIKE = ("empty", "invalid", "repeated-key", "not-mapping")
-
-
 def config_cases(command: str, **expect: dict | None) -> list[Case]:
     """Make the config-file cases for a command.
 
@@ -173,14 +170,11 @@ def config_cases(command: str, **expect: dict | None) -> list[Case]:
         Case(command, input_key, did, **setup, **(expect.get(name, usual[name]) or {}))
         for name, (input_key, did, setup) in inputs.items()
         if expect.get(name, usual[name]) is not None
-        # Every config file is read the same way, so these run only on
-        # bundles.
-        and not (command == "guides" and name in _READ_ALIKE)
     ]
 
 
 # ---------------------------------------------------------------------------
-# pprl, bundles
+# pprl, invite and bundles
 # ---------------------------------------------------------------------------
 
 
@@ -265,6 +259,7 @@ PPRL = [
 ]
 
 
+INVITED = (msg.INVITE_STARTED, "Test project")
 BUNDLES_WROTE = (
     "Wrote outbox/site_a/site_a.bundle.pprl, outbox/site_b/site_b.bundle.pprl"
 )
@@ -300,10 +295,10 @@ NO_RULES: dict[str, object] = {
 ANA = {"name": "Ana Example", "email": "ana@example.org"}
 
 # The mistakes in `people`, `waive_role_separation`, `output` and
-# `site_priority`. pprl bundles checks them as pprl invite and pprl guides do.
+# `site_priority`, which pprl invite checks.
 PEOPLE_CASES = [
     Case(
-        "bundles",
+        "invite",
         "missing-key",
         "left out the email address of the link agent",
         (
@@ -313,77 +308,77 @@ PEOPLE_CASES = [
         config={"people": _people_with("link", email=DROP)},
     ),
     Case(
-        "bundles",
+        "invite",
         "missing-key",
         "named a person who holds no role and no site",
         (msg.PERSON_HOLDS_NOTHING, "the person in entry 7"),
         config={"people": [*people(), ANA]},
     ),
     Case(
-        "bundles",
+        "invite",
         "missing-key",
         "named nobody as the link agent",
         (msg.ROLE_MISSING, "role link."),
         config={"people": _people_without("link")},
     ),
     Case(
-        "bundles",
+        "invite",
         "wrong-type",
         "gave a person as a name alone",
         (msg.PERSON_NOT_BLOCK, "the person in entry 7 is Ana Example"),
         config={"people": [*people(), "Ana Example"]},
     ),
     Case(
-        "bundles",
+        "invite",
         "wrong-type",
         "gave an email address without an @",
         (msg.PERSON_CONTACT_INVALID, "the person with `role: merge`"),
         config={"people": _people_with("merge", email="max.example.org")},
     ),
     Case(
-        "bundles",
+        "invite",
         "wrong-type",
         "gave a person an empty list of roles",
         (msg.PERSON_ROLE_INVALID, "has empty"),
         config={"people": _people_with("recipient", role=[])},
     ),
     Case(
-        "bundles",
+        "invite",
         "unknown-choice",
         "gave a person the role of a site",
         (msg.PERSON_ROLE_INVALID, "the person with `role: site` has site"),
         config={"people": _people_with("site_a", site=DROP, role="site")},
     ),
     Case(
-        "bundles",
+        "invite",
         "project",
         "named a pprl version other than the one running",
         (msg.PPRL_VERSION_INVALID, "`pprl_version` is 4.2.0,"),
         config={"pprl_version": "4.2.0"},
     ),
     Case(
-        "bundles",
+        "invite",
         "unknown-choice",
         "asked for a linkage report",
         (msg.OUTPUT_INVALID, "is linkage_report"),
         config={"output": "linkage_report"},
     ),
     Case(
-        "bundles",
+        "invite",
         "wrong-type",
         "waived role separation in words",
         (msg.WAIVE_INVALID, "is sometimes"),
         config={"waive_role_separation": "sometimes"},
     ),
     Case(
-        "bundles",
+        "invite",
         "project",
         "named two people as the link agent",
         (msg.ROLE_REPEATED, "role link."),
         config={"people": [*people(), ANA | {"role": "link"}]},
     ),
     Case(
-        "bundles",
+        "invite",
         "project",
         "gave the coordinator a site too",
         (msg.ROLES_COMBINED, "the person with `site: site_a` holds more than one"),
@@ -395,7 +390,7 @@ PEOPLE_CASES = [
         },
     ),
     Case(
-        "bundles",
+        "invite",
         "project",
         "gave the merge agent the recipient's role too",
         (msg.ROLES_COMBINED, "the person with `role: merge` holds more than one"),
@@ -404,7 +399,7 @@ PEOPLE_CASES = [
         },
     ),
     Case(
-        "bundles",
+        "invite",
         "project",
         "gave two people the same email address, in other capitals",
         (
@@ -414,49 +409,49 @@ PEOPLE_CASES = [
         config={"people": _people_with("site_b", email="LEE@example.org")},
     ),
     Case(
-        "bundles",
+        "invite",
         "project",
         "waived role separation, though every role is held by a different person",
         msg.WAIVE_UNNEEDED,
         config={"waive_role_separation": True},
     ),
     Case(
-        "bundles",
+        "invite",
         "project",
         "left a site out of the site priority",
         (msg.SITE_PRIORITY_INVALID, "is [site_a]. The sites are: site_a, site_b."),
         config={"site_priority": ["site_a"]},
     ),
     Case(
-        "bundles",
+        "invite",
         "project",
         "listed a site twice in the site priority",
         msg.SITE_PRIORITY_INVALID,
         config={"site_priority": ["site_a", "site_b", "site_a"]},
     ),
     Case(
-        "bundles",
+        "invite",
         "every-choice",
         "gave the link agent's role as a list of one",
-        BUNDLES_WROTE,
+        INVITED,
         config={"people": _people_with("link", role=["link"])},
         accepted=True,
     ),
     Case(
-        "bundles",
+        "invite",
         "every-choice",
         "put the second site first in the site priority",
-        BUNDLES_WROTE,
+        INVITED,
         config={"site_priority": ["site_b", "site_a"]},
         accepted=True,
     ),
 ]
 
 
-BUNDLES = [
-    *config_cases("bundles", missing=None, outside=None, absolute=None),
+INVITE = [
+    *config_cases("invite", missing=None, outside=None, absolute=None),
     Case(
-        "bundles",
+        "invite",
         "config-missing",
         "has no project.yml",
         (msg.CONFIG_NOT_FOUND, "project.yml"),
@@ -464,7 +459,7 @@ BUNDLES = [
     ),
     *(
         Case(
-            "bundles",
+            "invite",
             "missing-key",
             f"left out {what}",
             (msg.SETTINGS_MISSING, f"{place} leaves out the setting {key}."),
@@ -492,77 +487,77 @@ BUNDLES = [
         )
     ),
     Case(
-        "bundles",
+        "invite",
         "wrong-type",
         "gave each site with an email address, instead of a list of people",
         msg.PEOPLE_NOT_LIST,
         config={"people": {"site_a": "ana@example.org", "site_b": "ben@example.org"}},
     ),
     Case(
-        "bundles",
+        "invite",
         "wrong-type",
         "gave a site name with a space",
         (msg.NAMES_BAD_CHARACTERS, "site a"),
         config=with_sites(["site a", "site_b"]),
     ),
     Case(
-        "bundles",
+        "invite",
         "out-of-range",
         "gave a threshold above 1",
         msg.THRESHOLD_INVALID,
         config={"linkage": LINKAGE | {"threshold": 1.5}},
     ),
     Case(
-        "bundles",
+        "invite",
         "wrong-type",
         "gave the threshold as a percentage, in text",
         (msg.THRESHOLD_INVALID, "is 90%"),
         config={"linkage": LINKAGE | {"threshold": "90%"}},
     ),
     Case(
-        "bundles",
+        "invite",
         "out-of-range",
         "gave a hash length that is not a whole number of bytes",
         (msg.HASH_LENGTH_INVALID, "is 1020"),
         config={"hashing": HASHING | {"hash_length": 1020}},
     ),
     Case(
-        "bundles",
+        "invite",
         "out-of-range",
         "gave a hash length that is a multiple of 8, but not a power of 2",
         (msg.HASH_LENGTH_INVALID, "is 1000"),
         config={"hashing": HASHING | {"hash_length": 1000}},
     ),
     Case(
-        "bundles",
+        "invite",
         "out-of-range",
         "gave a hash length too short for its fields",
         (msg.HASH_LENGTH_INVALID, "is 32"),
         config={"hashing": HASHING | {"hash_length": 32}},
     ),
     Case(
-        "bundles",
+        "invite",
         "out-of-range",
         "gave a fill of 0",
         (msg.FILL_INVALID, "is 0"),
         config={"hashing": HASHING | {"fill": 0}},
     ),
     Case(
-        "bundles",
+        "invite",
         "out-of-range",
         "gave a fill of 1, with every bit set",
         (msg.FILL_INVALID, "up to 0.98", "is 1"),
         config={"hashing": HASHING | {"fill": 1}},
     ),
     Case(
-        "bundles",
+        "invite",
         "wrong-type",
         "gave the fill as text",
         (msg.FILL_INVALID, "is full"),
         config={"hashing": HASHING | {"fill": "full"}},
     ),
     Case(
-        "bundles",
+        "invite",
         "unknown-key",
         "gave a fill ratio, as an earlier release did",
         (msg.SETTINGS_UNKNOWN, "fill_ratio"),
@@ -572,14 +567,14 @@ BUNDLES = [
         },
     ),
     Case(
-        "bundles",
+        "invite",
         "out-of-range",
         "asked for a negative number of XOR folds",
         msg.XOR_FOLDS_INVALID,
         config={"hashing": HASHING | {"xor_folds": -1}},
     ),
     Case(
-        "bundles",
+        "invite",
         "out-of-range",
         "asked for more XOR folds than the hash length allows",
         (msg.XOR_FOLDS_TOO_MANY, "at most 6"),
@@ -587,7 +582,7 @@ BUNDLES = [
     ),
     *(
         Case(
-            "bundles",
+            "invite",
             "wrong-type",
             f"gave {what} as text, not a block of settings",
             (msg.BLOCK_INVALID, f"`{what}`", "is zip"),
@@ -599,14 +594,14 @@ BUNDLES = [
         )
     ),
     Case(
-        "bundles",
+        "invite",
         "out-of-range",
         "gave a record salt of no length",
         (msg.RECORD_SALT_LENGTH_INVALID, "is 0"),
         config={"hashing": HASHING | {"record_salt": {"field": "zip", "length": 0}}},
     ),
     Case(
-        "bundles",
+        "invite",
         "out-of-range",
         "gave a record salt of a column that is not hashed",
         msg.RECORD_SALT_NOT_A_FIELD,
@@ -615,7 +610,7 @@ BUNDLES = [
         },
     ),
     *(
-        Case("bundles", input_key, did, says, config=config)
+        Case("invite", input_key, did, says, config=config)
         for input_key, did, says, config in (
             (
                 "wrong-type",
@@ -791,10 +786,10 @@ BUNDLES = [
         )
     ),
     Case(
-        "bundles",
+        "invite",
         "every-choice",
         "gave every kind of rule",
-        BUNDLES_WROTE,
+        INVITED,
         config={
             "tables": _scores_rules(
                 keep=[
@@ -808,35 +803,71 @@ BUNDLES = [
         accepted=True,
     ),
     Case(
-        "bundles",
+        "invite",
         "every-choice",
         "hashed dob as text instead of a date",
-        BUNDLES_WROTE,
+        INVITED,
         config=_fields_with("dob", type="text"),
         accepted=True,
     ),
     Case(
-        "bundles",
+        "invite",
         "too-few",
         "named one site",
         (msg.SITES_TOO_FEW, "names 1."),
         config=with_sites(["site_a"]),
     ),
     Case(
-        "bundles",
+        "invite",
         "project",
         "gave a site to two people",
         (msg.NAMES_REPEATED, "site_a"),
         config=with_sites(["site_a", "site_b", "site_a"]),
     ),
     Case(
-        "bundles",
+        "invite",
         "project",
         "named a site for the merge agent",
         (msg.NAMES_OF_ROLES, "the role's: merge"),
         config=with_sites(["site_a", "merge"]),
     ),
     *PEOPLE_CASES,
+    Case(
+        "invite",
+        "output-exists",
+        "already has outbox/site_a/site_a.guide.pdf",
+        (msg.OUTPUT_EXISTS, "outbox/site_a/site_a.guide.pdf"),
+        files={"outbox/site_a/site_a.guide.pdf": "an earlier guide\n"},
+    ),
+    Case(
+        "invite",
+        "valid",
+        "started a project with two sites",
+        (
+            *INVITED,
+            "outbox/site_a/",
+            "the invitation and guide to send the site_a participant",
+        ),
+        accepted=True,
+        creates="outbox/recipient/recipient.guide.pdf",
+    ),
+]
+
+BUNDLES = [
+    Case(
+        "bundles",
+        "config-missing",
+        "has no project.yml",
+        (msg.CONFIG_NOT_FOUND, "project.yml"),
+        config_text=DROP,
+    ),
+    Case(
+        "bundles",
+        "settings-changed",
+        "changed a setting after pprl invite",
+        (msg.SETTINGS_CHANGED, "project.yml"),
+        config={"linkage": LINKAGE | {"threshold": 0.85}},
+    ),
     Case(
         "bundles",
         "output-exists",
@@ -2574,89 +2605,10 @@ COLUMN_NAME_CASES = [
     ),
 ]
 
-GUIDES_WROTE = (
-    "Wrote outbox/site_a/site_a.guide.pdf, outbox/site_b/site_b.guide.pdf, "
-    "outbox/link/link.guide.pdf, outbox/merge/merge.guide.pdf"
-)
-GUIDES = [
-    *config_cases("guides", missing=None, outside=None, absolute=None),
-    Case(
-        "guides",
-        "config-missing",
-        "has no project.yml",
-        (msg.CONFIG_NOT_FOUND, "project.yml"),
-        config_text=DROP,
-    ),
-    Case(
-        "guides",
-        "missing-key",
-        "left out the people",
-        (msg.SETTINGS_MISSING, "leaves out the setting people."),
-        config={"people": DROP},
-    ),
-    Case(
-        "guides",
-        "missing-key",
-        "named nobody as the merge agent",
-        (msg.ROLE_MISSING, "role merge."),
-        config={"people": _people_without("merge")},
-    ),
-    Case(
-        "guides",
-        "wrong-type",
-        "gave a site's participant as a name alone",
-        (msg.PERSON_NOT_BLOCK, "the person in entry 2 is Ana Example"),
-        config={
-            "people": [
-                "Ana Example" if _holds(entry, "site_a") else entry
-                for entry in people()
-            ]
-        },
-    ),
-    Case(
-        "guides",
-        "wrong-type",
-        "gave the pprl version as a number",
-        (msg.PPRL_VERSION_INVALID, "`pprl_version` is 5.0,"),
-        config={"pprl_version": 5.0},
-    ),
-    Case(
-        "guides",
-        "too-few",
-        "named one site",
-        msg.SITES_TOO_FEW,
-        config=with_sites(["site_a"]),
-    ),
-    Case(
-        "guides",
-        "project",
-        "gave the merge agent the recipient's role too",
-        msg.ROLES_COMBINED,
-        config={
-            "people": _people_with("merge", role=["merge", "recipient"])[:-1],
-        },
-    ),
-    Case(
-        "guides",
-        "output-exists",
-        "already has outbox/site_a/site_a.guide.pdf",
-        (msg.GUIDE_EXISTS, "outbox/site_a/site_a.guide.pdf"),
-        files={"outbox/site_a/site_a.guide.pdf": "an earlier guide\n"},
-    ),
-    Case(
-        "guides",
-        "valid",
-        "wrote the guides for a project with two sites",
-        (GUIDES_WROTE, "and coordinator.guide.pdf."),
-        accepted=True,
-        creates="coordinator.guide.pdf",
-    ),
-]
-
 CASES = [
     *PPRL,
+    *INVITE,
     *BUNDLES,
-    *GUIDES,
     *SELECT,
     *CLEAN,
     *HASH,

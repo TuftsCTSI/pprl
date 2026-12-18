@@ -155,10 +155,9 @@ def _coordinator(
     coordinator = project / "coordinator"
     coordinator.mkdir()
     shutil.copy(EXAMPLES / "project.yml", coordinator)
-    for command in ("init", "invite", "guides"):
-        _run(f"pprl {command}", [pprl, command], coordinator, env=env)
+    _run("pprl invite", [pprl, "invite"], coordinator, env=env)
     if not (coordinator / "coordinator.guide.pdf").is_file():
-        _fail("pprl guides wrote no guide for the coordinator")
+        _fail("pprl invite wrote no guide for the coordinator")
     invitations = sorted((coordinator / OUTBOX).glob("*/*.invitation.pprl"))
     roles = {_pprl_file.read(i).members["settings"]["role"] for i in invitations}
     if roles != set(ROLES):

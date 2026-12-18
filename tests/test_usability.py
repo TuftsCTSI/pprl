@@ -42,7 +42,7 @@ from tests.helpers import (
     write_cleaned,
 )
 from tests.usability_cases import CASES
-from tests.usability_grid import build_inputs, run_case
+from tests.usability_grid import STARTING, build_inputs, run_case
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -89,12 +89,15 @@ def _messages(output: str) -> list[tuple[str, str]]:
     return [(tag, text) for tag, text in messages]
 
 
-def _logged(case: Case) -> bool:
-    """Tell whether a case's run is logged.
+def _logged(case: Case, result: object) -> bool:
+    """Tell whether a case's run, which ended with ``result``, is logged.
 
-    Every run is logged except pprl on its own, help and the version.
+    Every run is logged except pprl on its own, help and the version, and a
+    run that was to make the workspace but did not.
     """
     argv = case.argv if case.argv is not None else (case.command,)
+    if case.command in STARTING and result != 0:
+        return False
     return not (not argv or any(a in ("-h", "--help", "--version") for a in argv))
 
 
@@ -121,7 +124,7 @@ def log_problems(case: Case, result: object, output: str, folder: Path) -> list[
     summary, which is logged only, and whose footer gives the exit code.
     """
     sections = log_sections(folder)
-    if not _logged(case):
+    if not _logged(case, result):
         return [f"logged {len(sections)} run(s)"] if sections else []
     if len(sections) != 1:
         return [f"logged {len(sections)} run(s), not 1"]

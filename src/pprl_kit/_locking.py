@@ -1,8 +1,8 @@
 """Lock the bundles, hashes, linkage files, tables and merged dataset to their readers.
 
-The coordinator's ``pprl init`` makes an Ed25519 signing key, and ``pprl
-invite`` puts its public half in every invitation. Every other role's ``pprl
-init`` makes a key pair, from the role's invitation, before any bundle is
+The coordinator's ``pprl invite`` makes an Ed25519 signing key, and puts its
+public half in every invitation. Every other role's ``pprl init`` makes a
+key pair, from the role's invitation, before any bundle is
 written, and keeps the coordinator's public signing key beside its private
 key. The merge agent's key pair also holds a signing key of its own.
 ``pprl bundles`` locks each whole bundle, settings and keys alike, to its
@@ -219,17 +219,19 @@ _MAX_RATIO = 100
 _HEADROOM = 1 << 30
 
 
-def write_signing_key(path: Path | str, provenance: dict) -> None:
+def write_signing_key(path: Path | str, provenance: dict) -> str:
     """Write the coordinator's new private key file at ``path``.
 
     It holds an Ed25519 signing key, and no key to unlock with: nothing is
     locked to the coordinator. ``provenance`` is as ``write_key_pair`` takes
-    it.
+    it. Return the key's public half, in hexadecimal, for the invitations.
     """
-    signing = Ed25519PrivateKey.generate().private_bytes_raw().hex()
+    key = Ed25519PrivateKey.generate()
+    signing = key.private_bytes_raw().hex()
     _pprl_file.write(
         path, "private_key", {Member.KEY: {"signing": signing}}, provenance=provenance
     )
+    return _raw(key.public_key()).hex()
 
 
 def write_key_pair(

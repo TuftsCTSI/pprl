@@ -8,8 +8,8 @@ init`` does the following:
 1. Find the invitation: the one pprl file in the folder whose header says
    it is an invitation. Other pprl files stay where they are. A pprl file
    whose header can't be read might be a damaged invitation, so it counts
-   as one. If there are several invitations, or none and no project.yml,
-   stop. Never look at the folder's files that aren't pprl files.
+   as one. If there are several invitations, or none, stop. Never look at
+   the folder's files that aren't pprl files, but project.yml.
 2. Check the invitation: it must be readable, complete, and meant for this
    release. If not, create nothing.
 3. Make the role's key pair, which belongs to the project and the role,
@@ -30,18 +30,14 @@ Once the coordinator has every role's public key, they send each role its
 bundle, which the role saves in the workspace beside the invitation. Every
 command but init and destroy needs it.
 
-The coordinator works differently. They write project.yml in a new folder,
-and ``pprl init`` there makes the folder the coordinator's workspace for a
-new project, with no invitation and no bundle. It makes the private key that
-signs every bundle. The invitations carry its public half, so there is no
-public key to send.
+The coordinator's workspace is made by ``pprl invite`` instead. In a folder
+that holds project.yml and no invitation, ``pprl init`` says so.
 
 Running ``pprl init`` in an existing workspace lists the same files, each
 with its status.
 """
 
 import contextlib
-import uuid
 from typing import TYPE_CHECKING
 
 from . import _bundle, _locking, _pprl_file, _wording, _workspace
@@ -153,31 +149,26 @@ def _any_exist(paths: list[Path]) -> bool:
     return ctx.conclude()
 
 
-def _write_keys(
-    keys: list[Path], project: str, invitation: dict | None, undo: ExitStack
-) -> None:
-    """Write the role's ``keys``: the private key, then any public key.
+def _write_keys(keys: list[Path], invitation: dict, undo: ExitStack) -> None:
+    """Write the role's ``keys``: the private key, then the public key.
 
-    The keys belong to the project with id ``project``, the site of
-    ``invitation``, if any, and no bundle set. With no invitation, the one
-    key is the coordinator's. Add to ``undo`` the removal of the keys and of
-    each folder made for them.
+    The keys belong to the project and site of ``invitation``, and to no
+    bundle set. Add to ``undo`` the removal of the keys and of each folder
+    made for them.
     """
-    of = {"project": project, "bundle_set": None, "site": None}
-    if invitation is None:
-        [private] = keys
-        _locking.write_signing_key(private, of)
-    else:
-        private, public = keys
-        made = [p for p in public.parents if not p.exists()]  # deepest first
-        undo.callback(_remove_folders, made)
-        _locking.write_key_pair(
-            private,
-            public,
-            of | {"site": invitation.get("site")},
-            coordinator=invitation["signing"],
-            signing=invitation["role"] == SIGNING_ROLE,
-        )
+    private, public = keys
+    undo.callback(remove_folders, new_folders([public]))
+    _locking.write_key_pair(
+        private,
+        public,
+        {
+            "project": invitation["project"]["id"],
+            "bundle_set": None,
+            "site": invitation.get("site"),
+        },
+        coordinator=invitation["signing"],
+        signing=invitation["role"] == SIGNING_ROLE,
+    )
     undo.callback(_remove_files, keys)
 
 
@@ -188,7 +179,13 @@ def _remove_files(paths: Iterable[Path]) -> None:
             remove(path)
 
 
-def _remove_folders(folders: Iterable[Path]) -> None:
+def new_folders(paths: Iterable[Path]) -> list[Path]:
+    """List the folders that writing ``paths`` would make, deepest first."""
+    made = {p: None for path in paths for p in path.parents if not p.exists()}
+    return sorted(made, key=lambda folder: len(folder.parts), reverse=True)
+
+
+def remove_folders(folders: Iterable[Path]) -> None:
     """Delete each of ``folders`` that is empty, in order."""
     for folder in folders:
         with contextlib.suppress(OSError):
@@ -201,48 +198,34 @@ def _rename_back(path: Path, renamed: Path) -> None:
         rename_new(renamed, path)
 
 
-def _create(
-    command_line: str,
-    role: str,
-    project: str,
-    *,
-    invitation: dict | None = None,
-    path: Path | None = None,
-) -> int:
-    """Make the current folder a workspace for ``role`` and return the exit code.
+def _create(command_line: str, invitation: dict, path: Path) -> int:
+    """Make the current folder a workspace from ``invitation``; return the exit code.
 
-    The workspace belongs to the project with id ``project``. A site's,
-    agent's or recipient's workspace is made from ``invitation``, read from
-    the file at ``path``. The coordinator's workspace has neither.
-    Either the whole workspace is made, or the folder is left as it was.
+    The invitation was read from the file at ``path``. Either the whole
+    workspace is made, or the folder is left as it was.
     """
     folder = workspace()
-    site = invitation.get("site") if invitation else None
-    owner = msg.owner(role, site)
-    name = invitation["project"]["name"] if invitation else None
+    role, site = invitation["role"], invitation.get("site")
     statuses = dict.fromkeys(_STATUS_KEYS, msg.INIT_STATUS["created"]())
     own = owner_name(role, site)
-    keys = [folder / FILES["private_key"].named(own)]
-    if role in KEY_ROLES:
-        keys.append(folder / FILES["public_key"].written(own))
-    move = None
-    if invitation:
-        if path is None:  # An invitation always comes with the path it was read from.
-            raise AssertionError
-        move, statuses["invitation"] = _renaming(
-            path, _bundle.invitation_name(role, site)
-        )
+    keys = [
+        folder / FILES["private_key"].named(own),
+        folder / FILES["public_key"].written(own),
+    ]
+    move, statuses["invitation"] = _renaming(path, _bundle.invitation_name(role, site))
     marker = folder / _workspace.MARKER_NAME
     if _any_exist([*keys, *(move[1:] if move else ()), marker]):
         return 1
 
     try:
         with contextlib.ExitStack() as undo:
-            _write_keys(keys, project, invitation, undo)
+            _write_keys(keys, invitation, undo)
             if move:
                 rename_new(*move)
                 undo.callback(_rename_back, *move)
-            _workspace.create(folder, project=project, role=role, site=site)
+            _workspace.create(
+                folder, project=invitation["project"]["id"], role=role, site=site
+            )
             undo.pop_all()
     except (FileExistsError, OutsideWorkspaceError) as e:
         # A file appeared after the check, or the outbox is a link elsewhere.
@@ -250,10 +233,8 @@ def _create(
 
     def created(_marker: Marker, _: dict | None) -> int:
         finish_progress()
-        if invitation:
-            ok_user(msg.INIT_CREATED(owner=owner, project=name))
-        else:
-            ok_user(msg.INIT_COORDINATOR_CREATED(owner=owner))
+        name = invitation["project"]["name"]
+        ok_user(msg.INIT_CREATED(owner=msg.owner(role, site), project=name))
         _files(role, site, statuses)
         return 0
 
@@ -273,14 +254,14 @@ def _not_one(folder: Path, found: list[Path]) -> str:
 def init(command_line: str) -> int:
     """Run ``pprl init`` in a folder that is not yet a workspace.
 
-    Make the folder a workspace from the invitation in it. If there is no
-    invitation but there is a project.yml, make it the coordinator's
-    workspace for a new project. Return the exit code.
+    Make the folder a workspace from the invitation in it. A folder with
+    project.yml and no invitation is where a coordinator starts a project,
+    with pprl invite. Return the exit code.
     """
     folder = workspace()
     found = _found_invitations(folder)
     if not found and (folder / PROJECT_FILE).is_file():
-        return _create(command_line, Role.COORDINATOR, str(uuid.uuid4()))
+        return fail(msg.INIT_PROJECT_FILE())
     if len(found) != 1:
         return fail(_not_one(folder, found))
     path = found[0]
@@ -294,13 +275,7 @@ def init(command_line: str) -> int:
                 name=_wording.supplied(path.name), reason=str(e)
             )
         )
-    return _create(
-        command_line,
-        invitation["role"],
-        invitation["project"]["id"],
-        invitation=invitation,
-        path=path,
-    )
+    return _create(command_line, invitation, path)
 
 
 def show_files(command_line: str) -> int:

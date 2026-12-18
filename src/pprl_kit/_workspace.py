@@ -10,8 +10,14 @@ marker records whose workspace it is:
     project: 3b9e41c7-0d2a-4f6e-8a51-c2d7e9f01b34
     role: site
     site: site_a
+    settings: null
     release: 3.0.0
     created: '2026-11-16T09:15:02-05:00'
+
+The coordinator's marker gives, as ``settings``, the fingerprint of the
+project.yml that ``pprl invite`` checked (see ``_config.fingerprint``). The
+settings are fixed from then on, and the commands that read them refuse a
+file with another fingerprint. Every other marker has none.
 
 The marker names no bundle set. The workspace is made from an invitation,
 before any bundle is written, and a later set of bundles may replace the
@@ -64,6 +70,7 @@ class Marker:
     project: str
     role: Role
     site: str | None
+    settings: str | None
     release: str
     created: str
 
@@ -94,12 +101,14 @@ def create(
     project: str,
     role: str,
     site: str | None = None,
+    settings: str | None = None,
 ) -> Marker:
     """Make the existing folder ``folder`` a workspace by writing its marker.
 
     ``project`` is the project's id. ``site`` is the site's name, for a
-    site's workspace only. Raise FileExistsError if the folder already has a
-    marker.
+    site's workspace only. ``settings`` is the fingerprint of project.yml,
+    for the coordinator's workspace only. Raise FileExistsError if the
+    folder already has a marker.
     """
     if role not in Role:
         reason = f"unknown role {role!r}"
@@ -110,11 +119,15 @@ def create(
     if site is not None and not is_name(site, SITE):
         reason = f"a site can't be named {site!r}"
         raise ValueError(reason)
+    if (role == Role.COORDINATOR) != (settings is not None):
+        reason = "the coordinator's workspace, and only that, has settings"
+        raise ValueError(reason)
     marker = Marker(
         workspace=str(uuid.uuid4()),
         project=str(project),
         role=Role(role),
         site=site,
+        settings=settings,
         release=RELEASE,
         created=now().isoformat(timespec="seconds"),
     )
@@ -141,7 +154,10 @@ def _valid(contents: object) -> bool:
         return False
     if site is not None and not is_name(site, SITE):
         return False
-    return all(is_text(value) for name, value in contents.items() if name != "site")
+    if (role == Role.COORDINATOR) != (contents["settings"] is not None):
+        return False
+    optional = ("site", "settings")
+    return all(is_text(v) for name, v in contents.items() if name not in optional)
 
 
 def is_workspace(folder: Path) -> bool:

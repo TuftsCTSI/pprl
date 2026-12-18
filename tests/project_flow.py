@@ -80,32 +80,24 @@ def _role_of(name: str) -> tuple[str, str | None]:
     return (name, None) if name in OTHER_ROLES else ("site", name)
 
 
-def coordinator(
-    flow: Flow, scenario: dict, *, guides: bool, name: str | None = None
-) -> Path:
-    """Set up the coordinator's workspace, test data, and every invitation.
+def coordinator(flow: Flow, scenario: dict, *, name: str | None = None) -> Path:
+    """Start the project in the coordinator's workspace, and make test data.
 
-    The coordinator writes project.yml (named ``name``, if given), creates
-    the workspace, and makes every invitation and test data from
-    ``scenario``. With ``guides``, the coordinator also writes every role's
-    guide.
-    Return the workspace.
+    The coordinator writes project.yml (named ``name``, if given), and pprl
+    invite makes the workspace with every invitation and guide. Then the
+    coordinator makes test data from ``scenario``. Return the workspace.
     """
     workspace = flow.workspace("coordinator")
-    flow.say("The coordinator writes project.yml, and creates its workspace")
+    flow.say("The coordinator writes project.yml, and starts the project")
     workspace.mkdir()
     settings = PROJECT_SETTINGS | with_sites(flow.sites)
     if name is not None:
         settings |= {"name": name}
     write_yaml(workspace / "project.yml", settings)
-    flow.pprl("coordinator", "init")
-    flow.say("The coordinator writes every invitation, and makes test data")
     flow.pprl("coordinator", "invite")
+    flow.say("The coordinator makes test data")
     write_yaml(workspace / "synth.yml", scenario)
     flow.tool("coordinator", "synth", "synth.yml")
-    if guides:
-        flow.say("The coordinator writes every role's guide")
-        flow.pprl("coordinator", "guides")
     return workspace
 
 

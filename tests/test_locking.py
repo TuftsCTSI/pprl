@@ -79,6 +79,7 @@ from tests.helpers import (
     rewrite_header,
     role_settings,
     run_in,
+    save_public_keys,
     sent_hashes,
     shows,
     site_key,
@@ -781,7 +782,7 @@ class TestInit:
         assert msg.INSPECT_LABELS["bundle_set"] not in output, "It has none"
 
     def test_coordinators_key(self, tmp_path: Path) -> None:
-        """The coordinator's pprl init makes the key that signs every bundle.
+        """The coordinator's pprl invite makes the key that signs every bundle.
 
         The private key stays in the coordinator's workspace, and no key is
         sent on its own. Every invitation holds the public half, and each
@@ -790,18 +791,16 @@ class TestInit:
         coordinator = tmp_path / "study"
         coordinator.mkdir()
         write_yaml(coordinator / "project.yml", PROJECT_SETTINGS)
-        rc, output = run_in(coordinator, ["init"])
+        rc, output = run_in(coordinator, ["invite"])
         assert rc == 0, output
         assert "coordinator.private_key.pprl" in output, output
-        assert not (coordinator / "outbox").exists()
+        assert not list((coordinator / "outbox").rglob("*.public_key.pprl"))
         key_file = _pprl_file.read(
             coordinator / "coordinator.private_key.pprl", "private_key"
         )
         signing = key_file.members[Member.KEY]["signing"]
         assert signing not in read_text(log_of(coordinator))
         public = _locking.public_signing_key(key_file)
-        rc, output = run_in(coordinator, ["invite"])
-        assert rc == 0, output
         for owner in (*SITES, *KEYED_ROLES):
             folder = tmp_path / owner
             folder.mkdir()
@@ -813,13 +812,13 @@ class TestInit:
             private = _pprl_file.read(folder / f"{owner}.private_key.pprl")
             assert private.members[Member.KEY]["coordinator"] == public
 
-    @pytest.mark.parametrize("command", ["invite", "bundles"])
-    def test_lost_coordinators_key(self, tmp_path: Path, command: str) -> None:
+    def test_lost_coordinators_key(self, tmp_path: Path) -> None:
         """Without the coordinator's signing key, nothing is written to send."""
         coordinator = _coordinator(tmp_path)
+        save_public_keys(coordinator)
         shutil.rmtree(coordinator / "outbox")
         (coordinator / "coordinator.private_key.pprl").unlink()
-        rc, output = run_in(coordinator, [command])
+        rc, output = run_in(coordinator, ["bundles"])
         assert rc == 1, output
         assert shows(msg.FILE_NOT_FOUND, output), output
         assert "coordinator.private_key.pprl" in output, output

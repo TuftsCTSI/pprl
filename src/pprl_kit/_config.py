@@ -4,6 +4,8 @@ The settings files are project.yml and those of the
 developer tools.
 """
 
+import hashlib
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from . import _messages as msg
@@ -23,7 +25,6 @@ from ._ui import ValidationContext
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
-    from pathlib import Path
 
 
 class ConfigError(UserFacingError):
@@ -93,6 +94,16 @@ def load_config(config_path: Path | str, allowed_keys: Iterable[str]) -> dict | 
     if problem:
         return ValidationContext().fail_once(Label.CONFIG_FILE, str(problem))
     return config
+
+
+def fingerprint(path: Path | str) -> str:
+    """Return the fingerprint of the file at ``path``: the SHA-256 of its bytes.
+
+    Any change to the file changes it, even to a comment or a space. Raise
+    OSError if the file can't be read.
+    """
+    with Path(path).open("rb") as handle:
+        return hashlib.file_digest(handle, "sha256").hexdigest()
 
 
 def run_command(func: Callable[..., int], configuration: dict) -> int:

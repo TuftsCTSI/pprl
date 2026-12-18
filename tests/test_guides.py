@@ -1,6 +1,6 @@
 """Test the guides.
 
-Each role follows its guide, which pprl guides renders from templates. So
+Each role follows its guide, which pprl invite renders from templates. So
 every command, file and folder that a guide names is checked here against
 the code. Each command must be one its role can run, in the order the role
 runs them. Each file must have the name that pprl reads or writes it by. The
@@ -270,10 +270,10 @@ def _guides() -> dict:
 
 
 class TestGuides:
-    """The guides that pprl guides writes for each role."""
+    """The guides that pprl invite writes for each role."""
 
     def test_example_guides_current(self, guides: dict) -> None:
-        """The stored example guides match what pprl guides renders now."""
+        """The stored example guides match what pprl invite renders now."""
         for name, page in guides.items():
             assert_text_matches(page, _stored(name), f"guide {name}")
         stored = sorted(p.name for p in EXAMPLE_GUIDES.iterdir())

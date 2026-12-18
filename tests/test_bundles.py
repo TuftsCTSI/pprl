@@ -1,9 +1,10 @@
 """Test bundles, and the commands on the project that write them.
 
-The coordinator writes every bundle of a project with pprl bundles, in
-their workspace. Each bundle holds only its role's settings, and none holds
-the secret. A bundle is a pprl file without a checksum. pprl reads a bundle
-only once it is sure the bundle is complete and meant for its release.
+The coordinator starts a project with pprl invite, which checks every
+setting, and then writes every bundle with pprl bundles, in their workspace.
+Each bundle holds only its role's settings, and none holds the secret. A
+bundle is a pprl file without a checksum. pprl reads a bundle only once it
+is sure the bundle is complete and meant for its release.
 """
 
 import copy
@@ -18,6 +19,7 @@ import yaml
 
 from pprl_kit import _bundle, _locking, _pprl_file, _wording, _workspace
 from pprl_kit import _messages as msg
+from pprl_kit._config import fingerprint
 from pprl_kit._io import load_yaml, read_text, write_text
 from pprl_kit._pprl_file import PprlFileError
 from pprl_kit._project import check_project
@@ -75,6 +77,18 @@ def _coordinator(folder: Path, **project: object) -> Marker:
     The workspace holds project.yml and the bundles written from it.
     """
     return coordinator_workspace(folder, **PROJECT | project)
+
+
+def _invite(folder: Path, project: dict | str) -> tuple[int, str]:
+    """Run pprl invite in a new folder ``folder``, with ``project`` as project.yml.
+
+    ``project`` is the settings, or the file's text. Return (exit code,
+    everything shown).
+    """
+    folder.mkdir(parents=True, exist_ok=True)
+    text = project if isinstance(project, str) else yaml.safe_dump(project)
+    write_text(folder / "project.yml", text)
+    return run_in(folder, ["invite"])
 
 
 def _outbox(folder: Path) -> Path:
@@ -274,35 +288,36 @@ class TestBundleContents:
     def test_people_only_in_guides(self, tmp_path: Path) -> None:
         """No file but a guide holds a participant's name or email address.
 
-        The coordinator writes the invitations, bundles and guides. The
-        invitations, the bundles as their owners open them, and the log hold
-        neither.
+        The coordinator writes the invitations and guides, then the bundles.
+        The invitations, the bundles, opened as their owners open them, the
+        marker and the log hold neither.
         """
-        make_workspace(tmp_path, role="coordinator")
-        write_yaml(tmp_path / "project.yml", PROJECT)
-        save_public_keys(tmp_path, SITES)
-        for command in ("invite", "bundles", "guides"):
-            rc, output = run_in(tmp_path, [command])
-            assert rc == 0, output
+        invited = tmp_path / "invited"
+        rc, output = _invite(invited, PROJECT)
+        assert rc == 0, output
+        bundled = tmp_path / "bundled"
+        _coordinator(bundled)
         private = [
             text.lower()
             for person in people(SITES)
             for text in (person["name"], person["email"])
         ]
         contents = {}
-        for name in files_in(tmp_path):
-            path = tmp_path / name
-            if name == "project.yml" or name.endswith(".guide.pdf"):
-                continue
-            if name.endswith(".bundle.pprl"):
-                opened = open_test_bundle(path, path.name.partition(".")[0])
-                contents[name] = repr(opened.members)
-            elif name.endswith(".invitation.pprl"):
-                contents[name] = repr(_pprl_file.read(path).members)
-            elif path.is_file():
-                contents[name] = path.read_bytes().decode(errors="replace")
+        for folder in (invited, bundled):
+            for name in files_in(folder):
+                path = folder / name
+                if name == "project.yml" or name.endswith(".guide.pdf"):
+                    continue
+                if name.endswith(".bundle.pprl"):
+                    opened = open_test_bundle(path, path.name.partition(".")[0])
+                    contents[name] = repr(opened.members)
+                elif name.endswith(".invitation.pprl"):
+                    contents[name] = repr(_pprl_file.read(path).members)
+                elif path.is_file():
+                    contents[name] = path.read_bytes().decode(errors="replace")
         assert any(n.endswith(".invitation.pprl") for n in contents), contents
         assert any(n.endswith(".bundle.pprl") for n in contents), contents
+        assert "coordinator.log" in contents, contents
         for name, text in contents.items():
             for shown in private:
                 assert shown not in text.lower(), (name, shown)
@@ -451,30 +466,93 @@ class TestReadingBundles:
 class TestProjectCommands:
     """The commands on the project: init, bundles and the others."""
 
-    def test_init(self, tmp_path: Path) -> None:
-        """Pprl init next to project.yml, with no bundle, makes a coordinator workspace.
+    def test_invite(self, tmp_path: Path) -> None:
+        """Pprl invite next to project.yml makes the coordinator's workspace.
 
-        The workspace is for a new project, and the run is logged there.
+        The workspace is for a new project, holds every invitation and guide,
+        records project.yml's fingerprint, and logs the run.
         """
         for name in ("one", "two"):
             folder = tmp_path / name
-            folder.mkdir()
-            write_text(folder / "project.yml", "name: x\n")
-            rc, output = run_in(folder, ["init"])
+            rc, output = _invite(folder, PROJECT)
             assert rc == 0, output
-            assert shows(msg.INIT_COORDINATOR_CREATED, output), output
+            assert shows(msg.INVITE_STARTED, output), output
             marker = _workspace.read(folder)
             assert marker.role == "coordinator"
             assert marker.site is None
+            assert marker.settings == fingerprint(folder / "project.yml")
             [(header, _, body, footer)] = log_sections(folder)
-            assert header.endswith(" · coordinator · pprl init =====")
+            assert header.endswith(" · coordinator · pprl invite =====")
             assert body == output
             assert footer == "----- exit code 0 -----"
+            for owner in (*SITES, "link", "merge", "recipient"):
+                for kind in ("invitation.pprl", "guide.pdf"):
+                    assert (_outbox(folder) / owner / f"{owner}.{kind}").is_file()
+            assert (folder / "coordinator.guide.pdf").is_file()
+            invitation = _bundle.read_invitation(
+                _outbox(folder) / "link" / "link.invitation.pprl"
+            )
+            assert invitation["project"]["id"] == marker.project
         projects = {_workspace.read(tmp_path / f).project for f in ("one", "two")}
         assert len(projects) == 2, "Each coordinator's workspace is a new project"
 
+    def test_invite_makes_nothing_on_a_problem(self, tmp_path: Path) -> None:
+        """Pprl invite reports every problem together, and then makes nothing.
+
+        A setting is checked, though no invitation or guide needs it, and a
+        file that pprl invite would make is never replaced.
+        """
+        project = PROJECT | {"linkage": {"threshold": 2}}
+        folder = tmp_path / "study"
+        folder.mkdir()
+        write_text(folder / "coordinator.guide.pdf", "an earlier guide\n")
+        rc, output = _invite(folder, project)
+        assert rc == 1, output
+        assert shows(msg.THRESHOLD_INVALID, output), output
+        assert shows(msg.OUTPUT_EXISTS, output), output
+        assert files_in(folder) == ["coordinator.guide.pdf", "project.yml"]
+
+    def test_invite_in_a_workspace(self, tmp_path: Path) -> None:
+        """Pprl invite refuses to start a project where one has begun."""
+        _coordinator(tmp_path)
+        before = files_in(tmp_path)
+        rc, output = run_in(tmp_path, ["invite"])
+        assert rc == 1, output
+        assert shows(msg.INVITE_IN_WORKSPACE, output), output
+        assert files_in(tmp_path) == before
+
+    @pytest.mark.parametrize("command", ["bundles", "report"])
+    def test_settings_fixed(self, tmp_path: Path, command: str) -> None:
+        """Pprl bundles and pprl report refuse project.yml once it has changed.
+
+        Even a new comment changes it. The same file again is accepted.
+        """
+        make_workspace(tmp_path, role="coordinator", project=PROJECT)
+        save_public_keys(tmp_path, SITES)
+        path = tmp_path / "project.yml"
+        text = read_text(path)
+        write_text(path, text + "# a note\n", replace=True)
+        rc, output = run_in(tmp_path, [command])
+        assert rc == 1, output
+        assert shows(msg.SETTINGS_CHANGED, output), output
+        path.unlink()
+        rc, output = run_in(tmp_path, [command])
+        assert rc == 1, output
+        assert shows(msg.CONFIG_NOT_FOUND, output), output
+        write_text(path, text)
+        rc, output = run_in(tmp_path, ["bundles"])
+        assert rc == 0, output
+
+    def test_init_beside_project_file(self, tmp_path: Path) -> None:
+        """Pprl init next to project.yml, with no invitation, points to pprl invite."""
+        write_yaml(tmp_path / "project.yml", PROJECT)
+        rc, output = run_in(tmp_path, ["init"])
+        assert rc == 1, output
+        assert shows(msg.INIT_PROJECT_FILE, output), output
+        assert files_in(tmp_path) == ["project.yml"]
+
     def test_init_with_neither(self, tmp_path: Path) -> None:
-        """Pprl init in a folder with no bundle and no project.yml creates nothing."""
+        """Pprl init with no invitation and no project.yml creates nothing."""
         rc, output = run_in(tmp_path, ["init"])
         assert rc == 1, output
         assert shows(msg.INIT_NO_INVITATION, output), output
@@ -484,14 +562,14 @@ class TestProjectCommands:
     def test_no_file_argument(self, tmp_path: Path) -> None:
         """The commands on the project take no file: each reads its own."""
         make_workspace(tmp_path, role="coordinator")
-        for command in ("invite", "bundles", "guides"):
+        for command in ("invite", "bundles", "report"):
             rc, output = run_in(tmp_path, [command, "project.yml"])
             assert rc == 1, output
             assert shows(msg.EXTRA_ARGUMENTS, output), output
 
     def test_outside_workspace(self, tmp_path: Path) -> None:
-        """The commands on the project are refused outside a workspace."""
-        for command in ("bundles", "guides"):
+        """The commands on the project but invite are refused outside a workspace."""
+        for command in ("bundles", "report"):
             rc, output = run_in(tmp_path, [command])
             assert rc == 1, output
             assert shows(msg.NOT_A_WORKSPACE, output), output
@@ -503,19 +581,21 @@ class TestProjectCommands:
         role, commands = msg.HELP_GROUPS[1]
         line = next(line for line in output.splitlines() if line.startswith(role))
         assert line.split()[1:] == list(commands), output
-        for command in ("invite", "bundles", "guides"):
+        for command in ("invite", "bundles", "report"):
             assert command in commands, commands
         assert "review" not in output, output
 
     def test_example_project(self, tmp_path: Path) -> None:
-        """Pprl bundles accepts the example project.yml.
+        """Pprl invite and pprl bundles accept the example project.yml.
 
         CI makes its test bundles from it.
         """
+        example = read_text(EXAMPLES / "project.yml")
+        rc, output = _invite(tmp_path / "invited", example)
+        assert rc == 0, output
+        write_text(tmp_path / "project.yml", example)
         make_workspace(tmp_path, role="coordinator")
-        example = EXAMPLES / "project.yml"
-        write_text(tmp_path / "project.yml", read_text(example))
-        save_public_keys(tmp_path, project_sites(yaml.safe_load(read_text(example))))
+        save_public_keys(tmp_path, project_sites(yaml.safe_load(example)))
         rc, output = run_in(tmp_path, ["bundles"])
         assert rc == 0, output
         assert (_bundle_path(tmp_path, "link.bundle.pprl")).exists()
@@ -530,7 +610,6 @@ class TestProjectCommands:
         `on` (found_in's key) and `no` (a one_of value) are never read as
         booleans.
         """
-        make_workspace(tmp_path, role="coordinator")
         tables = """
 tables:
   visits:
@@ -548,6 +627,7 @@ tables:
 """
         project = yaml.safe_dump({k: v for k, v in PROJECT.items() if k != "tables"})
         write_text(tmp_path / "project.yml", project + tables)
+        make_workspace(tmp_path, role="coordinator")
         save_public_keys(tmp_path, SITES)
         rc, output = run_in(tmp_path, ["bundles"])
         assert rc == 0, output
@@ -608,9 +688,7 @@ tables:
 
         The message never quotes it.
         """
-        make_workspace(tmp_path, role="coordinator")
-        write_text(tmp_path / "project.yml", f"name: Example\npatient_id: {value}\n")
-        rc, output = run_in(tmp_path, ["bundles"])
+        rc, output = _invite(tmp_path, f"name: Example\npatient_id: {value}\n")
         assert rc == 1, output
         assert shows(msg.CONFIG_NOT_YAML, output), output
         assert "hidden" not in output, output
@@ -653,15 +731,12 @@ tables:
             ("twice", text.replace(written, repeated), 1),
         ):
             folder = tmp_path / name
-            make_workspace(folder, role="coordinator")
-            write_text(folder / "project.yml", contents)
-            save_public_keys(folder, SITES)
-            rc, output = run_in(folder, ["bundles"])
+            rc, output = _invite(folder, contents)
             assert rc == code, f"{name}:\n{output}"
             assert _outbox(folder).exists() == (code == 0), name
 
     def test_every_setting_required(self, tmp_path: Path) -> None:
-        """Pprl bundles names each setting that project.yml leaves out, at every level.
+        """Pprl invite names each setting that project.yml leaves out, at every level.
 
         All of them are reported at once, with the block that each belongs in.
         Alone, each is enough to refuse the file.
@@ -714,9 +789,7 @@ tables:
         project = copy.deepcopy(whole)
         for path, key in ends.items():
             del _block(project, path)[key]
-        make_workspace(tmp_path, role="coordinator")
-        write_text(tmp_path / "project.yml", yaml.safe_dump(project))
-        rc, output = run_in(tmp_path, ["bundles"])
+        rc, output = _invite(tmp_path, project)
         assert rc == 1, output
         shown = " ".join(output.split())
         for path, key in ends.items():
@@ -766,8 +839,7 @@ tables:
     def test_merge_rules_checked(
         self, tmp_path: Path, rules: dict, message: Message
     ) -> None:
-        """Pprl bundles refuses merge rules that are wrong without any data."""
-        make_workspace(tmp_path, role="coordinator")
+        """Pprl invite refuses merge rules that are wrong without any data."""
         tables = {
             "scores": {
                 "primary_key": ["person_id"],
@@ -775,16 +847,13 @@ tables:
                 **rules,
             }
         }
-        write_text(
-            tmp_path / "project.yml", yaml.safe_dump(PROJECT | {"tables": tables})
-        )
-        rc, output = run_in(tmp_path, ["bundles"])
+        rc, output = _invite(tmp_path, PROJECT | {"tables": tables})
         assert rc == 1, output
         assert shows(message, output), output
-        assert not _outbox(tmp_path).exists(), "no bundle should be written"
+        assert files_in(tmp_path) == ["project.yml"], "Nothing is made"
 
     def test_templates_in_the_wheel(self) -> None:
-        """The wheel holds the guides' templates, which pprl guides needs."""
+        """The wheel holds the guides' templates, which pprl invite needs."""
         config = tomllib.loads(read_text(SOURCE_ROOT / "pyproject.toml"))
         data = config["tool"]["setuptools"]["package-data"]["pprl_kit"]
         templates = SOURCE_ROOT / "src" / "pprl_kit" / "templates"

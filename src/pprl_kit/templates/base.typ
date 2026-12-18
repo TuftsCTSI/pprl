@@ -75,5 +75,5 @@ $part_questions_heading]
 
 $body
 
-#generated-by[This guide was generated at $generated for $project by pprl guides, for pprl-kit $release. If anything in it does not match what pprl shows you, stop.
+#generated-by[This guide was generated at $generated for $project by pprl invite, for pprl-kit $release. If anything in it does not match what pprl shows you, stop.
 $part_questions_end]

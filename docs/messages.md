@@ -54,7 +54,7 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 
 | Message | [IDEA] |
 | --- | --- |
-| This folder is not a pprl workspace. | Open a terminal in your workspace folder, or run pprl init in a new folder holding your bundle. |
+| This folder is not a pprl workspace. | Open a terminal in your workspace folder, or run pprl init in a new folder holding your invitation. |
 | pprl-workspace.yml in this folder is damaged. | Send your log (the .log file in this folder) to the coordinator by encrypted email. |
 | This workspace uses pprl-kit {release}, but this is pprl-kit {version}. | Install the release your guide names. |
 
@@ -62,14 +62,22 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 
 | Message | [IDEA] |
 | --- | --- |
-| This folder holds no invitation and no project.yml. | Put your invitation here, then run pprl init again. |
+| This folder holds no invitation. | Put your invitation here, then run pprl init again. |
+| This folder holds project.yml and no invitation, and a coordinator starts a project with pprl invite. | To start the project, run pprl invite here. To join one, put your invitation in a new folder, and run pprl init there. |
 | This folder holds a bundle but no invitation, and a workspace is made from an invitation. | Put your invitation here in place of the bundle, then run pprl init again. Save the bundle in the workspace once it is made. |
 | This folder holds {count:invitation(s)}, and pprl cannot tell which is yours: {names}. | Remove every invitation but yours, then run pprl init again. |
 | {name} cannot be used: {reason}. | Download it again, or install the release your guide names. |
 | Created the workspace for {owner} in {project}: |  |
-| Created the workspace for {owner}, for a new project: |  |
 | This folder is the workspace for {owner}: |  |
 | {status}: {what} |  |
+
+## Starting a project (pprl invite)
+
+| Message | [IDEA] |
+| --- | --- |
+| This folder is already a workspace, and a project's settings are fixed once it begins. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: To change a setting, start the project again: put project.yml in a new folder, and run pprl invite there.) |
+| Started {project}, in the coordinator's new workspace: |  |
+| the invitation and guide to send {who} |  |
 
 ## Destroying a workspace (pprl destroy)
 
@@ -117,8 +125,7 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | Windows keeps some names for devices, and allows no file to have them, which rules out these {what} names: {names}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Use a name such as {example}.) |
 | A {what} may not have the name of a role, since its files would be named as the role's: {names}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Use any name but {taken}.) |
 | More than one {what} has the same name, ignoring upper and lower case: {names}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Give each {what} a name of its own, and list it once.) |
-| {name} already exists, and pprl never replaces a file or folder. | To write new invitations, first delete every earlier one. |
-| Wrote {names}. |  |
+| {name} has changed since pprl invite read it, and a project's settings are fixed once it begins. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Put back {name} as it was. To change a setting, start the project again: put {name} in a new folder, and run pprl invite there.) |
 | {name} already exists, and pprl never replaces a file or folder. | To write new bundles, first delete every earlier one. |
 | Wrote {names}, each signed, and locked to its owner's public key, with one new secret in each site's. |  |
 | {name} holds no signing key, so it is not the merge agent's public key. | Save the public key that the merge agent sent you as {name}, in place of this file. |
@@ -129,13 +136,6 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | The bundle {name} cannot be used: {reason}. | Put the copy you received back in this folder, unchanged, or ask the coordinator to send it again. |
 | {command} needs the setting `{setting}`, which the bundle {name} does not have. | Run {command} in a workspace whose bundle has it. |
 | {command} needs the setting `{setting}`, and this workspace has no bundle. | Run {command} in a workspace whose bundle has it. |
-
-## Guides
-
-| Message | [IDEA] |
-| --- | --- |
-| {name} already exists, and pprl never replaces a file or folder. | To write them again, first delete every earlier guide. |
-| Wrote {guides}, and {own}. |  |
 
 ## The final report
 
@@ -187,7 +187,7 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 
 | Message | [IDEA] |
 | --- | --- |
-| Cannot find the config file {name} in this workspace. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Put it in this workspace, with exactly that name.) |
+| Cannot find the config file {name} in this folder. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Put it in this folder, with exactly that name.) |
 | The config file {name} is empty. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Write each setting on a line of its own, as its name, a colon and its value, such as `threshold: 0.80`.) |
 | The config file {name} cannot be read: its layout is wrong near line {line}, column {column}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Correct that line; each setting is one line, such as `threshold: 0.80`.) |
 | The config file {name} cannot be read: line {line} gives a setting that line {first} already gives. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Keep only one of them.) |

@@ -197,7 +197,7 @@ begin_section("Workspace")
 NOT_A_WORKSPACE = Message(
     "This folder is not a pprl workspace.",
     "Open a terminal in your workspace folder, or run pprl init in a new folder "
-    "holding your bundle.",
+    "holding your invitation.",
 )
 MARKER_DAMAGED = Message(
     "pprl-workspace.yml in this folder is damaged.",
@@ -213,8 +213,14 @@ begin_section("Creating a workspace (pprl init)")
 # ---------------------------------------------------------------------------
 
 INIT_NO_INVITATION = Message(
-    "This folder holds no invitation and no project.yml.",
+    "This folder holds no invitation.",
     "Put your invitation here, then run pprl init again.",
+)
+INIT_PROJECT_FILE = Message(
+    "This folder holds project.yml and no invitation, and a coordinator "
+    "starts a project with pprl invite.",
+    "To start the project, run pprl invite here. To join one, put your "
+    "invitation in a new folder, and run pprl init there.",
 )
 INIT_BUNDLE_FIRST = Message(
     "This folder holds a bundle but no invitation, and a workspace is made "
@@ -232,9 +238,6 @@ INIT_INVITATION_UNUSABLE = Message(
     "Download it again, or install the release your guide names.",
 )
 INIT_CREATED = Message("Created the workspace for {owner} in {project}:")
-INIT_COORDINATOR_CREATED = Message(
-    "Created the workspace for {owner}, for a new project:"
-)
 # pprl init in an existing workspace lists the same files, each with its status.
 INIT_HERE = Message("This folder is the workspace for {owner}:")
 # Each file that init makes: its status, then what it is.
@@ -252,6 +255,25 @@ INIT_WHAT = {
     "private_key": "your private key, which never leaves this folder",
     "public_key": "your public key, for the coordinator",
 }
+
+# ---------------------------------------------------------------------------
+begin_section("Starting a project (pprl invite)")
+# ---------------------------------------------------------------------------
+
+INVITE_IN_WORKSPACE = Message(
+    "This folder is already a workspace, and a project's settings are fixed "
+    "once it begins.",
+    "To change a setting, start the project again: put project.yml in a new "
+    "folder, and run pprl invite there.",
+    kind=SETTINGS,
+)
+INVITE_STARTED = Message("Started {project}, in the coordinator's new workspace:")
+# Each file that invite makes, as init lists them (see INIT_FILE).
+INVITE_WHAT = {
+    "key": "your private key, which signs every bundle and never leaves this folder",
+    "guide": "your guide",
+}
+INVITE_SENT = Message("the invitation and guide to send {who}")
 
 # ---------------------------------------------------------------------------
 begin_section("Destroying a workspace (pprl destroy)")
@@ -454,11 +476,13 @@ NAMES_REPEATED = Message(
 )
 # What pprl says about a file or folder it would otherwise overwrite.
 _EXISTS = "{name} already exists, and pprl never replaces a file or folder."
-INVITATION_EXISTS = Message(
-    _EXISTS,
-    "To write new invitations, first delete every earlier one.",
+SETTINGS_CHANGED = Message(
+    "{name} has changed since pprl invite read it, and a project's settings "
+    "are fixed once it begins.",
+    "Put back {name} as it was. To change a setting, start the project again: "
+    "put {name} in a new folder, and run pprl invite there.",
+    kind=SETTINGS,
 )
-WROTE_INVITATIONS = Message("Wrote {names}.")
 BUNDLE_EXISTS = Message(
     _EXISTS,
     "To write new bundles, first delete every earlier one.",
@@ -524,18 +548,6 @@ SETTING_NO_BUNDLE = Message(
 )
 
 # ---------------------------------------------------------------------------
-begin_section("Guides")
-# ---------------------------------------------------------------------------
-
-GUIDE_EXISTS = Message(
-    _EXISTS,
-    "To write them again, first delete every earlier guide.",
-)
-WROTE_GUIDES = Message(
-    "Wrote {guides}, and {own}.",
-)
-
-# ---------------------------------------------------------------------------
 begin_section("The final report")
 # ---------------------------------------------------------------------------
 
@@ -574,7 +586,7 @@ REPORT_NOT_HASHED = {
     "missing_required": "No value in a required field",
 }
 REPORT_TIMES = {
-    "guides": "Guides written",
+    "invite": "Invitations and guides written",
     "bundles": "Bundles written",
     "hash": "Hashes written",
     "link": "Linkage files written",
@@ -726,8 +738,8 @@ _USE_GIVEN_CONFIG = (
 )
 
 CONFIG_NOT_FOUND = Message(
-    "Cannot find the config file {name} in this workspace.",
-    "Put it in this workspace, with exactly that name.",
+    "Cannot find the config file {name} in this folder.",
+    "Put it in this folder, with exactly that name.",
     kind=SETTINGS,
 )
 CONFIG_EMPTY = Message(
@@ -1564,8 +1576,6 @@ class Label:
     RECIPIENT = "recipient"
     PROJECT_NAME = "name"
     BUNDLE = Message("{who} bundle")
-    INVITATION = Message("{who} invitation")
-    GUIDE = Message("{who} guide")
     PROJECT_OUTPUT = "project output"
     PEOPLE = "people"
     WAIVE = "waive_role_separation"
@@ -1655,9 +1665,8 @@ STEP_UNLOCKING = "Unlocking tables"
 STEP_CREATING_WORKSPACE = "Creating workspace"
 STEP_READING_WORKSPACE = "Reading workspace"
 STEP_READING_FILE = "Reading file"
-STEP_WRITING_INVITATIONS = "Writing invitations"
+STEP_STARTING_PROJECT = "Starting the project"
 STEP_WRITING_BUNDLES = "Writing bundles"
-STEP_WRITING_GUIDES = "Writing guides"
 STEP_WRITING_REPORT = "Writing the report"
 STEP_DELETING = "Deleting files"
 
@@ -1693,7 +1702,7 @@ HELP_TITLE = Message(
 # role runs them. Every role runs the workspace's commands.
 HELP_GROUPS = (
     ("Workspace", ("init", "inspect <file>", "destroy")),
-    ("Coordinator", ("invite", "guides", "bundles", "report")),
+    ("Coordinator", ("invite", "bundles", "report")),
     ("Site", ("select", "clean", "hash", "pack")),
     ("Link", ("link",)),
     ("Merge", ("merge",)),
@@ -1705,9 +1714,8 @@ HELP_DESCRIPTIONS = {
     "init": "Create or inspect a workspace",
     "inspect": "Inspect a .pprl or .csv file in this workspace",
     "destroy": "Delete every file in this workspace",
-    "invite": "Write every role's invitation from project.yml",
+    "invite": "Start a project from project.yml, with every invitation and guide",
     "bundles": "Write every role's bundle, with a new secret, from project.yml",
-    "guides": "Write every role's guide from project.yml",
     "report": "Write the final report from the receipts of every role",
     "select": "Filter and validate data files for merging",
     "clean": "Filter and validate patient identifiers for hashing",
@@ -1732,9 +1740,9 @@ HELP_WHERE = ", in your workspace folder"
 HELP_USAGES = {
     "init": (
         "pprl init, in the new folder you put your invitation in",
-        "pprl init, in a new folder holding project.yml, for a new project",
         "pprl init, in a workspace",
     ),
+    "invite": ("pprl invite, in a new folder holding project.yml",),
     "destroy": ("pprl destroy, in your workspace folder",),
 }
 # A role command's files, as its help lists them. {name} is what it reads: a
@@ -1757,17 +1765,23 @@ HELP_FILES = {
         "the invitation in this folder",
         "pprl-workspace.yml, the log and any key pair, in this folder",
     ),
-    "invite": ("project.yml", "every role's invitation, in outbox/<role>/"),
+    "invite": (
+        "project.yml",
+        (
+            "pprl-workspace.yml, the log, the private key and coordinator.guide.pdf, "
+            "in this folder, and every other role's invitation and guide, in "
+            "outbox/<role>/"
+        ),
+    ),
     "bundles": (
-        "project.yml, and every role's public key",
+        "project.yml, as pprl invite read it, and every role's public key",
         "every role's bundle, locked to its owner's public key, in outbox/<role>/",
     ),
-    "guides": (
-        "project.yml",
-        "every other role's guide, in outbox/<role>/, and coordinator.guide.pdf",
-    ),
     "report": (
-        "project.yml, this workspace's log, and each receipt and public key saved here",
+        (
+            "project.yml, as pprl invite read it, this workspace's log, and each "
+            "receipt and public key saved here"
+        ),
         "report.pdf, which pprl destroy keeps",
     ),
     "destroy": (

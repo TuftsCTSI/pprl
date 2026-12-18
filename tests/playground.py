@@ -301,7 +301,6 @@ def demo(size: str, *, messy: bool, keep: bool = False) -> None:
     steps.coordinator(
         flow,
         _scenario(size, flow.sites),
-        guides=False,
         name=f"Playground ({size})",
     )
     steps.workspaces(flow)

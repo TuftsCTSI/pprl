@@ -1101,7 +1101,10 @@ class _Bar:
         """
         step = self.steps[self.place][1]
         part = min(self.done / self.total, 1.0) if self.total else 0.0
-        self.farthest = max(self.farthest, min(self.before + step * part, 1.0))
+        reached = self.before + step * part
+        if part == 1.0 and self.place == len(self.steps) - 1:
+            reached = 1.0  # The shares can add up to a little less, when rounded.
+        self.farthest = max(self.farthest, min(reached, 1.0))
         return self.farthest
 
     def _end_step(self, later: Sequence[tuple[str, float]]) -> None:

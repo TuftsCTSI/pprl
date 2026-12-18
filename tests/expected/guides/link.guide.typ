@@ -78,36 +78,34 @@ Questions: Jo Example (#link("mailto:jo@example.org")[jo\@example.org]).]
 Each row is a step of the project. Your lane is highlighted, and the steps you take no part in are faded.
 
 #diagram(```svg
-<svg xmlns="http://www.w3.org/2000/svg" class="pprl-process" role="img" viewBox="0 0 950 1202" width="950" height="1202" aria-labelledby="process-title process-desc">
+<svg xmlns="http://www.w3.org/2000/svg" class="pprl-process" role="img" viewBox="0 0 950 1122" width="950" height="1122" aria-labelledby="process-title process-desc">
 <title id="process-title">The steps of a project, with the link agent&#x27;s steps highlighted</title>
-<desc id="process-desc">1. The coordinator: pprl init.
-2. The coordinator: pprl invite.
-3. The coordinator: pprl guides.
-4. Invitation and guide, by encrypted email, from the coordinator to each site participant and the link agent and the merge agent and the recipient.
-5. Each site participant and the link agent and the merge agent and the recipient: pprl init.
-6. Public key, by encrypted email, from each site participant and the link agent and the merge agent and the recipient to the coordinator.
-7. The coordinator: pprl bundles.
-8. Bundle, by encrypted email, from the coordinator to each site participant and the link agent and the merge agent and the recipient.
-9. Each site participant: Export tables.
-10. Each site participant: pprl select.
-11. Each site participant: Export identifiers.
-12. Each site participant: pprl clean.
-13. Each site participant: pprl hash.
-14. Hash file, through the pair&#x27;s secure channel, from each site participant to the link agent.
-15. The link agent: pprl link.
-16. Linkage file, through the pair&#x27;s secure channel, from the link agent to each site participant.
-17. Each site participant: pprl pack.
-18. Tables file, through the pair&#x27;s secure channel, from each site participant to the merge agent.
-19. The merge agent: pprl merge.
-20. Merge file, through the pair&#x27;s secure channel, from the merge agent to the recipient.
-21. The recipient: pprl unpack.
-22. The recipient: Move to approved storage.
-23. Confirmation, by encrypted email, from the recipient to the coordinator.
-24. Signal to wrap up, by encrypted email, from the coordinator to each site participant and the link agent and the merge agent and the recipient.
-25. Each site participant and the link agent and the merge agent and the recipient: pprl destroy.
-26. Receipt, by encrypted email, from each site participant and the link agent and the merge agent and the recipient to the coordinator.
-27. The coordinator: pprl report.
-28. The coordinator: pprl destroy.</desc>
+<desc id="process-desc">1. The coordinator: pprl invite.
+2. Invitation and guide, by encrypted email, from the coordinator to each site participant and the link agent and the merge agent and the recipient.
+3. Each site participant and the link agent and the merge agent and the recipient: pprl init.
+4. Public key, by encrypted email, from each site participant and the link agent and the merge agent and the recipient to the coordinator.
+5. The coordinator: pprl bundles.
+6. Bundle, by encrypted email, from the coordinator to each site participant and the link agent and the merge agent and the recipient.
+7. Each site participant: Export tables.
+8. Each site participant: pprl select.
+9. Each site participant: Export identifiers.
+10. Each site participant: pprl clean.
+11. Each site participant: pprl hash.
+12. Hash file, through the pair&#x27;s secure channel, from each site participant to the link agent.
+13. The link agent: pprl link.
+14. Linkage file, through the pair&#x27;s secure channel, from the link agent to each site participant.
+15. Each site participant: pprl pack.
+16. Tables file, through the pair&#x27;s secure channel, from each site participant to the merge agent.
+17. The merge agent: pprl merge.
+18. Merge file, through the pair&#x27;s secure channel, from the merge agent to the recipient.
+19. The recipient: pprl unpack.
+20. The recipient: Move to approved storage.
+21. Confirmation, by encrypted email, from the recipient to the coordinator.
+22. Signal to wrap up, by encrypted email, from the coordinator to each site participant and the link agent and the merge agent and the recipient.
+23. Each site participant and the link agent and the merge agent and the recipient: pprl destroy.
+24. Receipt, by encrypted email, from each site participant and the link agent and the merge agent and the recipient to the coordinator.
+25. The coordinator: pprl report.
+26. The coordinator: pprl destroy.</desc>
 <style>
 .pprl-process .backdrop { fill: #ffffff; }
 .pprl-process { width: 100%; height: auto; max-width: 950px; }
@@ -142,7 +140,7 @@ Each row is a step of the project. Your lane is highlighted, and the steps you t
 .pprl-process .item circle { fill: #ffffff; stroke-width: 2.5; }
 .pprl-process .item text { font-weight: 700; }
 </style>
-<rect class="backdrop" x="0" y="0" width="950" height="1202"/>
+<rect class="backdrop" x="0" y="0" width="950" height="1122"/>
 <text class="number-heading" x="28" y="22">Step</text>
 <g class="lane" data-role="coordinator"><rect x="60" y="2" width="160" height="32" rx="4"/><text x="140" y="22">Coordinator</text></g>
 <g class="lane" data-role="site"><rect x="238" y="2" width="160" height="32" rx="4"/><text x="318" y="22">Site participant</text></g>
@@ -176,193 +174,181 @@ Each row is a step of the project. Your lane is highlighted, and the steps you t
 <rect class="band shaded" data-step="24" x="0" y="962" width="950" height="40"/>
 <rect class="band" data-step="25" x="0" y="1002" width="950" height="40"/>
 <rect class="band shaded" data-step="26" x="0" y="1042" width="950" height="40"/>
-<rect class="band" data-step="27" x="0" y="1082" width="950" height="40"/>
-<rect class="band shaded" data-step="28" x="0" y="1122" width="950" height="40"/>
 </g>
 <line class="lifeline" data-role="coordinator" x1="140" y1="34" x2="140" y2="53"/>
-<line class="lifeline" data-role="coordinator" x1="140" y1="71" x2="140" y2="93"/>
-<line class="lifeline" data-role="coordinator" x1="140" y1="111" x2="140" y2="133"/>
-<line class="lifeline" data-role="coordinator" x1="140" y1="151" x2="140" y2="293"/>
-<line class="lifeline" data-role="coordinator" x1="140" y1="311" x2="140" y2="1093"/>
-<line class="lifeline" data-role="coordinator" x1="140" y1="1111" x2="140" y2="1133"/>
-<line class="lifeline" data-role="coordinator" x1="140" y1="1151" x2="140" y2="1162"/>
-<line class="lifeline" data-role="site" x1="318" y1="34" x2="318" y2="213"/>
-<line class="lifeline" data-role="site" x1="318" y1="231" x2="318" y2="373"/>
+<line class="lifeline" data-role="coordinator" x1="140" y1="71" x2="140" y2="213"/>
+<line class="lifeline" data-role="coordinator" x1="140" y1="231" x2="140" y2="1013"/>
+<line class="lifeline" data-role="coordinator" x1="140" y1="1031" x2="140" y2="1053"/>
+<line class="lifeline" data-role="coordinator" x1="140" y1="1071" x2="140" y2="1082"/>
+<line class="lifeline" data-role="site" x1="318" y1="34" x2="318" y2="133"/>
+<line class="lifeline" data-role="site" x1="318" y1="151" x2="318" y2="293"/>
+<line class="lifeline" data-role="site" x1="318" y1="311" x2="318" y2="333"/>
+<line class="lifeline" data-role="site" x1="318" y1="351" x2="318" y2="373"/>
 <line class="lifeline" data-role="site" x1="318" y1="391" x2="318" y2="413"/>
 <line class="lifeline" data-role="site" x1="318" y1="431" x2="318" y2="453"/>
-<line class="lifeline" data-role="site" x1="318" y1="471" x2="318" y2="493"/>
-<line class="lifeline" data-role="site" x1="318" y1="511" x2="318" y2="533"/>
-<line class="lifeline" data-role="site" x1="318" y1="551" x2="318" y2="693"/>
-<line class="lifeline" data-role="site" x1="318" y1="711" x2="318" y2="1013"/>
-<line class="lifeline" data-role="site" x1="318" y1="1031" x2="318" y2="1162"/>
-<line class="lifeline own" data-role="link" x1="496" y1="34" x2="496" y2="213"/>
-<line class="lifeline own" data-role="link" x1="496" y1="231" x2="496" y2="613"/>
-<line class="lifeline own" data-role="link" x1="496" y1="631" x2="496" y2="727"/>
-<line class="lifeline own" data-role="link" x1="496" y1="757" x2="496" y2="1013"/>
-<line class="lifeline own" data-role="link" x1="496" y1="1031" x2="496" y2="1162"/>
-<line class="lifeline" data-role="merge" x1="674" y1="34" x2="674" y2="213"/>
-<line class="lifeline" data-role="merge" x1="674" y1="231" x2="674" y2="773"/>
-<line class="lifeline" data-role="merge" x1="674" y1="791" x2="674" y2="1013"/>
-<line class="lifeline" data-role="merge" x1="674" y1="1031" x2="674" y2="1162"/>
-<line class="lifeline" data-role="recipient" x1="852" y1="34" x2="852" y2="213"/>
-<line class="lifeline" data-role="recipient" x1="852" y1="231" x2="852" y2="853"/>
-<line class="lifeline" data-role="recipient" x1="852" y1="871" x2="852" y2="893"/>
-<line class="lifeline" data-role="recipient" x1="852" y1="911" x2="852" y2="1013"/>
-<line class="lifeline" data-role="recipient" x1="852" y1="1031" x2="852" y2="1162"/>
+<line class="lifeline" data-role="site" x1="318" y1="471" x2="318" y2="613"/>
+<line class="lifeline" data-role="site" x1="318" y1="631" x2="318" y2="933"/>
+<line class="lifeline" data-role="site" x1="318" y1="951" x2="318" y2="1082"/>
+<line class="lifeline own" data-role="link" x1="496" y1="34" x2="496" y2="133"/>
+<line class="lifeline own" data-role="link" x1="496" y1="151" x2="496" y2="533"/>
+<line class="lifeline own" data-role="link" x1="496" y1="551" x2="496" y2="647"/>
+<line class="lifeline own" data-role="link" x1="496" y1="677" x2="496" y2="933"/>
+<line class="lifeline own" data-role="link" x1="496" y1="951" x2="496" y2="1082"/>
+<line class="lifeline" data-role="merge" x1="674" y1="34" x2="674" y2="133"/>
+<line class="lifeline" data-role="merge" x1="674" y1="151" x2="674" y2="693"/>
+<line class="lifeline" data-role="merge" x1="674" y1="711" x2="674" y2="933"/>
+<line class="lifeline" data-role="merge" x1="674" y1="951" x2="674" y2="1082"/>
+<line class="lifeline" data-role="recipient" x1="852" y1="34" x2="852" y2="133"/>
+<line class="lifeline" data-role="recipient" x1="852" y1="151" x2="852" y2="773"/>
+<line class="lifeline" data-role="recipient" x1="852" y1="791" x2="852" y2="813"/>
+<line class="lifeline" data-role="recipient" x1="852" y1="831" x2="852" y2="933"/>
+<line class="lifeline" data-role="recipient" x1="852" y1="951" x2="852" y2="1082"/>
 <g class="row faded" data-step="1">
 <text class="number" x="28" y="66">1</text>
-<g class="pill command" data-role="coordinator"><rect x="102.3" y="53" width="75.4" height="18" rx="9"/><text x="140" y="66">pprl init</text></g>
+<g class="pill command" data-role="coordinator"><rect x="95.7" y="53" width="88.6" height="18" rx="9"/><text x="140" y="66">pprl invite</text></g>
 </g>
-<g class="row faded" data-step="2">
+<g class="row" data-step="2">
 <text class="number" x="28" y="106">2</text>
-<g class="pill command" data-role="coordinator"><rect x="95.7" y="93" width="88.6" height="18" rx="9"/><text x="140" y="106">pprl invite</text></g>
+<g class="arrow email faded" data-from="coordinator" data-to="recipient"><line x1="144" y1="87" x2="838" y2="87"/><polygon points="848,87 838,82.5 838,91.5"/></g>
+<g class="arrow email faded" data-from="coordinator" data-to="merge"><line x1="144" y1="97" x2="660" y2="97"/><polygon points="670,97 660,92.5 660,101.5"/></g>
+<g class="arrow email" data-from="coordinator" data-to="link"><line x1="144" y1="107" x2="482" y2="107"/><polygon points="492,107 482,102.5 482,111.5"/></g>
+<g class="arrow email faded" data-from="coordinator" data-to="site"><line x1="144" y1="117" x2="304" y2="117"/><polygon points="314,117 304,112.5 304,121.5"/></g>
+<rect class="label-back shaded" x="150" y="84" width="142" height="36"/>
+<text class="label" x="221" y="106">Invitation and guide</text>
 </g>
-<g class="row faded" data-step="3">
+<g class="row" data-step="3">
 <text class="number" x="28" y="146">3</text>
-<g class="pill command" data-role="coordinator"><rect x="95.7" y="133" width="88.6" height="18" rx="9"/><text x="140" y="146">pprl guides</text></g>
+<g class="pill command faded" data-role="site"><rect x="280.3" y="133" width="75.4" height="18" rx="9"/><text x="318" y="146">pprl init</text></g>
+<g class="pill command" data-role="link"><rect x="458.3" y="133" width="75.4" height="18" rx="9"/><text x="496" y="146">pprl init</text></g>
+<g class="pill command faded" data-role="merge"><rect x="636.3" y="133" width="75.4" height="18" rx="9"/><text x="674" y="146">pprl init</text></g>
+<g class="pill command faded" data-role="recipient"><rect x="814.3" y="133" width="75.4" height="18" rx="9"/><text x="852" y="146">pprl init</text></g>
 </g>
 <g class="row" data-step="4">
 <text class="number" x="28" y="186">4</text>
-<g class="arrow email faded" data-from="coordinator" data-to="recipient"><line x1="144" y1="167" x2="838" y2="167"/><polygon points="848,167 838,162.5 838,171.5"/></g>
-<g class="arrow email faded" data-from="coordinator" data-to="merge"><line x1="144" y1="177" x2="660" y2="177"/><polygon points="670,177 660,172.5 660,181.5"/></g>
-<g class="arrow email" data-from="coordinator" data-to="link"><line x1="144" y1="187" x2="482" y2="187"/><polygon points="492,187 482,182.5 482,191.5"/></g>
-<g class="arrow email faded" data-from="coordinator" data-to="site"><line x1="144" y1="197" x2="304" y2="197"/><polygon points="314,197 304,192.5 304,201.5"/></g>
-<rect class="label-back shaded" x="150" y="164" width="142" height="36"/>
-<text class="label" x="221" y="186">Invitation and guide</text>
+<g class="arrow email faded" data-from="site" data-to="coordinator"><line x1="314" y1="167" x2="154" y2="167"/><polygon points="144,167 154,162.5 154,171.5"/></g>
+<g class="arrow email" data-from="link" data-to="coordinator"><line x1="492" y1="177" x2="154" y2="177"/><polygon points="144,177 154,172.5 154,181.5"/></g>
+<g class="arrow email faded" data-from="merge" data-to="coordinator"><line x1="670" y1="187" x2="154" y2="187"/><polygon points="144,187 154,182.5 154,191.5"/></g>
+<g class="arrow email faded" data-from="recipient" data-to="coordinator"><line x1="848" y1="197" x2="154" y2="197"/><polygon points="144,197 154,192.5 154,201.5"/></g>
+<rect class="label-back shaded" x="232" y="164" width="76" height="36"/>
+<text class="label" x="270" y="186">Public key</text>
 </g>
-<g class="row" data-step="5">
+<g class="row faded" data-step="5">
 <text class="number" x="28" y="226">5</text>
-<g class="pill command faded" data-role="site"><rect x="280.3" y="213" width="75.4" height="18" rx="9"/><text x="318" y="226">pprl init</text></g>
-<g class="pill command" data-role="link"><rect x="458.3" y="213" width="75.4" height="18" rx="9"/><text x="496" y="226">pprl init</text></g>
-<g class="pill command faded" data-role="merge"><rect x="636.3" y="213" width="75.4" height="18" rx="9"/><text x="674" y="226">pprl init</text></g>
-<g class="pill command faded" data-role="recipient"><rect x="814.3" y="213" width="75.4" height="18" rx="9"/><text x="852" y="226">pprl init</text></g>
+<g class="pill command" data-role="coordinator"><rect x="92.4" y="213" width="95.2" height="18" rx="9"/><text x="140" y="226">pprl bundles</text></g>
 </g>
 <g class="row" data-step="6">
 <text class="number" x="28" y="266">6</text>
-<g class="arrow email faded" data-from="site" data-to="coordinator"><line x1="314" y1="247" x2="154" y2="247"/><polygon points="144,247 154,242.5 154,251.5"/></g>
-<g class="arrow email" data-from="link" data-to="coordinator"><line x1="492" y1="257" x2="154" y2="257"/><polygon points="144,257 154,252.5 154,261.5"/></g>
-<g class="arrow email faded" data-from="merge" data-to="coordinator"><line x1="670" y1="267" x2="154" y2="267"/><polygon points="144,267 154,262.5 154,271.5"/></g>
-<g class="arrow email faded" data-from="recipient" data-to="coordinator"><line x1="848" y1="277" x2="154" y2="277"/><polygon points="144,277 154,272.5 154,281.5"/></g>
-<rect class="label-back shaded" x="232" y="244" width="76" height="36"/>
-<text class="label" x="270" y="266">Public key</text>
+<g class="arrow email faded" data-from="coordinator" data-to="recipient"><line x1="144" y1="247" x2="838" y2="247"/><polygon points="848,247 838,242.5 838,251.5"/></g>
+<g class="arrow email faded" data-from="coordinator" data-to="merge"><line x1="144" y1="257" x2="660" y2="257"/><polygon points="670,257 660,252.5 660,261.5"/></g>
+<g class="arrow email" data-from="coordinator" data-to="link"><line x1="144" y1="267" x2="482" y2="267"/><polygon points="492,267 482,262.5 482,271.5"/></g>
+<g class="arrow email faded" data-from="coordinator" data-to="site"><line x1="144" y1="277" x2="304" y2="277"/><polygon points="314,277 304,272.5 304,281.5"/></g>
+<rect class="label-back shaded" x="150" y="244" width="49.6" height="36"/>
+<text class="label" x="174.8" y="266">Bundle</text>
 </g>
 <g class="row faded" data-step="7">
 <text class="number" x="28" y="306">7</text>
-<g class="pill command" data-role="coordinator"><rect x="92.4" y="293" width="95.2" height="18" rx="9"/><text x="140" y="306">pprl bundles</text></g>
+<g class="pill action" data-role="site"><rect x="267.1" y="293" width="101.8" height="18" rx="9"/><text x="318" y="306">Export tables</text></g>
 </g>
-<g class="row" data-step="8">
+<g class="row faded" data-step="8">
 <text class="number" x="28" y="346">8</text>
-<g class="arrow email faded" data-from="coordinator" data-to="recipient"><line x1="144" y1="327" x2="838" y2="327"/><polygon points="848,327 838,322.5 838,331.5"/></g>
-<g class="arrow email faded" data-from="coordinator" data-to="merge"><line x1="144" y1="337" x2="660" y2="337"/><polygon points="670,337 660,332.5 660,341.5"/></g>
-<g class="arrow email" data-from="coordinator" data-to="link"><line x1="144" y1="347" x2="482" y2="347"/><polygon points="492,347 482,342.5 482,351.5"/></g>
-<g class="arrow email faded" data-from="coordinator" data-to="site"><line x1="144" y1="357" x2="304" y2="357"/><polygon points="314,357 304,352.5 304,361.5"/></g>
-<rect class="label-back shaded" x="150" y="324" width="49.6" height="36"/>
-<text class="label" x="174.8" y="346">Bundle</text>
+<g class="pill command" data-role="site"><rect x="273.7" y="333" width="88.6" height="18" rx="9"/><text x="318" y="346">pprl select</text></g>
 </g>
 <g class="row faded" data-step="9">
 <text class="number" x="28" y="386">9</text>
-<g class="pill action" data-role="site"><rect x="267.1" y="373" width="101.8" height="18" rx="9"/><text x="318" y="386">Export tables</text></g>
+<g class="pill action" data-role="site"><rect x="250.6" y="373" width="134.8" height="18" rx="9"/><text x="318" y="386">Export identifiers</text></g>
 </g>
 <g class="row faded" data-step="10">
 <text class="number" x="28" y="426">10</text>
-<g class="pill command" data-role="site"><rect x="273.7" y="413" width="88.6" height="18" rx="9"/><text x="318" y="426">pprl select</text></g>
+<g class="pill command" data-role="site"><rect x="277" y="413" width="82" height="18" rx="9"/><text x="318" y="426">pprl clean</text></g>
 </g>
 <g class="row faded" data-step="11">
 <text class="number" x="28" y="466">11</text>
-<g class="pill action" data-role="site"><rect x="250.6" y="453" width="134.8" height="18" rx="9"/><text x="318" y="466">Export identifiers</text></g>
+<g class="pill command" data-role="site"><rect x="280.3" y="453" width="75.4" height="18" rx="9"/><text x="318" y="466">pprl hash</text></g>
 </g>
-<g class="row faded" data-step="12">
+<g class="row" data-step="12">
 <text class="number" x="28" y="506">12</text>
-<g class="pill command" data-role="site"><rect x="277" y="493" width="82" height="18" rx="9"/><text x="318" y="506">pprl clean</text></g>
+<g class="arrow channel" data-from="site" data-to="link"><polygon points="326,487 475,487 475,482 488,502 475,522 475,517 326,517"/><text class="label" x="400.5" y="506">Hash file</text></g>
 </g>
-<g class="row faded" data-step="13">
+<g class="row" data-step="13">
 <text class="number" x="28" y="546">13</text>
-<g class="pill command" data-role="site"><rect x="280.3" y="533" width="75.4" height="18" rx="9"/><text x="318" y="546">pprl hash</text></g>
+<g class="pill command" data-role="link"><rect x="458.3" y="533" width="75.4" height="18" rx="9"/><text x="496" y="546">pprl link</text></g>
 </g>
 <g class="row" data-step="14">
 <text class="number" x="28" y="586">14</text>
-<g class="arrow channel" data-from="site" data-to="link"><polygon points="326,567 475,567 475,562 488,582 475,602 475,597 326,597"/><text class="label" x="400.5" y="586">Hash file</text></g>
+<g class="arrow channel" data-from="link" data-to="site"><polygon points="488,567 339,567 339,562 326,582 339,602 339,597 488,597"/><text class="label" x="413.5" y="586">Linkage file</text></g>
 </g>
-<g class="row" data-step="15">
+<g class="row faded" data-step="15">
 <text class="number" x="28" y="626">15</text>
-<g class="pill command" data-role="link"><rect x="458.3" y="613" width="75.4" height="18" rx="9"/><text x="496" y="626">pprl link</text></g>
+<g class="pill command" data-role="site"><rect x="280.3" y="613" width="75.4" height="18" rx="9"/><text x="318" y="626">pprl pack</text></g>
 </g>
-<g class="row" data-step="16">
+<g class="row faded" data-step="16">
 <text class="number" x="28" y="666">16</text>
-<g class="arrow channel" data-from="link" data-to="site"><polygon points="488,647 339,647 339,642 326,662 339,682 339,677 488,677"/><text class="label" x="413.5" y="666">Linkage file</text></g>
+<g class="arrow channel" data-from="site" data-to="merge"><polygon points="326,647 653,647 653,642 666,662 653,682 653,677 326,677"/><text class="label" x="489.5" y="666">Tables file</text></g>
 </g>
 <g class="row faded" data-step="17">
 <text class="number" x="28" y="706">17</text>
-<g class="pill command" data-role="site"><rect x="280.3" y="693" width="75.4" height="18" rx="9"/><text x="318" y="706">pprl pack</text></g>
+<g class="pill command" data-role="merge"><rect x="633" y="693" width="82" height="18" rx="9"/><text x="674" y="706">pprl merge</text></g>
 </g>
 <g class="row faded" data-step="18">
 <text class="number" x="28" y="746">18</text>
-<g class="arrow channel" data-from="site" data-to="merge"><polygon points="326,727 653,727 653,722 666,742 653,762 653,757 326,757"/><text class="label" x="489.5" y="746">Tables file</text></g>
+<g class="arrow channel" data-from="merge" data-to="recipient"><polygon points="682,727 831,727 831,722 844,742 831,762 831,757 682,757"/><text class="label" x="756.5" y="746">Merge file</text></g>
 </g>
 <g class="row faded" data-step="19">
 <text class="number" x="28" y="786">19</text>
-<g class="pill command" data-role="merge"><rect x="633" y="773" width="82" height="18" rx="9"/><text x="674" y="786">pprl merge</text></g>
+<g class="pill command" data-role="recipient"><rect x="807.7" y="773" width="88.6" height="18" rx="9"/><text x="852" y="786">pprl unpack</text></g>
 </g>
 <g class="row faded" data-step="20">
 <text class="number" x="28" y="826">20</text>
-<g class="arrow channel" data-from="merge" data-to="recipient"><polygon points="682,807 831,807 831,802 844,822 831,842 831,837 682,837"/><text class="label" x="756.5" y="826">Merge file</text></g>
+<g class="pill action" data-role="recipient"><rect x="764.8" y="813" width="174.4" height="18" rx="9"/><text x="852" y="826">Move to approved storage</text></g>
 </g>
 <g class="row faded" data-step="21">
 <text class="number" x="28" y="866">21</text>
-<g class="pill command" data-role="recipient"><rect x="807.7" y="853" width="88.6" height="18" rx="9"/><text x="852" y="866">pprl unpack</text></g>
+<g class="arrow email" data-from="recipient" data-to="coordinator"><line x1="848" y1="862" x2="154" y2="862"/><polygon points="144,862 154,857.5 154,866.5"/></g>
+<rect class="label-back" x="752.8" y="859" width="89.2" height="6"/>
+<text class="label" x="797.4" y="866">Confirmation</text>
 </g>
-<g class="row faded" data-step="22">
+<g class="row" data-step="22">
 <text class="number" x="28" y="906">22</text>
-<g class="pill action" data-role="recipient"><rect x="764.8" y="893" width="174.4" height="18" rx="9"/><text x="852" y="906">Move to approved storage</text></g>
+<g class="arrow email faded" data-from="coordinator" data-to="recipient"><line x1="144" y1="887" x2="838" y2="887"/><polygon points="848,887 838,882.5 838,891.5"/></g>
+<g class="arrow email faded" data-from="coordinator" data-to="merge"><line x1="144" y1="897" x2="660" y2="897"/><polygon points="670,897 660,892.5 660,901.5"/></g>
+<g class="arrow email" data-from="coordinator" data-to="link"><line x1="144" y1="907" x2="482" y2="907"/><polygon points="492,907 482,902.5 482,911.5"/></g>
+<g class="arrow email faded" data-from="coordinator" data-to="site"><line x1="144" y1="917" x2="304" y2="917"/><polygon points="314,917 304,912.5 304,921.5"/></g>
+<rect class="label-back shaded" x="150" y="884" width="122.2" height="36"/>
+<text class="label" x="211.1" y="906">Signal to wrap up</text>
 </g>
-<g class="row faded" data-step="23">
+<g class="row" data-step="23">
 <text class="number" x="28" y="946">23</text>
-<g class="arrow email" data-from="recipient" data-to="coordinator"><line x1="848" y1="942" x2="154" y2="942"/><polygon points="144,942 154,937.5 154,946.5"/></g>
-<rect class="label-back" x="752.8" y="939" width="89.2" height="6"/>
-<text class="label" x="797.4" y="946">Confirmation</text>
+<g class="pill command faded" data-role="site"><rect x="270.4" y="933" width="95.2" height="18" rx="9"/><text x="318" y="946">pprl destroy</text></g>
+<g class="pill command" data-role="link"><rect x="448.4" y="933" width="95.2" height="18" rx="9"/><text x="496" y="946">pprl destroy</text></g>
+<g class="pill command faded" data-role="merge"><rect x="626.4" y="933" width="95.2" height="18" rx="9"/><text x="674" y="946">pprl destroy</text></g>
+<g class="pill command faded" data-role="recipient"><rect x="804.4" y="933" width="95.2" height="18" rx="9"/><text x="852" y="946">pprl destroy</text></g>
 </g>
 <g class="row" data-step="24">
 <text class="number" x="28" y="986">24</text>
-<g class="arrow email faded" data-from="coordinator" data-to="recipient"><line x1="144" y1="967" x2="838" y2="967"/><polygon points="848,967 838,962.5 838,971.5"/></g>
-<g class="arrow email faded" data-from="coordinator" data-to="merge"><line x1="144" y1="977" x2="660" y2="977"/><polygon points="670,977 660,972.5 660,981.5"/></g>
-<g class="arrow email" data-from="coordinator" data-to="link"><line x1="144" y1="987" x2="482" y2="987"/><polygon points="492,987 482,982.5 482,991.5"/></g>
-<g class="arrow email faded" data-from="coordinator" data-to="site"><line x1="144" y1="997" x2="304" y2="997"/><polygon points="314,997 304,992.5 304,1001.5"/></g>
-<rect class="label-back shaded" x="150" y="964" width="122.2" height="36"/>
-<text class="label" x="211.1" y="986">Signal to wrap up</text>
+<g class="arrow email faded" data-from="site" data-to="coordinator"><line x1="314" y1="967" x2="154" y2="967"/><polygon points="144,967 154,962.5 154,971.5"/></g>
+<g class="arrow email" data-from="link" data-to="coordinator"><line x1="492" y1="977" x2="154" y2="977"/><polygon points="144,977 154,972.5 154,981.5"/></g>
+<g class="arrow email faded" data-from="merge" data-to="coordinator"><line x1="670" y1="987" x2="154" y2="987"/><polygon points="144,987 154,982.5 154,991.5"/></g>
+<g class="arrow email faded" data-from="recipient" data-to="coordinator"><line x1="848" y1="997" x2="154" y2="997"/><polygon points="144,997 154,992.5 154,1001.5"/></g>
+<rect class="label-back shaded" x="251.8" y="964" width="56.2" height="36"/>
+<text class="label" x="279.9" y="986">Receipt</text>
 </g>
-<g class="row" data-step="25">
+<g class="row faded" data-step="25">
 <text class="number" x="28" y="1026">25</text>
-<g class="pill command faded" data-role="site"><rect x="270.4" y="1013" width="95.2" height="18" rx="9"/><text x="318" y="1026">pprl destroy</text></g>
-<g class="pill command" data-role="link"><rect x="448.4" y="1013" width="95.2" height="18" rx="9"/><text x="496" y="1026">pprl destroy</text></g>
-<g class="pill command faded" data-role="merge"><rect x="626.4" y="1013" width="95.2" height="18" rx="9"/><text x="674" y="1026">pprl destroy</text></g>
-<g class="pill command faded" data-role="recipient"><rect x="804.4" y="1013" width="95.2" height="18" rx="9"/><text x="852" y="1026">pprl destroy</text></g>
+<g class="pill command" data-role="coordinator"><rect x="95.7" y="1013" width="88.6" height="18" rx="9"/><text x="140" y="1026">pprl report</text></g>
 </g>
-<g class="row" data-step="26">
+<g class="row faded" data-step="26">
 <text class="number" x="28" y="1066">26</text>
-<g class="arrow email faded" data-from="site" data-to="coordinator"><line x1="314" y1="1047" x2="154" y2="1047"/><polygon points="144,1047 154,1042.5 154,1051.5"/></g>
-<g class="arrow email" data-from="link" data-to="coordinator"><line x1="492" y1="1057" x2="154" y2="1057"/><polygon points="144,1057 154,1052.5 154,1061.5"/></g>
-<g class="arrow email faded" data-from="merge" data-to="coordinator"><line x1="670" y1="1067" x2="154" y2="1067"/><polygon points="144,1067 154,1062.5 154,1071.5"/></g>
-<g class="arrow email faded" data-from="recipient" data-to="coordinator"><line x1="848" y1="1077" x2="154" y2="1077"/><polygon points="144,1077 154,1072.5 154,1081.5"/></g>
-<rect class="label-back shaded" x="251.8" y="1044" width="56.2" height="36"/>
-<text class="label" x="279.9" y="1066">Receipt</text>
-</g>
-<g class="row faded" data-step="27">
-<text class="number" x="28" y="1106">27</text>
-<g class="pill command" data-role="coordinator"><rect x="95.7" y="1093" width="88.6" height="18" rx="9"/><text x="140" y="1106">pprl report</text></g>
-</g>
-<g class="row faded" data-step="28">
-<text class="number" x="28" y="1146">28</text>
-<g class="pill command" data-role="coordinator"><rect x="92.4" y="1133" width="95.2" height="18" rx="9"/><text x="140" y="1146">pprl destroy</text></g>
+<g class="pill command" data-role="coordinator"><rect x="92.4" y="1053" width="95.2" height="18" rx="9"/><text x="140" y="1066">pprl destroy</text></g>
 </g>
 <g class="key">
-<g class="arrow channel"><polygon points="40,1177 59,1177 59,1172 72,1182 59,1192 59,1187 40,1187"/></g>
-<text x="80" y="1186">Secure channel</text>
-<g class="arrow email"><line x1="190" y1="1182" x2="212" y2="1182"/><polygon points="222,1182 212,1177.5 212,1186.5"/></g>
-<text x="230" y="1186">Encrypted email</text>
-<g class="pill command"><rect x="345" y="1175" width="28" height="14" rx="7"/></g>
-<text x="381" y="1186">pprl command</text>
-<g class="pill action"><rect x="485" y="1175" width="28" height="14" rx="7"/></g>
-<text x="521" y="1186">Other action</text>
+<g class="arrow channel"><polygon points="40,1097 59,1097 59,1092 72,1102 59,1112 59,1107 40,1107"/></g>
+<text x="80" y="1106">Secure channel</text>
+<g class="arrow email"><line x1="190" y1="1102" x2="212" y2="1102"/><polygon points="222,1102 212,1097.5 212,1106.5"/></g>
+<text x="230" y="1106">Encrypted email</text>
+<g class="pill command"><rect x="345" y="1095" width="28" height="14" rx="7"/></g>
+<text x="381" y="1106">pprl command</text>
+<g class="pill action"><rect x="485" y="1095" width="28" height="14" rx="7"/></g>
+<text x="521" y="1106">Other action</text>
 </g>
 </svg>
 ```.text)
@@ -389,7 +375,7 @@ If you encounter any issue, write to Jo Example (#link("mailto:jo@example.org")[
 
 In a new terminal, run #ic("uv tool update-shell").
 
-== #step[C.] Create your workspace #pprl-step[(PPRL steps 4 and 5)]
+== #step[C.] Create your workspace #pprl-step[(PPRL steps 2 and 3)]
 
 Create a new, empty folder in a location that is not covered by search indexing, cloud sync, or backups. Your hard drive must be encrypted.
 
@@ -399,11 +385,11 @@ Save your invitation, #file("link.invitation.pprl");, in the folder, open a term
 
 Run every later command in this folder.
 
-== #step[D.] Get your bundle #pprl-step[(PPRL steps 6 and 8)]
+== #step[D.] Get your bundle #pprl-step[(PPRL steps 4 and 6)]
 
 Send your public key, #file("outbox/coordinator/link.public_key.pprl");, to Jo Example (#link("mailto:jo@example.org")[jo\@example.org]) by encrypted email. Save the bundle Jo Example sends back, #file("link.bundle.pprl");, in your workspace.
 
-== #step[E.] Link the sites' hashes #pprl-step[(PPRL steps 14 and 15)]
+== #step[E.] Link the sites' hashes #pprl-step[(PPRL steps 12 and 13)]
 
 Save each site's hashes in your workspace:
 
@@ -414,7 +400,7 @@ Once every site's are in, run:
 
 #cmd("pprl link")
 
-== #step[F.] Send the linkage files #pprl-step[(PPRL step 16)]
+== #step[F.] Send the linkage files #pprl-step[(PPRL step 14)]
 
 Send each over your secure channel with its site's participant:
 
@@ -426,7 +412,7 @@ Send each over your secure channel with its site's participant:
   [the site\_c participant], [Cam Example (#link("mailto:cam@example.org")[cam\@example.org])], [#file("site_c.linkage.pprl");],
 )
 
-== #step[G.] At the end of the project #pprl-step[(PPRL steps 24 to 26)]
+== #step[G.] At the end of the project #pprl-step[(PPRL steps 22 to 24)]
 
 When Jo Example says that the process is complete, delete any files you shared or received, then run:
 
@@ -445,5 +431,5 @@ Send your receipt to Jo Example by encrypted email.
 Follow uv's own instructions: #link("https://docs.astral.sh/uv/getting-started/installation/#uninstallation")
 
 
-#generated-by[This guide was generated at 2026\-11\-16 08:30:00 UTC\-05:00 for Example project by pprl guides, for pprl-kit 5.0.0. If anything in it does not match what pprl shows you, stop.
+#generated-by[This guide was generated at 2026\-11\-16 08:30:00 UTC\-05:00 for Example project by pprl invite, for pprl-kit 5.0.0. If anything in it does not match what pprl shows you, stop.
 Write to Jo Example (#link("mailto:jo@example.org")[jo\@example.org]).]

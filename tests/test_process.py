@@ -112,7 +112,8 @@ class TestProcess:
     def test_commands(self) -> None:
         """Each command is one its roles can run, and each role's come in order.
 
-        Every role has a pprl init step and a pprl destroy step.
+        Every role makes its workspace first, the coordinator with pprl
+        invite and every other with pprl init, and ends with pprl destroy.
         """
         run: dict[str, list[str]] = {role: [] for role in Role}
         for step in protocol(MERGED_DATASET, SEPARATE).steps:
@@ -130,7 +131,8 @@ class TestProcess:
                 assert words[1] in allowed, f"{role} cannot run {step.text}"
                 run[role].append(words[1])
         for role, commands in run.items():
-            assert commands[0] == "init", f"{role} starts with {commands[0]}"
+            first = "invite" if role == Role.COORDINATOR else "init"
+            assert commands[0] == first, f"{role} starts with {commands[0]}"
             assert commands[-1] == "destroy", f"{role} ends with {commands[-1]}"
             own = [n for n, c in _commands.COMMANDS.items() if c.role == role]
             assert [c for c in commands if c in own] == own, f"{role} runs {own}"
@@ -164,7 +166,8 @@ class TestProtocol:
         others = []
         for person, who in project.participants.items():
             run = [step.text for step in commands if person in step.people]
-            assert run.count("pprl init") == 1, f"{person} runs {run}"
+            made = run.count("pprl init") + run.count("pprl invite")
+            assert made == 1, f"{person} runs {run}"
             assert run.count("pprl destroy") == 1, f"{person} runs {run}"
             if Role.COORDINATOR not in who.roles:
                 others.append(person)

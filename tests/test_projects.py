@@ -601,7 +601,7 @@ class TestProjects:
             run=project.run,
             transfer=project.transfer,
         )
-        coordinator = steps.coordinator(flow, SCENARIO, guides=True)
+        coordinator = steps.coordinator(flow, SCENARIO)
         outbox = coordinator / "outbox"
         for who in (*SITES, *OTHER_ROLES):
             project.upload("coordinator", outbox / who / f"{who}.guide.pdf", who)

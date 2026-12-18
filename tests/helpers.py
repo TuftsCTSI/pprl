@@ -40,6 +40,7 @@ from pprl_kit import (
     _wording,
 )
 from pprl_kit import _messages as msg
+from pprl_kit._config import fingerprint
 from pprl_kit._io import (
     read_csv_frame,
     read_text,
@@ -1023,20 +1024,36 @@ def write_packed(
 
 
 def make_workspace(
-    folder: Path, role: str = "site", site: str | None = "site_a", **settings: object
+    folder: Path,
+    role: str = "site",
+    site: str | None = "site_a",
+    project: dict | None = None,
+    **settings: object,
 ) -> Marker:
     """Make ``folder`` a workspace, as pprl init does, and return the marker.
 
     Create the folder and write its marker. Add the role's test keys, as
     pprl init names them (see ``write_owner_key_pair``), so it opens what a
     test locks to it. Then put the role's bundle there (see
-    ``write_bundle``).
+    ``write_bundle``), with ``settings``.
+
+    The coordinator's workspace is made as pprl invite makes it, but with
+    the coordinator's test key, and no invitation or guide (see
+    ``write_invitations``). Its project.yml holds the test project's
+    settings, updated with ``project``, unless the folder holds one
+    already. The marker records its fingerprint, as if pprl invite had
+    checked it.
     """
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     if role != "site":
         site = None
-    create_workspace(folder, project=TEST_PROJECT, role=role, site=site)
+    fixed = None
+    if role == "coordinator":
+        if not (folder / "project.yml").exists():
+            write_yaml(folder / "project.yml", PROJECT_SETTINGS | (project or {}))
+        fixed = fingerprint(folder / "project.yml")
+    create_workspace(folder, project=TEST_PROJECT, role=role, site=site, settings=fixed)
     if role == "site":
         write_site_keys(folder)
     if role in ("link", "merge"):
@@ -1075,18 +1092,36 @@ def python_files(*folders: str) -> list[Path]:
     return sorted(p for folder in folders for p in (SOURCE_ROOT / folder).rglob("*.py"))
 
 
+def write_invitations(folder: Path, sites: Sequence[str] = SITES) -> None:
+    """Write every role's invitation to the outbox of the coordinator's ``folder``.
+
+    Each is as pprl invite writes it, for the test project, with the public
+    half of the coordinator's test key.
+    """
+    signing = _locking.public_signing_key(coordinator_key_file())
+    for owner in (*sites, *_ROLES):
+        role, site = (owner, None) if owner in _ROLES else ("site", owner)
+        _bundle.write_invitation(
+            Path(folder) / "outbox" / owner / _bundle.invitation_name(role, site),
+            {
+                "project": {"id": TEST_PROJECT, "name": PROJECT_SETTINGS["name"]},
+                "role": role,
+                "site": site,
+                "signing": signing,
+            },
+        )
+
+
 def invitations_workspace(folder: Path) -> Path:
     """Make the coordinator's workspace at ``folder``, with every invitation.
 
     The workspace holds project.yml, with the test project's settings, and
-    each role's invitation in its outbox, as pprl invite writes them.
+    each role's invitation in its outbox (see ``write_invitations``).
     Return the folder.
     """
     folder = Path(folder)
     make_workspace(folder, role="coordinator")
-    write_yaml(folder / "project.yml", PROJECT_SETTINGS)
-    rc, output = run_in(folder, ["invite"])
-    assert rc == 0, output
+    write_invitations(folder)
     return folder
 
 
@@ -1116,8 +1151,7 @@ def coordinator_workspace(folder: Path, **settings: object) -> Marker:
     replaces any of those settings (see ``PROJECT_SETTINGS``). Return the
     marker.
     """
-    make_workspace(folder, role="coordinator")
-    write_yaml(Path(folder) / "project.yml", PROJECT_SETTINGS | settings)
+    make_workspace(folder, role="coordinator", project=settings)
     save_public_keys(folder, project_sites(PROJECT_SETTINGS | settings))
     rc, output = run_in(folder, ["bundles"])
     assert rc == 0, output

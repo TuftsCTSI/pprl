@@ -116,14 +116,14 @@ COMMANDS = {
     for c in (
         _command("pprl", "The program itself, with or without a command", "cli"),
         _command(
-            "bundles",
-            "Every role's bundle, from project.yml (the coordinator)",
+            "invite",
+            "Start a project from project.yml (the coordinator)",
             "config",
             "output",
         ),
         _command(
-            "guides",
-            "Every role's guide, from project.yml (the coordinator)",
+            "bundles",
+            "Every role's bundle, from project.yml (the coordinator)",
             "config",
             "output",
         ),
@@ -208,7 +208,6 @@ COMMANDS = {
 OUTSIDE_GRID = {
     "init": "test_init.py: makes the workspace the grid's cases run in",
     "destroy": "test_destroy.py: deletes the workspace, after a prompt",
-    "invite": "test_bundles.py: reads only the project's name and sites",
     "report": "test_projects.py: reads the receipts of every role of a whole project",
 }
 
@@ -240,7 +239,7 @@ ROLES = {
     "link": "link",
     "merge": "merge",
     "unpack": "recipient",
-    **dict.fromkeys(("bundles", "guides"), "coordinator"),
+    "bundles": "coordinator",
 }
 FIXED_INPUTS = {
     "clean": {"patients.csv": "patients_a.csv"},
@@ -256,6 +255,11 @@ FIXED_INPUTS = {
     },
 }
 LEFT_OUT = {"select": ("site_a.selected.pprl",), "clean": ("site_a.clean.pprl",)}
+
+
+# The commands whose cases run in a folder that is not yet a workspace, as
+# the command needs it.
+STARTING = ("invite",)
 
 
 def role_of(command: str) -> str:
@@ -297,23 +301,29 @@ INPUTS = {
         Input("bundle-other", "Bundle", "Bundle of another workspace", ("hash",)),
         Input("setting-missing", "Bundle", "Setting missing from the bundle", "bundle"),
         Input("config-missing", "Config file", "Config file not found", "config"),
-        Input("config-empty", "Config file", "Config file empty", ("bundles",)),
+        Input("config-empty", "Config file", "Config file empty", ("invite",)),
         Input(
             "config-invalid",
             "Config file",
             "Config file not valid YAML",
-            ("bundles",),
+            ("invite",),
         ),
         Input(
             "config-not-mapping",
             "Config file",
             "Config is not a mapping",
-            ("bundles",),
+            ("invite",),
         ),
         Input(
             "config-outside", "Config file", "Config outside the workspace", "config"
         ),
-        Input("repeated-key", "Config file", "Key given twice", ("bundles",)),
+        Input("repeated-key", "Config file", "Key given twice", ("invite",)),
+        Input(
+            "settings-changed",
+            "Config file",
+            "Settings changed since pprl invite",
+            ("bundles",),
+        ),
         Input("unknown-key", "Config file", "Unknown key", "config"),
         Input("reserved-key", "Config file", "Reserved key", "config"),
         Input("missing-key", "Config file", "Required key missing", "config"),
@@ -450,7 +460,7 @@ INPUTS = {
             "merge",
         ),
         Input("merge-data", "Command-specific", "Site data mistakes", "merge"),
-        Input("project", "Command-specific", "Project mistakes", ("bundles", "guides")),
+        Input("project", "Command-specific", "Project mistakes", ("invite",)),
     )
 }
 
@@ -464,25 +474,25 @@ def _na(input_key: str, reason: str, *commands: str) -> dict:
 NOT_APPLICABLE = {
     **_na(
         "config-outside",
-        "reads project.yml, in the workspace, and no file it is given",
+        "reads project.yml, in its folder, and no file it is given",
+        "invite",
         "bundles",
-        "guides",
     ),
-    **_na(
-        "unknown-choice",
-        "checks project.yml as pprl bundles does, which these cells cover",
-        "guides",
-    ),
-    **_na(
-        "out-of-range",
-        "checks project.yml as pprl bundles does, which these cells cover",
-        "guides",
-    ),
-    **_na(
-        "every-choice",
-        "checks project.yml as pprl bundles does, which these cells cover",
-        "guides",
-    ),
+    **{
+        (input_key, "bundles"): (
+            "reads project.yml only as pprl invite checked it, which these cells cover"
+        )
+        for input_key in (
+            "unknown-key",
+            "reserved-key",
+            "missing-key",
+            "wrong-type",
+            "out-of-range",
+            "unknown-choice",
+            "every-choice",
+            "too-few",
+        )
+    },
     **_na("setting-missing", "reads no settings", "inspect"),
     **_na(
         "setting-missing",
@@ -523,7 +533,8 @@ class Case:
     """One input given to one command, and what pprl does with it.
 
     The command runs through pprl's command line, in a fresh workspace for
-    its role (see ``role_of``). The workspace holds a copy of the inputs
+    its role (see ``role_of``), or in a fresh folder for a command that
+    makes the workspace (see STARTING). The workspace holds a copy of the inputs
     (see ``build_inputs``), with the ones the command reads under their
     fixed names (see FIXED_INPUTS).
 
@@ -588,9 +599,9 @@ class Case:
 # The config file each command reads by default, and its valid contents.
 CONFIG_NAMES = {
     command: f"{command}.yml" for command, c in COMMANDS.items() if "config" in c.takes
-} | dict.fromkeys(("bundles", "guides"), "project.yml")
+} | dict.fromkeys(("invite", "bundles"), "project.yml")
 
-DEFAULT_CONFIGS = dict.fromkeys(("bundles", "guides"), PROJECT_SETTINGS)
+DEFAULT_CONFIGS = dict.fromkeys(("invite", "bundles"), PROJECT_SETTINGS)
 
 
 def build_inputs(folder: Path) -> None:
@@ -884,14 +895,16 @@ def _write_case_config(case: Case, folder: Path) -> None:
     """Write the config file that the command reads, as the case gives it."""
     config_name = CONFIG_NAMES.get(case.command)
     if case.config_text is DROP:
+        if config_name:
+            (folder / config_name).unlink(missing_ok=True)
         return
     if isinstance(case.config_text, str):
         assert config_name is not None  # Only commands that read a config get here.
-        write_text(folder / config_name, case.config_text)
+        write_text(folder / config_name, case.config_text, replace=True)
     elif config_name:
         config = {**DEFAULT_CONFIGS[case.command], **case.config}
         config = {k: _fill(v, folder) for k, v in config.items() if v is not DROP}
-        write_yaml(folder / config_name, config)
+        write_yaml(folder / config_name, config, replace=True)
 
 
 def run_case(case: Case, inputs: Path, folder: Path) -> tuple[object, str]:
@@ -900,11 +913,14 @@ def run_case(case: Case, inputs: Path, folder: Path) -> tuple[object, str]:
     Return (exit code or exception, everything printed).
     """
     workspace = Path(folder) / "workspace"
-    make_workspace(workspace, role=case.role or role_of(case.command))
+    if case.command in STARTING:
+        workspace.mkdir(parents=True)
+    else:
+        make_workspace(workspace, role=case.role or role_of(case.command))
     argv = prepare_case(case, inputs, workspace)
     out = io.StringIO()
     with (
-        cli_in(workspace),
+        contextlib.chdir(workspace) if case.command in STARTING else cli_in(workspace),
         contextlib.redirect_stdout(out),
         contextlib.redirect_stderr(out),
     ):

@@ -1,4 +1,4 @@
-"""Render the guides that ``pprl guides`` writes from project.yml.
+"""Render the guides that ``pprl invite`` writes from project.yml.
 
 Each participant follows a guide, which is one PDF file. pprl puts each guide
 together from the text of each of its steps, in Typst's markup, using the
@@ -15,8 +15,8 @@ The guides are the only files that hold the names and email addresses in
 `people`. Every guide installs the release that `pprl_version` names, from
 PyPI.
 
-``pprl guides`` writes every other role's guide into that role's outbox
-folder, next to its bundle: outbox/site_a/site_a.guide.pdf and one for each
+``pprl invite`` writes every other role's guide into that role's outbox
+folder, next to its invitation: outbox/site_a/site_a.guide.pdf and one for each
 other site, outbox/link/link.guide.pdf, outbox/merge/merge.guide.pdf and
 outbox/recipient/recipient.guide.pdf. The coordinator's own guide,
 coordinator.guide.pdf, is never sent, so it goes in the workspace itself.
@@ -39,17 +39,13 @@ from . import _messages as msg
 from . import _wording
 from ._bundle import bundle_name, invitation_name
 from ._commands import FILES, ROLE_FILES, SITE
-from ._config import load_config
 from ._destroy import RECEIPTS, REPORT, receipt_name
 from ._diagram import draw
-from ._io import display_name, for_writing, for_writing_together, read_text
-from ._messages import Label
+from ._io import read_text
 from ._people import HELD_ROLES, Person, project_roles, read_people, sites_of
 from ._process import Protocol, protocol
 from ._project import (
     BUNDLE_ROLES,
-    PROJECT_KEYS,
-    check_project,
     roles_sent_to,
     site_tables,
 )
@@ -59,15 +55,12 @@ from ._shared import (
     DISTRIBUTION,
     OUTBOX,
     PROJECT_FILE,
-    RELEASE,
     Role,
     guide_name,
     log_name,
-    now,
     outbox,
     owner_name,
 )
-from ._ui import ValidationContext, add_work, advance, finish_progress, ok_user
 from ._workspace import MARKER_NAME
 
 if TYPE_CHECKING:
@@ -123,8 +116,8 @@ _FIELD_FORMATS = {
 }
 
 
-def _guide_path(role: str, site: str | None = None) -> str:
-    """Return where ``pprl guides`` writes a role's guide.
+def guide_path(role: str, site: str | None = None) -> str:
+    """Return where ``pprl invite`` writes a role's guide.
 
     In the coordinator's workspace, every guide goes in its role's outbox
     folder to be sent, except the coordinator's own.
@@ -242,7 +235,7 @@ def guide_steps(steps: Protocol, person: str) -> dict[str, tuple[int, ...]]:
     >>> from pprl_kit._process import MERGED_DATASET, separate_roles
     >>> separate = protocol(MERGED_DATASET, separate_roles(["site_a", "site_b"]))
     >>> guide_steps(separate, "coordinator")["bundles"]
-    (6, 7, 8)
+    (4, 5, 6)
     """
     return {
         **dict.fromkeys(FIRST_STEPS, ()),
@@ -351,7 +344,7 @@ def _values(
         values |= _coordinator_values(steps, contacts)
         values |= {
             command: _literal(f"pprl {command}")
-            for command in ("invite", "bundles", "guides", "report")
+            for command in ("invite", "bundles", "report")
         }
         values["report_file"] = code(REPORT, "file")
         values["destroy_command"] = _literal("pprl destroy")
@@ -478,7 +471,7 @@ def render(
 ) -> str:
     """Render a role's guide as a complete Typst document.
 
-    ``generated`` is when ``pprl guides`` ran, which the guide shows.
+    ``generated`` is when ``pprl invite`` ran, which the guide shows.
     """
     steps = protocol(project["output"], project_roles(read_people(project)))
     values = _values(project, release, role, site, steps=steps, generated=generated)
@@ -517,48 +510,8 @@ def guides(project: dict, release: str, generated: datetime) -> dict:
     the same time, ``generated``.
     """
     return {
-        _guide_path(role, site): render(
+        guide_path(role, site): render(
             project, release, role, site, generated=generated
         )
         for role, site in roles_sent_to(sites_of(read_people(project)), GUIDE_ROLES)
     }
-
-
-def write_guides(folder: Path) -> int:
-    """Run ``pprl guides``: write every guide, and return the exit code.
-
-    First check project.yml in the coordinator's workspace ``folder``.
-    """
-    project = load_config(PROJECT_FILE, PROJECT_KEYS)
-    if isinstance(project, int):
-        return project
-
-    ctx = ValidationContext()
-    people = check_project(ctx, project)
-    if people is not None:
-        for role, site in roles_sent_to(sites_of(people), GUIDE_ROLES):
-            name = _guide_path(role, site)
-            label = Label.GUIDE(who=Path(name).name.split(".")[0])
-            if (folder / name).exists():
-                ctx.fail(label, msg.GUIDE_EXISTS(name=name))
-    if ctx.conclude():
-        return 1
-
-    generated = now()
-    written = guides(project, RELEASE, generated)
-    add_work(len(written))
-    with for_writing_together(*(folder / name for name in written)):
-        for name, source in written.items():
-            with for_writing(folder / name, binary=True) as handle:
-                handle.write(pdf(source, generated))
-            advance()
-    finish_progress()
-    ok_user(
-        msg.WROTE_GUIDES(
-            guides=_wording.listed(
-                display_name(folder / n) for n in written if n.startswith(OUTBOX)
-            ),
-            own=guide_name(Role.COORDINATOR),
-        )
-    )
-    return 0

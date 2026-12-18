@@ -878,9 +878,12 @@ class TestWithheld:
             assert detail not in log, f"{detail} logged:\n{log}"
 
     def test_bad_hashing_settings_withheld(self, tmp_path: Path) -> None:
-        """A wrong setting is shown, but its value is withheld from the log."""
+        """A wrong setting is shown, and no log is left to hold its value.
+
+        pprl invite makes no workspace, and so no log, when a setting is wrong.
+        """
         folder = tmp_path / "coordinator"
-        make_workspace(folder, role="coordinator")
+        folder.mkdir()
         write_yaml(
             folder / "project.yml",
             PROJECT_SETTINGS
@@ -893,15 +896,11 @@ class TestWithheld:
                 },
             },
         )
-        rc, output = run_in(folder, ["bundles"])
+        rc, output = run_in(folder, ["invite"])
         assert rc == 1
         assert CANARY in output, output
         assert "918273" in output, output
-        log = read_text(log_of(folder))
-        assert CANARY not in log, log
-        assert "918273" not in log, log
-        assert "918272" not in log, log
-        assert "918.273" not in log, log
+        assert files_in(folder) == ["project.yml"]
 
     @pytest.mark.parametrize(
         ("setting", "value", "words"),

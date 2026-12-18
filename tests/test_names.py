@@ -17,9 +17,7 @@ from tests.helpers import (
     TOOLS,
     files_in,
     make_workspace,
-    project_sites,
     run_in,
-    save_public_keys,
     shows,
     with_sites,
     write_yaml,
@@ -71,16 +69,17 @@ class Setting:
     contents: Callable[[list], dict]
 
     def run(self, folder: Path, names: list) -> tuple[int, str, list[str]]:
-        """Run the command with ``names`` in a new coordinator's workspace.
+        """Run the command with ``names``, in the coordinator's folder.
 
-        Return the exit code, what was shown, and the files that were made,
-        other than the log.
+        pprl invite runs in a new folder, and a tool in a new coordinator's
+        workspace. Return the exit code, what was shown, and the files that
+        were made, other than the log.
         """
-        make_workspace(folder, role="coordinator")
+        folder.mkdir(parents=True, exist_ok=True)
         contents = self.contents(names)
         write_yaml(folder / self.file, contents)
-        if self.command == "bundles":
-            save_public_keys(folder, project_sites(contents))
+        if self.command in TOOLS:
+            make_workspace(folder, role="coordinator")
         before = {*files_in(folder), "coordinator.log"}
         argv = [self.command, self.file] if self.command in TOOLS else [self.command]
         rc, output = run_in(folder, argv)
@@ -99,7 +98,7 @@ SETTINGS = {
         "project.yml",
         lambda names: PROJECT_SETTINGS | with_sites(names),
     ),
-    "project tables": Setting(TABLE, "bundles", "project.yml", _project_tables),
+    "project tables": Setting(TABLE, "invite", "project.yml", _project_tables),
     "scenario sites": Setting(
         SITE,
         "synth",

@@ -36,7 +36,7 @@ if TYPE_CHECKING:
 _ARGVS = [
     [command, "hashes.csv"] if command == "inspect" else [command]
     for command in _COMMANDS
-    if command not in ("init", "destroy")  # These run outside a workspace.
+    if command not in ("init", "invite", "destroy")  # These run outside one.
 ]
 
 
@@ -109,7 +109,7 @@ class TestWorkspaceChecks:
     """The checks every command makes of its workspace."""
 
     def test_commands_need_a_workspace(self, tmp_path: Path) -> None:
-        """Every command but init and destroy is refused outside a workspace.
+        """Every command but init, invite and destroy is refused outside a workspace.
 
         It is refused before it reads or writes anything.
         """

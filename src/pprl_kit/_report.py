@@ -37,7 +37,6 @@ from typing import TYPE_CHECKING
 from . import _encoding, _facts, _names, _quality, _system
 from . import _messages as msg
 from ._commands import FILES
-from ._config import load_config
 from ._destroy import REPORT
 from ._guides import TEMPLATES, pdf
 from ._histogram import histogram_svg
@@ -45,9 +44,9 @@ from ._io import display_name, for_writing, read_text
 from ._messages import Label
 from ._people import read_people, sites_of
 from ._pprl_file import PprlFileError, read
-from ._project import BUNDLE_ROLES, PROJECT_KEYS, check_project
+from ._project import BUNDLE_ROLES, fixed_project
 from ._rules import rendered
-from ._shared import PROJECT_FILE, RELEASE, Role, log_name, now
+from ._shared import RELEASE, Role, log_name, now
 from ._ui import (
     ValidationContext,
     add_work,
@@ -712,7 +711,7 @@ def _zone(data: _Data, generated: datetime) -> str:
 def _timeline(data: _Data) -> str:
     roles = {_COORDINATOR: data.coordinator, **data.received.used}
     steps = [
-        ("guides", [_COORDINATOR]),
+        ("invite", [_COORDINATOR]),
         ("bundles", [_COORDINATOR]),
         ("hash", data.sites),
         ("link", ["link"]),
@@ -975,15 +974,14 @@ def build(
 def write_report(marker: Marker, folder: Path) -> int:
     """Run ``pprl report``: write the final report, and return the exit code.
 
-    It checks project.yml, then reads it, the coordinator's log and the
-    receipts saved in the coordinator's workspace ``folder``, whose marker is
-    ``marker``.
+    It reads project.yml, unchanged since pprl invite (see
+    ``fixed_project``), the coordinator's log and the receipts saved in the
+    coordinator's workspace ``folder``, whose marker is ``marker``.
     """
-    project = load_config(PROJECT_FILE, PROJECT_KEYS)
+    project = fixed_project(marker)
     if isinstance(project, int):
         return project
     ctx = ValidationContext()
-    check_project(ctx, project)
     if (folder / REPORT).exists():
         ctx.fail(Label.OUTPUT_FILE, msg.REPORT_EXISTS(name=REPORT))
     if ctx.conclude():

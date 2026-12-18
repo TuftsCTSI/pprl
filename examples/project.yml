@@ -1,6 +1,6 @@
-# An example project.yml: what the coordinator writes in its
-# workspace, then runs `pprl invite`, `pprl guides` and `pprl bundles` on. CI
-# makes its test bundles and example guides from it. The shares, hash length,
+# An example project.yml: what the coordinator writes in a new folder, then
+# runs `pprl invite` and `pprl bundles` on. CI makes its test bundles and
+# example guides from it. The shares, hash length,
 # fill and threshold are examples only: a project chooses its own, with
 # the synth and sweep tools. Every setting is written: pprl refuses a file
 # that leaves one out.

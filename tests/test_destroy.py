@@ -257,7 +257,7 @@ class TestListing:
     def test_damaged_project(self, tmp_path: Path, deleted: list[str]) -> None:
         """A coordinator's workspace with an unreadable project.yml can be destroyed."""
         study = _study(tmp_path, role="coordinator")
-        write_text(study / "project.yml", "people: [\n")
+        write_text(study / "project.yml", "people: [\n", replace=True)
         rc, output = _destroy_in(study, DESTROY_YES)
         assert rc == 0, output
         assert deleted == ["study"], output
@@ -329,12 +329,16 @@ class TestDeleting:
     def test_coordinator_guides_named(self, tmp_path: Path) -> None:
         """The receipt names the guides in the coordinator's workspace.
 
-        pprl guides named them: the coordinator's own, and each other role's,
+        pprl invite named them: the coordinator's own, and each other role's,
         for each site in project.yml.
         """
         study = tmp_path / "study"
         make_workspace(study, role="coordinator")
-        write_text(study / "project.yml", "people: [{site: north}, {site: south}]\n")
+        write_text(
+            study / "project.yml",
+            "people: [{site: north}, {site: south}]\n",
+            replace=True,
+        )
         guides = [
             "coordinator.guide.pdf",
             *(f"outbox/{who}/{who}.guide.pdf" for who in ("north", "south", "link")),

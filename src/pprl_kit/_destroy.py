@@ -172,7 +172,7 @@ def known_names(marker: Marker | None, settings: dict | None) -> set:
 
 
 def _guides(settings: dict) -> list[str]:
-    """List the guides that pprl guides writes in the coordinator's workspace.
+    """List the guides that pprl invite writes in the coordinator's workspace.
 
     The coordinator's own guide is in the workspace itself, and every other
     role's in that role's outbox folder. ``settings`` are the project's, in

@@ -1,8 +1,9 @@
 """Define the pprl command line, which is the boundary of what a user can reach.
 
 Every command runs in the current folder and takes no folder argument.
-init makes the current folder a workspace, and every other command runs
-inside a workspace and reads only files in it:
+init makes the current folder a workspace from an invitation, and invite
+makes it the coordinator's workspace for a new project. Every other command
+runs inside a workspace and reads only files in it:
 
 - The commands on data read files by the fixed names their role uses.
 - The commands on the project read the files the coordinator writes or
@@ -57,7 +58,6 @@ from ._workspace import read as read_workspace
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
-    from pathlib import Path
 
     from ._commands import Command, File
     from ._pprl_file import PprlFile
@@ -69,9 +69,9 @@ if TYPE_CHECKING:
 
 # The commands on the project, which the coordinator runs. Each reads its
 # config under a fixed name in the workspace, and takes no file argument:
-# invite and guides read project.yml, bundles reads it and the public keys,
-# and report reads it and the receipts.
-PROJECT_COMMANDS = ("invite", "bundles", "guides", "report")
+# invite reads project.yml, bundles reads it and the public keys, and report
+# reads it and the receipts.
+PROJECT_COMMANDS = ("invite", "bundles", "report")
 # Besides those and the commands on data, there are the
 # commands on the workspace. init makes the current folder a workspace, or
 # lists the files of an existing one.
@@ -483,10 +483,11 @@ def _build_parser() -> Parser:
     return parser
 
 
-# The commands that run outside a workspace and are not logged. init makes
-# the folder a workspace, or lists its files if it already is one.
-# destroy's receipt serves as its log.
-_OUTSIDE = ("init", "destroy")
+# The commands that run outside a workspace and are not logged. init and
+# invite make the folder a workspace, and log their run once it is made. init
+# lists a workspace's files if the folder already is one. destroy's receipt
+# serves as its log.
+_OUTSIDE = ("init", "invite", "destroy")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -612,12 +613,10 @@ def _run(
             raise AssertionError
         return run_role_command(args.command, marker, bundle, workspace())
     if args.command in PROJECT_COMMANDS:
-        if marker is None:  # Never: main runs this only in a workspace.
-            raise AssertionError
         # The coordinator writes the project's settings, so a problem with
         # them comes with the coordinator's fix.
         with _wording.for_settings_writer():
-            return _run_project_command(args, marker, workspace())
+            return _run_project_command(args, marker, command_line)
     if args.command == "inspect":
         with progress("inspect", ((msg.STEP_READING_FILE, 1),)):
             return run_inspect(args.file)
@@ -634,19 +633,23 @@ def _run(
         return _init.init(command_line)
 
 
-def _run_project_command(args: argparse.Namespace, marker: Marker, folder: Path) -> int:
+def _run_project_command(
+    args: argparse.Namespace, marker: Marker | None, command_line: str
+) -> int:
     """Run the project command named by the parsed arguments.
 
-    It runs in the workspace ``folder``, whose marker is ``marker``. Return
-    the exit code.
+    invite runs in a folder that is not yet a workspace, and makes it one.
+    Every other runs in the workspace, whose marker is ``marker``. The run
+    is logged under ``command_line``. Return the exit code.
     """
+    folder = workspace()
     if args.command == "invite":
-        with progress("invite", ((msg.STEP_WRITING_INVITATIONS, 1),)):
-            from . import _project  # noqa: PLC0415 (loads pandas)
+        with progress("invite", ((msg.STEP_STARTING_PROJECT, 1),)):
+            from . import _invite  # noqa: PLC0415 (loads pandas)
 
-            return run_command(
-                _project.write_invitations, {"marker": marker, "folder": folder}
-            )
+            return run_command(_invite.start, {"command_line": command_line})
+    if marker is None:  # Never: main runs these only in a workspace.
+        raise AssertionError
     if args.command == "bundles":
         with progress("bundles", ((msg.STEP_WRITING_BUNDLES, 1),)):
             from . import _project  # noqa: PLC0415 (loads pandas)
@@ -654,14 +657,7 @@ def _run_project_command(args: argparse.Namespace, marker: Marker, folder: Path)
             return run_command(
                 _project.write_bundles, {"marker": marker, "folder": folder}
             )
-    if args.command == "report":
-        with progress("report", ((msg.STEP_WRITING_REPORT, 1),)):
-            from . import _report  # noqa: PLC0415 (loads pandas)
+    with progress("report", ((msg.STEP_WRITING_REPORT, 1),)):
+        from . import _report  # noqa: PLC0415 (loads pandas)
 
-            return run_command(
-                _report.write_report, {"marker": marker, "folder": folder}
-            )
-    with progress("guides", ((msg.STEP_WRITING_GUIDES, 1),)):
-        from . import _guides  # noqa: PLC0415 (loads pandas)
-
-        return run_command(_guides.write_guides, {"folder": folder})
+        return run_command(_report.write_report, {"marker": marker, "folder": folder})

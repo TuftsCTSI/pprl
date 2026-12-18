@@ -31,6 +31,7 @@ from pprl_kit._pprl_file import (
 )
 from pprl_kit._shared import LINKAGE_COLUMNS, Member
 from tests.helpers import (
+    PROJECT_SETTINGS,
     SITE_TABLES,
     SITES,
     coordinator_workspace,
@@ -39,6 +40,7 @@ from tests.helpers import (
     run_in,
     shows,
     write_again,
+    write_yaml,
 )
 
 if TYPE_CHECKING:
@@ -677,7 +679,10 @@ def written(tmp_path_factory: pytest.TempPathFactory) -> list[Path]:
     """Return every pprl file that a project's roles write, as the commands write it."""
     root = tmp_path_factory.mktemp("project")
     coordinator_workspace(root / "coordinator")
-    rc, output = run_in(root / "coordinator", ["invite"])
+    invited = root / "invited"
+    invited.mkdir()
+    write_yaml(invited / "project.yml", PROJECT_SETTINGS)
+    rc, output = run_in(invited, ["invite"])
     assert rc == 0, output
     linker = root / "link"
     make_workspace(linker, role="link")

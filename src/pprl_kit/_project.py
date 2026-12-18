@@ -1,7 +1,7 @@
 """Check project.yml, and write the invitations and bundles made from it.
 
-The coordinator writes project.yml in a new folder, and runs ``pprl init``
-there to make the folder their workspace:
+The coordinator writes project.yml in a new folder, and runs ``pprl invite``
+there to start the project:
 
     name: Study 2026
     pprl_version: 5.0.0              # the pprl-kit that everyone installs
@@ -31,23 +31,27 @@ pprl-kit that is running, and that every guide installs from PyPI. The
 sites are in the order of
 `people`, which only `site_priority` overrides, for the merge.
 
-``pprl invite`` then writes one invitation for each site, each agent and the
-recipient into the workspace's outbox, in the folder of the role it is for:
-outbox/site_a/site_a.invitation.pprl, outbox/link/link.invitation.pprl and
-so on. Each carries the public half of the coordinator's signing key, which
-``pprl init`` made. Otherwise ``pprl invite`` needs only the project's
-name, pprl version, output and people, so the coordinator can send the
-invitations while still choosing the other settings. Each role's
-``pprl init`` makes a workspace and a key pair from its invitation, and
-the role sends its public key to the coordinator, who saves the public
-keys in this workspace, as site_a.public_key.pprl, link.public_key.pprl,
+``pprl invite`` checks every setting, then makes the workspace, with one
+invitation for each site, each agent and the recipient in the outbox, in the
+folder of the role it is for: outbox/site_a/site_a.invitation.pprl,
+outbox/link/link.invitation.pprl and so on. Each carries the public half of
+the coordinator's signing key, which ``pprl invite`` makes. Each role's
+``pprl init`` makes a workspace and a key pair from its invitation, and the
+role sends its public key to the coordinator, who saves the public keys in
+this workspace, as site_a.public_key.pprl, link.public_key.pprl,
 merge.public_key.pprl, recipient.public_key.pprl and so on.
 
-Once every public key is saved and the settings are final, ``pprl bundles``
-writes one bundle for each role into the outbox in the same way:
-outbox/site_a/site_a.bundle.pprl, outbox/link/link.bundle.pprl,
-outbox/merge/merge.bundle.pprl, outbox/recipient/recipient.bundle.pprl and
-so on. Each bundle holds only its role's settings:
+The settings are fixed once ``pprl invite`` has checked them. The workspace's
+marker records project.yml's fingerprint, and ``pprl bundles`` and ``pprl
+report`` refuse a file with any other (see ``fixed_project``). They need not
+check the settings again: the same file, read by the same release, passes
+the same checks.
+
+Once every public key is saved, ``pprl bundles`` writes one bundle for each
+role into the outbox in the same way: outbox/site_a/site_a.bundle.pprl,
+outbox/link/link.bundle.pprl, outbox/merge/merge.bundle.pprl,
+outbox/recipient/recipient.bundle.pprl and so on. Each bundle holds only its
+role's settings:
 
 - A site's bundle gives each table's columns, its primary key, the rules that
   ``pprl select`` applies, and the columns that merge will compare.
@@ -75,8 +79,8 @@ from typing import TYPE_CHECKING, cast
 
 from . import _bundle, _encoding, _locking, _wording
 from . import _messages as msg
-from ._bundle import bundle_name, invitation_name
-from ._config import load_config
+from ._bundle import bundle_name
+from ._config import fingerprint, load_config
 from ._inputs import (
     check_fields,
     check_id_column,
@@ -85,7 +89,7 @@ from ._inputs import (
     checked_key_file,
     new_secret,
 )
-from ._io import display_name, for_writing_together
+from ._io import display_name, for_writing_together, resolve_in_workspace
 from ._merge_checks import (
     SELECTION_KEYS,
     check_table,
@@ -94,7 +98,7 @@ from ._merge_checks import (
 )
 from ._merge_rules import table_columns
 from ._messages import Label
-from ._people import Person, check_people, sites_of
+from ._people import Person, check_people, read_people, sites_of
 from ._pprl_file import PprlFileError, file_name
 from ._process import OUTPUTS
 from ._rules import check_site_tables
@@ -215,7 +219,7 @@ def roles_sent_to(sites: list[str], roles: Iterable[str] = BUNDLE_ROLES) -> list
     return [(Role.SITE, site) for site in sites] + [(r, None) for r in roles]
 
 
-def _outbox_paths(sites: list[str], name: Callable[[str, str | None], str]) -> dict:
+def outbox_paths(sites: list[str], name: Callable[[str, str | None], str]) -> dict:
     """Map each role to its file's path in the outbox: the sites, then the others.
 
     ``name`` gives the file's name from the role and site, such as
@@ -348,6 +352,45 @@ def check_project(ctx: ValidationContext, project: dict) -> list[Person] | None:
     return people
 
 
+def load_project() -> tuple[dict, str] | int:
+    """Read project.yml in the workspace, with its fingerprint.
+
+    The fingerprint is taken before the file is read, so a file that changes
+    in the meantime has another fingerprint than the settings read. Return
+    the settings and the fingerprint. If the file can't be read, report the
+    problem and return the exit code.
+    """
+    path = resolve_in_workspace(PROJECT_FILE)
+    try:
+        settings = fingerprint(path)
+    except FileNotFoundError:
+        return ValidationContext().fail_once(
+            Label.CONFIG_FILE, msg.CONFIG_NOT_FOUND(name=display_name(path))
+        )
+    project = load_config(PROJECT_FILE, PROJECT_KEYS)
+    if isinstance(project, int):
+        return project
+    return project, settings
+
+
+def fixed_project(marker: Marker) -> dict | int:
+    """Read project.yml in the coordinator's workspace, whose marker is ``marker``.
+
+    The file must be the one that pprl invite checked, which the marker
+    gives the fingerprint of. Return its settings. Otherwise report the
+    problem and return the exit code.
+    """
+    loaded = load_project()
+    if isinstance(loaded, int):
+        return loaded
+    project, settings = loaded
+    if settings != marker.settings:
+        return ValidationContext().fail_once(
+            Label.CONFIG_FILE, msg.SETTINGS_CHANGED(name=PROJECT_FILE)
+        )
+    return project
+
+
 def _refuse_existing(
     ctx: ValidationContext,
     folder: Path,
@@ -382,64 +425,6 @@ def _signing_file(
         check=_locking.check_signer,
         provenance={"project": project},
     )
-
-
-def write_invitations(marker: Marker, folder: Path) -> int:
-    """Run ``pprl invite``: write every role's invitation to the outbox.
-
-    Check the project's name, pprl version, output and people in
-    project.yml, in the workspace ``folder``, whose marker is ``marker``, and
-    the coordinator's signing key there. Then write an invitation for each
-    site, both agents and the recipient, with the key's public half. Return
-    the exit code.
-    """
-    project = load_config(PROJECT_FILE, PROJECT_KEYS)
-    if isinstance(project, int):
-        return project
-
-    ctx = ValidationContext()
-    place = msg.PLACE_PROJECT(name=PROJECT_FILE)
-    needed = ("name", "pprl_version", "output", "people", "waive_role_separation")
-    for problem in form_problems(place, project, needed, PROJECT_KEYS):
-        ctx.fail(Label.CONFIG_FILE, problem)
-    if "name" in project:
-        _check_name(ctx, project["name"])
-    if "pprl_version" in project:
-        _check_pprl_version(ctx, project["pprl_version"])
-    people = _check_participants(ctx, project)
-    if people is not None:
-        paths = _outbox_paths(sites_of(people), invitation_name)
-        _refuse_existing(ctx, folder, paths, (Label.INVITATION, msg.INVITATION_EXISTS))
-    signing_file = _signing_file(ctx, folder, marker.project)
-    if ctx.conclude():
-        return 1
-
-    # These are None only after a failure, which conclude has reported.
-    signing = _locking.public_signing_key(present(signing_file))
-    sites = sites_of(present(people))
-    paths = {owner: folder / path for owner, path in paths.items()}
-    add_work(len(paths))
-    with for_writing_together(*paths.values()):
-        for (role, site), path in zip(
-            roles_sent_to(sites), paths.values(), strict=True
-        ):
-            _bundle.write_invitation(
-                path,
-                {
-                    "project": {"id": marker.project, "name": project["name"]},
-                    "role": role,
-                    "site": site,
-                    "signing": signing,
-                },
-            )
-            advance()
-    finish_progress()
-    ok_user(
-        msg.WROTE_INVITATIONS(
-            names=_wording.listed(display_name(p) for p in paths.values())
-        )
-    )
-    return 0
 
 
 def _public_keys(
@@ -505,31 +490,29 @@ def _key_members(
 def write_bundles(marker: Marker, folder: Path) -> int:
     """Run ``pprl bundles``: write every role's bundle to the outbox.
 
-    Check project.yml in the workspace ``folder``, whose marker is
-    ``marker``, the coordinator's signing key there, and the public key of
-    every role saved there. Then write the bundles for the workspace's
-    project, each signed, and locked to its owner's public key, with one new
-    secret in each site's. The secret is kept nowhere else, so each run makes
-    a different secret. Return the exit code.
+    Read project.yml in the workspace ``folder``, whose marker is
+    ``marker``, unchanged since pprl invite (see ``fixed_project``). Check
+    the coordinator's signing key there, and the public key of every role
+    saved there. Then write the bundles for the workspace's project, each
+    signed, and locked to its owner's public key, with one new secret in
+    each site's. The secret is kept nowhere else, so each run makes a
+    different secret. Return the exit code.
     """
-    project = load_config(PROJECT_FILE, PROJECT_KEYS)
+    project = fixed_project(marker)
     if isinstance(project, int):
         return project
 
     ctx = ValidationContext()
-    found: dict[str, PprlFile] = {}
-    people = check_project(ctx, project)
-    if people is not None:
-        paths = _outbox_paths(sites_of(people), bundle_name)
-        _refuse_existing(ctx, folder, paths, (Label.BUNDLE, msg.BUNDLE_EXISTS))
-        found = _public_keys(ctx, sites_of(people), folder, marker.project)
+    sites = sites_of(read_people(project))
+    paths = outbox_paths(sites, bundle_name)
+    _refuse_existing(ctx, folder, paths, (Label.BUNDLE, msg.BUNDLE_EXISTS))
+    found = _public_keys(ctx, sites, folder, marker.project)
     signing_file = _signing_file(ctx, folder, marker.project)
     if ctx.conclude():
         return 1
 
-    # These are None only after a failure, which conclude has reported.
+    # This is None only after a failure, which conclude has reported.
     signing_file = present(signing_file)
-    sites = sites_of(present(people))
     bundles = _bundles(project, sites, marker.project)
     keys = _key_members(sites, found)
     paths = {owner: folder / path for owner, path in paths.items()}

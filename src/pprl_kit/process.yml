@@ -34,24 +34,12 @@
 # agent), merge (the merge agent) and recipient.
 
 steps:
-  - name: coordinator_init
-    kind: command
-    outputs: [merged_dataset]
-    roles: [coordinator]
-    guide: {coordinator: coordinator_workspace}
-    text: pprl init
   - name: invite
     kind: command
     outputs: [merged_dataset]
     roles: [coordinator]
     guide: {coordinator: invite}
     text: pprl invite
-  - name: guides
-    kind: command
-    outputs: [merged_dataset]
-    roles: [coordinator]
-    guide: {coordinator: invite}
-    text: pprl guides
   - name: send_invitations
     kind: transfer
     outputs: [merged_dataset]

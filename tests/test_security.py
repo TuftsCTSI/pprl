@@ -405,9 +405,12 @@ class TestSecurity:
         It stops, and leaves the workspace as it was too.
         """
         study, outside = tmp_path / "study", tmp_path / "elsewhere"
-        make_workspace(study, role=role)
-        if role == "coordinator":
+        if command == "invite":  # It makes the workspace.
+            study.mkdir()
             write_yaml(study / "project.yml", PROJECT_SETTINGS | with_sites(SITES))
+        else:
+            make_workspace(study, role=role, project=with_sites(SITES))
+        if command == "bundles":
             save_public_keys(study, SITES)
         outside.mkdir()
         write_text(outside / "keep.txt", "keep\n")

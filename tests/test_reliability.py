@@ -776,21 +776,23 @@ class TestReliability:
             "site_a.selected.pprl",
         ], "No part of clean's own output is left"
 
-    @pytest.mark.parametrize("command", ["invite", "bundles", "guides"])
+    @pytest.mark.parametrize("command", ["invite", "bundles"])
     def test_files_that_appear(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, command: str
     ) -> None:
-        """Invitations, bundles and guides write every one of their files, or none.
+        """Invite and bundles write every one of their files, or none.
 
         Here, something else writes one of the command's files after the
         command has checked for it. The command leaves that file as it is,
         keeps none of its own, and says the file exists. Once that file is
-        gone, the command runs again.
+        gone, the command runs again. pprl invite makes the workspace, so
+        its log goes too, to run it again.
         """
-        make_workspace(tmp_path, role="coordinator")
-        write_yaml(tmp_path / "project.yml", PROJECT_SETTINGS)
         if command == "bundles":
+            make_workspace(tmp_path, role="coordinator")
             save_public_keys(tmp_path)
+        else:
+            write_yaml(tmp_path / "project.yml", PROJECT_SETTINGS)
         before = files_in(tmp_path)
         rc, output = run_in(tmp_path, [command])
         assert rc == 0, output
@@ -799,14 +801,14 @@ class TestReliability:
             for name in files_in(tmp_path)
             if name not in before
             and (tmp_path / name).is_file()
-            and not name.endswith(".log")
+            and (command == "invite" or not name.endswith(".log"))
         ]
         assert len(written) > 1, written
         for path in written:
             path.unlink()
         before = files_in(tmp_path)
         stray = written[-1]
-        module = "pprl_kit._guides" if command == "guides" else "pprl_kit._project"
+        module = f"pprl_kit._{'invite' if command == 'invite' else 'project'}"
         advanced = _ui.advance
 
         def written_meanwhile(count: float = 1) -> None:

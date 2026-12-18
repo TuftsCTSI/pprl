@@ -38,7 +38,7 @@ pack checks everything again on what select wrote (see ``violations``).
 Each kind of rule is a class, listed in ``KINDS``. The class says what can
 be wrong with the rule's settings, which rows it keeps, how to describe a
 row it leaves out (for select's summary), and how a guide shows it (for
-pprl guides).
+pprl invite).
 
 All rows of one patient share the patient's id, and ``found_in`` always
 matches on the id. So a command can apply every rule to one subset of
