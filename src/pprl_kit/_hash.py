@@ -1,6 +1,11 @@
 """Run ``pprl hash``: prepare a site's exports, and hash the study's patients.
 
-The site exports its tables and its patient file, then runs pprl hash once.
+The site exports its tables and its patient file, and runs pprl hash to
+check them as soon as its workspace is made. Until its bundle arrives, pprl
+hash takes the settings from the site's invitation, and only does steps 1
+to 3: it reports every problem, and warns of the patients who can't be
+linked, but writes nothing and needs no secret. Once the bundle is saved,
+pprl hash does every step.
 
 1. It checks the tables and applies the project's ``keep`` rules (see
    _select). The patients left are the study's.
@@ -127,6 +132,7 @@ def hash_site(
     provenance: dict,
     data_folder: Path | str,
     output_folder: Path | str,
+    check_only: bool = False,
 ) -> int:
     """Prepare a site's exports and hash its patients (see the module docstring).
 
@@ -139,7 +145,8 @@ def hash_site(
     fields : dict
         The columns to hash, each with its share and type.
     hashing : dict
-        The project's hashing settings, such as the hashes' length.
+        The project's hashing settings, such as the hashes' length. None
+        when ``check_only``.
     exports : str
         The folder of the site's tables, each <table>.csv (in data_folder).
     patients : str
@@ -158,6 +165,10 @@ def hash_site(
         output_folder). While it exists, nothing is hashed.
     provenance : dict
         The ``project``, ``bundle_set`` and ``site`` the files are for.
+    check_only : bool, optional
+        Whether to check the exports alone, before the bundle arrives, with
+        the settings of the site's invitation. Its fields have no shares,
+        and nothing is hashed or written.
 
     Returns
     -------
@@ -168,13 +179,18 @@ def hash_site(
     if refused := _refusal(output_folder, output, packed):
         return fail(refused)
     ctx = ValidationContext()
-    secret, link_key, _private = unlocked_secret(
-        ctx, bundle, private_key, data_folder, provenance, agent=Role.LINK
-    )
+    secret = link_key = None
+    if not check_only:
+        secret, link_key, _private = unlocked_secret(
+            ctx, bundle, private_key, data_folder, provenance, agent=Role.LINK
+        )
     id_ok = check_id_column(ctx, id_column, fields)
-    types = check_fields(ctx, fields)
-    _encoding.check_settings(ctx, hashing, [fields])
-    hashes_path = check_output(ctx, Label.OUTPUT_FILE, "output", output, output_folder)
+    types = check_fields(ctx, fields, shares=not check_only)
+    hashes_path = (
+        None
+        if check_only
+        else _hashing_checked(ctx, hashing, fields, (output, output_folder))
+    )
     prepared_path = Path(output_folder) / prepared
     id_column = id_column if id_ok and isinstance(id_column, str) else None
     told = stoppable("tables", _select.export_size(tables, exports, data_folder))
@@ -200,6 +216,8 @@ def hash_site(
             _select.report(selection)
         if ctx.conclude():
             return 1
+        if check_only:
+            return _checked(present(selection), present(found), present(id_column))
         # These are None only after a failure, which conclude has reported.
         selection, found, secret = present(selection), present(found), present(secret)
         hashes_path, link_key = present(hashes_path), present(link_key)
@@ -252,6 +270,39 @@ def hashes_of(
     hashes = rows[list(RECORD_COLUMNS)].copy()
     hashes["hash"] = [_encoding.hash_text(x) for x in hash_all(rows, secret, settled)]
     return hashes
+
+
+def _hashing_checked(
+    ctx: ValidationContext,
+    hashing: dict | None,
+    fields: dict | None,
+    output: tuple[str, Path | str],
+) -> Path | None:
+    """Check the hashing settings, and where the hash file goes.
+
+    ``output`` is the hash file's name and its folder. Return its path, or
+    None if it can't be written there; ``ctx`` records the problem.
+    """
+    _encoding.check_settings(ctx, hashing, [fields])
+    return check_output(ctx, Label.OUTPUT_FILE, "output", *output)
+
+
+def _checked(
+    selection: _select.Selection, found: _patients.Patients, id_column: str
+) -> int:
+    """Report a check of the exports that found no problem, and return 0.
+
+    The run's data line says that nothing was hashed, so that the report
+    doesn't count it as hashing.
+    """
+    finish_progress()
+    _select.report(selection)
+    _patients.report(found, id_column)
+    _select.record(selection)
+    _patients.record(found)
+    fact("checked", value=True)
+    ok_user(msg.HASH_CHECKED())
+    return 0
 
 
 def _refusal(folder: Path | str, hashes: str, packed: str) -> str | None:

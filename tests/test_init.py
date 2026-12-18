@@ -335,10 +335,17 @@ class TestAfterwards:
         assert rc == 0, output
 
     def test_before_the_bundle(self, downloads: Path) -> None:
-        """Until its bundle arrives, a workspace's role commands stop and say so."""
+        """Until its bundle arrives, a site's role commands stop and say so.
+
+        pprl hash alone runs, to check the exports, and asks for those.
+        """
         rc, output = _init(downloads)
         assert rc == 0, output
-        rc, output = run_in(downloads, ["hash"])
+        rc, output = run_in(downloads, ["pack"])
         assert rc == 1, output
         assert shows(msg.BUNDLE_MISSING, output), output
         assert "site_a.bundle.pprl" in output, output
+        rc, output = run_in(downloads, ["hash"])
+        assert rc == 1, output
+        assert not shows(msg.BUNDLE_MISSING, output), output
+        assert "patients.csv" in output, output

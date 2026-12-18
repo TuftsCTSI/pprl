@@ -51,7 +51,8 @@ Every command but init also reads the role's bundle, site_a.bundle.pprl,
 link.bundle.pprl and so on, which the coordinator sends once every public
 key is in. A site's bundle holds the locked secret, the merge agent's the
 recipient's public key, and the recipient's the merge agent's public
-signing key.
+signing key. Until a site's bundle arrives, pprl hash checks the site's
+exports with the settings in its invitation, and writes nothing.
 
 The coordinator writes the rest: each role's invitation, bundle and guide,
 in outbox/<role>/.
@@ -202,13 +203,16 @@ def provenance(bundle: dict) -> dict:
     }
 
 
-def workspace_bundle(marker: Marker, folder: Path) -> dict | None:
+def workspace_bundle(
+    marker: Marker, folder: Path, *, missing_ok: bool = False
+) -> dict | None:
     """Return the settings of the bundle in the workspace ``folder``.
 
     ``marker`` is the workspace's marker. The bundle is opened with the
     workspace's private key, and must be for this workspace's project, role
     and site. Raise WorkspaceError if not. Return None for the coordinator's
-    workspace, which has no bundle. Any set of bundles will do: the bundle's
+    workspace, which has no bundle, and with ``missing_ok``, for a workspace
+    whose bundle has not arrived. Any set of bundles will do: the bundle's
     set is the one every file a command reads must belong to.
     """
     name = marker.bundle_name
@@ -217,6 +221,8 @@ def workspace_bundle(marker: Marker, folder: Path) -> dict | None:
     owner = owner_name(marker.role, marker.site)
     private_name = file_name("private_key", owner)
     if not (folder / name).is_file():
+        if missing_ok:
+            return None
         raise WorkspaceError(msg.BUNDLE_MISSING(name=name))
     try:
         private = _private_key(folder / private_name, marker)
@@ -238,6 +244,30 @@ def workspace_bundle(marker: Marker, folder: Path) -> dict | None:
             )
         )
     return bundle
+
+
+def invitation_settings(marker: Marker, folder: Path) -> dict:
+    """Return the settings in the invitation of the workspace ``folder``.
+
+    ``marker`` is the workspace's marker, and the invitation must be for its
+    project and site. It is the settings' source until the bundle arrives,
+    so if it is missing or can't be used, raise WorkspaceError, which asks
+    for the bundle.
+    """
+    name = marker.bundle_name
+    missing = WorkspaceError(msg.BUNDLE_MISSING(name=name))
+    path = folder / _bundle.invitation_name(marker.role, marker.site)
+    try:
+        invitation = _bundle.read_invitation(path)
+    except FileNotFoundError, _bundle.BundleError, _pprl_file.PprlFileError:
+        raise missing from None
+    if (
+        invitation["project"]["id"] != marker.project
+        or invitation["role"] != marker.role
+        or invitation.get("site") != marker.site
+    ):
+        raise missing
+    return {**invitation, "bundle_set": None}
 
 
 def _private_key(path: Path, marker: Marker) -> _pprl_file.PprlFile:
@@ -288,6 +318,11 @@ class Command:
     the fixed file names, and the steps of its progress bar, with each step's
     share of the bar. ``run`` imports the module, and adds the provenance and
     the folders.
+
+    A command that can check its inputs before the bundle arrives has the
+    steps of that check in ``checks``. It then builds its settings from the
+    invitation's, with None for each setting that only the bundle holds,
+    and the function is told to ``check_only``.
     """
 
     role: Role
@@ -297,6 +332,7 @@ class Command:
     writes: tuple[str, ...]
     settings: Callable[[dict], dict]
     steps: tuple
+    checks: tuple = ()
 
 
 # Listed in the order each role uses them.
@@ -311,7 +347,7 @@ COMMANDS = {
             "tables": bundle["tables"],
             "id_column": bundle["patient_id"],
             "fields": bundle["fields"],
-            "hashing": bundle["hashing"],
+            "hashing": bundle.get("hashing"),
             "exports": TABLES,
             "patients": PATIENTS,
             "bundle": _bundle_file(bundle),
@@ -330,6 +366,12 @@ COMMANDS = {
             (msg.STEP_HASHING, 25),
             (msg.STEP_WRITING_PREPARED, 7),
             (msg.STEP_WRITING_HASHES, 5),
+        ),
+        (
+            (msg.STEP_READING_TABLES, 30),
+            (msg.STEP_SELECTING, 17),
+            (msg.STEP_READING_PATIENTS, 8),
+            (msg.STEP_CHECKING_PATIENTS, 8),
         ),
     ),
     "pack": Command(
@@ -477,9 +519,20 @@ def run(command: str, marker: Marker, bundle: dict | None, folder: Path) -> int:
     The command gets the bundle's settings and provenance, and the workspace
     as both its data and output folder. It stops, naming the setting, if the
     workspace has no bundle (the coordinator's) or if the bundle lacks a
-    setting the command needs.
+    setting the command needs. A command with ``checks``, in a workspace
+    whose bundle has not arrived, checks its inputs with the invitation's
+    settings instead.
     """
     role_command = COMMANDS[command]
+    steps = role_command.steps
+    checking = bool(role_command.checks) and bundle is None
+    checking = checking and marker.bundle_name is not None
+    if checking:
+        try:
+            bundle = invitation_settings(marker, folder)
+        except WorkspaceError as e:
+            return fail(str(e))
+        steps = role_command.checks
     try:
         settings = role_command.settings(bundle or {})
     except KeyError as e:
@@ -499,7 +552,9 @@ def run(command: str, marker: Marker, bundle: dict | None, folder: Path) -> int:
         info_log(msg.INFO_OTHER_BUNDLES(names=_wording.listed(other)))
     if bundle is None:  # Every role command needs a setting from the bundle.
         raise AssertionError
-    with progress(command, role_command.steps):
+    if checking:
+        settings["check_only"] = True
+    with progress(command, steps):
         module = importlib.import_module(f"{__package__}.{role_command.module}")
         return run_command(
             getattr(module, role_command.function),

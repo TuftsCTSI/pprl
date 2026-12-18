@@ -168,6 +168,22 @@ def site_exports(flow: Flow, *, id_prefix: str = "") -> set[str]:
     return names
 
 
+def check_exports(flow: Flow) -> None:
+    """Have each site check its exports with pprl hash, before its bundle arrives.
+
+    The check writes nothing: no hash file and no prepared file.
+    """
+    for site in flow.sites:
+        flow.say(f"{site} checks its exports, before its bundle arrives")
+        workspace = flow.workspace(site)
+        before = sorted(p.name for p in workspace.glob("*.pprl"))
+        flow.pprl(site, "hash")
+        assert not (workspace / OUTBOX / "link").exists(), "No hash file"
+        assert sorted(p.name for p in workspace.glob("*.pprl")) == before, (
+            "The check writes no file"
+        )
+
+
 def site_commands(flow: Flow) -> None:
     """Run each site's pprl hash, and send its hashes on."""
     for site in flow.sites:

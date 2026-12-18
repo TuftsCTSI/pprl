@@ -95,7 +95,7 @@ In `coordinator`, run:
 pprl invite
 ```
 
-`invite` checks every setting, then makes the folder the coordinator's workspace for a new project. It writes each role's invitation and guide, such as `coordinator/outbox/site_a/site_a.invitation.pprl` and `coordinator/outbox/site_a/site_a.guide.pdf`, and the coordinator's own guide, `coordinator/coordinator.guide.pdf`. An invitation holds only the project, the role it is for, and the coordinator's public signing key, which is all a role needs to make its workspace and its key pair, and to check its bundle's signature. The settings are fixed from now on: `pprl bundles` and `pprl report` refuse `project.yml` if it changes.
+`invite` checks every setting, then makes the folder the coordinator's workspace for a new project. It writes each role's invitation and guide, such as `coordinator/outbox/site_a/site_a.invitation.pprl` and `coordinator/outbox/site_a/site_a.guide.pdf`, and the coordinator's own guide, `coordinator/coordinator.guide.pdf`. An invitation holds the project, the role it is for, and the coordinator's public signing key, which is all a role needs to make its workspace and its key pair, and to check its bundle's signature. A site's also holds the settings that check its exports, but no field's share, no hashing setting and no key. The settings are fixed from now on: `pprl bundles` and `pprl report` refuse `project.yml` if it changes.
 
 Files that should be transferred are written to a workspace's `outbox/`.
 

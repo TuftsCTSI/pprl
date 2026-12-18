@@ -28,6 +28,7 @@ from ._io import (
 from ._messages import Label
 from ._names import SITE, check_names
 from ._schema import (
+    FIELD_KEYS,
     FORMATS,
     PREPARERS,
     field_problems,
@@ -35,6 +36,7 @@ from ._schema import (
     required_fields,
 )
 from ._shared import (
+    CHECKED_FIELD_KEYS,
     STUDY_ID,
     Member,
     is_number,
@@ -433,9 +435,16 @@ def new_secret() -> str:
 # ---------------------------------------------------------------------------
 
 
-def check_fields(ctx: ValidationContext, fields: object) -> dict | None:
-    """Check the fields to hash. Return each field's type, or None."""
-    problems = field_problems(fields)
+def check_fields(
+    ctx: ValidationContext, fields: object, *, shares: bool = True
+) -> dict | None:
+    """Check the fields to hash. Return each field's type, or None.
+
+    Without ``shares``, the fields have none, as a site's invitation gives
+    them.
+    """
+    keys = FIELD_KEYS if shares else CHECKED_FIELD_KEYS
+    problems = field_problems(fields, keys)
     for problem in problems:
         ctx.fail(Label.FIELDS, problem)
     if problems or not isinstance(fields, dict):

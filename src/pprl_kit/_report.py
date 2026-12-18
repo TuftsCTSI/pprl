@@ -126,8 +126,8 @@ def _read_run(role: _Role, facts: dict) -> None:
         for key in _RECORD:
             if facts.get(key) is not None:
                 role.records.setdefault(key, set()).add(facts[key])
-    if facts.get("exit_code") != 0 or not command:
-        return
+    if facts.get("exit_code") != 0 or not command or facts.get("checked"):
+        return  # A check of the exports, before the bundle, is not hashing.
     if command == "destroy":
         if started and (role.destroyed is None or started > role.destroyed):
             role.destroyed = started

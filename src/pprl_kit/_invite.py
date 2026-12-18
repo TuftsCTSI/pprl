@@ -14,7 +14,8 @@ always the current one. ``pprl invite`` does the following:
    - the coordinator's private key, which signs every bundle. The
      invitations carry its public half, so there is no public key to send;
    - one invitation for each other participant, in their outbox folder
-     (see ``_project``);
+     (see ``_project``). A site's holds the settings that check its
+     exports, so that it can check them before its bundle arrives;
    - one guide for each participant: the others' beside their invitations,
      and the coordinator's own in the workspace (see ``_guides``);
    - the marker, last, which records project.yml's fingerprint (see
@@ -42,7 +43,13 @@ from ._io import (
 from ._messages import Label
 from ._people import sites_of
 from ._pprl_file import file_name
-from ._project import check_project, load_project, outbox_paths, roles_sent_to
+from ._project import (
+    check_project,
+    load_project,
+    outbox_paths,
+    roles_sent_to,
+    site_tables,
+)
 from ._runs import in_workspace
 from ._shared import (
     OUTBOX,
@@ -151,6 +158,11 @@ def _write(project: dict, settings: str, sites: list[str], folder: Path) -> None
             strict=True,
         )
     }
+    checks = {
+        "patient_id": project["patient_id"],
+        "fields": project["fields"],
+        "tables": site_tables(project["tables"]),
+    }
     made = [folder / _KEY, *invitations, *pages, folder / _workspace.MARKER_NAME]
     add_work(len(made))
     with contextlib.ExitStack() as undo:
@@ -169,6 +181,7 @@ def _write(project: dict, settings: str, sites: list[str], folder: Path) -> None
                         "role": role,
                         "site": site,
                         "signing": signing,
+                        **(checks if role == Role.SITE else {}),
                     },
                 )
                 advance()

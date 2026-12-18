@@ -38,6 +38,7 @@ from pprl_kit import (
     _link,
     _locking,
     _pprl_file,
+    _project,
     _wording,
 )
 from pprl_kit import _messages as msg
@@ -1102,6 +1103,11 @@ def write_invitations(folder: Path, sites: Sequence[str] = SITES) -> None:
     half of the coordinator's test key.
     """
     signing = _locking.public_signing_key(coordinator_key_file())
+    checks = {
+        "patient_id": PROJECT_SETTINGS["patient_id"],
+        "fields": PROJECT_SETTINGS["fields"],
+        "tables": _project.site_tables(cast("dict", PROJECT_SETTINGS["tables"])),
+    }
     for owner in (*sites, *_ROLES):
         role, site = (owner, None) if owner in _ROLES else ("site", owner)
         _bundle.write_invitation(
@@ -1111,6 +1117,7 @@ def write_invitations(folder: Path, sites: Sequence[str] = SITES) -> None:
                 "role": role,
                 "site": site,
                 "signing": signing,
+                **(checks if site else {}),
             },
         )
 

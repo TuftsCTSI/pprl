@@ -44,6 +44,10 @@ class Role(StrEnum):
     RECIPIENT = "recipient"
 
 
+# The keys of each field in a site's invitation, which only checks the
+# exports. A bundle's fields also give each field's share.
+CHECKED_FIELD_KEYS = ("type", "required")
+
 # The settings that each role's bundle holds, beyond those every bundle holds.
 ROLE_KEYS = {
     Role.SITE: (

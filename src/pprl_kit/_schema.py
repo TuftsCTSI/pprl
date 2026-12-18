@@ -118,12 +118,14 @@ FIELD_KEYS = ("type", "share", "required")
 SHARES_TOLERANCE = 1e-9
 
 
-def field_problems(fields: object) -> list[str]:
+def field_problems(fields: object, keys: tuple[str, ...] = FIELD_KEYS) -> list[str]:
     """List what is wrong with ``fields``, as messages.
 
     Each field is written as ``name: {type: ..., share: ..., required: ...}``.
     Its type is one of FIELD_TYPES, its share a number above 0, up to 1, and
-    whether it is required true or false. The shares add up to 1.
+    whether it is required true or false. The shares add up to 1. Each field
+    has exactly ``keys``: without "share", as a site's invitation gives them,
+    there are no shares to add up.
 
     >>> field = {"type": "date", "share": 0.25, "required": False}
     >>> field_problems({"dob": field, "zip": field | {"share": 0.75}})
@@ -140,9 +142,11 @@ def field_problems(fields: object) -> list[str]:
     for name, field in fields.items():
         shown_name = _wording.supplied(name)
         place = msg.PLACE_FIELD(field=shown_name)
-        problems += form_problems(place, field, FIELD_KEYS)
+        problems += form_problems(place, field, keys)
         if isinstance(field, dict):
             problems += _value_problems(shown_name, field)
+    if "share" not in keys:
+        return problems
     shares = [_share(field) for field in fields.values()]
     if None not in shares:
         total = sum(share for share in shares if share is not None)

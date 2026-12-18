@@ -188,6 +188,18 @@ def _prepared_files(project: Project) -> dict[str, _pprl_file.PprlFile]:
     }
 
 
+def _packed(project: Project, flow: Flow) -> dict[str, _pprl_file.PprlFile]:
+    """Have each site pack, and check what it deleted.
+
+    Return each site's prepared file, as pprl hash wrote it and before pprl
+    pack deleted it.
+    """
+    prepared_files = _prepared_files(project)
+    steps.pack(flow)
+    _spent_deleted(project)
+    return prepared_files
+
+
 def _spent_deleted(project: Project) -> None:
     """Check that each site's pprl pack deleted what no command can need again.
 
@@ -658,9 +670,10 @@ class TestProjects:
             "A guide for every role"
         )
         steps.workspaces(flow)
-        secret = steps.key_exchange(flow)
         names = steps.site_exports(flow, id_prefix=SITE_ID)
         _with_unhashed(project)
+        steps.check_exports(flow)
+        secret = steps.key_exchange(flow)
         steps.site_commands(flow)
 
         agent = steps.link(flow)
@@ -671,10 +684,7 @@ class TestProjects:
         for site in SITES:
             assert f"{site}.hashes.pprl" in output, output
         _linked_truly(project, agent)
-        prepared_files = _prepared_files(project)
-        steps.pack(flow)
-        _spent_deleted(project)
-        groups, keys = _never_joined(project, secret, prepared_files)
+        groups, keys = _never_joined(project, secret, _packed(project, flow))
         assert [p.name for p in (agent / "outbox" / "coordinator").iterdir()] == [
             "link.public_key.pprl"
         ], "Nothing to send but the public key it sent before"

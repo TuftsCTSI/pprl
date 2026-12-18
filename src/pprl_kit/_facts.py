@@ -70,6 +70,10 @@ DEFINED = {
         "value in a field that the project requires (missing_required)"
     ),
     "records": "the records hashed",
+    "checked": (
+        "true if the run only checked the exports, before the bundle arrived, "
+        "and hashed nothing"
+    ),
     # pprl link
     "linkage": (
         "the linkage summary's figures, without its wording, and the "

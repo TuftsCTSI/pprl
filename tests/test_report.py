@@ -79,3 +79,19 @@ def test_exact_counts() -> None:
 def test_none_linked() -> None:
     """A pair of sites that links no records is marked."""
     assert 'flag("0")' in _sections(0, 0, (9, 3000))["link"]
+
+
+def test_check_is_not_hashing() -> None:
+    """A run of pprl hash that only checked the exports is not counted as hashing.
+
+    The report reads the site's hashing from its last run that hashed.
+    """
+    run = {"role": "site_a", "command": "hash", "exit_code": 0}
+    hashed = run | {"kept": 9, "records": 9}
+    checked = run | {"kept": 8, "checked": True}
+    role = _report._Role()
+    _report._read_run(role, checked)
+    assert "hash" not in role.ran, role.ran
+    _report._read_run(role, hashed)
+    _report._read_run(role, checked)
+    assert role.ran["hash"] == hashed, role.ran

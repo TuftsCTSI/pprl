@@ -500,7 +500,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     typed outside a workspace. Every other command runs in the workspace it
     is typed in (see ``in_workspace``). It is logged under its command line
     (see ``command_line``). Only the role commands read the bundle, so the
-    rest run in a workspace whose bundle has not arrived yet.
+    rest run in a workspace whose bundle has not arrived yet. pprl hash
+    runs there too, and only checks the exports.
     """
     prepare_terminal()
     words = sys.argv[1:] if argv is None else list(argv)
@@ -529,6 +530,8 @@ def _main(argv: list[str]) -> int:
         parsed,
         argv[0] if argv[0] in _COMMANDS else None,
         needs_bundle=argv[0] in ROLE_COMMANDS,
+        bundle_optional=argv[0] in ROLE_COMMANDS
+        and bool(ROLE_COMMANDS[argv[0]].checks),
     )
 
 

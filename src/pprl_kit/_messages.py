@@ -65,6 +65,12 @@ WROTE_PREPARED = Message(
     "study_id for each {id}.",
 )
 WROTE_LINKAGES = Message("Wrote each site's linkage file: {names}.")
+# pprl hash before the bundle arrives, once it has found no problem.
+HASH_CHECKED = Message(
+    "Checked the exports: they can be hashed. Nothing was written.",
+    "Once your bundle is saved in this workspace, run pprl hash again to hash "
+    "the study's patients.",
+)
 # Link, pack and unpack delete their inputs once no later command can need
 # them.
 DELETED_SPENT = Message("Deleted {names}, which are no longer needed.")
@@ -1207,12 +1213,16 @@ HASH_AFTER_PACK = Message(
 begin_section("Checking the patient file")
 # ---------------------------------------------------------------------------
 
-# The patients who are not hashed, by reason, and what to do about them.
+# The patients who are not hashed, by reason, and what to do about them. To
+# redo the run, a run that hashed deletes its hash file first.
 _NOT_LINKED = (
-    "If your records have what is missing, correct the export, delete {output} "
-    "before you send it, and run pprl hash again. Otherwise, carry on: their rows "
-    "in the tables are kept."
+    "If your records have what is missing, {redo}. Otherwise, carry on: their "
+    "rows in the tables are kept."
 )
+REDO_HASHED = Message(
+    "correct the export, delete {output} before you send it, and run pprl hash again"
+)
+REDO_CHECKED = Message("correct the export, and run pprl hash again")
 PATIENTS_NO_ROW = Message(
     "{count:patient(s)} in the rows kept from the tables can't be linked, having no "
     "row in "

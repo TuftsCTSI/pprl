@@ -133,13 +133,16 @@ def in_workspace(
     command: str | None,
     *,
     needs_bundle: bool = True,
+    bundle_optional: bool = False,
 ) -> int:
     """Run ``body(marker, bundle)`` in the workspace and return its exit code.
 
     The workspace is the current folder. ``command`` names the command, for
     the log's data line (see _facts), or is None if it is not one of pprl's.
     Without ``needs_bundle``, the bundle is not read, and ``body`` gets None
-    for it: a workspace is made before its bundle arrives.
+    for it: a workspace is made before its bundle arrives. With
+    ``bundle_optional``, a bundle that has not arrived is not a problem, and
+    ``body`` gets None for it too, but one that is there must be usable.
 
     Every run in a workspace starts the same way: find the marker, open the
     log, check the marker and the bundle, and then run the body. A problem
@@ -162,7 +165,13 @@ def in_workspace(
             # plain function.
             warnings.showwarning = show_warning  # ty: ignore[invalid-assignment]
             run.exit_code = guarded(
-                lambda: _verified(marker, folder, body, needs_bundle=needs_bundle)
+                lambda: _verified(
+                    marker,
+                    folder,
+                    body,
+                    needs_bundle=needs_bundle,
+                    bundle_optional=bundle_optional,
+                )
             )
     except LogFailedError as e:  # shown on screen, but not logged
         return fail(str(e))
@@ -175,15 +184,21 @@ def _verified(
     body: Callable[[Marker, dict | None], int],
     *,
     needs_bundle: bool,
+    bundle_optional: bool,
 ) -> int:
     """Check the marker and the bundle, then run ``body(marker, bundle)``.
 
     ``bundle`` is the workspace's bundle, or None in the coordinator's
-    workspace, which has none, or without ``needs_bundle``.
+    workspace, which has none, or without ``needs_bundle``, or if it has not
+    arrived and is ``bundle_optional``.
     """
     try:
         verify_workspace(marker)
-        bundle = workspace_bundle(marker, folder) if needs_bundle else None
+        bundle = (
+            workspace_bundle(marker, folder, missing_ok=bundle_optional)
+            if needs_bundle
+            else None
+        )
     except WorkspaceError as e:
         return fail(str(e))
     return body(marker, bundle)

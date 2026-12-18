@@ -44,7 +44,7 @@ from pprl_kit import _messages as msg
 from pprl_kit._inputs import SECRET_LENGTH
 from pprl_kit._io import read_strings_csv, read_text, write_text
 from pprl_kit._pprl_file import PprlFile, PprlFileError, file_name
-from pprl_kit._shared import GROUP_ID, PERSON_KEY, STUDY_ID, Member
+from pprl_kit._shared import GROUP_ID, PERSON_KEY, STUDY_ID, Member, present
 from tests.commands import DESTROY_YES, run_text
 from tests.helpers import (
     PROJECT_SETTINGS,
@@ -58,12 +58,14 @@ from tests.helpers import (
     agent_private_key,
     coordinator_key_file,
     coordinator_signing_key,
+    files_in,
     hash_both_sites,
     hash_rows,
     invitations_workspace,
     key_provenance,
     linkage_rows,
     locked_copy,
+    log_facts,
     log_of,
     make_workspace,
     members,
@@ -1337,14 +1339,75 @@ class TestHash:
             assert secret not in read_text(log_of(folder))
         assert sorted(hashes[0]) == sorted(hashes[1]), "The same seed: the same people"
 
-    def test_no_bundle(self, project: Path) -> None:
-        """Before its bundle arrives, a site's hash stops and writes nothing."""
+    def test_checks_before_the_bundle(self, project: Path) -> None:
+        """Before its bundle arrives, a site's hash checks its exports alone.
+
+        It takes the settings from the site's invitation, needs no secret, and
+        writes no file. Its run's data line says that it only checked, and
+        counts what it checked.
+        """
         folder = project.parent / "site_a"
+        _ready_to_hash(folder)
+        before = sorted(set(files_in(folder)) - {log_of(folder).name})
+        rc, output = run_in(folder, ["hash"])
+        assert rc == 0, output
+        assert shows(msg.HASH_CHECKED, output), output
+        assert not shows(msg.BUNDLE_MISSING, output), output
+        assert sorted(set(files_in(folder)) - {log_of(folder).name}) == before
+        facts = log_facts(folder)[-1]
+        assert facts is not None
+        assert facts["checked"] is True, facts
+        assert facts["kept"] == 5, facts
+        assert "records" not in facts, "Nothing was hashed"
+
+    def test_check_finds_problems(self, project: Path) -> None:
+        """Before its bundle arrives, a site's hash reports problems in the exports.
+
+        It asks for the exports to be fixed, not for the bundle.
+        """
+        folder = project.parent / "site_a"
+        _ready_to_hash(folder)
+        (folder / "patients.csv").unlink()
         rc, output = run_in(folder, ["hash"])
         assert rc == 1, output
-        assert shows(msg.BUNDLE_MISSING, output), output
-        assert "site_a.bundle.pprl" in output, output
-        assert not (folder / "outbox" / "link" / "site_a.hashes.pprl").exists()
+        assert "patients.csv" in output, output
+        assert not shows(msg.BUNDLE_MISSING, output), output
+        assert not (folder / "outbox" / "link").exists()
+
+    def test_invitations_hold_no_hashing_settings(self, project: Path) -> None:
+        """A site's invitation holds what checks its exports, and nothing that hashes.
+
+        No field has its share, and there are no hashing settings or keys.
+        The other roles' invitations hold none of the site's settings.
+        """
+        outbox = project / "outbox"
+        invitation = _pprl_file.read(outbox / "site_a" / "site_a.invitation.pprl")
+        settings = invitation.members[Member.SETTINGS]
+        assert set(settings) == {
+            "name",
+            "role",
+            "signing",
+            "patient_id",
+            "fields",
+            "tables",
+        }, settings
+        assert all(set(f) == {"type", "required"} for f in settings["fields"].values())
+        link = _pprl_file.read(outbox / "link" / "link.invitation.pprl")
+        assert set(link.members[Member.SETTINGS]) == {"name", "role", "signing"}
+
+    def test_hash_after_the_check(self, project: Path) -> None:
+        """Once the bundle is saved, hash hashes the exports it checked."""
+        folder = project.parent / "site_a"
+        _ready_to_hash(folder)
+        rc, output = run_in(folder, ["hash"])
+        assert rc == 0, output
+        rc, output = run_in(project, ["bundles"])
+        assert rc == 0, output
+        folder = _received(project, "site_a")
+        rc, output = run_in(folder, ["hash"])
+        assert rc == 0, output
+        assert shows(msg.WROTE_HASHES, output), output
+        assert "checked" not in present(log_facts(folder)[-1])
 
     def test_wrong_sites_bundle(self, project: Path) -> None:
         """Another site's bundle, under this site's name, does not open.

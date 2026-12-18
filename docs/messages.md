@@ -14,6 +14,7 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | Wrote the hashes from {site} to {output}. |  |
 | Wrote {output}, which pprl pack reads: the rows kept from the tables, and a study_id for each {id}. |  |
 | Wrote each site's linkage file: {names}. |  |
+| Checked the exports: they can be hashed. Nothing was written. | Once your bundle is saved in this workspace, run pprl hash again to hash the study's patients. |
 | Deleted {names}, which are no longer needed. |  |
 | Could not delete {names}, which are no longer needed. | Close any program that has them open, and delete them permanently. |
 | {first} and {second} linked {share:.0%} of the records of {smaller}, the smaller site. This can be right, if nearly every patient of one site is the other's too. |  |
@@ -300,9 +301,11 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 
 | Message | [IDEA] |
 | --- | --- |
-| {count:patient(s)} in the rows kept from the tables can't be linked, having no row in {name}. | Check that {name} and the tables were exported together, with each {id} written exactly the same. If your records have what is missing, correct the export, delete {output} before you send it, and run pprl hash again. Otherwise, carry on: their rows in the tables are kept. |
-| {count:patient(s)} in {name} can't be linked, having no identifying value at all: {rows:row(s)} (the header is row 1). | If your records have what is missing, correct the export, delete {output} before you send it, and run pprl hash again. Otherwise, carry on: their rows in the tables are kept. |
-| {count:patient(s)} in {name} can't be linked, having no value in the {column} column, which this project requires: {rows:row(s)} (the header is row 1). | If your records have what is missing, correct the export, delete {output} before you send it, and run pprl hash again. Otherwise, carry on: their rows in the tables are kept. |
+| correct the export, delete {output} before you send it, and run pprl hash again |  |
+| correct the export, and run pprl hash again |  |
+| {count:patient(s)} in the rows kept from the tables can't be linked, having no row in {name}. | Check that {name} and the tables were exported together, with each {id} written exactly the same. If your records have what is missing, {redo}. Otherwise, carry on: their rows in the tables are kept. |
+| {count:patient(s)} in {name} can't be linked, having no identifying value at all: {rows:row(s)} (the header is row 1). | If your records have what is missing, {redo}. Otherwise, carry on: their rows in the tables are kept. |
+| {count:patient(s)} in {name} can't be linked, having no value in the {column} column, which this project requires: {rows:row(s)} (the header is row 1). | If your records have what is missing, {redo}. Otherwise, carry on: their rows in the tables are kept. |
 | No patient can be hashed. Of the {count:patient(s)} in the rows kept from the tables, {no_row:,} have no row in {name}, {no_identifiers:,} have no identifying value, and {missing_required:,} have no value in a column that this project requires. | Export {name} and the tables together, with each {id} written exactly the same, then run pprl hash again. |
 
 ## Selecting a site's rows

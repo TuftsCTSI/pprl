@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from pprl_kit import _locking, _merge, _pprl_file, _ui
+from pprl_kit import _locking, _merge, _pprl_file, _project, _rules, _ui
 from pprl_kit import _messages as msg
 from pprl_kit._bundle import bundle_name
 from pprl_kit._io import read_csv_frame, read_text
@@ -1837,3 +1837,83 @@ class TestBuckets:
         assert merged["one"] == merged["many"]
         assert len(case.output("visits", "many")) > 0
         assert len(table) > 7, "Many buckets"
+
+
+def _polluted(rng: np.random.Generator, table: pd.DataFrame) -> pd.DataFrame:
+    """Return ``table`` with a share of values that pprl hash would refuse.
+
+    They are values that merge's strategies can't compare, primary key
+    values left empty, and partition values that no rule names.
+    """
+    bad = {
+        "score": ["x", "1,5"],
+        "date": ["2024-13-01", "soon"],
+        "level": ["unknown"],
+        "visit": [""],
+        "kind": ["d"],
+        GROUP_COLUMN: [""],
+    }
+    table = table.copy()
+    for column, values in bad.items():
+        if column in table:
+            hit = rng.random(len(table)) < 0.1
+            table.loc[hit, column] = rng.choice(values, int(hit.sum()))
+    return table
+
+
+def _accepted(rows: pd.DataFrame, settings: dict) -> pd.DataFrame:
+    """Keep the ``rows`` that pprl hash accepts, as a site that fixed its export.
+
+    A row that lacks what merge needs is left out, and then every row whose
+    primary key another row shares.
+    """
+    bad = pd.Series(data=False, index=rows.index)
+    for requirement in _rules.requirements(settings):
+        bad |= requirement.bad(rows)
+    rows = rows[~bad]
+    return rows[~_rules.repeats_key(settings, rows)]
+
+
+@pytest.mark.reliability
+class TestAcceptedData:
+    """Whatever pprl hash accepts at every site, merge merges."""
+
+    @pytest.mark.parametrize("seed", range(8))
+    def test_accepted_rows_merge(self, tmp_path: Path, seed: int) -> None:
+        """Rows that pass every check of pprl hash, at every site, merge.
+
+        Each site's rows are drawn with values that merge can't compare,
+        empty and repeated primary keys, and partition values that no rule
+        names. Each site keeps the rows that pprl hash accepts, which pass
+        every check that it and pprl pack make. Merge refuses none of them,
+        whatever the merge rules.
+        """
+        rng = np.random.default_rng(seed)
+        sites = ["site_a", "site_b", "site_c"]
+        drawn = _polluted(rng, _random_table(rng, sites))
+        key = ["person_id", "visit"]
+        if seed % 2:  # A simple table, without the partition column
+            drawn = drawn.drop(columns="kind")
+            config = {"primary_key": key, "columns": _random_rules(rng)}
+        else:
+            config = {
+                "primary_key": [*key, "kind"],
+                "partition_by": "kind",
+                "partitions": {k: {"columns": _random_rules(rng)} for k in "abc"},
+            }
+        settings = _project.site_tables({"visits": config | {"keep": []}})["visits"]
+        accepted = []
+        for site in sites:
+            rows = drawn[drawn[SITE_COLUMN] == site].drop(columns=SITE_COLUMN)
+            rows = _accepted(rows.rename(columns={GROUP_COLUMN: "person_id"}), settings)
+            assert _rules.violations(settings, rows, lambda *_: None) == 0, site
+            accepted.append(
+                rows.rename(columns={"person_id": GROUP_COLUMN}).assign(
+                    **{SITE_COLUMN: site}
+                )
+            )
+        table = pd.concat(accepted)
+        assert 0 < len(table) < len(drawn), "Some rows are refused, and some kept"
+        case = _at_sites(MergeCase(tmp_path, sites), table)
+        assert case.run({"visits": config}) == 0
+        assert len(case.output("visits")) > 0

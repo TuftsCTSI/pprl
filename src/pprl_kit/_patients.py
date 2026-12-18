@@ -172,12 +172,14 @@ def check(
     )
 
 
-def report(patients: Patients, id_column: str, hashes: str) -> None:
+def report(patients: Patients, id_column: str, hashes: str | None = None) -> None:
     """Show what was left out of the patient file, and who can't be linked.
 
-    ``hashes`` is the hash file's name, as the site sends it.
+    ``hashes`` is the hash file's name, as the site sends it, or None if
+    the run only checked the exports.
     """
-    names = {"name": display_name(patients.path), "id": id_column, "output": hashes}
+    redo = msg.REDO_HASHED(output=hashes) if hashes else msg.REDO_CHECKED()
+    names = {"name": display_name(patients.path), "id": id_column, "redo": redo}
     note_ignored_columns(patients.path, patients.ignored)
     if patients.not_selected:
         info_log(msg.PATIENTS_NOT_SELECTED(count=patients.not_selected, **names))

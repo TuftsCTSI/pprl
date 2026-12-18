@@ -1,13 +1,13 @@
 """Read and write invitations and bundles, which the coordinator sends each role.
 
 The coordinator sends each person two files, one after the other. First an
-invitation, which ``pprl invite`` writes: it says whose it is, and
-holds no settings, so it can be sent before the settings are final. Each
-person's ``pprl init`` makes a workspace and a key pair from it, and the
-person sends the public key back. Once every key is in and the settings are
-final, ``pprl bundles`` writes the bundles. Each bundle gives one person
-exactly the settings their role needs, and the keys it needs, and nothing
-that belongs to another role.
+invitation, which ``pprl invite`` writes: it says whose it is and, for a
+site, holds the settings that check the site's exports (``CHECK_KEYS``).
+Each person's ``pprl init`` makes a workspace and a key pair from it, and
+the person sends the public key back. Once every key is in, ``pprl
+bundles`` writes the bundles. Each bundle gives one person exactly the
+settings their role needs, and the keys it needs, and nothing that belongs
+to another role.
 
 An invitation is a pprl file of kind ``invitation``, named for its owner:
 site_a.invitation.pprl, link.invitation.pprl and so on. Its header gives the
@@ -15,7 +15,16 @@ project and, for a site's, the site, and no bundle set. Its one member,
 ``settings``, holds the project's name, the role, and the coordinator's
 public signing key, which ``pprl init`` keeps to check the bundle with:
 
-    {"name": "Study 2026", "role": "site", "signing": "..."}
+    {"name": "Study 2026", "role": "link", "signing": "..."}
+
+A site's also holds its checking settings, as its bundle holds them, but
+with only each field's type and whether it is required. It holds no share
+and no hashing setting, so it says nothing of how the site hashes:
+
+    {"name": "Study 2026", "role": "site", "signing": "...",
+     "patient_id": "person_id",
+     "fields": {"dob": {"type": "date", "required": false}, ...},
+     "tables": {...}}
 
 A bundle is a pprl file of kind ``bundle``, named for its owner like
 every other pprl file: site_a.bundle.pprl, link.bundle.pprl,
@@ -49,6 +58,7 @@ from typing import TYPE_CHECKING
 from . import _locking, _pprl_file
 from . import _messages as msg
 from ._shared import (
+    CHECKED_FIELD_KEYS,
     RELEASE,
     ROLE_KEYS,
     Member,
@@ -67,6 +77,9 @@ if TYPE_CHECKING:
 
 # The settings in a site's bundle that control hashing. No log may hold them.
 HASHING_KEYS = ("fields", "hashing")
+# The settings in a site's invitation that check its exports. Its fields
+# keep only CHECKED_FIELD_KEYS.
+CHECK_KEYS = ("patient_id", "fields", "tables")
 
 
 class BundleError(UserFacingError):
@@ -126,8 +139,16 @@ _SEAL_MEMBERS = {"locked", "signature"}
 def write_invitation(path: Path, contents: dict) -> None:
     """Write an invitation to ``path``.
 
-    ``contents`` has the form ``read_invitation`` returns.
+    ``contents`` has the form ``read_invitation`` returns. A site's may give
+    each field's share too, as a bundle does, which is left out.
     """
+    checks = {}
+    if contents["role"] == Role.SITE:
+        checks = {key: contents[key] for key in CHECK_KEYS}
+        checks["fields"] = {
+            name: {key: field[key] for key in CHECKED_FIELD_KEYS}
+            for name, field in checks["fields"].items()
+        }
     _pprl_file.write(
         path,
         "invitation",
@@ -136,6 +157,7 @@ def write_invitation(path: Path, contents: dict) -> None:
                 "name": contents["project"]["name"],
                 "role": str(contents["role"]),
                 "signing": contents["signing"],
+                **checks,
             }
         },
         provenance={
@@ -310,7 +332,9 @@ def read(path: Path, private_key: PprlFile, owner: str) -> dict:
 
 
 # The settings an invitation holds besides its name and role.
-_INVITED = dict.fromkeys(ROLE_KEYS, ("signing",))
+_INVITED = dict.fromkeys(ROLE_KEYS, ("signing",)) | {
+    Role.SITE: ("signing", *CHECK_KEYS)
+}
 
 
 def read_invitation(path: Path) -> dict:
@@ -318,7 +342,8 @@ def read_invitation(path: Path) -> dict:
 
     The file must be a complete invitation for this release of pprl. Return
     the project (its id and name), the release, the role, the coordinator's
-    public signing key and, for a site's, the site.
+    public signing key and, for a site's, the site and its checking
+    settings (``CHECK_KEYS``). The commands that use those check them.
 
     Raise BundleError if the invitation is not valid, and FileNotFoundError
     if there is no file.
@@ -334,5 +359,9 @@ def read_invitation(path: Path) -> dict:
         "release": header["release"],
         "role": role,
         "signing": settings["signing"],
-        **({"site": header["site"]} if role == Role.SITE else {}),
+        **(
+            {"site": header["site"], **{key: settings[key] for key in CHECK_KEYS}}
+            if role == Role.SITE
+            else {}
+        ),
     }
