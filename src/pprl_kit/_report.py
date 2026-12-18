@@ -52,6 +52,7 @@ from ._io import display_name, for_writing, read_text
 from ._messages import Label
 from ._people import Person, invited, read_people, sites_of
 from ._pprl_file import PprlFileError, read
+from ._process import MERGED_DATASET
 from ._project import fixed_project
 from ._rules import rendered
 from ._shared import KEY_ROLES, RELEASE, Role, now
@@ -332,6 +333,11 @@ class _Data:
         """List the sites, in the order of `people`."""
         return sites_of(self.people)
 
+    @property
+    def merging(self) -> bool:
+        """Tell whether the project merges the sites' tables."""
+        return self.project["output"] == MERGED_DATASET
+
     def holder(self, role: str) -> str:
         """Name the participant who holds ``role``, which is not a site's."""
         [found] = [p.owner for p in self.people if role in p.roles]
@@ -384,12 +390,13 @@ def _kept(data: _Data, cells: _Cells) -> str:
         for n, rule in enumerate(rules[table], 1)
     ]
     parts = [
+        "Rows in each site's export, and the rows each of the table's rules left out.",
         _table(
             f"(auto, auto, {', '.join(['1fr'] * (2 + most))})",
             header,
             rows,
             align="(x, _) => if x <= 1 { left } else { right }",
-        )
+        ),
     ]
     if described:
         parts.append(_fine("Rules: " + "; ".join(described) + "."))
@@ -771,10 +778,13 @@ def _timeline(data: _Data) -> str:
         ("bundles", coordinator),
         ("hash", sites),
         ("link", [data.holder(Role.LINK)]),
-        ("pack", sites),
-        ("merge", [data.holder(Role.MERGE)]),
-        ("unpack", [data.holder(Role.RECIPIENT)]),
     ]
+    if data.merging:
+        steps += [
+            ("pack", sites),
+            ("merge", [data.holder(Role.MERGE)]),
+            ("unpack", [data.holder(Role.RECIPIENT)]),
+        ]
     rows = []
     for command, owners in steps:
         for i, owner in enumerate(owners):
@@ -870,16 +880,19 @@ def _code_ran(data: _Data) -> str:
     )
 
 
-# The report's sections that hold counts, each written from its data and cells.
+# The report's sections that hold counts, in order, each with its title, the
+# command that counts what it shows, and how it is written from its data and
+# cells. A linkage report project has only those of LINKAGE_SECTIONS.
 _SECTIONS = {
-    "kept": _kept,
-    "patients": _patients,
-    "hash": _hash,
-    "link": _link,
-    "pack": _pack,
-    "merge": _merge,
-    "merged": _merged,
+    "kept": ("Choosing rows", "pprl hash", _kept),
+    "patients": ("Preparing identifiers", "pprl hash", _patients),
+    "hash": ("Hashing", "pprl hash", _hash),
+    "link": ("Linking", "pprl link", _link),
+    "pack": ("Packing", "pprl pack", _pack),
+    "merge": ("Merging", "pprl merge", _merge),
+    "merged": ("Merged dataset", "pprl unpack", _merged),
 }
+LINKAGE_SECTIONS = ("patients", "hash", "link")
 
 
 def _overview(data: _Data, cells: _Cells) -> str:
@@ -889,12 +902,6 @@ def _overview(data: _Data, cells: _Cells) -> str:
         for k in link.get("groups_by_sites", {})
     ]
     several = [name for name in groups if int(name[-1]) > 1]
-    merge = data.of(Role.MERGE)
-    people = [
-        (data.holder(Role.MERGE), "people_by_sites", k)
-        for k in merge.get("people_by_sites", {})
-    ]
-    tables = data.of(Role.RECIPIENT).get("tables") or merge.get("merge")
     rows = [
         [
             "[Records hashed]",
@@ -921,6 +928,21 @@ def _overview(data: _Data, cells: _Cells) -> str:
             "[Patients found at two or more sites]",
             cells.count(cells.add((_OWN, "several"), several)) if groups else "missing",
         ],
+    ]
+    if data.merging:
+        rows += _merged_overview(data, cells)
+    return _table("(auto, 1fr)", ["[Overview]", "[]"], rows)
+
+
+def _merged_overview(data: _Data, cells: _Cells) -> list[list[str]]:
+    """Write the overview's rows on the merged dataset."""
+    merge = data.of(Role.MERGE)
+    people = [
+        (data.holder(Role.MERGE), "people_by_sites", k)
+        for k in merge.get("people_by_sites", {})
+    ]
+    tables = data.of(Role.RECIPIENT).get("tables") or merge.get("merge")
+    return [
         [
             "[Patients in the merged dataset]",
             cells.count(cells.add((_OWN, "people"), people)) if people else "missing",
@@ -930,15 +952,27 @@ def _overview(data: _Data, cells: _Cells) -> str:
             _number(len(tables)) if tables is not None else "missing",
         ],
     ]
-    return _table("(auto, 1fr)", ["[Overview]", "[]"], rows)
 
 
 def _write_sections(data: _Data, cells: _Cells) -> dict[str, str]:
-    """Write every section that holds counts, as Typst."""
+    """Write the overview, and each of the project's other sections that hold counts.
+
+    Each is Typst markup, by its key in _SECTIONS, without its heading.
+    """
     written = {"overview": _overview(data, cells)}
-    for key, section in _SECTIONS.items():
-        written[key] = section(data, cells)
+    for key, (_title, _command, section) in _SECTIONS.items():
+        if data.merging or key in LINKAGE_SECTIONS:
+            written[key] = section(data, cells)
     return written
+
+
+def _headed(sections: dict[str, str]) -> str:
+    """Join the ``sections`` that follow the overview, each under its heading."""
+    return "\n\n".join(
+        f"== {title} #pprl-step[{command}]\n\n{sections[key]}"
+        for key, (title, command, _section) in _SECTIONS.items()
+        if key in sections
+    )
 
 
 def _summary(data: _Data) -> dict[str, str]:
@@ -1034,7 +1068,8 @@ def build(
         "timeline": _timeline(data),
         "zone": _literal(_zone(data, generated)),
         "code_ran": _code_ran(data),
-        **sections,
+        "overview": sections["overview"],
+        "sections": _headed(sections),
     }
     return Template(read_text(TEMPLATES / "report.typ")).substitute(values)
 

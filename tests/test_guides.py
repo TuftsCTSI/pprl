@@ -38,7 +38,13 @@ from pprl_kit._guides import (
 )
 from pprl_kit._io import read_text
 from pprl_kit._people import Person, invited, project_roles, read_people, sites_of
-from pprl_kit._process import Protocol, definitions, protocol
+from pprl_kit._process import (
+    LINKAGE_REPORT,
+    MERGED_DATASET,
+    Protocol,
+    definitions,
+    protocol,
+)
 from pprl_kit._shared import (
     OUTBOX,
     PROJECT_FILE,
@@ -48,7 +54,7 @@ from pprl_kit._shared import (
     outbox,
 )
 from pprl_kit.cli import PROJECT_COMMANDS
-from tests.helpers import EXAMPLES, SOURCE_ROOT
+from tests.helpers import EXAMPLES, SOURCE_ROOT, as_linkage_report
 
 pytestmark = pytest.mark.maintainability
 
@@ -75,6 +81,13 @@ COMBINATIONS: dict[str, list[dict]] = {
         {"role": ["coordinator"], "site": "site_a"},
         {"role": ["link", "merge"]},
     ],
+}
+# Each project that the tests write guides for, by name: its output, and how
+# its roles are combined (a key of COMBINATIONS).
+PROJECTS: dict[str, tuple[str, str]] = {
+    **{name: (MERGED_DATASET, name) for name in COMBINATIONS},
+    "linkage report": (LINKAGE_REPORT, "separate"),
+    "linkage report, coordinator and site": (LINKAGE_REPORT, "coordinator and site"),
 }
 _FILE_LIKE = re.compile(r"/|\.(csv|pprl|pdf|txt|log|yml|md)\b")
 WALKTHROUGH = SOURCE_ROOT / "docs" / "walkthrough.md"
@@ -154,9 +167,13 @@ def combined(project: dict, combination: str) -> dict:
     return project | {"people": people}
 
 
-def _project(combination: str) -> dict:
-    """Return the example project, with its roles combined as COMBINATIONS gives."""
-    return combined(read_config(EXAMPLES / PROJECT_FILE), combination)
+def _project(name: str) -> dict:
+    """Return the example project as PROJECTS gives it: its output and its roles."""
+    output, combination = PROJECTS[name]
+    example = read_config(EXAMPLES / PROJECT_FILE)
+    if output == LINKAGE_REPORT:
+        example = as_linkage_report(example)
+    return combined(example, combination)
 
 
 def _protocol(project: dict) -> Protocol:
@@ -170,13 +187,13 @@ def _people(combination: str) -> dict[str, Person]:
 
 
 # Every guide, as its combination and the name of its reader's files
-GUIDES = [(c, owner) for c in COMBINATIONS for owner in _people(c)]
+GUIDES = [(c, owner) for c in PROJECTS for owner in _people(c)]
 _IDS = [f"{c}: {owner}" for c, owner in GUIDES]
 
 
 def _known_files(project: dict, person: Person) -> set[str]:
     """Return every file and folder that a guide may name, as the code names them."""
-    sites, tables = sites_of(read_people(project)), project["tables"]
+    sites, tables = sites_of(read_people(project)), project.get("tables", {})
     owner, held, site = person.owner, person.held, person.site
     known = {f"{owner}.log", f"{OUTBOX}/", f"{RECEIPTS}/{receipt_name(owner, 1)}"}
     if Role.COORDINATOR not in held:
@@ -267,7 +284,7 @@ def _command_problems(command: str, held: tuple[Role, ...]) -> str | None:
 @pytest.fixture(name="written", scope="module")
 def _written() -> dict[str, dict[str, str]]:
     """Write every combination's guides once, keyed by its path in the workspace."""
-    return {c: guides(_project(c), RELEASE, GENERATED) for c in COMBINATIONS}
+    return {c: guides(_project(c), RELEASE, GENERATED) for c in PROJECTS}
 
 
 @pytest.fixture(name="page")
@@ -277,7 +294,7 @@ def _page(written: dict, request: pytest.FixtureRequest) -> str:
     return written[combination][guide_path(_people(combination)[owner])]
 
 
-@pytest.mark.parametrize("combination", COMBINATIONS)
+@pytest.mark.parametrize("combination", PROJECTS)
 class TestEachProject:
     """The guides that pprl invite writes for one project."""
 
@@ -433,7 +450,8 @@ class TestEachReader:
 
         commands = [t.split()[1] for k, t in found if k == "command" and " " in t]
         commands = [c for c in commands if c in _commands.COMMANDS]
-        own = [c for c, cmd in _commands.COMMANDS.items() if cmd.role in person.held]
+        ran = {s.text for s in _protocol(project).steps if owner in s.people}
+        own = [c for c in _commands.COMMANDS if f"pprl {c}" in ran]
         assert list(dict.fromkeys(commands)) == own, f"{owner} runs {own}, in order"
 
 

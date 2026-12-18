@@ -1,13 +1,15 @@
 """Run ``pprl link``: link every site's hashes into groups, one group per patient.
 
 Each group gets a random group id, and so does each record that links to
-no other. Link writes a linkage file for each site, which gives each of the
-site's study_ids its group id (see ``_write_linkages``). Each site's hash
+no other. In a merged dataset project, link writes a linkage file for each
+site, which gives each of the site's study_ids its group id (see
+``_write_linkages``). In a linkage report project it writes none: what it
+found goes to the log alone, in the linkage summary, for the report. Each site's hash
 file is locked to the link agent's public key, and link unlocks it with the
 link agent's private key. Link locks each site's linkage file to that
 site's public key, from the link agent's bundle.
 
-Link deletes the hash files once it has written every linkage file. For a
+Link deletes the hash files once it has finished. For a
 link agent who is also the merge agent, it deletes the link agent's private
 key too, so that no copy of a hash file left by mistake can be opened once
 the sites' tables arrive. It records the key's fingerprint in the run's
@@ -182,18 +184,23 @@ def _sampled_pairs(sizes: list[int]) -> int:
     return sum(min(a, _quality.SAMPLE) * b for a, b in permutations(sizes, 2))
 
 
-def work(sizes: list[int], *, summary: bool) -> list:
+def work(sizes: list[int], *, summary: bool, writing: bool = True) -> list:
     """List the steps link takes after reading files of ``sizes``.
 
     Each step is (words, pairs compared or the equivalent in time). Only a
-    link with a summary finds the sample's best scores.
+    link with a summary finds the sample's best scores, and only one that
+    is ``writing`` writes linkage files.
     """
     records = sum(sizes)
     return [
         (msg.STEP_COMPARING, comparisons(sizes)),
         (msg.STEP_GROUPING, GROUPING_PAIRS_PER_RECORD * records),
         *([(msg.STEP_BEST_SCORES, _sampled_pairs(sizes))] if summary else []),
-        (msg.STEP_WRITING_LINKAGE, WRITING_PAIRS_PER_RECORD * records),
+        *(
+            [(msg.STEP_WRITING_LINKAGE, WRITING_PAIRS_PER_RECORD * records)]
+            if writing
+            else []
+        ),
     ]
 
 
@@ -299,6 +306,7 @@ def link(
     provenance: dict | None = None,
     delete_hashes: bool = False,
     delete_key: bool = False,
+    linkage_files: bool = True,
     private_key: str | None = None,
     bundle: str | None = None,
     data_folder: Path | str,
@@ -320,7 +328,7 @@ def link(
         Minimum similarity for a match (0.0 to 1.0).
     outputs : list of str
         The filename of each site's linkage file, one for each hash file, in
-        the same order.
+        the same order. Not used without ``linkage_files``.
     workers : int, optional
         The number of processes to compare records in. Defaults to all CPU
         cores. Large linkages are split across them, with the same result.
@@ -346,6 +354,10 @@ def link(
         as pprl link does for a link agent who is also the merge agent, and
         record its fingerprint. It needs ``delete_hashes`` and
         ``private_key``.
+    linkage_files : bool, optional
+        Whether to write each site's linkage file, as pprl link does in a
+        merged dataset project. Without them, as in a linkage report
+        project, link writes no file, and its bundle holds no site's key.
     private_key : str, optional
         Filename of the link agent's private key file (in data_folder). With
         it, as in pprl link, every hash file must be locked to the link
@@ -380,7 +392,9 @@ def link(
     ctx = ValidationContext()
     check_number_in_range(ctx, Label.THRESHOLD, msg.THRESHOLD_INVALID, threshold)
     workers = check_workers(ctx, workers)
-    linkage_paths = _linkage_outputs(ctx, outputs, hashes, output_folder)
+    linkage_paths = (
+        _linkage_outputs(ctx, outputs, hashes, output_folder) if linkage_files else []
+    )
     private_file = None
     if private_key is not None:
         private_file = check_pprl_input(
@@ -400,7 +414,9 @@ def link(
             data_folder,
             provenance or {},
             role=Role.LINK,
-            check=lambda opened: _check_site_keys(opened, sites),
+            check=lambda opened: _check_site_keys(
+                opened, sites if linkage_files else []
+            ),
         )
     hash_files = check_hash_files(
         ctx,
@@ -426,7 +442,7 @@ def link(
 
     sizes = [len(h) for h in valid_hashes]
     correlations = _encoding.bit_correlations(valid_hashes) if summary else {}
-    plan_steps(work(sizes, summary=summary))
+    plan_steps(work(sizes, summary=summary, writing=linkage_files))
     stoppable("link", comparisons(sizes))
     [(candidate_pairs, groups, best)] = _grouped(
         hash_files, [threshold], workers, sample=summary
@@ -444,15 +460,19 @@ def link(
             best=best,
             correlations=correlations,
         )
-    step(msg.STEP_WRITING_LINKAGE)
-    with for_writing_together(*linkage_paths):
-        _write_linkages(linkage_paths, hash_files, groups, provenance, link_bundle)
+    if linkage_files:
+        step(msg.STEP_WRITING_LINKAGE)
+        with for_writing_together(*linkage_paths):
+            _write_linkages(linkage_paths, hash_files, groups, provenance, link_bundle)
     finish_progress()
-    ok_user(
-        msg.WROTE_LINKAGES(
-            names=_wording.listed([display_name(p) for p in linkage_paths])
+    if linkage_files:
+        ok_user(
+            msg.WROTE_LINKAGES(
+                names=_wording.listed([display_name(p) for p in linkage_paths])
+            )
         )
-    )
+    else:
+        ok_user(msg.LINKED())
     if quality is not None:
         _log_quality(quality)
     if delete_hashes:

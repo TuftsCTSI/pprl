@@ -44,7 +44,7 @@ from ._destroy import RECEIPTS, REPORT, receipt_name
 from ._diagram import draw, lane_label
 from ._io import read_text
 from ._people import HELD_ROLES, Person, invited, project_roles, read_people, sites_of
-from ._process import Protocol, protocol
+from ._process import LINKAGE_REPORT, MERGED_DATASET, Protocol, output_roles, protocol
 from ._project import site_tables
 from ._rules import rendered, rendered_requirements
 from ._schema import field_types, required_fields
@@ -103,6 +103,24 @@ PDF_STANDARD = "a-3b"
 # The characters that have a meaning in Typst's markup. Text from elsewhere
 # has each escaped with a backslash.
 _MARKUP = re.compile(r"""([\\#$*_`<>@\[\]~=+/"'-])""")
+# The text that differs by the project's output, as the values of a guide's
+# placeholders: what a site exports as its patient file, and when the copy is
+# deleted, in the guide step that ``step`` names, and what the coordinator
+# waits for at the end.
+_BY_OUTPUT = {
+    MERGED_DATASET: {
+        "patients_exported": "your patients, from the same records as your tables,",
+        "patients_deleted": "The copy is deleted when you pack your tables "
+        "(step {step}).",
+        "confirmation": "the recipient confirms that the merged dataset is stored",
+    },
+    LINKAGE_REPORT: {
+        "patients_exported": "the study's patients, and no others,",
+        "patients_deleted": "The copy is deleted when you destroy your "
+        "workspace (step {step}).",
+        "confirmation": "the link agent confirms that the sites' hashes are linked",
+    },
+}
 # What a value of each field type must look like in a site's patient file.
 _FIELD_FORMATS = {
     "text": "As your records have it.",
@@ -303,7 +321,11 @@ def _values(
         "contact_name": _e(contact.name),
         "contact": _person(contact),
         # Whom each role sends files to
-        **{f"contact_{r}": _person(contacts[steps.holder(r)]) for r in HELD_ROLES},
+        **{
+            f"contact_{r}": _person(contacts[steps.holder(r)])
+            for r in HELD_ROLES
+            if r in output_roles(project["output"])
+        },
         "install": _literal(INSTALL.format(requirement=requirement)),
         "uv_install": f"#link({_literal(UV_INSTALL_URL)})",
         "uv_version": _literal(UV_VERSION),
@@ -328,17 +350,18 @@ def _values(
     for role in held:
         if role in ROLE_FILES:
             values |= _file_values(role, person, sites_of(people))
+    merging = project["output"] == MERGED_DATASET
     if Role.SITE in held:
-        values |= {
-            "patient_columns": _patient_columns(
-                project["patient_id"], project["fields"]
-            ),
-            "site_tables": _site_tables(project["tables"]),
-        }
-    if Role.LINK in held:
+        values["patient_columns"] = _patient_columns(
+            project["patient_id"], project["fields"]
+        )
+        if merging:
+            values["site_tables"] = _site_tables(project["tables"])
+    if Role.LINK in held and merging:
         values["linkage_sends"] = _sends(
             "linkage", steps.receivers("send_linkage"), contacts
         )
+    values |= _output_values(project["output"], held, values)
     if Role.COORDINATOR in held:
         values |= _coordinator_values(steps, contacts)
         values |= {
@@ -348,6 +371,25 @@ def _values(
         values["report_file"] = code(REPORT, "file")
         values["destroy_command"] = _literal("pprl destroy")
     return values
+
+
+def _output_values(output: str, held: Iterable[Role], values: dict) -> dict:
+    """Return the values whose text differs by ``output``, for a guide's reader.
+
+    The reader holds the roles ``held``, and ``values`` are their guide's
+    others, which give each of its steps' letters.
+    """
+    text = _BY_OUTPUT[output]
+    found = {"confirmation": text["confirmation"]}
+    if Role.SITE in held:
+        deleting = "pack" if output == MERGED_DATASET else "end"
+        if Role.COORDINATOR in held and deleting == "end":
+            deleting = "coordinator_end"
+        found["patients_exported"] = text["patients_exported"]
+        found["patients_deleted"] = text["patients_deleted"].format(
+            step=values[f"step_{deleting}"]
+        )
+    return found
 
 
 def _fragment(name: str, values: dict) -> str:

@@ -44,6 +44,7 @@ from tests.helpers import (
     PROJECT_SETTINGS,
     RECEIPT_GLOB,
     SYNTH_ID,
+    as_linkage_report,
     files_in,
     linkage_rows,
     linked_records,
@@ -67,21 +68,25 @@ pytestmark = pytest.mark.security
 
 SITES = ["site_a", "site_b", "site_c"]
 _SEPARATE = PROJECT_SETTINGS | with_sites(SITES)
+_REPORT = as_linkage_report(_SEPARATE)
 # Each project to run, by name: its project.yml.
-PROJECTS = {"separate roles": _SEPARATE} | {
-    name: combined(_SEPARATE, combination) | {"waive_role_separation": True}
-    for name, combination in (
-        ("merge agent and recipient", "merge and recipient"),
-        ("coordinator and site", "coordinator and site"),
+PROJECTS = {"separate roles": _SEPARATE, "linkage report": _REPORT} | {
+    name: combined(project, combination) | {"waive_role_separation": True}
+    for name, project, combination in (
+        ("merge agent and recipient", _SEPARATE, "merge and recipient"),
+        ("coordinator and site", _SEPARATE, "coordinator and site"),
         (
             "coordinator and site, merge agent and recipient",
+            _SEPARATE,
             "coordinator and site, merge and recipient",
         ),
-        ("link and merge agent", "link and merge"),
+        ("link and merge agent", _SEPARATE, "link and merge"),
         (
             "coordinator and site, link and merge agent",
+            _SEPARATE,
             "coordinator and site, link and merge",
         ),
+        ("linkage report, coordinator and site", _REPORT, "coordinator and site"),
     )
 }
 
@@ -434,13 +439,19 @@ class Holdings:
 
 
 def _with_unhashed(flow: Flow) -> None:
-    """Add the patients who can't be hashed to each site's exports."""
+    """Add the patients who can't be hashed to each site's exports.
+
+    A project with no tables has no patient without a row in the patient
+    file.
+    """
     for site in flow.sites:
         workspace = flow.workspace(flow.site_participant(site))
         patients = workspace / "patients.csv"
         columns = list(read_csv_frame(patients).columns)
         row = [NO_IDENTIFIERS if c == SYNTH_ID else "" for c in columns]
         write_text(patients, read_text(patients) + ",".join(row) + "\n", replace=True)
+        if not flow.merging:
+            continue
         scores = workspace / "tables" / "scores.csv"
         rows = "".join(f"{patient},0\n" for patient in sorted(NOT_HASHED))
         write_text(scores, read_text(scores) + rows, replace=True)
@@ -453,7 +464,8 @@ def _check_early(flow: Flow) -> None:
     site deletes the exports it checked, to export again in its turn.
     """
     for site in flow.sites:
-        steps.export_tables(flow, site)
+        if flow.merging:
+            steps.export_tables(flow, site)
         steps.export_patients(flow, site)
     _with_unhashed(flow)
     for site in flow.sites:
@@ -463,7 +475,8 @@ def _check_early(flow: Flow) -> None:
         flow.pprl(person, "hash")
         assert files_in(workspace) == before, "The check writes no file"
         (workspace / "patients.csv").unlink()
-        shutil.rmtree(workspace / "tables")
+        if flow.merging:
+            shutil.rmtree(workspace / "tables")
 
 
 def _prepared_files(flow: Flow) -> dict[str, _pprl_file.PprlFile]:
@@ -474,6 +487,22 @@ def _prepared_files(flow: Flow) -> dict[str, _pprl_file.PprlFile]:
         )
         for site in flow.sites
     }
+
+
+def _hashed(flow: Flow, prepared: dict[str, _pprl_file.PprlFile]) -> None:
+    """Check what each site's pprl hash wrote.
+
+    In a merged dataset project, that is the hash file, and the prepared
+    file that pprl pack reads, which ``prepared`` records. In a linkage
+    report project, it is the hash file alone.
+    """
+    if flow.merging:
+        prepared.update(_prepared_files(flow))
+        return
+    for site in flow.sites:
+        workspace = flow.workspace(flow.site_participant(site))
+        assert (workspace / OUTBOX / "link" / f"{site}.hashes.pprl").is_file()
+        assert not (workspace / f"{site}.prepared.pprl").exists(), "Nothing kept"
 
 
 def _spent_deleted(flow: Flow) -> None:
@@ -653,6 +682,28 @@ def _linked(flow: Flow) -> None:
     assert shows(msg.UNKNOWN_COMMAND, output), output
 
 
+def _linked_for_report(flow: Flow) -> None:
+    """Check what pprl link leaves in a linkage report project.
+
+    It writes no linkage file, and deletes the hash files, but the link
+    agent keeps their key. Its summary, in the log, finds the people at
+    every site, and only they, at every site.
+    """
+    agent = flow.workspace(flow.protocol.holder("link"))
+    assert not any(".hashes." in name for name in files_in(agent)), "Deleted"
+    assert not any(".linkage." in name for name in files_in(agent)), "None written"
+    assert (agent / "link.private_key.pprl").is_file(), "The link agent keeps the key"
+    [facts] = [f for f in log_facts(agent) if f and f["command"] == "link"]
+    by_sites = {int(n): c for n, c in facts["linkage"]["groups_by_sites"].items()}
+    every = len(flow.sites)
+    assert by_sites[every] == AT_EVERY_SITE, by_sites
+    linked = {n for n, count in by_sites.items() if count}
+    assert linked == {1, every}, "Nobody links at only some of the sites"
+    rc, output = run_in(agent, ["link"])
+    assert rc == 1, output
+    assert shows(msg.FILE_NOT_FOUND, output), output
+
+
 def _hashes_refused(project: Project, flow: Flow) -> None:
     """Check that one link and merge agent's pprl merge refuses a hash file.
 
@@ -798,28 +849,29 @@ def _others(flow: Flow) -> list[str]:
 
 
 def _counted_in_receipts(flow: Flow) -> None:
-    """Check that each command's counts can be read back from the receipts.
-
-    The merged dataset is in the recipient's storage.
-    """
-    stored = flow.folder / STORAGE / flow.protocol.holder("recipient") / "merged"
-    people = len(read_csv_frame(stored / "scores.csv"))
+    """Check that each command's counts can be read back from the receipts."""
     with_rows, hashed = {}, 0
     for site in flow.sites:
         facts = _receipt_facts(flow, flow.site_participant(site))
-        assert {"hash", "pack"} <= set(facts), facts
         hashing = facts["hash"]
-        assert set(hashing["select"]) == set(MERGE_TABLES), hashing
         cohort = hashing["cohort"]
+        # Without tables, everyone in the patient file is in the study.
+        not_hashed = NOT_HASHED if flow.merging else {NO_IDENTIFIERS}
         assert hashing["not_hashed"] == {
-            "no_row": 1,
+            "no_row": int(NO_ROW in not_hashed),
             "no_identifiers": 1,
             "missing_required": 0,
         }, hashing
-        assert hashing["kept"] + len(NOT_HASHED) == cohort, hashing
+        assert hashing["kept"] + len(not_hashed) == cohort, hashing
         assert hashing["records"] == hashing["kept"], "Every kept row is hashed"
         assert facts["hash"]["steps"], "Each step's time"
         hashed += facts["hash"]["records"]
+        if not flow.merging:
+            assert "select" not in hashing, "Nothing is selected"
+            assert "pack" not in facts, "Nothing is packed"
+            continue
+        assert "pack" in facts, facts
+        assert set(hashing["select"]) == set(MERGE_TABLES), hashing
         packed = facts["pack"]["packed"]
         assert set(packed) == set(MERGE_TABLES), packed
         for counts in packed.values():
@@ -833,6 +885,28 @@ def _counted_in_receipts(flow: Flow) -> None:
     assert set(linked) == set(range(1, sites + 1)), linked
     assert sum(n * count for n, count in linked.items()) == hashed, linked
     assert linked[sites] > 0, "People at every site link at every site"
+    if flow.merging:
+        _merged_in_receipts(flow, with_rows)
+    ran = [
+        facts
+        for person in flow.protocol.participants
+        for facts in _receipt_facts(flow, person).values()
+    ]
+    assert {(f["release"], f["code"]) for f in ran} == {
+        (RELEASE, _system.code_fingerprint())
+    }, "Every participant ran the same code, which the data line identifies"
+    assert all(f["install"] and f["packages"] for f in ran), ran
+    _equal_in_receipts(flow)
+
+
+def _merged_in_receipts(flow: Flow, with_rows: dict[str, int]) -> None:
+    """Check the counts of merge and unpack in the receipts.
+
+    ``with_rows`` gives each site's patients with rows in the one table, as
+    pack counted them. The merged dataset is in the recipient's storage.
+    """
+    stored = flow.folder / STORAGE / flow.protocol.holder("recipient") / "merged"
+    people = len(read_csv_frame(stored / "scores.csv"))
     merge_facts = _receipt_facts(flow, flow.protocol.holder("merge"))["merge"]
     merged = merge_facts["merge"]
     assert set(merged) == set(MERGE_TABLES), merged
@@ -851,16 +925,6 @@ def _counted_in_receipts(flow: Flow) -> None:
     assert sum(by_sites.values()) - by_sites[1] == scores["several_sites"], by_sites
     recipient = _receipt_facts(flow, flow.protocol.holder("recipient"))
     assert recipient["unpack"]["tables"]["scores"] == people, recipient
-    ran = [
-        facts
-        for person in flow.protocol.participants
-        for facts in _receipt_facts(flow, person).values()
-    ]
-    assert {(f["release"], f["code"]) for f in ran} == {
-        (RELEASE, _system.code_fingerprint())
-    }, "Every participant ran the same code, which the data line identifies"
-    assert all(f["install"] and f["packages"] for f in ran), ran
-    _equal_in_receipts(flow)
 
 
 def _equal_in_receipts(flow: Flow) -> None:
@@ -875,7 +939,8 @@ def _equal_in_receipts(flow: Flow) -> None:
     }
     counted = _facts.counts(known)
     pairs = _facts.equal_counts(known)
-    assert {name[1] for name, _ in pairs} == {"records", "packed"}, pairs
+    equal = {"records", "packed"} if flow.merging else {"records"}
+    assert {name[1] for name, _ in pairs} == equal, pairs
     for name, other in pairs:
         assert counted[name] == counted[other], (name, other)
 
@@ -998,10 +1063,14 @@ def _reported(flow: Flow, coordinator: Path) -> None:
     """Check the report that pprl report wrote, with every receipt.
 
     It lists none as not received, and takes no count from another
-    participant's receipt. pprl report never replaces an earlier report.
+    participant's receipt. A linkage report project's has no section on
+    packing or merging. pprl report never replaces an earlier report.
     """
     assert (coordinator / REPORT).read_bytes().startswith(b"%PDF-"), "A PDF"
     source = _report_source(coordinator)
+    for section in ("Choosing rows", "Packing", "Merging", "Merged dataset"):
+        assert (f"== {section} " in source) == flow.merging, section
+    assert "== Linking " in source, "Every report has the linkage"
     assert 'flag("site_b")' not in source, "Every receipt was received"
     assert 'via("' not in source, "No count is taken from another receipt"
     for text in (SITE_ID, _wording.WITHHELD):
@@ -1046,8 +1115,9 @@ class Checks:
         self.after_steps = {
             "init": lambda _: _check_early(flow),
             "export_patients": lambda _: _with_unhashed(flow),
-            "hash": lambda _: self.prepared.update(_prepared_files(flow)),
+            "hash": lambda _: _hashed(flow, self.prepared),
             "link": lambda _: _linked(flow),
+            "link_for_report": lambda _: _linked_for_report(flow),
             "pack": lambda _: self._packed(),
             "send_tables": lambda _: _hashes_refused(project, flow),
             "merge": lambda _: _merged(flow),
@@ -1086,13 +1156,14 @@ class Checks:
 @pytest.mark.slow
 @pytest.mark.parametrize("settings", PROJECTS.values(), ids=PROJECTS.keys())
 def test_project(tmp_path: Path, settings: dict) -> None:
-    """A project, with each participant doing their part, ends with the merged dataset.
+    """A project, with each participant doing their part, ends with its output.
 
-    The link agent links the sites' hashes, and the merge agent merges their
-    tables. The recipient receives the merged dataset, locked to its own
-    key, with new ids and none of the sites' ids. No site receives it.
-    Every file in an outbox is sent, and every participant is left with only
-    their receipt, and the coordinator with the report too.
+    The link agent links the sites' hashes. In a merged dataset project, the
+    merge agent merges their tables, and the recipient receives the merged
+    dataset, locked to its own key, with new ids and none of the sites' ids.
+    No site receives it. In a linkage report project, the report is the
+    output. Every file in an outbox is sent, and every participant is left
+    with only their receipt, and the coordinator with the report too.
     """
     project = Project(tmp_path)
     flow = Flow(

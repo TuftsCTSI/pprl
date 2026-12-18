@@ -260,7 +260,11 @@ def _write(project: dict, settings: str, people: list[Person], folder: Path) -> 
                 _bundle.write_invitation(
                     path,
                     {
-                        "project": {"id": project_id, "name": project["name"]},
+                        "project": {
+                            "id": project_id,
+                            "name": project["name"],
+                            "output": project["output"],
+                        },
                         "roles": person.held,
                         "site": person.site,
                         "signing": signing,

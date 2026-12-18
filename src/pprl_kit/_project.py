@@ -26,7 +26,10 @@ there to start the project:
     tables: {...}                    # each table's selection and merge rules
 
 It gives every setting, even one that the project does not use, so nothing
-about the project is left to a default. `pprl_version` is the release of
+about the project is left to a default. A project with `output:
+linkage_report` stops once the sites are linked, and its output is the
+report. It has no merge agent, recipient, `site_priority` or `tables`, and
+pprl refuses them. `pprl_version` is the release of
 pprl-kit that is running, and that every guide installs from PyPI. The
 sites are in the order of
 `people`, which only `site_priority` overrides, for the merge.
@@ -67,13 +70,19 @@ the site alone, since the coordinator needs none:
   rules.
 - The recipient's part holds no settings of its own.
 
+A linkage report project has no tables, merge agent or recipient, so its
+sites' parts give no tables, and nothing of a merge.
+
 Each part also holds the keys its role needs. ``pprl bundles`` makes one
 new secret, and puts it in each site's part, with both agents' public
 keys; it keeps no copy. The link agent's part holds each site's public
 key, the merge agent's the recipient's public key, and the recipient's the
-merge agent's public signing key. Each part is locked to its role's public
-key, so a bundle sent to the wrong person cannot be opened, and the bundle
-is signed with the coordinator's signing key, so nobody else can make one.
+merge agent's public signing key. In a linkage report project, a site's
+part holds the link agent's public key alone beside the secret, and the
+link agent's holds no key, since nothing is locked for a site. Each part
+is locked to its role's public key, so a bundle sent to the wrong person
+cannot be opened, and the bundle is signed with the coordinator's signing
+key, so nobody else can make one.
 
 The project's id is the workspace's. The bundle set is a new id on each
 run, and each run makes a new secret. The keys belong to no bundle set, so
@@ -114,7 +123,7 @@ from ._people import (
     sites_of,
 )
 from ._pprl_file import PprlFileError, file_name
-from ._process import OUTPUTS
+from ._process import LINKAGE_REPORT, MERGED_DATASET, OUTPUTS, output_roles
 from ._rules import check_site_tables
 from ._settings import form_problems
 from ._shared import (
@@ -138,7 +147,9 @@ if TYPE_CHECKING:
     from ._pprl_file import PprlFile
     from ._workspace import Marker
 
-PROJECT_KEYS = (
+# The settings of every project, then those of a merged dataset project
+# alone, which merge the sites' tables.
+COMMON_KEYS = (
     "name",
     "pprl_version",
     "output",
@@ -148,9 +159,11 @@ PROJECT_KEYS = (
     "fields",
     "hashing",
     "linkage",
-    "site_priority",
-    "tables",
 )
+MERGE_KEYS = ("site_priority", "tables")
+# The settings of a project with each output, every one of them required
+OUTPUT_KEYS = {MERGED_DATASET: (*COMMON_KEYS, *MERGE_KEYS), LINKAGE_REPORT: COMMON_KEYS}
+PROJECT_KEYS = (*COMMON_KEYS, *MERGE_KEYS)
 LINKAGE_KEYS = ("threshold",)
 # The roles other than the sites that get a bundle.
 BUNDLE_ROLES = (*AGENTS, Role.RECIPIENT)
@@ -183,13 +196,14 @@ def _check_participants(ctx: ValidationContext, project: dict) -> list[Person] |
     Return the people, or None if they can't be used; ``ctx`` records each
     problem.
     """
+    output = project.get("output")
     if "output" in project:
-        _check_output(ctx, project["output"])
+        _check_output(ctx, output)
     if "people" not in project:
         return None
     # A missing waiver is reported with the other missing settings.
     waive = project.get("waive_role_separation", False)
-    return check_people(ctx, project["people"], waive)
+    return check_people(ctx, project["people"], waive, output)
 
 
 def _check_site_priority(
@@ -256,18 +270,20 @@ def export_checks(project: dict) -> dict:
     """Return the settings of ``project`` that check a site's exports.
 
     These are what a site participant's invitation holds: `patient_id`, each
-    field's type and whether it is required, and each table's settings for a
-    site (see ``site_tables``).
+    field's type and whether it is required, and in a merged dataset
+    project, each table's settings for a site (see ``site_tables``).
     They say nothing of how the site hashes.
     """
-    return {
+    checks = {
         "patient_id": project["patient_id"],
         "fields": {
             name: {key: field[key] for key in CHECKED_FIELD_KEYS}
             for name, field in project["fields"].items()
         },
-        "tables": site_tables(project["tables"]),
     }
+    if project["output"] == MERGED_DATASET:
+        checks["tables"] = site_tables(project["tables"])
+    return checks
 
 
 def _merge_tables(tables: dict) -> dict:
@@ -288,18 +304,23 @@ def _bundles(project: dict, sites: list[str], project_id: str) -> dict[str, dict
     also holds the site's own name. Each bundle holds only the table rules
     that its role applies. The link agent's bundle lists ``sites``, in the
     order of `people`, and the merge agent's lists them in `site_priority`'s.
+    A linkage report project has no tables, merge agent or recipient.
     """
+    output = project["output"]
     common = {
-        "project": {"id": project_id, "name": project["name"]},
+        "project": {"id": project_id, "name": project["name"], "output": output},
         "bundle_set": str(uuid.uuid4()),
         "release": RELEASE,
     }
-    tables = {
-        Role.SITE: site_tables(project["tables"]),
-        Role.MERGE: _merge_tables(project["tables"]),
-    }
+    tables = {}
+    if output == MERGED_DATASET:
+        tables = {
+            Role.SITE: site_tables(project["tables"]),
+            Role.MERGE: _merge_tables(project["tables"]),
+        }
+    roles = [role for role in BUNDLE_ROLES if role in output_roles(output)]
     bundles = {}
-    for role, site in roles_sent_to(sites):
+    for role, site in roles_sent_to(sites, roles):
         settings = project | {
             "sites": project["site_priority"] if role == Role.MERGE else sites,
             "site": site,
@@ -307,7 +328,8 @@ def _bundles(project: dict, sites: list[str], project_id: str) -> dict[str, dict
         }
         bundles[site or role] = common | {
             "role": role,
-            **{key: settings[key] for key in _bundle.ROLE_KEYS[role]},
+            **({"site": site} if site else {}),
+            **{key: settings[key] for key in _bundle.stored_keys(role, output)},
         }
     return bundles
 
@@ -343,14 +365,36 @@ def _check_project_tables(
         check_site_tables(ctx, site_tables(tables), id_column, Label.SELECTION)
 
 
+def _check_form(ctx: ValidationContext, project: dict) -> dict:
+    """Check that project.yml has every setting of its output, and no other.
+
+    Return the settings that are its output's, which are the only ones
+    checked further. If `output` is not valid, which is reported elsewhere,
+    only the settings of every project are required, and the others may be
+    there.
+    """
+    place = msg.PLACE_PROJECT(name=PROJECT_FILE)
+    output = project.get("output")
+    known = is_text(output) and output in OUTPUT_KEYS
+    keys = OUTPUT_KEYS[output] if known else COMMON_KEYS
+    for problem in form_problems(place, project, keys, PROJECT_KEYS):
+        ctx.fail(Label.CONFIG_FILE, problem)
+    unused = [key for key in PROJECT_KEYS if key in project and key not in keys]
+    if not (known and unused):
+        return project
+    ctx.fail(
+        Label.CONFIG_FILE,
+        msg.OUTPUT_SETTINGS_UNUSED(place=place, keys=unused, output=output),
+    )
+    return {key: value for key, value in project.items() if key not in unused}
+
+
 def check_project(ctx: ValidationContext, project: dict) -> list[Person] | None:
     """Check every setting in project.yml. Return its people, if they are usable.
 
     Every setting that project.yml leaves out is reported, in every block.
     """
-    place = msg.PLACE_PROJECT(name=PROJECT_FILE)
-    for problem in form_problems(place, project, PROJECT_KEYS):
-        ctx.fail(Label.CONFIG_FILE, problem)
+    project = _check_form(ctx, project)
     if "name" in project:
         _check_name(ctx, project["name"])
     if "pprl_version" in project:
@@ -487,21 +531,29 @@ def _public_keys(
 
 
 def _key_members(
-    sites: list[str], found: dict[str, PprlFile]
+    output: str, sites: list[str], found: dict[str, PprlFile]
 ) -> dict[str, tuple[dict, list[PprlFile]]]:
-    """Make the ``key`` member of each opened bundle, by owner (see KEY_MEMBERS).
+    """Make the ``key`` member of each opened bundle, by owner.
+
+    Each holds what _bundle.key_members says.
 
     ``found`` holds every role's public key, by owner. Give each of
-    ``sites`` one new secret, with both agents' keys beside it, and the link
-    agent each site's public key. Give the merge agent the recipient's
-    public key, and the recipient the merge agent's public signing key.
-    Return each member with the public key files it is made from, besides
-    its owner's.
+    ``sites`` one new secret, with the public key of each agent of a
+    project with ``output`` beside it. In a merged dataset project, give the
+    link agent each site's public key, the merge agent the recipient's
+    public key, and the recipient the merge agent's public signing key. In
+    a linkage report project, the link agent gets no key, since nothing is
+    locked for a site. Return each member with the public key files it is
+    made from, besides its owner's.
     """
-    agents = {str(role): _locking.public_key(found[role]) for role in AGENTS}
-    of_agents = [found[role] for role in AGENTS]
+    held = [role for role in AGENTS if role in output_roles(output)]
+    agents = {str(role): _locking.public_key(found[role]) for role in held}
+    of_agents = [found[role] for role in held]
     secret = new_secret()
     members = {site: ({"secret": secret, **agents}, of_agents) for site in sites}
+    if output != MERGED_DATASET:
+        members[Role.LINK] = {}, []
+        return members
     members[Role.LINK] = (
         {site: _locking.public_key(found[site]) for site in sites},
         [found[site] for site in sites],
@@ -559,7 +611,7 @@ def write_bundles(marker: Marker, folder: Path) -> int:
     # This is None only after a failure, which conclude has reported.
     signing_file = present(signing_file)
     bundles = _bundles(project, sites, marker.project)
-    keys = _key_members(sites, found)
+    keys = _key_members(project["output"], sites, found)
     add_work(len(paths))
     with for_writing_together(*(folder / path for path in paths.values())):
         for person in bundled(people):

@@ -70,7 +70,10 @@ DEFINED = {
         "for each table: its rows in the export (rows), the rows kept (kept), "
         "and the rows each keep rule left out, by the rule's position (left_out)"
     ),
-    "cohort": "the patients in the kept rows of the tables",
+    "cohort": (
+        "the study's patients: those in the kept rows of the tables, or in a "
+        "project with no tables, everyone in the patient file"
+    ),
     "not_selected": "the rows of the patient file whose id is in no kept row",
     "kept": "the patients of the kept rows to hash, each given a study_id",
     "not_hashed": (

@@ -9,11 +9,13 @@ from pprl_kit._commands import FILES
 from pprl_kit._diagram import CARD_PADDING, bold_width, draw, lane_label
 from pprl_kit._process import (
     KINDS,
+    LINKAGE_REPORT,
     MERGED_DATASET,
     METHODS,
     OUTPUTS,
     Protocol,
     definitions,
+    output_roles,
     protocol,
     separate_roles,
 )
@@ -46,13 +48,45 @@ COMBINATIONS = {
         set(),
     ),
 }
+# The projects that stop at the linkage, by name, each with the combination of
+# COMBINATIONS that it has. One that combines link and merge has no merge.
+REPORTS = {
+    "linkage report": "separate",
+    "linkage report, coordinator and site": "coordinator and site",
+}
+# The steps of a linkage report project with every role separate
+REPORT_STEPS = [
+    "invite",
+    "send_invitations",
+    "init",
+    "send_public_keys",
+    "bundles",
+    "send_bundles",
+    "export_patients",
+    "hash",
+    "send_hashes",
+    "link_for_report",
+    "confirm_linked",
+    "end",
+    "destroy",
+    "send_receipts",
+    "report",
+    "coordinator_destroy",
+]
 _COMMON_FIELDS = {"name", "kind", "outputs", "guide", "text"}
 _CONDITIONS = {"only_if_also", "unless_also"}
 
 
 def _combined(name: str) -> Protocol:
-    """Return the protocol of a project with one of COMBINATIONS."""
+    """Return the protocol of a project in COMBINATIONS or REPORTS."""
+    if name in REPORTS:
+        return protocol(LINKAGE_REPORT, SEPARATE | COMBINATIONS[REPORTS[name]][0])
     return protocol(MERGED_DATASET, SEPARATE | COMBINATIONS[name][0])
+
+
+def _separate(name: str) -> Protocol:
+    """Return the protocol of the project ``name`` with every role separate."""
+    return _combined("linkage report" if name in REPORTS else "separate")
 
 
 class TestProcess:
@@ -87,6 +121,17 @@ class TestProcess:
             others = [step[key] for key in _CONDITIONS if key in step]
             assert {*involved, *others} <= set(Role), name
             assert set(step["guide"]) == set(involved), f"{name}: guide"
+        for output in OUTPUTS:
+            roles = set(output_roles(output))
+            assert {Role.COORDINATOR, Role.SITE, Role.LINK} <= roles, output
+            used = {
+                role
+                for step in definitions()
+                if output in step["outputs"]
+                for key in ("roles", "from", "to")
+                for role in step.get(key, ())
+            }
+            assert roles <= used, f"{output} has a role in none of its steps"
 
     def test_files(self) -> None:
         """Each file that the commands send has one transfer, between the same roles.
@@ -111,14 +156,16 @@ class TestProcess:
                 assert step["from"] == (writers or list(_commands.ROLE_FILES)), name
         assert set(sent) == {key for key, file in FILES.items() if file.sent_to}
 
-    def test_commands(self) -> None:
+    @pytest.mark.parametrize("output", OUTPUTS)
+    def test_commands(self, output: str) -> None:
         """Each command is one its roles can run, and each role's come in order.
 
         Every role makes its workspace first, the coordinator with pprl
         invite and every other with pprl init, and ends with pprl destroy.
+        A linkage report project packs, merges and unpacks nothing.
         """
-        run: dict[str, list[str]] = {role: [] for role in Role}
-        for step in protocol(MERGED_DATASET, SEPARATE).steps:
+        run: dict[str, list[str]] = {role: [] for role in output_roles(output)}
+        for step in protocol(output, SEPARATE).steps:
             if step.kind != "command":
                 continue
             words = step.text.split()
@@ -137,19 +184,37 @@ class TestProcess:
             assert commands[0] == first, f"{role} starts with {commands[0]}"
             assert commands[-1] == "destroy", f"{role} ends with {commands[-1]}"
             own = [n for n, c in _commands.COMMANDS.items() if c.role == role]
+            if output == LINKAGE_REPORT:
+                own = [n for n in own if n not in ("pack", "merge", "unpack")]
             assert [c for c in commands if c in own] == own, f"{role} runs {own}"
 
+    def test_linkage_report(self) -> None:
+        """A linkage report project ends with the linkage, and has no tables.
 
-@pytest.mark.parametrize("combination", COMBINATIONS)
+        The link agent confirms that the linkage is done, and the sites keep
+        their identifiers until they destroy their workspaces.
+        """
+        report = protocol(LINKAGE_REPORT, SEPARATE)
+        assert [step.name for step in report.steps] == REPORT_STEPS
+        assert list(report.participants) == [
+            "coordinator",
+            *SEPARATE["sites"],
+            "link",
+        ]
+        assert report.step("confirm_linked").sends == (("link", "coordinator"),)
+        assert "identifiers" in report.step("destroy").deletes
+
+
+@pytest.mark.parametrize("combination", [*COMBINATIONS, *REPORTS])
 class TestProtocol:
     """The protocol of a project, however its roles are combined."""
 
     def test_steps(self, combination: str) -> None:
         """A combination adds and leaves out only its own steps, numbered in order."""
-        _, gained, lost = COMBINATIONS[combination]
+        _, gained, lost = COMBINATIONS[REPORTS.get(combination, combination)]
         steps = _combined(combination).steps
         names = {step.name for step in steps}
-        assert names == {step.name for step in _combined("separate").steps} - lost | (
+        assert names == {step.name for step in _separate(combination).steps} - lost | (
             gained
         )
         assert [step.number for step in steps] == list(range(1, len(steps) + 1))
@@ -206,8 +271,9 @@ class TestProtocol:
                     keep = {p for p in senders if role in project.participants[p].roles}
                     gone = set() if item in step.keeps else senders - keep
                     readers[item] = readers[item] - gone | to
+            # A step deletes an item only from those who have it, if any do.
             for item in step.deletes:
-                readers[item] -= set(step.people)
+                readers[item] = readers.get(item, set()) - set(step.people)
         left = {item: people for item, people in readers.items() if people}
         assert not left, f"Never deleted: {left}"
 
@@ -259,7 +325,7 @@ def test_diagram_lanes(count: int) -> None:
     )
 
 
-@pytest.mark.parametrize("combination", COMBINATIONS)
+@pytest.mark.parametrize("combination", [*COMBINATIONS, *REPORTS])
 def test_combined_lanes(combination: str) -> None:
     """A participant who holds several roles has one lane, headed with each role.
 

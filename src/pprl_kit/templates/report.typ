@@ -60,35 +60,7 @@ $overview
   #missing: in a receipt that was not received.#if $via_used [ #super[‡]: taken from another participant's receipt, because the receipt that holds it was not received.] #flag[Bold]: outside the limit in the table's note. The report contains exact counts, so review your project's rules before sharing it.
 ]
 
-== Choosing rows #pprl-step[pprl hash]
-
-Rows in each site's export, and the rows each of the table's rules left out.
-
-$kept
-
-== Preparing identifiers #pprl-step[pprl hash]
-
-$patients
-
-== Hashing #pprl-step[pprl hash]
-
-$hash
-
-== Linking #pprl-step[pprl link]
-
-$link
-
-== Packing #pprl-step[pprl pack]
-
-$pack
-
-== Merging #pprl-step[pprl merge]
-
-$merge
-
-== Merged dataset #pprl-step[pprl unpack]
-
-$merged
+$sections
 
 == Timeline
 

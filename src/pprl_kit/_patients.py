@@ -109,6 +109,7 @@ def check(
     *,
     study: set[str] | None,
     data_folder: Path | str,
+    whole_file: bool = False,
 ) -> Patients | None:
     """Check the patient file, and prepare the study's patients for hashing.
 
@@ -116,7 +117,9 @@ def check(
     site's id column, and ``types`` the type of each of the ``fields``, each
     None if it is not usable. ``study`` holds the site ids of the study's
     patients, or is None if the tables could not say who they are: then
-    only the file's form and ids are checked.
+    only the file's form and ids are checked. With ``whole_file``, as in a
+    project with no tables, every patient in the file is the study's, and
+    ``study`` is not used.
 
     Record every problem in ``ctx``. Return the Patients, or None if
     anything failed.
@@ -141,6 +144,8 @@ def check(
     ignored = ignored_columns(df.columns, columns)
     df = df.drop(columns=ignored)
     _check_ids(ctx, df, id_column, path)
+    if whole_file:
+        study = set(df[id_column])
     unhashed = None
     if study is not None:
         unhashed = _check_rows(

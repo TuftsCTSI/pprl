@@ -136,6 +136,7 @@ class TestBundleContents:
             assert bundle["project"] == {
                 "id": marker.project,
                 "name": PROJECT["name"],
+                "output": PROJECT["output"],
             }, name
             assert bundle["release"] == version(DISTRIBUTION), name
             assert set(bundle) - common == set(_bundle.ROLE_KEYS[bundle["role"]]), name

@@ -365,8 +365,20 @@ PEOPLE_CASES = [
     Case(
         "invite",
         "unknown-choice",
-        "asked for a linkage report",
-        (msg.OUTPUT_INVALID, "is linkage_report"),
+        "asked for an output that pprl does not make",
+        (msg.OUTPUT_INVALID, "is linked_patients"),
+        config={"output": "linked_patients"},
+    ),
+    Case(
+        "invite",
+        "project",
+        "asked for a linkage report, with the settings and roles of a merge",
+        (
+            msg.OUTPUT_SETTINGS_UNUSED,
+            "settings site_priority, tables,",
+            msg.ROLE_NOT_IN_OUTPUT,
+            "roles merge, recipient,",
+        ),
         config={"output": "linkage_report"},
     ),
     Case(
@@ -1111,7 +1123,13 @@ def bundle_cases() -> list[Case]:
             "bundle-other",
             "put another project's bundle in the workspace",
             (msg.BUNDLE_UNUSABLE, msg.BUNDLE_REASONS["other workspace"]()),
-            bundle={"project": {"id": OTHER_PROJECT, "name": "Other"}},
+            bundle={
+                "project": {
+                    "id": OTHER_PROJECT,
+                    "name": "Other",
+                    "output": "merged_dataset",
+                }
+            },
         ),
     ]
 
@@ -1148,7 +1166,11 @@ def _bundle_bytes(folder: Path) -> bytes:
         return bundles[0].read_bytes()
     staged = Path(folder) / ".staged.pprl"
     merge = {
-        "project": {"id": TEST_PROJECT, "name": PROJECT_SETTINGS["name"]},
+        "project": {
+            "id": TEST_PROJECT,
+            "name": PROJECT_SETTINGS["name"],
+            "output": PROJECT_SETTINGS["output"],
+        },
         "bundle_set": TEST_SET,
         "role": "merge",
         "patient_id": SYNTH_ID,

@@ -47,6 +47,10 @@ folder itself. For site_a, and the other roles:
                         -> merged/<table>.csv
                     then deletes merged.pprl
 
+In a linkage report project, which has no tables, a site exports only its
+patient file, and pprl hash writes the hash file alone. pprl link writes no
+linkage file, and nothing is packed, merged or unpacked.
+
 A file for a role that the writer's participant also holds is not sent, and
 stays in the workspace: a merge agent who is the recipient has merged.pprl
 there, and their pprl unpack deletes the sites' tables files too. A link
@@ -89,6 +93,7 @@ from . import _bundle, _pprl_file, _wording
 from . import _messages as msg
 from ._config import run_command
 from ._pprl_file import file_name
+from ._process import MERGED_DATASET
 from ._shared import OUTBOX, Role, naming_role, outbox, owner_name, participant_name
 from ._ui import fail, info_log, progress
 from ._workspace import WorkspaceError
@@ -292,7 +297,11 @@ def check_settings(marker: Marker, folder: Path) -> dict | int:
     if isinstance(project, int):
         return project
     return {
-        "project": {"id": marker.project, "name": project["name"]},
+        "project": {
+            "id": marker.project,
+            "name": project["name"],
+            "output": project["output"],
+        },
         "site": marker.site,
         **export_checks(project),
         "role": naming_role(marker.roles),
@@ -411,7 +420,8 @@ COMMANDS = {
         ("tables_folder", "patients", "private_key"),
         ("prepared", "hashes"),
         lambda bundle, held: {
-            "tables": bundle["tables"],
+            "merging": bundle["project"]["output"] == MERGED_DATASET,
+            "tables": bundle.get("tables"),
             "id_column": bundle["patient_id"],
             "fields": bundle["fields"],
             "hashing": bundle.get("hashing"),
@@ -481,6 +491,7 @@ COMMANDS = {
             "outputs": [
                 FILES["linkage"].written(site, held) for site in bundle["sites"]
             ],
+            "linkage_files": bundle["project"]["output"] == MERGED_DATASET,
             "summary": True,
             "sites": bundle["sites"],
             "delete_hashes": True,

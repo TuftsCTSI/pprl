@@ -1,5 +1,10 @@
 """Run ``pprl hash``: prepare a site's exports, and hash the study's patients.
 
+In a merged dataset project, the site exports its tables and its patient
+file. In a linkage report project, which has no tables, it exports only the
+study's patients: everyone in its patient file is in the study, step 1 is
+skipped, and the hash file is all that pprl hash writes.
+
 The site exports its tables and its patient file, and runs pprl hash to
 check them as soon as its workspace is made. Until its bundle arrives, pprl
 hash takes the settings from the site's invitation, and only does steps 1
@@ -118,6 +123,7 @@ def _collected(results: Iterable) -> list:
 
 def hash_site(
     *,
+    merging: bool,
     tables: dict | None,
     id_column: str | None,
     fields: dict | None,
@@ -138,8 +144,13 @@ def hash_site(
 
     Parameters
     ----------
+    merging : bool
+        Whether the project merges the sites' tables. Without, there are no
+        tables, everyone in the patient file is in the study, and no
+        prepared file is written.
     tables : dict
-        Each table's columns, primary key and rules, from the bundle.
+        Each table's columns, primary key and rules, from the bundle. Not
+        used without ``merging``.
     id_column : str
         The name of the site's id column (the project's `patient_id`).
     fields : dict
@@ -193,12 +204,16 @@ def hash_site(
     )
     prepared_path = Path(output_folder) / prepared
     id_column = id_column if id_ok and isinstance(id_column, str) else None
-    told = stoppable("tables", _select.export_size(tables, exports, data_folder))
+    told = merging and stoppable(
+        "tables", _select.export_size(tables, exports, data_folder)
+    )
     with working_files(output_folder) as working:
         before = len(ctx.rows)
-        selection = _select.select(
-            ctx, tables, id_column, exports, data_folder, working=working
-        )
+        selection = None
+        if merging:
+            selection = _select.select(
+                ctx, tables, id_column, exports, data_folder, working=working
+            )
         tables_ok = selection is not None and len(ctx.rows) == before
         study = selection.cohort if selection and selection.cohort else None
         found = _patients.check(
@@ -209,6 +224,7 @@ def hash_site(
             types,
             study=study,
             data_folder=data_folder,
+            whole_file=not merging,
         )
         nothing_kept = selection and selection.complete and not selection.cohort
         if ctx.has_failures and selection and (tables_ok or nothing_kept):
@@ -217,9 +233,9 @@ def hash_site(
         if ctx.conclude():
             return 1
         if check_only:
-            return _checked(present(selection), present(found), present(id_column))
+            return _checked(selection, present(found), present(id_column))
         # These are None only after a failure, which conclude has reported.
-        selection, found, secret = present(selection), present(found), present(secret)
+        found, secret = present(found), present(secret)
         hashes_path, link_key = present(hashes_path), present(link_key)
         id_column, hashing = present(id_column), present(hashing)
 
@@ -228,35 +244,83 @@ def hash_site(
             stoppable("patients", len(found.rows))
         step(msg.STEP_HASHING, len(found.rows))
         hashes = hashes_of(found.rows, secret, settled)
-        step(msg.STEP_WRITING_PREPARED, _select.kept_count(selection))
-        members = {
-            Member.STUDY_IDS: found.study_ids,
-            Member.NOT_HASHED: found.not_hashed,
-            **_select.kept_rows(selection, working),
-        }
-        if prepared_path.exists():
-            remove(prepared_path)
-        with for_writing_together(prepared_path, hashes_path):
-            header = _pprl_file.write(
-                prepared_path, "prepared", members, provenance=provenance
-            )
+        if selection is None:
             step(msg.STEP_WRITING_HASHES)
-            write_hashes(
-                hashes_path,
+            with for_writing_together(hashes_path):
+                write_hashes(
+                    hashes_path, hashes, provenance=provenance, link_key=link_key
+                )
+        else:
+            _write_prepared(
+                (prepared_path, hashes_path),
                 hashes,
+                {
+                    Member.STUDY_IDS: found.study_ids,
+                    Member.NOT_HASHED: found.not_hashed,
+                    **_select.kept_rows(selection, working),
+                },
+                count=_select.kept_count(selection),
                 provenance=provenance,
                 link_key=link_key,
-                inputs=[_pprl_file.lineage_of(header)],
             )
     finish_progress()
-    _select.report(selection)
-    _patients.report(found, id_column, display_name(hashes_path))
-    _select.record(selection)
-    _patients.record(found)
-    fact("records", len(hashes))
-    ok_user(msg.WROTE_PREPARED(output=display_name(prepared_path), id=id_column))
+    _hashed(selection, found, id_column, (len(hashes), display_name(hashes_path)))
+    if selection is not None:
+        ok_user(msg.WROTE_PREPARED(output=display_name(prepared_path), id=id_column))
     ok_user(msg.WROTE_HASHES(site=site, output=display_name(hashes_path)))
     return 0
+
+
+def _hashed(
+    selection: _select.Selection | None,
+    found: _patients.Patients,
+    id_column: str,
+    hashed: tuple[int, str],
+) -> None:
+    """Report and record what pprl hash found, once it has hashed the patients.
+
+    ``hashed`` gives how many records were hashed, and the hash file's name.
+    ``selection`` is None in a project with no tables.
+    """
+    records, hashes = hashed
+    if selection is not None:
+        _select.report(selection)
+    _patients.report(found, id_column, hashes)
+    _record(selection, found)
+    fact("records", records)
+
+
+def _write_prepared(
+    paths: tuple[Path, Path],
+    hashes: pd.DataFrame,
+    members: dict,
+    *,
+    count: int,
+    provenance: dict,
+    link_key: PprlFile,
+) -> None:
+    """Write the prepared file and the hash file, at ``paths``, together.
+
+    ``members`` are the prepared file's, which hold ``count`` kept rows of
+    the tables. An earlier prepared file is replaced. The hash file names the
+    prepared file as its input.
+    """
+    prepared_path, hashes_path = paths
+    step(msg.STEP_WRITING_PREPARED, count)
+    if prepared_path.exists():
+        remove(prepared_path)
+    with for_writing_together(prepared_path, hashes_path):
+        header = _pprl_file.write(
+            prepared_path, "prepared", members, provenance=provenance
+        )
+        step(msg.STEP_WRITING_HASHES)
+        write_hashes(
+            hashes_path,
+            hashes,
+            provenance=provenance,
+            link_key=link_key,
+            inputs=[_pprl_file.lineage_of(header)],
+        )
 
 
 def hashes_of(
@@ -288,21 +352,35 @@ def _hashing_checked(
 
 
 def _checked(
-    selection: _select.Selection, found: _patients.Patients, id_column: str
+    selection: _select.Selection | None, found: _patients.Patients, id_column: str
 ) -> int:
     """Report a check of the exports that found no problem, and return 0.
 
-    The run's data line says that nothing was hashed, so that the report
-    doesn't count it as hashing.
+    ``selection`` is None in a project with no tables. The run's data line
+    says that nothing was hashed, so that the report doesn't count it as
+    hashing.
     """
     finish_progress()
-    _select.report(selection)
+    if selection is not None:
+        _select.report(selection)
     _patients.report(found, id_column)
-    _select.record(selection)
-    _patients.record(found)
+    _record(selection, found)
     fact("checked", value=True)
     ok_user(msg.HASH_CHECKED())
     return 0
+
+
+def _record(selection: _select.Selection | None, found: _patients.Patients) -> None:
+    """Record what selecting and checking counted in the run's data line.
+
+    Without a ``selection``, in a project with no tables, everyone in the
+    patient file is in the study.
+    """
+    if selection is None:
+        fact("cohort", len(found.study_ids) + len(found.not_hashed))
+    else:
+        _select.record(selection)
+    _patients.record(found)
 
 
 def _refusal(folder: Path | str, hashes: str, packed: str) -> str | None:

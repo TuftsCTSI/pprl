@@ -196,6 +196,24 @@ PROJECT_SETTINGS = {
 }
 
 
+def as_linkage_report(settings: dict) -> dict:
+    """Return a merged dataset project's settings, as a linkage report project's.
+
+    It has the same people and settings, but no merge agent, recipient,
+    `site_priority` or `tables`.
+    """
+    people = [
+        entry
+        for entry in settings["people"]
+        if entry.get("role") not in ("merge", "recipient")
+    ]
+    kept = {k: v for k, v in settings.items() if k not in ("site_priority", "tables")}
+    return kept | {"output": "linkage_report", "people": people}
+
+
+# A linkage report project's project.yml, with the same sites and settings.
+REPORT_SETTINGS = as_linkage_report(PROJECT_SETTINGS)
+
 # ---------------------------------------------------------------------------
 # Running commands
 # ---------------------------------------------------------------------------
@@ -296,7 +314,9 @@ def recipient_key(signing: str | None = None) -> dict:
 
 
 def _default_key(role: str, sites: object) -> dict:
-    """Return the test ``key`` member of ``role``'s opened bundle (see KEY_MEMBERS).
+    """Return the test ``key`` member of ``role``'s opened bundle.
+
+    It holds what _bundle.key_members says.
 
     The link agent's holds a key for each of ``sites``, and the merge agent's
     the test recipient's public key.
@@ -318,7 +338,11 @@ def bundle_contents(role: str, site: str | None = None, **settings: object) -> d
     unless ``settings`` give another.
     """
     return {
-        "project": {"id": TEST_PROJECT, "name": PROJECT_SETTINGS["name"]},
+        "project": {
+            "id": TEST_PROJECT,
+            "name": PROJECT_SETTINGS["name"],
+            "output": PROJECT_SETTINGS["output"],
+        },
         "bundle_set": TEST_SET,
         "release": version(DISTRIBUTION),
         "role": role,
@@ -362,7 +386,11 @@ def invited_folder(folder: Path, roles: Sequence[str], name: str) -> Path:
     _bundle.write_invitation(
         folder / _bundle.invitation_name(name),
         {
-            "project": {"id": TEST_PROJECT, "name": PROJECT_SETTINGS["name"]},
+            "project": {
+                "id": TEST_PROJECT,
+                "name": PROJECT_SETTINGS["name"],
+                "output": PROJECT_SETTINGS["output"],
+            },
             "roles": list(roles),
             "signing": _locking.public_signing_key(coordinator_key_file()),
         },
@@ -1204,7 +1232,11 @@ def write_invitations(folder: Path, sites: Sequence[str] = SITES) -> None:
         _bundle.write_invitation(
             Path(folder) / "outbox" / owner / _bundle.invitation_name(owner),
             {
-                "project": {"id": TEST_PROJECT, "name": PROJECT_SETTINGS["name"]},
+                "project": {
+                    "id": TEST_PROJECT,
+                    "name": PROJECT_SETTINGS["name"],
+                    "output": PROJECT_SETTINGS["output"],
+                },
                 "roles": [role],
                 "site": site,
                 "signing": signing,

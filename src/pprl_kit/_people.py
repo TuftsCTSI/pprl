@@ -30,6 +30,7 @@ from . import _messages as msg
 from . import _wording
 from ._messages import Label
 from ._names import SITE, check_names
+from ._process import OUTPUTS, output_roles
 from ._shared import Role, is_text, participant_name, repeated
 
 if TYPE_CHECKING:
@@ -42,7 +43,7 @@ if TYPE_CHECKING:
 CONTACT_KEYS = ("name", "email")
 HOLDING_KEYS = ("role", "site")
 # The roles that an entry's `role` can name, in the order that messages list
-# them. Every one of them is in a merged dataset project.
+# them. A project has those of its output (see _process.output_roles).
 HELD_ROLES = (Role.COORDINATOR, Role.LINK, Role.MERGE, Role.RECIPIENT)
 # The roles that one person may hold together, each with the risk it adds,
 # or None if it adds none. Any other combination is refused, even with role
@@ -180,11 +181,22 @@ def _check_sites(ctx: ValidationContext, people: list) -> bool:
     return True
 
 
-def _check_roles(ctx: ValidationContext, people: Sequence[Person]) -> None:
-    """Check that each role is held, and by one person only."""
+def _check_roles(
+    ctx: ValidationContext, people: Sequence[Person], output: object
+) -> None:
+    """Check that each role of the project is held, and by one person only.
+
+    The project's roles are those of ``output``. If it is not an output,
+    which is reported elsewhere, only repeated roles are checked.
+    """
     held = [role for person in people for role in person.roles]
-    if missing := [str(role) for role in HELD_ROLES if role not in held]:
-        ctx.fail(Label.PEOPLE, msg.ROLE_MISSING(roles=missing))
+    if output in OUTPUTS:
+        roles = output_roles(str(output))
+        needed = [role for role in HELD_ROLES if role in roles]
+        if missing := [str(role) for role in needed if role not in held]:
+            ctx.fail(Label.PEOPLE, msg.ROLE_MISSING(roles=missing))
+        if unused := [str(r) for r in HELD_ROLES if r in held and r not in roles]:
+            ctx.fail(Label.PEOPLE, msg.ROLE_NOT_IN_OUTPUT(roles=unused, output=output))
     if twice := [str(role) for role in HELD_ROLES if held.count(role) > 1]:
         ctx.fail(Label.PEOPLE, msg.ROLE_REPEATED(roles=twice))
 
@@ -250,9 +262,11 @@ def risks(people: Sequence[Person]) -> list[tuple[Person, str]]:
 
 
 def check_people(
-    ctx: ValidationContext, people: object, waive: object
+    ctx: ValidationContext, people: object, waive: object, output: object
 ) -> list[Person] | None:
     """Check `people`, and `waive_role_separation`, which is ``waive``.
+
+    The roles must be those of a project with ``output``, if it is one.
 
     Return the people if every entry is valid and the sites can be used,
     even if the roles are not. ``ctx`` records each problem.
@@ -270,7 +284,7 @@ def check_people(
     if emails:
         who = [_who_of(p) for p in found if p.email.lower() in emails]
         ctx.fail(Label.PEOPLE, msg.EMAILS_REPEATED(who=_wording.listed(who)))
-    _check_roles(ctx, found)
+    _check_roles(ctx, found, output)
     _check_separation(ctx, found, waive)
     return found if sites_ok else None
 
@@ -326,8 +340,11 @@ def project_roles(people: Sequence[Person]) -> dict:
     """Return who holds each role, as a project's protocol takes them.
 
     Each person is called by the name of their files (see ``Person.owner``).
+    A role that nobody holds is left out.
     """
-    roles: dict = {str(role): holder(people, role).owner for role in HELD_ROLES}
+    roles: dict = {
+        str(role): person.owner for person in people for role in person.roles
+    }
     return roles | {"sites": {p.site: p.owner for p in people if p.site}}
 
 

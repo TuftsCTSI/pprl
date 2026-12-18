@@ -33,16 +33,21 @@
 # Roles are coordinator, site (each site participant), link (the link
 # agent), merge (the merge agent) and recipient.
 
+# Each output, with the roles that a project with it has
+outputs:
+  merged_dataset: [coordinator, site, link, merge, recipient]
+  linkage_report: [coordinator, site, link]
+
 steps:
   - name: invite
     kind: command
-    outputs: [merged_dataset]
+    outputs: [linkage_report, merged_dataset]
     roles: [coordinator]
     guide: {coordinator: invite}
     text: pprl invite
   - name: send_invitations
     kind: transfer
-    outputs: [merged_dataset]
+    outputs: [linkage_report, merged_dataset]
     from: [coordinator]
     to: [site, link, merge, recipient]
     method: email
@@ -55,7 +60,7 @@ steps:
     text: Invitation and guide
   - name: init
     kind: command
-    outputs: [merged_dataset]
+    outputs: [linkage_report, merged_dataset]
     roles: [site, link, merge, recipient]
     unless_also: coordinator
     guide:
@@ -66,7 +71,7 @@ steps:
     text: pprl init
   - name: send_public_keys
     kind: transfer
-    outputs: [merged_dataset]
+    outputs: [linkage_report, merged_dataset]
     from: [site, link, merge, recipient]
     to: [coordinator]
     method: email
@@ -80,14 +85,14 @@ steps:
     text: Public key
   - name: bundles
     kind: command
-    outputs: [merged_dataset]
+    outputs: [linkage_report, merged_dataset]
     roles: [coordinator]
     guide: {coordinator: bundles}
     makes: [secret]
     text: pprl bundles
   - name: send_bundles
     kind: transfer
-    outputs: [merged_dataset]
+    outputs: [linkage_report, merged_dataset]
     from: [coordinator]
     to: [site, link, merge, recipient]
     method: email
@@ -109,21 +114,21 @@ steps:
     text: Export tables
   - name: export_patients
     kind: action
-    outputs: [merged_dataset]
+    outputs: [linkage_report, merged_dataset]
     roles: [site]
     guide: {site: export_patients}
     makes: [identifiers]
     text: Export identifiers
   - name: hash
     kind: command
-    outputs: [merged_dataset]
+    outputs: [linkage_report, merged_dataset]
     roles: [site]
     guide: {site: hash}
     makes: [hashes]
     text: pprl hash
   - name: send_hashes
     kind: transfer
-    outputs: [merged_dataset]
+    outputs: [linkage_report, merged_dataset]
     from: [site]
     to: [link]
     method: channel
@@ -140,6 +145,21 @@ steps:
     makes: [group ids]
     deletes: [hashes]
     text: pprl link
+  - name: link_for_report
+    kind: command
+    outputs: [linkage_report]
+    roles: [link]
+    guide: {link: link}
+    deletes: [hashes]
+    text: pprl link
+  - name: confirm_linked
+    kind: transfer
+    outputs: [linkage_report]
+    from: [link]
+    to: [coordinator]
+    method: email
+    guide: {link: confirm_linked, coordinator: coordinator_end}
+    text: Confirmation
   - name: delete_hashes
     kind: action
     outputs: [merged_dataset]
@@ -219,7 +239,7 @@ steps:
     text: Confirmation
   - name: end
     kind: transfer
-    outputs: [merged_dataset]
+    outputs: [linkage_report, merged_dataset]
     from: [coordinator]
     to: [site, link, merge, recipient]
     method: email
@@ -232,15 +252,17 @@ steps:
     text: Signal to wrap up
   - name: destroy
     kind: command
-    outputs: [merged_dataset]
+    outputs: [linkage_report, merged_dataset]
     roles: [site, link, merge, recipient]
     unless_also: coordinator
     guide: {site: end, link: end, merge: end, recipient: end}
-    deletes: [secret, clinical rows, person keys, merged tables]
+    # Whatever an earlier step has not deleted, such as a site's identifiers
+    # in a linkage report project
+    deletes: [secret, identifiers, clinical rows, person keys, merged tables]
     text: pprl destroy
   - name: send_receipts
     kind: transfer
-    outputs: [merged_dataset]
+    outputs: [linkage_report, merged_dataset]
     from: [site, link, merge, recipient]
     to: [coordinator]
     method: email
@@ -253,15 +275,15 @@ steps:
     text: Receipt
   - name: report
     kind: command
-    outputs: [merged_dataset]
+    outputs: [linkage_report, merged_dataset]
     roles: [coordinator]
     guide: {coordinator: coordinator_end}
     text: pprl report
   - name: coordinator_destroy
     kind: command
-    outputs: [merged_dataset]
+    outputs: [linkage_report, merged_dataset]
     roles: [coordinator]
     guide: {coordinator: coordinator_end}
     # What the coordinator has if they are also a site participant
-    deletes: [secret]
+    deletes: [secret, identifiers]
     text: pprl destroy

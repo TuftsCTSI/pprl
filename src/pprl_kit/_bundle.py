@@ -13,19 +13,20 @@ An invitation is a pprl file of kind ``invitation``, named for its
 participant (see ``_shared.participant_name``): site_a.invitation.pprl,
 link.invitation.pprl and so on. Its header gives the project and, for a
 site's participant, the site, and no bundle set. Its one member,
-``settings``, holds the project's name, every role of the participant, in
-Role's order, and the coordinator's public signing key, which ``pprl init``
-keeps to check the bundle with:
+``settings``, holds the project's name and output, every role of the
+participant, in Role's order, and the coordinator's public signing key,
+which ``pprl init`` keeps to check the bundle with:
 
-    {"name": "Study 2026", "roles": ["merge", "recipient"], "signing": "..."}
+    {"name": "Study 2026", "output": "merged_dataset",
+     "roles": ["merge", "recipient"], "signing": "..."}
 
 A site participant's also holds the site's checking settings, as its bundle
 holds them, but with only each field's type and whether it is required. It
 holds no share and no hashing setting, so it says nothing of how the site
-hashes:
+hashes. A linkage report project has no tables:
 
-    {"name": "Study 2026", "roles": ["site"], "signing": "...",
-     "patient_id": "person_id",
+    {"name": "Study 2026", "output": "merged_dataset", "roles": ["site"],
+     "signing": "...", "patient_id": "person_id",
      "fields": {"dob": {"type": "date", "required": false}, ...},
      "tables": {...}}
 
@@ -40,16 +41,20 @@ to its role's public key, so only that role's private key opens it, and the
 coordinator signs the bundle as a whole, so nobody else can make one, or
 drop or add a part (see _locking). Its one member on disk, ``key``, holds
 the parts' seals and the signature. Each part, opened, holds two members.
-``settings`` holds the project's name, the role, and the role's settings:
+``settings`` holds the project's name and output, the role, and the role's
+settings, which in a linkage report project leave out the tables:
 
-    {"name": "Study 2026", "role": "site", "patient_id": "person_id",
+    {"name": "Study 2026", "output": "merged_dataset", "role": "site",
+     "patient_id": "person_id",
      "fields": {"dob": {"type": "date", "share": 0.3, "required": false}, ...},
      "hashing": {...}, "tables": {...}}
 
-``key`` holds the keys the role needs (see KEY_MEMBERS): a site's, the
+``key`` holds the keys the role needs (see ``key_members``): a site's, the
 project's secret and both agents' public keys; the link agent's, each
 site's public key; the merge agent's, the recipient's public key; the
-recipient's, the merge agent's public signing key.
+recipient's, the merge agent's public signing key. In a linkage report
+project, with no merge agent and no linkage files, a site's holds the secret
+and the link agent's key alone, and the link agent's holds none.
 
 zlib's own checksum catches a damaged bundle or invitation, and the signature
 a bundle that was changed. Every file a
@@ -62,6 +67,7 @@ from typing import TYPE_CHECKING
 
 from . import _locking, _pprl_file
 from . import _messages as msg
+from ._process import MERGED_DATASET, OUTPUTS
 from ._shared import (
     CHECKED_FIELD_KEYS,
     RELEASE,
@@ -83,8 +89,10 @@ if TYPE_CHECKING:
 # The settings in a site's bundle that control hashing. No log may hold them.
 HASHING_KEYS = ("fields", "hashing")
 # The settings in a site's invitation that check its exports. Its fields
-# keep only CHECKED_FIELD_KEYS.
+# keep only CHECKED_FIELD_KEYS. A linkage report project has no tables.
 CHECK_KEYS = ("patient_id", "fields", "tables")
+# The settings of a merged dataset project that a linkage report project lacks
+_MERGE_ONLY = ("tables",)
 
 
 class BundleError(UserFacingError):
@@ -127,13 +135,53 @@ _STORED = {
     role: tuple(key for key in keys if key != "site")
     for role, keys in ROLE_KEYS.items()
 }
-# What the ``key`` member of each role's opened bundle holds (see _locking).
-# The link agent's holds each site's public key, under the site's name.
+# What the ``key`` member of each role's opened bundle holds in a merged
+# dataset project (see _locking). The link agent's holds each site's public
+# key, under the site's name.
 KEY_MEMBERS = {
     Role.SITE: ("secret", Role.LINK, Role.MERGE),
     Role.MERGE: ("public",),
     Role.RECIPIENT: ("signing",),
 }
+
+
+def stored_keys(role: str, output: str) -> tuple[str, ...]:
+    """Return the settings that ``role``'s bundle stores in a project with ``output``.
+
+    >>> stored_keys("site", "linkage_report")
+    ('patient_id', 'fields', 'hashing')
+    """
+    stored = _STORED[Role(role)]
+    if output == MERGED_DATASET:
+        return stored
+    return tuple(key for key in stored if key not in _MERGE_ONLY)
+
+
+def check_keys(output: str) -> tuple[str, ...]:
+    """Return the settings in a site's invitation, in a project with ``output``.
+
+    >>> check_keys("linkage_report")
+    ('patient_id', 'fields')
+    """
+    if output == MERGED_DATASET:
+        return CHECK_KEYS
+    return tuple(key for key in CHECK_KEYS if key not in _MERGE_ONLY)
+
+
+def key_members(role: str, output: str, sites: Iterable[str]) -> set[str]:
+    """Return what the ``key`` member of ``role``'s opened bundle holds.
+
+    ``sites`` are the project's. In a linkage report project, nothing is
+    locked for the merge agent or for a site.
+
+    >>> sorted(key_members("site", "linkage_report", ["site_a"]))
+    ['link', 'secret']
+    """
+    if output != MERGED_DATASET:
+        return {"secret", str(Role.LINK)} if role == Role.SITE else set()
+    if role == Role.LINK:
+        return set(map(str, sites))
+    return set(map(str, KEY_MEMBERS[Role(role)]))
 
 
 # What the ``key`` member of a bundle holds on disk. A bundle without its
@@ -149,8 +197,9 @@ def write_invitation(path: Path, contents: dict) -> None:
     is left out.
     """
     checks = {}
+    output = contents["project"]["output"]
     if Role.SITE in contents["roles"]:
-        checks = {key: contents[key] for key in CHECK_KEYS}
+        checks = {key: contents[key] for key in check_keys(output)}
         checks["fields"] = {
             name: {key: field[key] for key in CHECKED_FIELD_KEYS}
             for name, field in checks["fields"].items()
@@ -161,6 +210,7 @@ def write_invitation(path: Path, contents: dict) -> None:
         {
             Member.SETTINGS: {
                 "name": contents["project"]["name"],
+                "output": output,
                 "roles": [str(role) for role in ordered_roles(contents["roles"])],
                 "signing": contents["signing"],
                 **checks,
@@ -210,10 +260,12 @@ def write(
     sites = {part.contents.get("site") for part in parts} - {None}
     for part in parts:
         role = part.contents["role"]
-        settings = {name: part.contents[name] for name in _STORED[role]}
+        output = part.contents["project"]["output"]
+        settings = {name: part.contents[name] for name in stored_keys(role, output)}
         members = {
             Member.SETTINGS: {
                 "name": part.contents["project"]["name"],
+                "output": output,
                 "role": str(role),
                 **settings,
             },
@@ -238,18 +290,23 @@ def write(
     )
 
 
-def _role(header: dict, settings: object, stored: dict) -> Role | None:
-    """Return the role that ``settings``, from a file with ``header``, is for.
+def _role(header: dict, settings: object) -> Role | None:
+    """Return the role that a bundle's ``settings``, with ``header``, are for.
 
-    ``stored`` gives the settings that each role's file holds besides its
-    name and role. Return None if the settings are not those of a valid file
-    for the role. A site's file must name a site in its header.
+    Return None if the settings are not those of a valid bundle for the role:
+    its name and output, the role, and what the role's bundle stores in a
+    project with that output. A site's bundle must name a site in its header.
     """
-    if not isinstance(settings, dict) or settings.get("role") not in ROLE_KEYS:
+    if not (
+        isinstance(settings, dict)
+        and settings.get("role") in ROLE_KEYS
+        and settings.get("output") in OUTPUTS
+    ):
         return None
     role = Role(settings["role"])
+    stored = stored_keys(role, settings["output"])
     if (
-        set(settings) != {"name", "role", *stored[role]}
+        set(settings) != {"name", "output", "role", *stored}
         or not is_text(settings["name"])
         or (role == Role.SITE and header["site"] is None)
     ):
@@ -260,15 +317,17 @@ def _role(header: dict, settings: object, stored: dict) -> Role | None:
 def _has_key_member(role: Role, members: dict) -> bool:
     """Tell whether an opened bundle's ``members`` hold the ``key`` its role needs.
 
-    Each value is text. The link agent's holds a key for each of its sites.
+    Each value is text. The link agent's holds a key for each of its sites,
+    if the project's output needs any (see ``key_members``).
     """
     key = members.get(Member.KEY)
     if not isinstance(key, dict) or not all(is_text(v) for v in key.values()):
         return False
-    if role == Role.LINK:
-        sites = members[Member.SETTINGS].get("sites")
-        return isinstance(sites, list) and set(key) == set(map(str, sites))
-    return set(key) == set(map(str, KEY_MEMBERS[role]))
+    settings = members[Member.SETTINGS]
+    sites = settings.get("sites", [])
+    if not isinstance(sites, list):
+        return False
+    return set(key) == key_members(role, settings["output"], sites)
 
 
 def _contents(header: dict, members: dict) -> dict | None:
@@ -277,18 +336,23 @@ def _contents(header: dict, members: dict) -> dict | None:
     Return None if they do not form a valid bundle for the role.
     """
     settings = members.get(Member.SETTINGS)
-    role = _role(header, settings, _STORED)
+    role = _role(header, settings)
     if role is None or not _has_key_member(role, members):
         return None
     if not isinstance(settings, dict):  # Never: _role has checked it.
         raise TypeError(settings)
+    output = settings["output"]
     return {
-        "project": {"id": header["project"], "name": settings["name"]},
+        "project": {
+            "id": header["project"],
+            "name": settings["name"],
+            "output": output,
+        },
         "bundle_set": header["bundle_set"],
         "release": header["release"],
         "role": role,
         **({"site": header["site"]} if role == Role.SITE else {}),
-        **{key: settings[key] for key in _STORED[role]},
+        **{key: settings[key] for key in stored_keys(role, output)},
     }
 
 
@@ -328,7 +392,7 @@ def read(path: Path, private_key: PprlFile, role: str) -> dict:
     The file must be a complete bundle for this release of pprl, signed by
     the coordinator whose key ``private_key``, the role's private key file,
     keeps, with a part for the role locked to that file's public key. Return
-    the project (its id and name), the bundle set, the release, the role
+    the project (its id, name and output), the bundle set, the release, the role
     and the role's settings.
 
     Raise BundleError if the bundle is not valid, PprlFileError if it was
@@ -383,9 +447,9 @@ def read_invitation(path: Path) -> dict:
     """Read and check the invitation at ``path``.
 
     The file must be a complete invitation for this release of pprl. Return
-    the project (its id and name), the release, the participant's roles, the
+    the project (its id, name and output), the release, the participant's roles, the
     coordinator's public signing key and, for a site's participant, the site
-    and its checking settings (``CHECK_KEYS``). The commands that use those
+    and its checking settings (see ``check_keys``). The commands that use those
     check them.
 
     Raise BundleError if the invitation is not valid, and FileNotFoundError
@@ -397,18 +461,23 @@ def read_invitation(path: Path) -> dict:
     if not isinstance(settings, dict):
         raise not_one
     roles = _invited_roles(header, settings)
-    if roles is None:
+    output = settings.get("output")
+    if roles is None or output not in OUTPUTS:
         raise not_one
-    checks = CHECK_KEYS if Role.SITE in roles else ()
+    checks = check_keys(output) if Role.SITE in roles else ()
     if (
-        set(settings) != {"name", "roles", "signing", *checks}
+        set(settings) != {"name", "output", "roles", "signing", *checks}
         or not is_text(settings["name"])
         or not _locking.is_signing_key(settings["signing"])
     ):
         raise not_one
     _check_release(header)
     return {
-        "project": {"id": header["project"], "name": settings["name"]},
+        "project": {
+            "id": header["project"],
+            "name": settings["name"],
+            "output": output,
+        },
         "release": header["release"],
         "roles": roles,
         "signing": settings["signing"],

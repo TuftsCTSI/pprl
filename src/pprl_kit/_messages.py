@@ -80,6 +80,11 @@ WROTE_PREPARED = Message(
     "study_id for each {id}.",
 )
 WROTE_LINKAGES = Message("Wrote each site's linkage file: {names}.")
+# pprl link in a linkage report project, which writes no linkage file
+LINKED = Message(
+    "Linked the sites' hashes. The linkage summary is in the log, for the "
+    "report. No linkage file was written."
+)
 # pprl hash before the bundle arrives, once it has found no problem.
 HASH_CHECKED = Message(
     "Checked the exports: they can be hashed. Nothing was written.",
@@ -376,7 +381,14 @@ PROJECT_NAME_INVALID = Message(
 )
 OUTPUT_INVALID = Message(
     "`output` should be what the project produces, one of {allowed}, but is {value}.",
-    "Write `output: merged_dataset`.",
+    "Write `output: merged_dataset` to merge the sites' tables, or `output: "
+    "linkage_report` to stop once they are linked.",
+    kind=SETTINGS,
+)
+OUTPUT_SETTINGS_UNUSED = Message(
+    "{place} has the {keys:setting(s)}, which a project with `output: {output}` "
+    "doesn't have.",
+    "Remove them, or write another `output`.",
     kind=SETTINGS,
 )
 # The participants in `people`, and what each holds. A person is named by
@@ -438,6 +450,12 @@ SITES_TOO_FEW = Message(
 ROLE_MISSING = Message(
     "Nobody in `people` holds the {roles:role(s)}.",
     "Give each to one person, such as `role: link`.",
+    kind=SETTINGS,
+)
+ROLE_NOT_IN_OUTPUT = Message(
+    "`people` gives the {roles:role(s)}, which a project with `output: {output}` "
+    "doesn't have.",
+    "Remove each one from `people`, or write another `output`.",
     kind=SETTINGS,
 )
 ROLE_REPEATED = Message(

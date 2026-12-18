@@ -23,9 +23,11 @@ if TYPE_CHECKING:
 PROCESS_FILE = Path(__file__).parent / "process.yml"
 KINDS = ("command", "action", "transfer")
 METHODS = ("email", "channel")
-# What a project can produce.
+# What a project can produce: the sites' tables, merged, or only the report
+# of how their patients link.
 MERGED_DATASET = "merged_dataset"
-OUTPUTS = (MERGED_DATASET,)
+LINKAGE_REPORT = "linkage_report"
+OUTPUTS = (MERGED_DATASET, LINKAGE_REPORT)
 
 
 @dataclass(frozen=True)
@@ -112,12 +114,27 @@ class Protocol:
 
 
 @cache
-def definitions() -> list[dict]:
-    """Return every step that process.yml defines, in order, as it is there."""
+def _process() -> dict:
+    """Return what process.yml holds."""
     process = load_yaml(PROCESS_FILE)
     if not isinstance(process, dict):  # Never: process.yml is part of pprl.
         raise TypeError(PROCESS_FILE)
-    return process["steps"]
+    return process
+
+
+def definitions() -> list[dict]:
+    """Return every step that process.yml defines, in order, as it is there."""
+    return _process()["steps"]
+
+
+def output_roles(output: str) -> tuple[Role, ...]:
+    """Return the roles of a project with ``output``, in Role's order.
+
+    >>> [str(role) for role in output_roles(LINKAGE_REPORT)]
+    ['coordinator', 'site', 'link']
+    """
+    named = _process()["outputs"][output]
+    return tuple(role for role in Role if role in named)
 
 
 def separate_roles(sites: list[str]) -> dict:
@@ -132,12 +149,16 @@ def separate_roles(sites: list[str]) -> dict:
     return {**others, "sites": {site: site for site in sites}}
 
 
-def _participants(roles: Mapping) -> dict[str, Participant]:
-    """Return each person whom ``roles`` names, with all that they hold."""
+def _participants(output: str, roles: Mapping) -> dict[str, Participant]:
+    """Return each person whom ``roles`` names, with all that they hold.
+
+    Only the roles of a project with ``output`` count, and a person who
+    holds none of them is left out.
+    """
     sites = {person: site for site, person in roles["sites"].items()}
     holders = {
         role: list(sites) if role == Role.SITE else [roles[role]]
-        for role in Role
+        for role in output_roles(output)
         if role == Role.SITE or role in roles
     }
     people = dict.fromkeys(person for held in holders.values() for person in held)
@@ -200,8 +221,9 @@ def _step(
 def protocol(output: str, roles: Mapping) -> Protocol:
     """Return the protocol of a project with this output and these roles.
 
-    ``roles`` names the person who holds each role that the project has, and
-    under ``sites``, the one for each site. A person named more than once is
+    ``roles`` names the person who holds each role, and under ``sites``,
+    the one for each site. The roles that the output has no steps for are
+    left out. A person named more than once is
     one participant. A step that nobody is left in is left out, such as a
     transfer between two roles that one person holds.
 
@@ -211,8 +233,11 @@ def protocol(output: str, roles: Mapping) -> Protocol:
     >>> both = protocol(MERGED_DATASET, roles | {"merge": "max", "recipient": "max"})
     >>> len(both.steps), both.participants["max"].roles[0].value
     (23, 'merge')
+    >>> report = protocol(LINKAGE_REPORT, roles)
+    >>> len(report.steps), list(report.participants)
+    (16, ['coordinator', 'site_a', 'site_b', 'link'])
     """
-    participants = _participants(roles)
+    participants = _participants(output, roles)
     steps: list[Step] = []
     for definition in definitions():
         if output not in definition["outputs"]:

@@ -15,7 +15,7 @@ from pprl_kit._commands import FILES, SITE
 from pprl_kit._io import read_csv_frame, write_csv_frame
 from pprl_kit._people import project_roles, read_people, risks
 from pprl_kit._pprl_file import file_name
-from pprl_kit._process import Protocol, Step, protocol
+from pprl_kit._process import MERGED_DATASET, Protocol, Step, protocol
 from pprl_kit._shared import OUTBOX, PROJECT_FILE
 from tests.commands import DESTROY_YES, RISK_YES
 from tests.helpers import write_yaml
@@ -69,6 +69,11 @@ class Flow:
         """Return the protocol, with each participant named as their files are."""
         roles = project_roles(read_people(self.settings))
         return protocol(self.settings["output"], roles)
+
+    @property
+    def merging(self) -> bool:
+        """Tell whether the project merges the sites' tables."""
+        return self.settings["output"] == MERGED_DATASET
 
     @property
     def sites(self) -> list[str]:

@@ -48,7 +48,7 @@ def _linked(linked: int, weak: int, records: tuple[int, int]) -> _report._Data:
         for site, count in of_site.items()
     }
     return _report._Data(
-        project={"tables": {}},
+        project={"output": "merged_dataset", "tables": {}},
         people=read_people(with_sites(SITES)),
         known={**known, "link": {"linkage": linkage}},
         received=_report._Received({}, [], []),
@@ -116,7 +116,7 @@ def test_participant_with_roles() -> None:
         }
     }
     data = _report._Data(
-        project={"tables": {}},
+        project={"output": "merged_dataset", "tables": {}},
         people=read_people({"people": entries}),
         known=known,
         received=_report._Received({}, ["merge"], []),

@@ -663,9 +663,10 @@ class _Drawing:
         [maker] = made.roles
 
         def ending(role: str) -> float:
-            [end] = [
+            """Return where the line of ``role`` ends: where it first deletes."""
+            end = next(
                 s for s in self.protocol.steps if name in s.deletes and role in s.roles
-            ]
+            )
             return self._middle(end) - PILL_HEIGHT / 2
 
         start = (
@@ -685,8 +686,12 @@ class _Drawing:
 
     @cached_property
     def lines(self) -> dict[str, list[list[tuple[float, float]]]]:
-        """Return the corners of every item's lines, by item."""
-        return {name: self._find_lines(name) for name in ITEM_LANES}
+        """Return the corners of the lines of every item the protocol makes, by item.
+
+        They are in the order of ITEM_LANES.
+        """
+        made = {item for step in self.protocol.steps for item in step.makes}
+        return {name: self._find_lines(name) for name in ITEM_LANES if name in made}
 
     def _in_lane(self, person: str, step: Step) -> list[int]:
         """List where the item lines in ``person``'s lane run, in a step's row.
@@ -697,10 +702,10 @@ class _Drawing:
         bottom = top + self.row
         return [
             offset
-            for name, lanes in ITEM_LANES.items()
-            for role, offset in lanes.items()
+            for name, found in self.lines.items()
+            for role, offset in ITEM_LANES[name].items()
             if self._person(role) == person
-            for points in self.lines[name]
+            for points in found
             for (x1, y1), (x2, y2) in pairwise(points)
             if x1 == x2 == self._item_x(name, role) and y1 < bottom and y2 > top
         ]
@@ -949,8 +954,7 @@ class _Drawing:
         of the order of ITEM_LANES, so that the line on top is the later.
         """
         parts = []
-        for name in reversed(ITEM_LANES):
-            found = self.lines[name]
+        for name, found in reversed(self.lines.items()):
             kept = _kept(self.protocol, name)
             d = " ".join(_path(points) for points in found)
             gaps = " ".join(
@@ -969,9 +973,8 @@ class _Drawing:
     def _item_marks(self) -> list[str]:
         """Draw each item's ring, name and bars, which go on top of the rows."""
         parts = []
-        for name in ITEM_LANES:
+        for name, found in self.lines.items():
             colour = _colour(name)
-            found = self.lines[name]
             made = _made(self.protocol, name)
             [maker] = made.roles
             person = self._person(maker)

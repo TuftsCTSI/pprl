@@ -1437,6 +1437,7 @@ class TestHash:
         settings = invitation.members[Member.SETTINGS]
         assert set(settings) == {
             "name",
+            "output",
             "roles",
             "signing",
             "patient_id",
@@ -1445,7 +1446,12 @@ class TestHash:
         }, settings
         assert all(set(f) == {"type", "required"} for f in settings["fields"].values())
         link = _pprl_file.read(outbox / "link" / "link.invitation.pprl")
-        assert set(link.members[Member.SETTINGS]) == {"name", "roles", "signing"}
+        assert set(link.members[Member.SETTINGS]) == {
+            "name",
+            "output",
+            "roles",
+            "signing",
+        }
 
     def test_hash_after_the_check(self, project: Path) -> None:
         """Once the bundle is saved, hash hashes the exports it checked."""

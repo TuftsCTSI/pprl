@@ -14,6 +14,7 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | Wrote the hashes from {site} to {output}. |  |
 | Wrote {output}, which pprl pack reads: the rows kept from the tables, and a study_id for each {id}. |  |
 | Wrote each site's linkage file: {names}. |  |
+| Linked the sites' hashes. The linkage summary is in the log, for the report. No linkage file was written. |  |
 | Checked the exports: they can be hashed. Nothing was written. | Once your bundle is saved in this workspace, run pprl hash again to hash the study's patients. |
 | Deleted {names}, which are no longer needed. |  |
 | Could not delete {names}, which are no longer needed. | Close any program that has them open, and delete them permanently. |
@@ -101,7 +102,8 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | Message | [IDEA] |
 | --- | --- |
 | `name` should be the project's name, such as Study 2026, but is {value}. | Write the project's name after `name:` in project.yml. |
-| `output` should be what the project produces, one of {allowed}, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Write `output: merged_dataset`.) |
+| `output` should be what the project produces, one of {allowed}, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Write `output: merged_dataset` to merge the sites' tables, or `output: linkage_report` to stop once they are linked.) |
+| {place} has the {keys:setting(s)}, which a project with `output: {output}` doesn't have. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Remove them, or write another `output`.) |
 | `people` should list each participant, with what they hold, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Write one entry for each, such as `- {{name: Ana Example, email: ana@example.org, site: site_a}}`.) |
 | the person with `role: {role}` |  |
 | the person with `site: {site}` |  |
@@ -116,6 +118,7 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | More than one person has the same email address, ignoring upper and lower case: {who}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: List each person once, with every role and site they hold.) |
 | `people` should name 2 or more sites, but names {count}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Give each site's participant a `site`, such as `site: site_a`.) |
 | Nobody in `people` holds the {roles:role(s)}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Give each to one person, such as `role: link`.) |
+| `people` gives the {roles:role(s)}, which a project with `output: {output}` doesn't have. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Remove each one from `people`, or write another `output`.) |
 | More than one person in `people` holds the {roles:role(s)}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Give each role to one person only.) |
 | In `people`, {who} holds {roles}, which is not allowed. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Give these roles to different people.) |
 | In `people`, {who} holds {roles}, which may be unsafe. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: If you accept this risk, add `waive_role_separation: true`.) |
