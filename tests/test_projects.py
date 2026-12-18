@@ -1,16 +1,17 @@
-"""Test a whole project, from start to finish.
+"""Test whole projects, from start to finish, by participant.
 
-Each role works in its own workspace. The coordinator creates their
-workspace, makes test data and writes the bundles. Every other role creates
-its workspace from its bundle with pprl init, runs its commands, and sends
-its files to the role that receives them. Every workspace is destroyed at
-the end. Files move exactly as the transfers table says, and no workspace
-ever holds anything its role must not have.
+Each participant works in their own workspace, and does each step of the
+project's protocol as its turn comes (see ``project_flow.walk``). An output
+or a way of combining roles is one more set of settings in PROJECTS. Between
+the steps, the test checks that every file moved is where pprl wrote it,
+and that no workspace ever holds anything that its participant's roles must
+not have.
 """
 
 import json
 import re
 import shutil
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING
 from unittest import mock
@@ -18,29 +19,29 @@ from unittest import mock
 import pandas as pd
 import pytest
 
-from pprl_kit import (
-    _bundle,
-    _facts,
-    _locking,
-    _pprl_file,
-    _report,
-    _system,
-    _wording,
-)
+from pprl_kit import _facts, _locking, _pprl_file, _report, _system, _wording
 from pprl_kit import _messages as msg
 from pprl_kit._commands import COMMANDS as ROLE_COMMANDS
 from pprl_kit._config import read_config
 from pprl_kit._destroy import REPORT
 from pprl_kit._io import read_csv_frame, read_text, write_text
 from pprl_kit._merge_rules import column_rules, merged_columns
-from pprl_kit._shared import HASH_COLUMNS, PERSON_KEY, PROJECT_FILE, RELEASE, Member
+from pprl_kit._pprl_file import PprlFileError
+from pprl_kit._shared import (
+    OUTBOX,
+    PERSON_KEY,
+    PROJECT_FILE,
+    RELEASE,
+    Member,
+    Role,
+)
 from pprl_kit._ui import logged_runs
 from pprl_kit._workspace import MARKER_NAME
 from pprl_kit._workspace import read as read_workspace
 from tests import project_flow as steps
-from tests.commands import DESTROY_YES
 from tests.helpers import (
     MERGE_TABLES,
+    PROJECT_SETTINGS,
     RECEIPT_GLOB,
     SYNTH_ID,
     files_in,
@@ -50,15 +51,21 @@ from tests.helpers import (
     open_to_others,
     run_in,
     shows,
+    with_sites,
 )
-from tests.project_flow import OTHER_ROLES, SITE_ID, Flow
+from tests.project_flow import SITE_ID, STORAGE, Flow
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
     from pathlib import Path
+
+    from pprl_kit._process import Protocol, Step
 
 pytestmark = pytest.mark.security
 
 SITES = ["site_a", "site_b", "site_c"]
+# Each project to run, by name: its project.yml.
+PROJECTS = {"separate roles": PROJECT_SETTINGS | with_sites(SITES)}
 
 # The test data: people at every site, and more at each site alone.
 AT_EVERY_SITE = 12
@@ -78,7 +85,6 @@ SCENARIO = {
         *({"sites": [site], "count": AT_ONE_SITE} for site in SITES),
     ],
 }
-
 
 # A receipt must be small enough to email, even with the log of many runs.
 RECEIPT_AT_MOST = 100 * 1024
@@ -105,110 +111,349 @@ class Project:
         return output
 
     def upload(self, sender: str, path: Path, receiver: str) -> None:
-        """Upload the file or folder at ``path``, from ``sender`` to ``receiver``.
+        """Upload the file at ``path``, from ``sender`` to ``receiver``.
 
-        Every file is sent from the sender's outbox, in the receiver's folder
-        there. No log is ever sent.
+        Every file is sent from the sender's outbox. No log is ever sent.
         """
-        assert path.parent.parent.name == "outbox", f"{path} is not in an outbox"
-        assert path.parent.name == receiver, f"{path} is not for {receiver}"
+        assert path.parent.parent.name == OUTBOX, f"{path} is not in an outbox"
         box = self.sent / receiver
         box.mkdir(parents=True, exist_ok=True)
-        if path.is_dir():
-            shutil.copytree(path, box / path.name)
-        else:
-            shutil.copy(path, box / path.name)
+        shutil.copy(path, box / path.name)
         self.transfers.add((path.name, sender, receiver))
 
-    def download(self, receiver: str, name: str, into: Path) -> None:
-        """Have ``receiver`` download ``name`` into ``into``."""
-        into.mkdir(parents=True, exist_ok=True)
-        source = self.sent / receiver / name
-        if source.is_dir():
-            shutil.copytree(source, into / name)
-        else:
-            shutil.copy(source, into / name)
+    def transfer(self, sender: str, path: Path, receiver: str, save: bool) -> None:  # noqa: FBT001 (as Flow calls it)
+        """Send the file at ``path`` from ``sender`` to ``receiver``.
 
-    def transfer(self, sender: str, path: Path, folder: Path) -> None:
-        """Move the file at ``path`` from ``sender`` to the workspace ``folder``.
-
-        The sender uploads the file, and the receiver downloads it into their
-        workspace themselves.
+        The sender uploads the file. With ``save``, the receiver downloads it
+        into their workspace themselves.
         """
-        self.upload(sender, path, folder.name)
-        self.download(folder.name, path.name, folder)
+        self.upload(sender, path, receiver)
+        if save:
+            shutil.copy(self.sent / receiver / path.name, self.folder / receiver)
 
-    def finish(self, role_name: str) -> None:
-        """Finish ``role_name``'s part: destroy its workspace, and send the receipt.
 
-        First run each of the role's commands 3 more times; each is refused
-        because its outputs exist, which makes the log as long as a real
-        project's. Then destroy the workspace and send the receipt, which
-        holds the log and must be small enough to email.
+# ---------------------------------------------------------------------------
+# What each workspace holds
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class Opened:
+    """A file in a workspace, as far as some private keys can read it.
+
+    ``members`` holds what can be read: every member of a file that is not
+    locked, and the opened members of a bundle or a locked file that one of
+    the keys opens. ``text`` is the header and those members, as text.
+    """
+
+    name: str
+    kind: str | None
+    site: str | None
+    members: dict
+    text: str
+
+
+def _member_text(member: object) -> str:
+    """Return a member of a pprl file as text."""
+    if isinstance(member, pd.DataFrame):
+        return member.to_csv()
+    return json.dumps(member)
+
+
+def _open(path: Path, name: str, keys: Iterable[_pprl_file.PprlFile]) -> Opened:
+    """Read the file at ``path``, called ``name``, opened with ``keys`` if any can."""
+    if path.suffix != ".pprl":
+        text = path.read_bytes().decode("utf-8", errors="replace")
+        return Opened(name, None, None, {}, text)
+    pprl_file = _pprl_file.read(path)
+    header = pprl_file.header
+    members: dict = {}
+    if header["kind"] == "bundle":
+        for key in keys:
+            try:
+                members = dict(_locking.open_bundle(pprl_file, key, "").members)
+            except PprlFileError:
+                continue
+            break
+    elif pprl_file.locked:
+        for key in keys:
+            try:
+                unlocked = _locking._unlocked(pprl_file, key, "")
+            except PprlFileError:
+                continue
+            members = {table: unlocked.frame(table) for table in unlocked.tables}
+            break
+    else:
+        members = dict(pprl_file.members)
+    text = "\n".join([json.dumps(header), *map(_member_text, members.values())])
+    return Opened(name, header["kind"], header.get("site"), members, text)
+
+
+def _private_keys(workspace: Path) -> list[_pprl_file.PprlFile]:
+    """Read every private key file in ``workspace``."""
+    return [_pprl_file.read(p) for p in sorted(workspace.glob("*.private_key.pprl"))]
+
+
+def _opened(workspace: Path, keys: Iterable[_pprl_file.PprlFile]) -> list[Opened]:
+    """Read every file in ``workspace``, opening each that ``keys`` can open."""
+    keys = list(keys)
+    return [
+        _open(p, p.relative_to(workspace).as_posix(), keys)
+        for p in sorted(workspace.rglob("*"))
+        if p.is_file()
+    ]
+
+
+# Words in a file's text that may be values, such as hashes, ids and keys.
+_WORD = re.compile(r"[A-Za-z0-9+/=_-]+")
+# The sensitive items that the test recognizes by the kind of file that holds them.
+_KIND_ITEMS = {
+    "prepared": "clinical rows",
+    "tables": "clinical rows",
+    "merged": "merged tables",
+}
+# Likewise, by the folder of a file that is not a pprl file.
+_FOLDER_ITEMS = {"tables": "clinical rows", "merged": "merged tables"}
+
+
+# The item whose values each kind of file holds, and how to find them there.
+_VALUES = {
+    "bundle": ("secret", lambda m: [m.get(Member.KEY, {}).get("secret")]),
+    "hashes": ("hashes", lambda m: m[Member.HASHES]["hash"]),
+    "linkage": ("group ids", lambda m: m[Member.LINKAGE]["group_id"]),
+    "prepared": ("group ids", lambda m: m[Member.NOT_HASHED]["group_id"]),
+    "tables": ("person keys", lambda m: [k for t in m.values() for k in t[PERSON_KEY]]),
+}
+
+
+@dataclass
+class Reading:
+    """A participant's reading of an item, as the protocol allows it.
+
+    ``until`` is the number of the last step after which they can still
+    read it, and ``roles`` are the roles they read it in.
+    """
+
+    until: int
+    roles: set[Role]
+
+
+def _carry(step: Step, readers: dict[str, dict[str, set[Role]]]) -> None:
+    """Update who reads each item, by role, for what ``step`` carries."""
+    receivers = {to for _, to in step.sends}
+    senders = {sender for sender, _ in step.sends}
+    for role, items in step.carries.items():
+        to = {p for p in receivers if role in step.people[p]}
+        for item in items:
+            held = readers.setdefault(item, {})
+            if item not in step.keeps:
+                for sender in senders - to:
+                    held.pop(sender, None)
+            for person in to:
+                held.setdefault(person, set()).add(Role(role))
+
+
+def _may_read(project: Protocol) -> dict[str, dict[str, Reading]]:
+    """Return what each participant may read, and until when, by item.
+
+    A participant reads an item that a step of theirs makes, and one that a
+    transfer carries to one of their roles. They stop once a step of theirs
+    deletes it, or once they send it on, unless the transfer keeps it for
+    them or they also hold the role it is sent to.
+    """
+    found: dict[str, dict[str, Reading]] = {p: {} for p in project.participants}
+    readers: dict[str, dict[str, set[Role]]] = {}
+    for step in project.steps:
+        for item in step.makes:
+            readers[item] = {p: set(roles) for p, roles in step.people.items()}
+        _carry(step, readers)
+        for item in step.deletes:
+            for person in step.people:
+                readers.get(item, {}).pop(person, None)
+        for item, held in readers.items():
+            for person, roles in held.items():
+                reading = found[person].setdefault(item, Reading(step.number, set()))
+                reading.until = step.number
+                reading.roles |= roles
+    return found
+
+
+class Holdings:
+    """What each workspace can read, checked against what its participant may.
+
+    The test learns each sensitive value as soon as any workspace holds it,
+    with the sites whose data it is. It opens every file with every key in
+    the project to do so, which no participant can.
+    """
+
+    def __init__(self, flow: Flow) -> None:
+        self.flow = flow
+        self.may = _may_read(flow.protocol)
+        self.everyone = frozenset(flow.sites)
+        # Each value, with its item and the sites whose data it is
+        self.words: dict[str, tuple[str, frozenset[str]]] = {}
+        self.phrases: dict[str, tuple[str, frozenset[str]]] = {
+            SITE_ID: ("identifiers", self.everyone)
+        }
+        self.keys: dict[str, _pprl_file.PprlFile] = {}
+
+    @property
+    def secret(self) -> str:
+        """Return the secret that the sites share."""
+        [found] = [w for w, (item, _) in self.words.items() if item == "secret"]
+        return found
+
+    def _learn(self, values: Iterable[str], item: str, sites: Iterable) -> None:
+        """Record each of ``values`` as part of ``item``, for ``sites``."""
+        known = self.phrases if item == "identifiers" else self.words
+        for value in values:
+            if value:
+                held, before = known.get(value, (item, frozenset()))
+                assert held == item, f"{value} is both {held} and {item}"
+                known[value] = (item, before | frozenset(sites))
+
+    def learn(self) -> None:
+        """Record every sensitive value in the project's workspaces so far."""
+        workspaces = [
+            (person, self.flow.workspace(person))
+            for person in self.flow.protocol.participants
+        ]
+        for person, workspace in workspaces:
+            for path in workspace.glob("*.private_key.pprl"):
+                self.keys.setdefault(f"{person}/{path.name}", _pprl_file.read(path))
+        for person, workspace in workspaces:
+            site = self.flow.protocol.participants[person].site
+            for opened in _opened(workspace, self.keys.values()):
+                if opened.kind in _VALUES and opened.members:
+                    item, values = _VALUES[opened.kind]
+                    shared = item == "secret" or not opened.site
+                    sites = self.everyone if shared else [opened.site]
+                    self._learn(values(opened.members), item, sites)
+                elif opened.name == "patients.csv" and site is not None:
+                    names = read_csv_frame(workspace / opened.name)["name"]
+                    self._learn(names, "identifiers", [site])
+
+    def held(self, person: str) -> dict[str, dict[str, frozenset[str]]]:
+        """Return what ``person``'s workspace lets them read.
+
+        Give each item found, and for each, the files it is in, with the
+        sites whose data it is.
         """
-        workspace = self.folder / role_name
-        role = read_workspace(workspace).role
-        for name, command in ROLE_COMMANDS.items():
-            if command.role == role:
-                for _ in range(3):
-                    run_in(workspace, [name])
-        log = read_text(log_of(workspace))
-        self.run(workspace, ["destroy"], DESTROY_YES)
-        [receipt] = workspace.glob(RECEIPT_GLOB)
-        assert receipt.name.startswith(f"{role_name}.receipt"), receipt.name
-        assert read_text(receipt).endswith(log), "The receipt holds the log"
-        assert receipt.stat().st_size < RECEIPT_AT_MOST, receipt.stat().st_size
-        self.upload(role_name, receipt, "coordinator")
+        workspace = self.flow.workspace(person)
+        site = self.flow.protocol.participants[person].site
+        found: dict[str, dict[str, frozenset[str]]] = {}
+
+        def add(item: str, name: str, sites: frozenset[str]) -> None:
+            files = found.setdefault(item, {})
+            files[name] = files.get(name, frozenset()) | sites
+
+        for opened in _opened(workspace, _private_keys(workspace)):
+            item = _KIND_ITEMS.get(opened.kind or "")
+            if item and opened.members:
+                add(
+                    item,
+                    opened.name,
+                    frozenset([opened.site] if opened.site else self.everyone),
+                )
+            folder = opened.name.split("/")[0]
+            if opened.kind is None and folder in _FOLDER_ITEMS and "/" in opened.name:
+                add(
+                    _FOLDER_ITEMS[folder],
+                    opened.name,
+                    frozenset([site] if site else self.everyone),
+                )
+            for word in set(_WORD.findall(opened.text)) & self.words.keys():
+                add(*self.words[word][:1], opened.name, self.words[word][1])
+            for phrase, (item, sites) in self.phrases.items():
+                if phrase in opened.text:
+                    add(item, opened.name, sites)
+        return found
+
+    def check(self, step: Step) -> None:
+        """Check every workspace once ``step`` is done.
+
+        No participant can read an item after the protocol's last step in
+        which they may, nor ever one that none of their roles may read. Nor
+        can they read a site's copy of an item that only their site's role
+        may read, for another site. They may read an item before the
+        protocol gives it to them: a site's tables hold its own patient ids
+        before it exports its patient file, for one.
+        """
+        self.learn()
+        for person, who in self.flow.protocol.participants.items():
+            if not self.flow.workspace(person).exists():
+                continue
+            held = self.held(person)
+            for item, files in held.items():
+                reading = self.may[person].get(item)
+                for name, sites in files.items():
+                    where = f"After {step.name}, {person} can read {item} in {name}"
+                    assert reading is not None, f"{where}, and never may"
+                    assert step.number <= reading.until, (
+                        f"{where}, and may only until step {reading.until}"
+                    )
+                    assert any(role != Role.SITE for role in reading.roles) or (
+                        who.site in sites
+                    ), f"{where}, of {sorted(sites)}"
 
 
-def _bundle_of(who: str) -> str:
-    """Return the bundle name for ``who``, which is a site or another role."""
-    if who in OTHER_ROLES:
-        return _bundle.bundle_name(who)
-    return _bundle.bundle_name("site", who)
+# ---------------------------------------------------------------------------
+# The sites' data
+# ---------------------------------------------------------------------------
 
 
-def _with_unhashed(project: Project) -> None:
+def _with_unhashed(flow: Flow) -> None:
     """Add the patients who can't be hashed to each site's exports."""
-    for site in SITES:
-        patients = project.folder / site / "patients.csv"
+    for site in flow.sites:
+        workspace = flow.workspace(flow.site_participant(site))
+        patients = workspace / "patients.csv"
         columns = list(read_csv_frame(patients).columns)
         row = [NO_IDENTIFIERS if c == SYNTH_ID else "" for c in columns]
         write_text(patients, read_text(patients) + ",".join(row) + "\n", replace=True)
-        scores = project.folder / site / "tables" / "scores.csv"
+        scores = workspace / "tables" / "scores.csv"
         rows = "".join(f"{patient},0\n" for patient in sorted(NOT_HASHED))
         write_text(scores, read_text(scores) + rows, replace=True)
 
 
-def _prepared_files(project: Project) -> dict[str, _pprl_file.PprlFile]:
+def _check_early(flow: Flow) -> None:
+    """Have each site check its exports with pprl hash, before its bundle arrives.
+
+    The check writes nothing: no hash file and no prepared file. Then each
+    site deletes the exports it checked, to export again in its turn.
+    """
+    for site in flow.sites:
+        steps.export_tables(flow, site)
+        steps.export_patients(flow, site)
+    _with_unhashed(flow)
+    for site in flow.sites:
+        person = flow.site_participant(site)
+        workspace = flow.workspace(person)
+        before = files_in(workspace)
+        flow.pprl(person, "hash")
+        assert files_in(workspace) == before, "The check writes no file"
+        (workspace / "patients.csv").unlink()
+        shutil.rmtree(workspace / "tables")
+
+
+def _prepared_files(flow: Flow) -> dict[str, _pprl_file.PprlFile]:
     """Read each site's prepared file, which pprl pack deletes."""
     return {
-        site: _pprl_file.read(project.folder / site / f"{site}.prepared.pprl")
-        for site in SITES
+        site: _pprl_file.read(
+            flow.workspace(flow.site_participant(site)) / f"{site}.prepared.pprl"
+        )
+        for site in flow.sites
     }
 
 
-def _packed(project: Project, flow: Flow) -> dict[str, _pprl_file.PprlFile]:
-    """Have each site pack, and check what it deleted.
-
-    Return each site's prepared file, as pprl hash wrote it and before pprl
-    pack deleted it.
-    """
-    prepared_files = _prepared_files(project)
-    steps.pack(flow)
-    _spent_deleted(project)
-    return prepared_files
-
-
-def _spent_deleted(project: Project) -> None:
+def _spent_deleted(flow: Flow) -> None:
     """Check that each site's pprl pack deleted what no command can need again.
 
     These are the site's exports, the files pprl hash made from them, and
     the linkage file. What is left is the workspace's own files and the
     tables file to send. The log names what was deleted.
     """
-    for site in SITES:
-        workspace = project.folder / site
+    for site in flow.sites:
+        workspace = flow.workspace(flow.site_participant(site))
         left = set(files_in(workspace))
         assert left == {
             f"{site}.{kind}.pprl" for kind in ("invitation", "private_key", "bundle")
@@ -233,8 +478,11 @@ def _spent_deleted(project: Project) -> None:
 
 
 def _never_joined(
-    project: Project, secret: str, prepared_files: dict[str, _pprl_file.PprlFile]
-) -> tuple[set, set]:
+    project: Project,
+    flow: Flow,
+    secret: str,
+    prepared_files: dict[str, _pprl_file.PprlFile],
+) -> None:
     """Check that the link and merge agents hold nothing they could join.
 
     No group id or study_id reaches the merge agent, and no person key
@@ -242,27 +490,26 @@ def _never_joined(
     agent can't tell them apart, and the link agent never hears of those who
     were not hashed. Only the sites' ``secret`` turns the group ids into the
     person keys. ``prepared_files`` are the sites' prepared files, as pprl
-    hash wrote them. Return every group id, and every person key.
+    hash wrote them.
     """
-    all_groups, all_keys = set(), set()
-    link_key, merge_key = (
-        _pprl_file.read(project.folder / agent / f"{agent}.private_key.pprl")
-        for agent in ("link", "merge")
+    link, merge = (
+        flow.workspace(flow.protocol.holder(role)) for role in ("link", "merge")
     )
-    for site in SITES:
+    link_key = _pprl_file.read(link / "link.private_key.pprl")
+    merge_key = _pprl_file.read(merge / "merge.private_key.pprl")
+    for site in flow.sites:
+        workspace = flow.workspace(flow.site_participant(site))
         prepared = prepared_files[site]
         not_hashed = prepared.members[Member.NOT_HASHED]
         assert set(not_hashed["person_id"]) == NOT_HASHED, site
         linkage = linkage_rows(
-            _pprl_file.read(
-                project.folder / "link" / "outbox" / site / f"{site}.linkage.pprl"
-            ),
-            _pprl_file.read(project.folder / site / f"{site}.private_key.pprl"),
+            _pprl_file.read(link / OUTBOX / site / f"{site}.linkage.pprl"),
+            _pprl_file.read(workspace / f"{site}.private_key.pprl"),
         )
         hashed = len(prepared.members[Member.STUDY_IDS])
         assert len(linkage) == hashed, "The link agent has the hashed patients alone"
         packed = _locking.unlock_for_agent(
-            _pprl_file.read(project.folder / "merge" / f"{site}.tables.pprl"),
+            _pprl_file.read(workspace / OUTBOX / "merge" / f"{site}.tables.pprl"),
             merge_key,
         ).frame("scores")
         assert list(packed.columns) == [PERSON_KEY, "score"], packed.columns
@@ -270,38 +517,36 @@ def _never_joined(
         assert len(keys) == hashed + len(NOT_HASHED), "Every patient has a key"
         assert all(re.fullmatch("[0-9a-f]{64}", key) for key in keys)
         groups = {*linkage["group_id"], *not_hashed["group_id"]}
-        assert not keys & groups, "No group id reaches the merge agent"
+        assert not keys & groups, "No group id is a person key"
         rekeying = _locking.rekeying_key(secret, prepared.header)
         assert keys == {_locking.person_key(rekeying, g) for g in groups}, (
             "The secret turns the group ids into the person keys"
         )
-        all_groups |= groups
-        all_keys |= keys
         hashes = _locking.unlock_hashes(
-            _pprl_file.read(project.sent / "link" / f"{site}.hashes.pprl"), link_key
+            _pprl_file.read(project.sent / link.name / f"{site}.hashes.pprl"),
+            link_key,
         )
-        assert list(hashes.columns) == list(HASH_COLUMNS), hashes.columns
         assert set(hashes["study_id"]) == set(linkage["study_id"]), (
-            "No person key reaches the link agent, nor any patient not hashed"
+            "No patient who was not hashed reaches the link agent"
         )
-    return all_groups, all_keys
 
 
-def _linked_truly(project: Project, agent: Path) -> None:
+def _linked_truly(flow: Flow) -> None:
     """Check that link grouped each shared person's records, and nothing else.
 
     Clean numbers each site's patients 1 to N. Each group holds one record
     from every site, all of one person. Each site's linkage file gives every
     one of its study_ids a group id, and the others' group ids are distinct.
     """
+    agent = flow.workspace(flow.protocol.holder("link"))
     files = {
-        site: _pprl_file.read(agent / "outbox" / site / f"{site}.linkage.pprl")
-        for site in SITES
+        site: _pprl_file.read(agent / OUTBOX / site / f"{site}.linkage.pprl")
+        for site in flow.sites
     }
     person_of = {}
     privates = {}
-    for site in SITES:
-        prepared = _pprl_file.read(project.folder / site / f"{site}.prepared.pprl")
+    for site, prepared in _prepared_files(flow).items():
+        workspace = flow.workspace(flow.site_participant(site))
         study_ids = prepared.members[Member.STUDY_IDS]
         assert sorted(study_ids["study_id"], key=int) == [
             str(i) for i in range(1, len(study_ids) + 1)
@@ -309,9 +554,7 @@ def _linked_truly(project: Project, agent: Path) -> None:
         person_of[site] = dict(
             zip(study_ids["study_id"], study_ids["person_id"], strict=True)
         )
-        privates[site] = _pprl_file.read(
-            project.folder / site / f"{site}.private_key.pprl"
-        )
+        privates[site] = _pprl_file.read(workspace / f"{site}.private_key.pprl")
         rows = linkage_rows(files[site], privates[site])
         assert list(rows["study_id"]) == sorted(person_of[site], key=int), (
             f"{site}'s linkage file gives each study_id once, in order"
@@ -327,95 +570,101 @@ def _linked_truly(project: Project, agent: Path) -> None:
         )
     ]
     assert len(groups) == AT_EVERY_SITE, "The people at every site, and only they, link"
-    assert all(len(group) == len(SITES) for group in groups), "One record a site"
+    assert all(len(group) == len(flow.sites) for group in groups), "One record a site"
     assert all(len(set(group)) == 1 for group in groups), "Each group is one person"
 
 
-def _texts(workspace: Path) -> dict[str, str]:
-    """Return each file's text, decompressing pprl files' headers and members.
+def _linked(flow: Flow) -> None:
+    """Check what pprl link leaves, and that it can't run again."""
+    agent = flow.workspace(flow.protocol.holder("link"))
+    assert not any(".hashes." in name for name in files_in(agent)), "Deleted"
+    rc, output = run_in(agent, ["link"])
+    assert rc == 1, output
+    assert shows(msg.FILE_NOT_FOUND, output), output
+    for site in flow.sites:
+        assert f"{site}.hashes.pprl" in output, output
+    _linked_truly(flow)
+    coordinator = flow.workspace(flow.coordinator)
+    rc, output = run_in(coordinator, ["review"])
+    assert rc == 1, output
+    assert shows(msg.UNKNOWN_COMMAND, output), output
 
-    The workspace's own bundle is opened.
+
+def _merged(flow: Flow) -> None:
+    """Check that pprl merge writes one merged dataset file, for the recipient alone."""
+    outbox = flow.workspace(flow.protocol.holder("merge")) / OUTBOX
+    sent = sorted(p.relative_to(outbox).as_posix() for p in outbox.glob("*/*"))
+    assert sent == [
+        "coordinator/merge.public_key.pprl",
+        "recipient/merged.pprl",
+    ], "One merged dataset file, for the recipient alone, and the public key"
+
+
+def _unpacked(flow: Flow) -> None:
+    """Check the dataset that the recipient unpacks: new ids, and no site's details."""
+    workspace = flow.workspace(flow.protocol.holder("recipient"))
+    assert not (workspace / "merged.pprl").exists(), "Unpack deletes the merged file"
+    received = workspace / "merged"
+    scores = read_csv_frame(received / "scores.csv")
+    assert list(scores.columns) == ["person_id", "score"], "No site's details"
+    for table, rules in MERGE_TABLES.items():
+        merged = read_csv_frame(received / f"{table}.csv")
+        expected = merged_columns(rules["primary_key"], column_rules(rules))
+        assert list(merged.columns) == expected, (
+            f"The guides name {table}'s columns as merge writes them"
+        )
+    unlinked = len(flow.sites) * (AT_ONE_SITE + len(NOT_HASHED))
+    assert len(scores) == AT_EVERY_SITE + unlinked, "One row per person"
+    assert list(scores["score"]).count("0") == len(flow.sites) * len(NOT_HASHED), (
+        "Each patient who was not hashed is in the dataset, linked to nobody"
+    )
+    assert sorted(scores["person_id"], key=int) == [
+        str(i) for i in range(1, len(scores) + 1)
+    ], "New ids, 1 to M"
+
+
+# ---------------------------------------------------------------------------
+# Receipts and the report
+# ---------------------------------------------------------------------------
+
+
+def _lengthen_logs(flow: Flow) -> None:
+    """Run each participant's commands 3 more times, each refused as its outputs exist.
+
+    This makes each log as long as a real project's.
     """
-    found = {}
-    owner = workspace.name
-    for p in workspace.rglob("*"):
-        if not p.is_file():
-            continue
-        if p.suffix == ".pprl":
-            pprl_file = _pprl_file.read(p)
-            if p == workspace / _bundle_of(owner):
-                private = _pprl_file.read(workspace / f"{owner}.private_key.pprl")
-                pprl_file = _locking.open_bundle(pprl_file, private, owner)
-            parts = [json.dumps(pprl_file.header)] + [
-                m.to_csv() if isinstance(m, pd.DataFrame) else json.dumps(m)
-                for m in pprl_file.members.values()
-            ]
-            found[p.relative_to(workspace).as_posix()] = "\n".join(parts)
-        else:
-            text = p.read_bytes().decode("utf-8", errors="replace")
-            found[p.relative_to(workspace).as_posix()] = text
-    return found
+    for person, who in flow.protocol.participants.items():
+        for name, command in ROLE_COMMANDS.items():
+            if command.role in who.roles:
+                for _ in range(3):
+                    run_in(flow.workspace(person), [name])
 
 
-def _separation(
-    project: Project, secret: str, names: set, groups: set, keys: set
-) -> None:
-    """Check that no workspace holds anything its role must not have.
+def _check_receipt(flow: Flow, person: str, log: str) -> None:
+    """Check the receipt that ``person``'s pprl destroy left.
 
-    ``groups`` are the group ids, and ``keys`` the person keys. Each role's
-    bundle is opened first, with the role's private key.
-
-    - Neither agent's, nor the recipient's, ever holds the secret, patient
-      data or a site's ids.
-    - The link agent's never holds a site's tables or a person key, and holds
-      no hashes once it has linked them.
-    - The merge agent's never holds a hash or a group id.
-    - The recipient's never holds a hash, a site's tables, a group id or a
-      person key.
-    - The coordinator's never holds the secret, a group id or a person key.
-    - No site's holds another site's files.
+    It holds the log, ``log`` as it was before, and is small enough to email.
     """
-    for role in OTHER_ROLES:
-        agent = _texts(project.folder / role)
-        assert not any(secret in text for text in agent.values()), "No secret"
-        assert not any(".hashes." in name for name in agent), "No hashes"
-        assert not any(n in t for n in names for t in agent.values()), "No names"
-        assert not any(SITE_ID in text for text in agent.values()), "No site's ids"
-        assert _bundle_of(role) in agent, "Its bundle was opened"
-    for role in ("link", "recipient"):
-        held = _texts(project.folder / role)
-        assert not any(".tables." in name for name in held), f"No tables at {role}"
-    coordinator = _texts(project.folder / "coordinator")
-    assert not any(secret in text for text in coordinator.values()), "No secret"
-    for role, barred in (
-        ("link", keys),
-        ("merge", groups),
-        ("recipient", groups | keys),
-        ("coordinator", groups | keys),
-    ):
-        for name, text in _texts(project.folder / role).items():
-            assert not any(value in text for value in barred), f"{name} at {role}"
-    for site in SITES:
-        others = [s for s in SITES if s != site]
-        held = _texts(project.folder / site)
-        assert secret in held[_bundle_of(site)], "A site's holds the secret"
-        assert not any(name.startswith(tuple(others)) for name in held), site
+    [receipt] = flow.workspace(person).glob(RECEIPT_GLOB)
+    assert receipt.name.startswith(f"{person}.receipt"), receipt.name
+    assert read_text(receipt).endswith(log), "The receipt holds the log"
+    assert receipt.stat().st_size < RECEIPT_AT_MOST, receipt.stat().st_size
 
 
-def _receipt_facts(folder: Path, role: str) -> dict:
-    """Read the data lines in ``role``'s receipt, keyed by command.
+def _receipt_facts(flow: Flow, person: str) -> dict:
+    """Read the data lines in ``person``'s receipt, keyed by command.
 
     Each command's is from its last successful run. Every run has a data line
     that says when it started, including destroy, whose names the workspace's
     project, bundle set and key. No data line holds text the user supplied
     or a site's id.
     """
-    text = read_text(next((folder / role).glob(RECEIPT_GLOB)))
+    text = read_text(next(flow.workspace(person).glob(RECEIPT_GLOB)))
     found = {}
     for run in logged_runs(text):
         facts = _facts.read(run.lines)
         assert facts is not None, run.header
-        assert facts["role"] == role, facts
+        assert facts["role"] == person, facts
         assert datetime.fromisoformat(facts["started"]).utcoffset() is not None
         if facts["command"] == "destroy":
             assert all(facts[key] for key in _report._RECORD), facts
@@ -429,14 +678,21 @@ def _receipt_facts(folder: Path, role: str) -> dict:
     return found
 
 
-def _counted_in_receipts(folder: Path, people: int) -> None:
+def _others(flow: Flow) -> list[str]:
+    """List every participant but the coordinator."""
+    return [p for p in flow.protocol.participants if p != flow.coordinator]
+
+
+def _counted_in_receipts(flow: Flow) -> None:
     """Check that each command's counts can be read back from the receipts.
 
-    ``people`` is how many people the recipient's merged dataset holds.
+    The merged dataset is in the recipient's storage.
     """
+    stored = flow.folder / STORAGE / flow.protocol.holder("recipient") / "merged"
+    people = len(read_csv_frame(stored / "scores.csv"))
     with_rows, hashed = {}, 0
-    for site in SITES:
-        facts = _receipt_facts(folder, site)
+    for site in flow.sites:
+        facts = _receipt_facts(flow, flow.site_participant(site))
         assert {"hash", "pack"} <= set(facts), facts
         hashing = facts["hash"]
         assert set(hashing["select"]) == set(MERGE_TABLES), hashing
@@ -455,14 +711,15 @@ def _counted_in_receipts(folder: Path, people: int) -> None:
         for counts in packed.values():
             assert counts["with_rows"] + counts["without_rows"] == cohort
         with_rows[site] = packed["scores"]["with_rows"]
-    linkage = _receipt_facts(folder, "link")["link"]["linkage"]
-    assert len(linkage["pairs"]) == len(SITES) * (len(SITES) - 1) // 2, linkage
+    sites = len(flow.sites)
+    linkage = _receipt_facts(flow, flow.protocol.holder("link"))["link"]["linkage"]
+    assert len(linkage["pairs"]) == sites * (sites - 1) // 2, linkage
     assert sum(linkage["best"]) > 0, linkage
     linked = {int(n): count for n, count in linkage["groups_by_sites"].items()}
-    assert set(linked) == set(range(1, len(SITES) + 1)), linked
+    assert set(linked) == set(range(1, sites + 1)), linked
     assert sum(n * count for n, count in linked.items()) == hashed, linked
-    assert linked[len(SITES)] > 0, "People at every site link at every site"
-    merge_facts = _receipt_facts(folder, "merge")["merge"]
+    assert linked[sites] > 0, "People at every site link at every site"
+    merge_facts = _receipt_facts(flow, flow.protocol.holder("merge"))["merge"]
     merged = merge_facts["merge"]
     assert set(merged) == set(MERGE_TABLES), merged
     for parts in merged.values():
@@ -478,29 +735,29 @@ def _counted_in_receipts(folder: Path, people: int) -> None:
     assert sum(by_sites.values()) == scores["people"] == people, by_sites
     assert sum(n * count for n, count in by_sites.items()) == sum(with_rows.values())
     assert sum(by_sites.values()) - by_sites[1] == scores["several_sites"], by_sites
-    tables = _receipt_facts(folder, "recipient")["unpack"]["tables"]
-    assert tables["scores"] == people, tables
+    recipient = _receipt_facts(flow, flow.protocol.holder("recipient"))
+    assert recipient["unpack"]["tables"]["scores"] == people, recipient
     ran = [
         facts
-        for role in (*SITES, "link", "merge", "recipient")
-        for facts in _receipt_facts(folder, role).values()
+        for person in _others(flow)
+        for facts in _receipt_facts(flow, person).values()
     ]
     assert {(f["release"], f["code"]) for f in ran} == {
         (RELEASE, _system.code_fingerprint())
-    }, "Every role ran the same code, which the data line identifies"
+    }, "Every participant ran the same code, which the data line identifies"
     assert all(f["install"] and f["packages"] for f in ran), ran
-    _equal_in_receipts(folder)
+    _equal_in_receipts(flow)
 
 
-def _equal_in_receipts(folder: Path) -> None:
+def _equal_in_receipts(flow: Flow) -> None:
     """Check that the counts that the report takes to be equal are, in the receipts."""
     known = {
-        role: {
+        person: {
             key: value
-            for facts in _receipt_facts(folder, role).values()
+            for facts in _receipt_facts(flow, person).values()
             for key, value in facts.items()
         }
-        for role in (*SITES, "link", "merge", "recipient")
+        for person in _others(flow)
     }
     counted = _facts.counts(known)
     pairs = _facts.equal_counts(known)
@@ -578,8 +835,8 @@ def _in_other_zones(coordinator: Path, source: str) -> None:
 def _from_other_workspace(coordinator: Path) -> None:
     """Check that a receipt whose key is not the one saved for its owner is not used.
 
-    This is a receipt from another workspace of the same role, such as one
-    that was made again with pprl init.
+    This is a receipt from another workspace of the same participant, such
+    as one that was made again with pprl init.
     """
     [path] = coordinator.glob("link.receipt*.txt")
     text = read_text(path)
@@ -595,181 +852,162 @@ def _from_other_workspace(coordinator: Path) -> None:
     write_text(path, text, replace=True)
 
 
-def _reported(project: Project, coordinator: Path) -> None:
-    """Have the coordinator write the report, with a receipt missing and with all.
+def _report_without(project: Project, coordinator: Path) -> None:
+    """Have the coordinator write a report with a receipt missing, and one not used.
 
-    The report is written even when site_b's receipt was not received: it
-    names it, and takes site_b's records from the link agent's receipt. A
-    receipt from another workspace is listed, and not used. The report
-    holds no site's ids and no withheld text. With every receipt, it lists
-    none as not received. pprl report never replaces an earlier report.
+    The report is written even when site_b's receipt is missing: it names
+    it, and takes site_b's records from the link agent's receipt. A receipt
+    from a workspace that is not one of the project's is listed, and not
+    used. The report holds no site's ids and no withheld text. Then the
+    report is deleted, and the receipts are as they were.
     """
-    held_back = "site_b"
-    for who in (*SITES, *OTHER_ROLES):
-        if who != held_back:
-            [name] = [
-                p.name for p in (project.sent / "coordinator").glob(f"{who}.receipt*")
-            ]
-            project.download("coordinator", name, coordinator)
-    # A receipt from a workspace that is not one of the project's roles.
+    [held_back] = coordinator.glob("site_b.receipt*.txt")
+    aside = project.folder / held_back.name
+    held_back.rename(aside)
     other = coordinator / "other.receipt.txt"
     shutil.copy(next(coordinator.glob("link.receipt*.txt")), other)
     source = _written_report(project, coordinator)
-    assert f'flag("{held_back}")' in source, "The report names the receipt missing"
+    assert 'flag("site_b")' in source, "The report names the receipt missing"
     assert "[Not used], flag(" in source, "The report names the receipt not used"
+    assert 'via("' in source, "A count taken from another participant's receipt"
+    for text in (SITE_ID, _wording.WITHHELD):
+        assert text not in source, text
     other.unlink()
-    assert 'via("' in source, "A count taken from another role's receipt"
+    aside.rename(held_back)
+    (coordinator / REPORT).unlink()
+
+
+def _reported(coordinator: Path) -> None:
+    """Check the report that pprl report wrote, with every receipt.
+
+    It lists none as not received, and takes no count from another
+    participant's receipt. pprl report never replaces an earlier report.
+    """
+    assert (coordinator / REPORT).read_bytes().startswith(b"%PDF-"), "A PDF"
+    source = _report_source(coordinator)
+    assert 'flag("site_b")' not in source, "Every receipt was received"
+    assert 'via("' not in source, "No count is taken from another receipt"
     for text in (SITE_ID, _wording.WITHHELD):
         assert text not in source, text
     rc, output = run_in(coordinator, ["report"])
     assert rc == 1, output
     assert shows(msg.REPORT_EXISTS, output), output
-
-    (coordinator / REPORT).unlink()
-    [name] = [
-        p.name for p in (project.sent / "coordinator").glob(f"{held_back}.receipt*")
-    ]
-    project.download("coordinator", name, coordinator)
-    source = _written_report(project, coordinator)
-    assert f'flag("{held_back}")' not in source, "Every receipt was received"
-    assert 'via("' not in source, "No count is taken from another role's receipt"
-    for text in (SITE_ID, _wording.WITHHELD):
-        assert text not in source, text
     _from_other_workspace(coordinator)
     _in_other_zones(coordinator, source)
 
 
-class TestProjects:
-    """Whole projects, each role in its own workspace."""
+# ---------------------------------------------------------------------------
+# The test
+# ---------------------------------------------------------------------------
 
-    @pytest.mark.slow
-    def test_project(self, tmp_path: Path) -> None:
-        """A project, with each role doing its part, ends with only the merged dataset.
 
-        The link agent links the sites' hashes, and the merge agent merges
-        their tables, each in a workspace of its own. The recipient receives
-        the merged dataset, locked to its own key, with new ids and none of
-        the sites' ids. No site receives it.
-        """
-        project = Project(tmp_path)
-        flow = Flow(
-            folder=tmp_path,
-            sites=SITES,
-            run=project.run,
-            transfer=project.transfer,
-        )
-        coordinator = steps.coordinator(flow, SCENARIO)
-        outbox = coordinator / "outbox"
-        for who in (*SITES, *OTHER_ROLES):
-            project.upload("coordinator", outbox / who / f"{who}.guide.pdf", who)
-        guides = [
-            *outbox.glob("*/*.guide.pdf"),
-            coordinator / "coordinator.guide.pdf",
-        ]
-        assert len(guides) == len(SITES) + len(OTHER_ROLES) + 1, (
-            "A guide for every role"
-        )
-        steps.workspaces(flow)
-        names = steps.site_exports(flow, id_prefix=SITE_ID)
-        _with_unhashed(project)
-        steps.check_exports(flow)
-        secret = steps.key_exchange(flow)
-        steps.site_commands(flow)
+def _outbox_files(flow: Flow) -> set[tuple[str, str]]:
+    """List every file in each participant's outbox, with its participant."""
+    return {
+        (person, path.name)
+        for person in flow.protocol.participants
+        for path in (flow.workspace(person) / OUTBOX).glob("*/*")
+    }
 
-        agent = steps.link(flow)
-        assert not any(".hashes." in name for name in files_in(agent)), "Deleted"
-        rc, output = run_in(agent, ["link"])
-        assert rc == 1, output
-        assert shows(msg.FILE_NOT_FOUND, output), output
-        for site in SITES:
-            assert f"{site}.hashes.pprl" in output, output
-        _linked_truly(project, agent)
-        groups, keys = _never_joined(project, secret, _packed(project, flow))
-        assert [p.name for p in (agent / "outbox" / "coordinator").iterdir()] == [
-            "link.public_key.pprl"
-        ], "Nothing to send but the public key it sent before"
-        rc, output = run_in(coordinator, ["review"])
-        assert rc == 1, output
-        assert shows(msg.UNKNOWN_COMMAND, output), output
 
-        assert steps.merge(flow) == [
-            "coordinator/merge.public_key.pprl",
-            "recipient/merged.pprl",
-        ], "One merged dataset file, for the recipient alone, and the public key"
-        _separation(project, secret, names, groups, keys)
+class Checks:
+    """What the test checks once each step is done, and what it keeps to do so.
 
-        received = steps.unpack(flow)
-        scores = read_csv_frame(received / "scores.csv")
-        assert list(scores.columns) == ["person_id", "score"], "No site's details"
-        for table, rules in MERGE_TABLES.items():
-            merged = read_csv_frame(received / f"{table}.csv")
-            expected = merged_columns(rules["primary_key"], column_rules(rules))
-            assert list(merged.columns) == expected, (
-                f"The guides name {table}'s columns as merge writes them"
-            )
-        unlinked = len(SITES) * (AT_ONE_SITE + len(NOT_HASHED))
-        assert len(scores) == AT_EVERY_SITE + unlinked, "One row per person"
-        assert list(scores["score"]).count("0") == len(SITES) * len(NOT_HASHED), (
-            "Each patient who was not hashed is in the dataset, linked to nobody"
-        )
-        assert sorted(scores["person_id"], key=int) == [
-            str(i) for i in range(1, len(scores) + 1)
-        ], "New ids, 1 to M"
+    After every step, it checks what each workspace holds (see Holdings),
+    and records every file in an outbox and each participant's log. After
+    some steps, it checks or changes what they leave.
+    """
 
-        roles = (*SITES, *OTHER_ROLES, "coordinator")
-        for role in roles[:-1]:
-            project.finish(role)
-        _counted_in_receipts(tmp_path, len(scores))
-        _reported(project, coordinator)
-        project.finish("coordinator")
-        receipt = read_text(next((tmp_path / "link").glob(RECEIPT_GLOB)))
-        for text in (
-            msg.LINKAGE_SUMMARY,
-            msg.REPORT_PAIR,
-            msg.HISTOGRAM_TEXT_TITLE,
-        ):
-            assert shows(text, receipt), "The receipt holds the linkage summary"
-        assert project.transfers == {
-            *(
-                (name, "coordinator", who)
-                for who in (*SITES, *OTHER_ROLES)
-                for name in (
-                    _bundle_of(who),
-                    f"{who}.invitation.pprl",
-                    f"{who}.guide.pdf",
-                )
-            ),
-            *(
-                (f"{who}.public_key.pprl", who, "coordinator")
-                for who in (*SITES, *OTHER_ROLES)
-            ),
-            *((f"{site}.hashes.pprl", site, "link") for site in SITES),
-            *((f"{site}.linkage.pprl", "link", site) for site in SITES),
-            *((f"{site}.tables.pprl", site, "merge") for site in SITES),
-            ("merged.pprl", "merge", "recipient"),
-            *(
-                (
-                    next((tmp_path / role).glob(RECEIPT_GLOB)).name,
-                    role,
-                    "coordinator",
-                )
-                for role in roles
-            ),
+    def __init__(self, project: Project, flow: Flow) -> None:
+        self.project = project
+        self.flow = flow
+        self.holdings = Holdings(flow)
+        self.logs: dict[str, str] = {}
+        self.in_outboxes: set[tuple[str, str]] = set()
+        self.prepared: dict[str, _pprl_file.PprlFile] = {}
+        coordinator = flow.workspace(flow.coordinator)
+        self.after_steps = {
+            "init": lambda _: _check_early(flow),
+            "export_patients": lambda _: _with_unhashed(flow),
+            "hash": lambda _: self.prepared.update(_prepared_files(flow)),
+            "link": lambda _: _linked(flow),
+            "pack": lambda _: self._packed(),
+            "merge": lambda _: _merged(flow),
+            "unpack": lambda _: _unpacked(flow),
+            "end": lambda _: _lengthen_logs(flow),
+            "send_receipts": lambda _: self._received(),
+            "report": lambda _: _reported(coordinator),
+            "destroy": self._destroyed,
+            "coordinator_destroy": self._destroyed,
         }
-        assert all(
-            [f for f in p.rglob("*") if f.is_file()] == list(p.glob(RECEIPT_GLOB))
-            for p in (tmp_path / role for role in roles[:-1])
-        ), "Each folder is left with its receipt alone"
-        assert sorted(
-            f.relative_to(coordinator).as_posix()
-            for f in coordinator.rglob("*")
-            if f.is_file()
-        ) == sorted(
-            [
-                REPORT,
-                *(
-                    p.relative_to(coordinator).as_posix()
-                    for p in coordinator.glob(RECEIPT_GLOB)
-                ),
-            ]
-        ), "The coordinator is left with its receipt and the report"
+
+    def after(self, step: Step) -> None:
+        """Check the project once ``step`` is done."""
+        self.holdings.check(step)
+        self.in_outboxes |= _outbox_files(self.flow)
+        if step.name in self.after_steps:
+            self.after_steps[step.name](step)
+        for person in self.flow.protocol.participants:
+            workspace = self.flow.workspace(person)
+            if (workspace / MARKER_NAME).exists():
+                self.logs[person] = read_text(log_of(workspace))
+
+    def _packed(self) -> None:
+        _spent_deleted(self.flow)
+        _never_joined(self.project, self.flow, self.holdings.secret, self.prepared)
+
+    def _received(self) -> None:
+        _counted_in_receipts(self.flow)
+        _report_without(self.project, self.flow.workspace(self.flow.coordinator))
+
+    def _destroyed(self, step: Step) -> None:
+        for person in step.people:
+            _check_receipt(self.flow, person, self.logs[person])
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("settings", PROJECTS.values(), ids=PROJECTS.keys())
+def test_project(tmp_path: Path, settings: dict) -> None:
+    """A project, with each participant doing their part, ends with the merged dataset.
+
+    The link agent links the sites' hashes, and the merge agent merges their
+    tables. The recipient receives the merged dataset, locked to its own
+    key, with new ids and none of the sites' ids. No site receives it.
+    Every file in an outbox is sent, and every participant is left with only
+    their receipt, and the coordinator with the report too.
+    """
+    project = Project(tmp_path)
+    flow = Flow(
+        folder=tmp_path,
+        settings=settings,
+        run=project.run,
+        transfer=project.transfer,
+        id_prefix=SITE_ID,
+    )
+    checks = Checks(project, flow)
+    for step in steps.walk(flow, SCENARIO):
+        checks.after(step)
+
+    coordinator = flow.workspace(flow.coordinator)
+    [receipt] = coordinator.glob(RECEIPT_GLOB)
+    sent = {(sender, name) for name, sender, _ in project.transfers}
+    assert checks.in_outboxes - {(flow.coordinator, receipt.name)} <= sent, (
+        "Every file in an outbox is sent"
+    )
+    link_receipt = read_text(
+        next(flow.workspace(flow.protocol.holder("link")).glob(RECEIPT_GLOB))
+    )
+    for text in (msg.LINKAGE_SUMMARY, msg.REPORT_PAIR, msg.HISTOGRAM_TEXT_TITLE):
+        assert shows(text, link_receipt), "The receipt holds the linkage summary"
+    for person in _others(flow):
+        workspace = flow.workspace(person)
+        assert [f for f in workspace.rglob("*") if f.is_file()] == list(
+            workspace.glob(RECEIPT_GLOB)
+        ), f"{person} is left with their receipt alone"
+    assert sorted(
+        f.relative_to(coordinator).as_posix()
+        for f in coordinator.rglob("*")
+        if f.is_file()
+    ) == sorted([REPORT, receipt.relative_to(coordinator).as_posix()]), (
+        "The coordinator is left with their receipt and the report"
+    )

@@ -2,7 +2,7 @@
 
     uv run python -m tests.playground list                every usability case
     uv run python -m tests.playground try hash/12         set up one case, then run it
-    uv run python -m tests.playground demo --size medium  every role, start to finish
+    uv run python -m tests.playground demo --size medium  every step, start to finish
     uv run python -m tests.playground demo --messy        ... with messy raw exports
     uv run python -m tests.playground reset               empty the playground
 
@@ -10,7 +10,8 @@ Each command really runs pprl, in your terminal, so you see what a user sees:
 progress bars, colors, and the messages for every problem.
 
 The playground lives in build/playground/. It holds one workspace for each
-role (coordinator, site_a, site_b, link and merge), all in one project.
+participant (coordinator, site_a, site_b, link, merge and recipient), all in
+one project.
 The playground deletes that folder only if it made the folder itself, so it
 never deletes anything else.
 """
@@ -29,7 +30,12 @@ from pprl_kit._shared import OUTBOX
 from pprl_kit._ui import silenced
 from tests import project_flow as steps
 from tests.commands import run_text
-from tests.helpers import SOURCE_ROOT, TOOLS, make_workspace
+from tests.helpers import (
+    PROJECT_SETTINGS,
+    SOURCE_ROOT,
+    TOOLS,
+    make_workspace,
+)
 from tests.project_flow import Flow
 from tests.usability_cases import CASES
 from tests.usability_grid import build_inputs, prepare_case, role_of
@@ -262,9 +268,10 @@ def _demo_run(folder: Path, argv: list[str], answers: str) -> str:
     return _run(folder, *argv, answers=answers or None, stop=True)
 
 
-def _copy(_sender: str, path: Path, folder: Path) -> None:
-    """Move a file from one role to another, by copying it."""
-    shutil.copy(path, folder)
+def _copy(_sender: str, path: Path, receiver: str, save: bool) -> None:  # noqa: FBT001 (as Flow calls it)
+    """Send a file to ``receiver``, by copying it to their workspace if they save it."""
+    if save:
+        shutil.copy(path, PLAYGROUND / receiver)
 
 
 def _say(text: str) -> None:
@@ -273,65 +280,44 @@ def _say(text: str) -> None:
 
 
 def demo(size: str, *, messy: bool, keep: bool = False) -> None:
-    """Run a project, with each role in its own workspace.
+    """Run a project, with each participant in their own workspace.
 
-    1. The coordinator makes test data and the bundles.
-    2. Each role creates its workspace from its bundle.
-    3. The coordinator locks the secret to each site's public key, and
-       sends the merge agent the recipient's public key.
-    4. site_a and site_b hash.
-    5. The link agent links, and sends each site its linkage file.
-    6. site_a and site_b pack their tables.
-    7. The merge agent merges the sites' score tables.
-    8. The recipient unpacks the merged dataset.
-    9. Each role destroys its workspace (unless ``keep``), leaving its
-       receipt.
+    Every step of the project's protocol runs in turn, from pprl invite to
+    the coordinator's pprl destroy, with two sites and every role held by a
+    different person. With ``keep``, the demo stops before the first
+    workspace is destroyed. With ``messy``, each site's patient file is a
+    messy raw export.
 
     If a step fails, the demo stops there, after pprl says why.
     """
     reset()
+    settings = PROJECT_SETTINGS | {"name": f"Playground ({size})"}
     flow = Flow(
         folder=PLAYGROUND,
-        sites=["site_a", "site_b"],
+        settings=settings,
         run=_demo_run,
         transfer=_copy,
         say=_say,
     )
-    steps.coordinator(
-        flow,
-        _scenario(size, flow.sites),
-        name=f"Playground ({size})",
-    )
-    steps.workspaces(flow)
-    steps.key_exchange(flow)
-    steps.site_exports(flow)
-    if messy:
-        _demo_messy(flow)
-    steps.site_commands(flow)
-    steps.link(flow)
-    flow.pprl("link", "inspect", f"{OUTBOX}/site_a/site_a.linkage.pprl")
-    steps.pack(flow)
-    steps.merge(flow)
-    steps.unpack(flow)
-    if keep:
-        print(
-            f"\nEvery workspace is in {_shown(PLAYGROUND)}/; "
-            "`uv run python -m tests.playground reset` empties it."
-        )
-        return
-    for role in (*flow.sites, *steps.OTHER_ROLES, "coordinator"):
-        steps.destroy(flow, role)
-    print(
-        f"\nEach role's receipt is in its outbox/coordinator/, in "
-        f"{_shown(PLAYGROUND)}/."
-    )
+    for step in steps.walk(flow, _scenario(size, flow.sites)):
+        if step.name == "export_patients" and messy:
+            _demo_messy(flow)
+        elif step.name == "link":
+            flow.pprl("link", "inspect", f"{OUTBOX}/site_a/site_a.linkage.pprl")
+        elif step.name == "end" and keep:
+            print(
+                f"\nEvery workspace is in {_shown(PLAYGROUND)}/; "
+                "`uv run python -m tests.playground reset` empties it."
+            )
+            return
+    print(f"\nThe report and every receipt are in {_shown(PLAYGROUND)}/coordinator/.")
 
 
 def _demo_messy(flow: Flow) -> None:
     """Make each site's patient file a messy raw export."""
     for i, site in enumerate(flow.sites):
         _messy(
-            flow.workspace(site) / "patients.csv",
+            flow.workspace(flow.site_participant(site)) / "patients.csv",
             seed=i,
             windows_text=site == "site_b",
         )
