@@ -91,14 +91,13 @@ UPDATE_FIXTURES = os.environ.get("UPDATE_FIXTURES", "").lower() in ("1", "true",
 
 # The id column and fields of the patient files synth writes, and example
 # hashing settings. (A real project's settings come from the coordinator.)
-# The weights and fill ratio give the fields 500, 200, 200, 200 and 300 bits.
 SYNTH_ID = "person_id"
 SYNTH_FIELDS = {
-    "name": {"type": "text", "weight": 500, "required": False},
-    "city": {"type": "text", "weight": 200, "required": False},
-    "state": {"type": "state", "weight": 200, "required": False},
-    "zip": {"type": "zip", "weight": 200, "required": False},
-    "dob": {"type": "date", "weight": 300, "required": False},
+    "name": {"type": "text", "share": 0.36, "required": False},
+    "city": {"type": "text", "share": 0.14, "required": False},
+    "state": {"type": "state", "share": 0.14, "required": False},
+    "zip": {"type": "zip", "share": 0.14, "required": False},
+    "dob": {"type": "date", "share": 0.22, "required": False},
 }
 SYNTH_SECRET = "0123456789abcdef" * 4  # 64 hex characters, like a real secret
 
@@ -106,7 +105,7 @@ SYNTH_SECRET = "0123456789abcdef" * 4  # 64 hex characters, like a real secret
 # The test project's hashing settings. A real project chooses its own.
 HASHING: dict[str, Any] = {
     "hash_length": 1024,
-    "fill_ratio": 1.0,
+    "fill": 0.63,
     "xor_folds": 0,
     "record_salt": None,
 }
@@ -226,9 +225,9 @@ def key_provenance(site: str | None = None) -> dict:
     return {"project": TEST_PROJECT, "bundle_set": None, "site": site}
 
 
-def hashed_field(weight: float, kind: str = "text", *, required: bool = False) -> dict:
+def hashed_field(share: float, kind: str = "text", *, required: bool = False) -> dict:
     """Return the settings of one field to hash, as project.yml gives them."""
-    return {"type": kind, "weight": weight, "required": required}
+    return {"type": kind, "share": share, "required": required}
 
 
 def role_settings(role: str, site: str | None = None) -> dict:

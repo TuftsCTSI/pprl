@@ -30,7 +30,7 @@ seal and the signature. Opened, it holds two members. ``settings``
 holds the project's name, the role, and the role's settings:
 
     {"name": "Study 2026", "role": "site", "patient_id": "person_id",
-     "fields": {"dob": {"type": "date", "weight": 0.3, "required": false}, ...},
+     "fields": {"dob": {"type": "date", "share": 0.3, "required": false}, ...},
      "hashing": {...}, "tables": {...}}
 
 ``key`` holds the keys the role needs (see KEY_MEMBERS): a site's, the

@@ -1,4 +1,4 @@
-"""Prepare field values for hashing, and read each field's type and weight."""
+"""Prepare field values for hashing, and read each field's type and share."""
 
 import re
 
@@ -105,25 +105,32 @@ FORMATS = {
 # ---------------------------------------------------------------------------
 # Fields
 #
-# A project gives each field to be hashed a type and a weight, and says whether
-# a record needs a value in it. A field's weight is its share of a hash. The
-# coordinator chooses the weights and writes them in
-# project.yml in the same terms. pprl bundles copies them into each site's
-# bundle.
+# A project gives each field to be hashed a type and a share, and says whether
+# a record needs a value in it. A field's share is the part of each hash's bits
+# that it writes, and the shares add up to 1. The coordinator chooses them and
+# writes them in project.yml in the same terms. pprl bundles copies them into
+# each site's bundle.
 # ---------------------------------------------------------------------------
 
-FIELD_KEYS = ("type", "weight", "required")
+FIELD_KEYS = ("type", "share", "required")
+# How far the shares' total may be from 1, for numbers such as 0.1 that are not
+# exact in binary.
+SHARES_TOLERANCE = 1e-9
 
 
 def field_problems(fields: object) -> list[str]:
     """List what is wrong with ``fields``, as messages.
 
-    Each field is written as ``name: {type: ..., weight: ..., required: ...}``.
-    Its type is one of FIELD_TYPES, its weight a number above 0, and whether
-    it is required true or false.
+    Each field is written as ``name: {type: ..., share: ..., required: ...}``.
+    Its type is one of FIELD_TYPES, its share a number above 0, up to 1, and
+    whether it is required true or false. The shares add up to 1.
 
-    >>> field_problems({"dob": {"type": "date", "weight": 0.25, "required": False}})
+    >>> field = {"type": "date", "share": 0.25, "required": False}
+    >>> field_problems({"dob": field, "zip": field | {"share": 0.75}})
     []
+    >>> [problem] = field_problems({"dob": field, "zip": field | {"share": 0.5}})
+    >>> problem.startswith("The shares of `fields` should add up to 1")
+    True
     """
     if not isinstance(fields, dict) or not fields:
         return [
@@ -136,7 +143,24 @@ def field_problems(fields: object) -> list[str]:
         problems += form_problems(place, field, FIELD_KEYS)
         if isinstance(field, dict):
             problems += _value_problems(shown_name, field)
+    shares = [_share(field) for field in fields.values()]
+    if None not in shares:
+        total = sum(share for share in shares if share is not None)
+        if abs(total - 1) > SHARES_TOLERANCE:
+            shown_total = _wording.supplied(str(round(total, 9)))
+            problems.append(msg.FIELD_SHARES_TOTAL(total=shown_total))
     return problems
+
+
+def _share(field: object) -> float | None:
+    """Return the share that ``field`` gives, or None if it gives no share."""
+    value = field.get("share") if isinstance(field, dict) else None
+    return value if is_number(value) and 0 < value <= 1 else None
+
+
+def _is_share(value: object) -> bool:
+    """Tell whether ``value`` is a share of a hash: a number above 0, up to 1."""
+    return is_number(value) and 0 < value <= 1
 
 
 def _value_problems(name: str, field: dict) -> list[str]:
@@ -152,8 +176,8 @@ def _value_problems(name: str, field: dict) -> list[str]:
                 field=name, value=shown("type"), types=_wording.listed(FIELD_TYPES)
             )
         )
-    if "weight" in field and not (is_number(field["weight"]) and field["weight"] > 0):
-        problems.append(msg.FIELD_BAD_WEIGHT(field=name, value=shown("weight")))
+    if "share" in field and not _is_share(field["share"]):
+        problems.append(msg.FIELD_BAD_SHARE(field=name, value=shown("share")))
     if "required" in field and not isinstance(field["required"], bool):
         problems.append(msg.FIELD_BAD_REQUIRED(field=name, value=shown("required")))
     return problems
@@ -162,7 +186,7 @@ def _value_problems(name: str, field: dict) -> list[str]:
 def field_types(fields: dict) -> dict:
     """Return each field's type. ``fields`` must already be checked.
 
-    >>> field_types({"dob": {"type": "date", "weight": 0.25, "required": True}})
+    >>> field_types({"dob": {"type": "date", "share": 1, "required": True}})
     {'dob': 'date'}
     """
     return {name: field["type"] for name, field in fields.items()}
@@ -173,16 +197,16 @@ def required_fields(fields: dict) -> list[str]:
 
     ``fields`` must already be checked.
 
-    >>> required_fields({"dob": {"type": "date", "weight": 0.25, "required": True}})
+    >>> required_fields({"dob": {"type": "date", "share": 1, "required": True}})
     ['dob']
     """
     return [name for name, field in fields.items() if field["required"]]
 
 
-def field_weights(fields: dict) -> dict:
-    """Return each field's weight. ``fields`` must already be checked.
+def field_shares(fields: dict) -> dict:
+    """Return each field's share. ``fields`` must already be checked.
 
-    >>> field_weights({"dob": {"type": "date", "weight": 0.25, "required": True}})
-    {'dob': 0.25}
+    >>> field_shares({"dob": {"type": "date", "share": 1, "required": True}})
+    {'dob': 1}
     """
-    return {name: field["weight"] for name, field in fields.items()}
+    return {name: field["share"] for name, field in fields.items()}

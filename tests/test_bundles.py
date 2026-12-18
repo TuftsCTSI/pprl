@@ -160,7 +160,7 @@ class TestBundleContents:
         """
         given = {
             "hash_length": 512,
-            "fill_ratio": 1.5,
+            "fill": 0.75,
             "xor_folds": 3,
             "record_salt": {"field": "zip", "length": 3},
         }
@@ -622,7 +622,7 @@ tables:
             ("  scores:\n", "  scores: {primary_key: [person_id]}\n  scores:\n"),
             ("    keep: []\n", "    keep: [{not_empty: score}]\n    keep: []\n"),
             ("{highest: score}", "{highest: note, highest: score}"),
-            ("{weight: 1,", "{weight: 2, 'weight': 1,"),
+            ("{share: 1,", "{share: 0.5, 'share': 1,"),
         ],
         ids=["linkage", "tables", "table", "inline", "quoted"],
     )
@@ -635,7 +635,7 @@ tables:
         own = {k: v for k, v in PROJECT.items() if k not in ("tables", "fields")}
         text = yaml.safe_dump(own) + (
             "fields:\n"
-            "  name: {weight: 1, type: text, required: false}\n"
+            "  name: {share: 1, type: text, required: false}\n"
             "tables:\n"
             "  visits:\n"
             "    primary_key: [person_id]\n"

@@ -1,10 +1,10 @@
-"""Search over thresholds and weights for linkage settings.
+"""Search over thresholds and fields' shares for linkage settings.
 
 uv run python -m tools.sweep <settings file>
 
 A coordinator runs this on synthetic data, to choose a project's threshold
-and its fields' weights. It hashes the patient files with each set of
-weights, and links them at each threshold.
+and its fields' shares. It hashes the patient files with each set of
+shares, and links them at each threshold.
 """
 
 import sys
@@ -35,7 +35,7 @@ from pprl_kit._io import (
     write_csv_frame,
 )
 from pprl_kit._messages import Kind, Label
-from pprl_kit._schema import field_types, field_weights
+from pprl_kit._schema import field_shares, field_types
 from pprl_kit._shared import STUDY_ID, is_number
 from pprl_kit._ui import (
     ValidationContext,
@@ -59,13 +59,13 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 # The steps of the bar. The sweep prepares first. Then, for each set of
-# weights, it prepares again, hashes each site's records, and links them once
+# shares, it prepares again, hashes each site's records, and links them once
 # for every threshold (see _planned). Each step's share of the bar is the
 # number of pairs it compares, or the equivalent amount of time.
 STEPS = ((msg.STEP_PREPARING, 1), (msg.STEP_LINKING, 99))
 
-# The prefix of the result columns that hold each field's weight.
-WEIGHT = "weight_"
+# The prefix of the result columns that hold each field's share.
+SHARE = "share_"
 
 
 PREPARING_PAIRS_PER_RECORD = 1_000
@@ -132,30 +132,30 @@ def _threshold_problem(thresholds: object) -> str | None:
 # ---------------------------------------------------------------------------
 
 
-def _weightings(ctx: ValidationContext, config: dict) -> list[dict] | None:
-    """Check a sweep's `fields`, which is one set of weights or a list of them.
+def _share_sets(ctx: ValidationContext, config: dict) -> list[dict] | None:
+    """Check a sweep's `fields`, which is one set of shares or a list of them.
 
     Return the list, or None after recording the problems in ctx.
 
     Example config YAML:
         fields:
-          - name: {type: text, weight: 0.50, required: false}
-            dob: {type: date, weight: 0.50, required: false}
-          - name: {type: text, weight: 0.65, required: false}
-            dob: {type: date, weight: 0.35, required: false}
+          - name: {type: text, share: 0.50, required: false}
+            dob: {type: date, share: 0.50, required: false}
+          - name: {type: text, share: 0.65, required: false}
+            dob: {type: date, share: 0.35, required: false}
     """
     if "fields" not in config:  # Reported as a missing setting
         return None
     fields = config["fields"]
-    weightings = fields if isinstance(fields, list) and fields else [fields]
-    if any(check_fields(ctx, each) is None for each in weightings):
+    share_sets = fields if isinstance(fields, list) and fields else [fields]
+    if any(check_fields(ctx, each) is None for each in share_sets):
         return None
-    return weightings
+    return share_sets
 
 
 def _format_schema_label(fields: dict) -> str:
-    """Label a grid entry compactly by its weights."""
-    return ", ".join(f"{name}={w}" for name, w in field_weights(fields).items())
+    """Label a grid entry compactly by its shares."""
+    return ", ".join(f"{name}={w}" for name, w in field_shares(fields).items())
 
 
 # ---------------------------------------------------------------------------
@@ -221,13 +221,13 @@ def _sweep_thresholds(
 
 
 def _format_best_result(best: dict) -> str:
-    """Format the threshold and weights of a best-result row for display."""
-    weights = ", ".join(
-        f"{key.removeprefix(WEIGHT)}={value:g}"
+    """Format the threshold and shares of a best-result row for display."""
+    shares = ", ".join(
+        f"{key.removeprefix(SHARE)}={value:g}"
         for key, value in best.items()
-        if key.startswith(WEIGHT) and not isnan(value)
+        if key.startswith(SHARE) and not isnan(value)
     )
-    return _wording.supplied(f"threshold={best['threshold']}, {weights}")
+    return _wording.supplied(f"threshold={best['threshold']}, {shares}")
 
 
 def _show_sweep_table(results: list[dict], *, assessment: bool) -> None:
@@ -263,19 +263,19 @@ def _finish_sweep(count: int, out_path: Path | None) -> None:
 def sweep(config_path: str) -> int:
     """Run a search over linkage settings.
 
-    For each set of weights, hash the patient files and measure their
+    For each set of shares, hash the patient files and measure their
     density. Then try each threshold and compute linkage quality metrics.
 
-    Config YAML (see _weightings):
+    Config YAML (see _share_sets):
         patients: ["site_a.csv", "site_b.csv"]
         patient_id: person_id
         fields:
-          name: {type: text, weight: 0.50, required: false}
-          dob: {type: date, weight: 0.25, required: false}
-          city: {type: text, weight: 0.25, required: false}
+          name: {type: text, share: 0.50, required: false}
+          dob: {type: date, share: 0.25, required: false}
+          city: {type: text, share: 0.25, required: false}
         hashing:
           hash_length: 1024
-          fill_ratio: 1.0
+          fill: 0.5
           xor_folds: 0
           record_salt: null
         thresholds: [0.80, 0.85, 0.90, 0.95, 0.975, 0.99]
@@ -297,7 +297,7 @@ def sweep(config_path: str) -> int:
 
 
 # ---------------------------------------------------------------------------
-# Search over weights with re-hashing
+# Search over shares with re-hashing
 # ---------------------------------------------------------------------------
 
 
@@ -306,13 +306,13 @@ def _check_hashed(
 ) -> tuple[list[dict] | None, bool]:
     """Check the settings that say how a sweep hashes, written as in project.yml.
 
-    Return the sets of fields (see _weightings), and whether `patient_id` is
+    Return the sets of fields (see _share_sets), and whether `patient_id` is
     usable. Every setting that the config leaves out is reported.
     """
     for key in ("patient_id", "fields", "hashing", "assessment"):
         if key not in config:
             ctx.fail(msg.Label.SETTINGS, msg.SWEEP_MISSING_KEY(key=key))
-    grid = _weightings(ctx, config)
+    grid = _share_sets(ctx, config)
     if "hashing" in config:
         _encoding.check_settings(ctx, config["hashing"], grid or [])
     id_ok = "patient_id" in config and all(
@@ -388,18 +388,18 @@ def _check_grid_config(ctx: ValidationContext, config: dict, folder: Path) -> tu
     return frames, grid, assessment, workers, out_path
 
 
-def _planned(sizes: list[int], weightings: int, thresholds: int) -> list:
+def _planned(sizes: list[int], share_sets: int, thresholds: int) -> list:
     """Plan a sweep's remaining steps, once it has read its patient files."""
     records = sum(sizes)
     return [
         (msg.STEP_PREPARING, PREPARING_PAIRS_PER_RECORD * records),
         *((pprl_msg.STEP_HASHING, HASHING_PAIRS_PER_RECORD * size) for size in sizes),
         (msg.STEP_LINKING, _linking_pairs(sizes, thresholds)),
-    ] * weightings
+    ] * share_sets
 
 
 def _run_sweep(config: dict, folder: Path) -> int:
-    """Search over sets of weights, re-hashing for each set."""
+    """Search over sets of shares, re-hashing for each set."""
     ctx = ValidationContext()
     frames, grid, assessment, workers, out_path = _check_grid_config(
         ctx, config, folder
@@ -460,7 +460,7 @@ def _hashed(
     """Hash each patient file's rows for one grid entry, in memory.
 
     ``patients`` holds each file's rows, as the checks read them. Hashing
-    uses the grid entry's weights and the ``hashing`` settings.
+    uses the grid entry's shares and the ``hashing`` settings.
     Use the file's ids as study_ids, so the assessment can compare them.
     Leave out the rows that clean would not pass on to be hashed. The
     assessment counts their matches as missed, so it shows what a required
@@ -484,8 +484,8 @@ def _hashed(
 
 
 def _schema_columns(fields: dict) -> dict:
-    """Put a grid entry's weights in the first columns of its result rows."""
-    return {f"{WEIGHT}{name}": w for name, w in field_weights(fields).items()}
+    """Put a grid entry's shares in the first columns of its result rows."""
+    return {f"{SHARE}{name}": w for name, w in field_shares(fields).items()}
 
 
 def _density_columns(hash_files: list[HashFile]) -> dict:
@@ -518,7 +518,7 @@ def _add_marginal_rates(threshold_results: list[dict]) -> None:
 def _write_grid_results(results: list[dict], out_path: Path) -> None:
     """Write a sweep's result rows to the CSV file ``out_path``."""
     results_df = pd.DataFrame(results)
-    schema_cols = [c for c in results_df.columns if c.startswith(WEIGHT)]
+    schema_cols = [c for c in results_df.columns if c.startswith(SHARE)]
     linkage_cols = ["threshold", "matches", "precision", "recall", "f1"]
     security_cols = ["density_mean", "density_min", "density_max"]
     signal_cols = ["marginal_match_rate"]

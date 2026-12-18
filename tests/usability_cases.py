@@ -34,7 +34,6 @@ from tests.helpers import (
     TEST_PROJECT,
     TEST_SET,
     coordinator_key_file,
-    hashed_field,
     other_public_key,
     owner_key_files,
     packed_tables,
@@ -271,6 +270,17 @@ BUNDLES_WROTE = (
 )
 
 
+def _fields_with(field: str, **changes: object) -> dict:
+    """Make a case's `fields`, with ``changes`` to one field's settings.
+
+    DROP removes a setting.
+    """
+    settings = FIELDS[field] | changes
+    return {
+        "fields": FIELDS | {field: {k: v for k, v in settings.items() if v is not DROP}}
+    }
+
+
 def _scores_rules(**selection: object) -> dict:
     """Make `tables` for project.yml: the scores table, with ``selection``.
 
@@ -471,7 +481,7 @@ BUNDLES = [
                 "a field's type, for a field that is text",
                 "The field name in `fields`",
                 "type",
-                {"fields": FIELDS | {"name": {"weight": 1, "required": False}}},
+                {"fields": FIELDS | {"name": {"share": 0.36, "required": False}}},
             ),
             (
                 "the rule for what merge does with a table's columns",
@@ -533,16 +543,33 @@ BUNDLES = [
     Case(
         "bundles",
         "out-of-range",
-        "gave a fill ratio of 0",
-        (msg.FILL_RATIO_INVALID, "is 0"),
-        config={"hashing": HASHING | {"fill_ratio": 0}},
+        "gave a fill of 0",
+        (msg.FILL_INVALID, "is 0"),
+        config={"hashing": HASHING | {"fill": 0}},
+    ),
+    Case(
+        "bundles",
+        "out-of-range",
+        "gave a fill of 1, with every bit set",
+        (msg.FILL_INVALID, "up to 0.98", "is 1"),
+        config={"hashing": HASHING | {"fill": 1}},
     ),
     Case(
         "bundles",
         "wrong-type",
-        "gave the fill ratio as text",
-        (msg.FILL_RATIO_INVALID, "is full"),
-        config={"hashing": HASHING | {"fill_ratio": "full"}},
+        "gave the fill as text",
+        (msg.FILL_INVALID, "is full"),
+        config={"hashing": HASHING | {"fill": "full"}},
+    ),
+    Case(
+        "bundles",
+        "unknown-key",
+        "gave a fill ratio, as an earlier release did",
+        (msg.SETTINGS_UNKNOWN, "fill_ratio"),
+        config={
+            "hashing": {k: v for k, v in HASHING.items() if k != "fill"}
+            | {"fill_ratio": 1.0}
+        },
     ),
     Case(
         "bundles",
@@ -604,54 +631,75 @@ BUNDLES = [
             ),
             (
                 "wrong-type",
-                "gave a field as its weight alone",
+                "gave a field as its share alone",
                 (msg.BLOCK_INVALID, "The field name in `fields`", "is 0.45"),
                 {"fields": FIELDS | {"name": 0.45}},
             ),
             (
                 "wrong-type",
-                "gave a field's weight as a word",
-                (msg.FIELD_BAD_WEIGHT, "The weight of the field name"),
-                {"fields": FIELDS | {"name": hashed_field(1) | {"weight": "high"}}},
+                "gave a field's share as a word",
+                (msg.FIELD_BAD_SHARE, "The share of the field name"),
+                _fields_with("name", share="high"),
             ),
             (
                 "out-of-range",
-                "gave a field a weight of 0",
-                (msg.FIELD_BAD_WEIGHT, "The weight of the field city"),
-                {"fields": FIELDS | {"city": hashed_field(0)}},
+                "gave a field a share of 0",
+                (msg.FIELD_BAD_SHARE, "The share of the field city"),
+                _fields_with("city", share=0),
             ),
             (
                 "out-of-range",
-                "gave a field a weight that is not a number (.nan)",
-                (msg.FIELD_BAD_WEIGHT, "The weight of the field city"),
-                {"fields": FIELDS | {"city": hashed_field(float("nan"))}},
+                "gave a field's share as a percentage",
+                (msg.FIELD_BAD_SHARE, "The share of the field city", "is 14"),
+                _fields_with("city", share=14),
             ),
             (
                 "out-of-range",
-                "gave a field an infinite weight (.inf)",
-                (msg.FIELD_BAD_WEIGHT, "The weight of the field city"),
-                {"fields": FIELDS | {"city": hashed_field(float("inf"))}},
+                "gave a field a share that is not a number (.nan)",
+                (msg.FIELD_BAD_SHARE, "The share of the field city"),
+                _fields_with("city", share=float("nan")),
+            ),
+            (
+                "out-of-range",
+                "gave a field an infinite share (.inf)",
+                (msg.FIELD_BAD_SHARE, "The share of the field city"),
+                _fields_with("city", share=float("inf")),
+            ),
+            (
+                "out-of-range",
+                "gave shares that add up to more than 1",
+                (msg.FIELD_SHARES_TOTAL, "add up to 1.36"),
+                _fields_with("city", share=0.5),
+            ),
+            (
+                "out-of-range",
+                "gave shares that add up to less than 1",
+                (msg.FIELD_SHARES_TOTAL, "add up to 0.64"),
+                {"fields": {k: v for k, v in FIELDS.items() if k != "name"}},
             ),
             (
                 "unknown-key",
                 "gave a field its bits, as an earlier release did",
                 (msg.SETTINGS_UNKNOWN, "The field dob"),
-                {"fields": FIELDS | {"dob": hashed_field(300, "date") | {"bits": 300}}},
+                _fields_with("dob", bits=300),
+            ),
+            (
+                "unknown-key",
+                "gave a field a weight, as an earlier release did",
+                (msg.SETTINGS_UNKNOWN, "The field dob"),
+                _fields_with("dob", share=DROP, weight=1),
             ),
             (
                 "unknown-choice",
                 "gave a field a type that does not exist",
                 (msg.FIELD_BAD_TYPE, "The field dob"),
-                {"fields": FIELDS | {"dob": hashed_field(300, "day")}},
+                _fields_with("dob", type="day"),
             ),
             (
                 "wrong-type",
                 "made a field required with a word other than true",
                 (msg.FIELD_BAD_REQUIRED, "the field dob"),
-                {
-                    "fields": FIELDS
-                    | {"dob": hashed_field(0.25) | {"required": "always"}}
-                },
+                _fields_with("dob", required="always"),
             ),
             (
                 "wrong-type",
@@ -764,7 +812,7 @@ BUNDLES = [
         "every-choice",
         "hashed dob as text instead of a date",
         BUNDLES_WROTE,
-        config={"fields": FIELDS | {"dob": hashed_field(300)}},
+        config=_fields_with("dob", type="text"),
         accepted=True,
     ),
     Case(
@@ -1170,7 +1218,7 @@ SELECT = [
 # clean
 # ---------------------------------------------------------------------------
 
-DOB_REQUIRED = FIELDS | {"dob": hashed_field(0.25, "date", required=True)}
+DOB_REQUIRED = FIELDS | {"dob": FIELDS["dob"] | {"required": True}}
 ALL_CLEAR = "Wrote site_a.clean.pprl, with a new study_id"
 
 

@@ -630,21 +630,21 @@ class TestSameSecret:
         assert abs(correlation) < 0.15
         assert not _encoding.same_secret(correlation)
 
-    def test_different_weights(self, cleaned: Path) -> None:
-        """Different weights lower the correlation, but it still shows a shared secret.
+    def test_different_shares(self, cleaned: Path) -> None:
+        """Different shares lower the correlation, but it still shows a shared secret.
 
         The check is about the secret only. A bundle set's header is what keeps
-        the weights the same.
+        the shares the same.
         """
-        fields = {name: spec | {"weight": 100} for name, spec in SYNTH_FIELDS.items()}
+        fields = {name: spec | {"share": 0.2} for name, spec in SYNTH_FIELDS.items()}
         correlation = self._correlation(cleaned, {"fields": fields})
         assert _encoding.same_secret(correlation), correlation
         assert correlation < self._correlation(cleaned, {}), correlation
 
     @pytest.mark.parametrize("xor_folds", [1, 2, 3])
     def test_folded(self, cleaned: Path, xor_folds: int) -> None:
-        """With folds and new weights, the check still tells one secret from two."""
-        fields = {name: spec | {"weight": 100} for name, spec in SYNTH_FIELDS.items()}
+        """With folds and new shares, the check still tells one secret from two."""
+        fields = {name: spec | {"share": 0.2} for name, spec in SYNTH_FIELDS.items()}
         for other_site_hash, same in (
             ({}, True),
             ({"fields": fields}, True),

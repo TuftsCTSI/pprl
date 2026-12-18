@@ -12,11 +12,11 @@ there to make the folder their workspace:
       - ...                          # every site, link, merge and recipient
     waive_role_separation: false     # true only for a combination of roles
     patient_id: person_id            # each site's id column
-    fields:                          # what is hashed
-      dob: {type: date, weight: 0.25, required: false}
+    fields:                          # what is hashed; shares add up to 1
+      dob: {type: date, share: 0.25, required: false}
     hashing:
       hash_length: 1024              # bits in each hash
-      fill_ratio: 1.0                # bits set by all fields / hash_length
+      fill: 0.5                      # the share of bits a full record sets
       xor_folds: 0
       record_salt: null
     linkage:

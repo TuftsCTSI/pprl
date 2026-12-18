@@ -1028,12 +1028,12 @@ begin_section("Hashing: secret, fields and hashing settings")
 
 _COPY_FIELDS = (
     "Write each field to hash on a line of its own under `fields`, such as "
-    "`dob: {{type: date, weight: 0.25, required: false}}`."
+    "`dob: {{type: date, share: 0.25, required: false}}`."
 )
 
 FIELDS_NOT_SETTINGS = Message(
     "`fields` should be a block of fields to hash, each with its type, its "
-    "weight and whether it is required, but is {value}.",
+    "share and whether it is required, but is {value}.",
     _COPY_FIELDS,
     kind=SETTINGS,
 )
@@ -1071,9 +1071,16 @@ FIELD_BAD_REQUIRED = Message(
     "`required: false`.",
     kind=SETTINGS,
 )
-FIELD_BAD_WEIGHT = Message(
-    "The weight of the field {field} should be a number above 0, but is {value}.",
-    "Give it a weight above 0, such as `weight: 0.45`.",
+FIELD_BAD_SHARE = Message(
+    "The share of the field {field} should be a number above 0, up to 1, but is "
+    "{value}.",
+    "Give it its share of each hash's bits, such as `share: 0.45`.",
+    kind=SETTINGS,
+)
+FIELD_SHARES_TOTAL = Message(
+    "The shares of `fields` should add up to 1, but add up to {total}.",
+    "Change the shares so that they add up to 1, such as `share: 0.45` for one "
+    "field and `share: 0.55` for the other.",
     kind=SETTINGS,
 )
 
@@ -1104,9 +1111,10 @@ HASH_LENGTH_INVALID = Message(
     "Give the number of bits the project chose, such as `hash_length: 1024`.",
     kind=SETTINGS,
 )
-FILL_RATIO_INVALID = Message(
-    "`fill_ratio` should be a number above 0, up to {hi}, but is {value}.",
-    "Give the fill ratio the project chose, such as `fill_ratio: 1.0`.",
+FILL_INVALID = Message(
+    "`fill` should be a number above 0, up to {hi}, but is {value}.",
+    "Give the share of each hash's bits that a record with every field sets, "
+    "such as `fill: 0.5`.",
     kind=SETTINGS,
 )
 XOR_FOLDS_INVALID = Message(
@@ -1574,7 +1582,7 @@ class Label:
     LINKAGE = "linkage"
     THRESHOLD = "threshold"
     HASH_LENGTH_SETTING = "hash_length"
-    FILL_RATIO = "fill_ratio"
+    FILL = "fill"
     XOR_FOLDS = "xor_folds"
     RECORD_SALT = "record_salt"
     WORKERS = "workers"

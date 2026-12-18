@@ -18,9 +18,9 @@ same secret, fields and settings.
 The scheme is a Bloom filter for each record, scored by the Dice coefficient.
 Its settings, which the coordinator writes in project.yml, are:
 
-- `hash_length`, the number of bits in each hash, and `fill_ratio`, the bits
-  that all fields together set, divided by `hash_length` (see
-  ``_field_bits``). Like the weights, a project chooses its own.
+- `hash_length`, the number of bits in each hash, and `fill`, the share of
+  them that a record with every field is expected to set (see
+  ``_field_bits``). Like the fields' shares, a project chooses its own.
 - `xor_folds`, to fold the hashes, or 0 (see ``settle``). Folded hashes score
   lower, so they need their own threshold.
 - `record_salt`, to salt each record by its own value of a field (see
@@ -34,6 +34,7 @@ holds any of the settings.
 
 import base64
 import itertools
+import math
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, TypeGuard
 
@@ -43,7 +44,7 @@ from bitarray import bitarray
 from . import _messages as msg
 from . import _wording
 from ._messages import Label
-from ._schema import field_weights
+from ._schema import field_shares
 from ._settings import form_problems
 from ._shared import RECORD_COLUMNS, is_number, is_text, is_whole_number
 from .derived.data61 import clkhash
@@ -55,16 +56,16 @@ if TYPE_CHECKING:
 
     from ._ui import ValidationContext
 
-SETTINGS = ("hash_length", "fill_ratio", "xor_folds", "record_salt")
+SETTINGS = ("hash_length", "fill", "xor_folds", "record_salt")
 RECORD_SALT_KEYS = ("field", "length")
 
-# The limits of `hash_length` and `fill_ratio`. A hash's length is a power of
+# The limits of `hash_length` and `fill`. A hash's length is a power of
 # 2, and so is the length it is hashed into before folding, hash_length × 2 **
 # xor_folds, which can be at most HASH_LENGTH_MAX: clkhash's MAX_LENGTH (see
 # derived.data61.clkhash).
 HASH_LENGTH_MIN = 64
 HASH_LENGTH_MAX = 65_536
-FILL_RATIO_MAX = 4.0
+FILL_MAX = 0.98
 
 # HKDF's info: a fixed label that ties the keys to this use. It is not a
 # secret, and every project uses the same one; each project's own secret,
@@ -93,34 +94,34 @@ _BIT_CHUNK = 10_000
 # ---------------------------------------------------------------------------
 
 
-def check_settings(ctx: ValidationContext, hashing: object, weightings: list) -> None:
+def check_settings(ctx: ValidationContext, hashing: object, share_sets: list) -> None:
     """Check `hashing`, the block that holds every one of SETTINGS.
 
-    ``weightings`` lists each set of fields that the settings are used with.
+    ``share_sets`` lists each set of fields that the settings are used with.
     A set may be unusable; check_fields reports that.
     """
     for problem in form_problems(msg.PLACE_HASHING, hashing, SETTINGS):
         ctx.fail(Label.HASHING, problem)
     if not isinstance(hashing, dict):
         return
-    weightings = [fields for fields in weightings if isinstance(fields, dict)]
+    share_sets = [fields for fields in share_sets if isinstance(fields, dict)]
     if "hash_length" in hashing:
-        _check_hash_length(ctx, hashing["hash_length"], weightings)
-    if "fill_ratio" in hashing:
-        _check_fill_ratio(ctx, hashing["fill_ratio"])
+        _check_hash_length(ctx, hashing["hash_length"], share_sets)
+    if "fill" in hashing:
+        _check_fill(ctx, hashing["fill"])
     if "xor_folds" in hashing:
         _check_xor_folds(ctx, hashing["xor_folds"], hashing.get("hash_length"))
     if "record_salt" in hashing:
-        _check_record_salt(ctx, hashing["record_salt"], weightings)
+        _check_record_salt(ctx, hashing["record_salt"], share_sets)
 
 
-def _check_hash_length(ctx: ValidationContext, value: object, weightings: list) -> None:
+def _check_hash_length(ctx: ValidationContext, value: object, share_sets: list) -> None:
     """Check `hash_length`, the number of bits in each hash.
 
     It must be a power of 2 within the limits above, and leave at least 8
     bits for each field.
     """
-    count = max(map(len, weightings), default=0)
+    count = max(map(len, share_sets), default=0)
     if not (_is_hash_length(value) and max(HASH_LENGTH_MIN, 8 * count) <= value):
         ctx.fail(
             Label.HASH_LENGTH_SETTING,
@@ -132,13 +133,13 @@ def _check_hash_length(ctx: ValidationContext, value: object, weightings: list) 
         )
 
 
-def _check_fill_ratio(ctx: ValidationContext, value: object) -> None:
-    """Check `fill_ratio`: a number above 0, up to the limit."""
-    if not (is_number(value) and 0 < value <= FILL_RATIO_MAX):
+def _check_fill(ctx: ValidationContext, value: object) -> None:
+    """Check `fill`: a number above 0, up to the limit."""
+    if not (is_number(value) and 0 < value <= FILL_MAX):
         ctx.fail(
-            Label.FILL_RATIO,
-            msg.FILL_RATIO_INVALID(
-                value=_wording.supplied(_wording.shown(value)), hi=FILL_RATIO_MAX
+            Label.FILL,
+            msg.FILL_INVALID(
+                value=_wording.supplied(_wording.shown(value)), hi=FILL_MAX
             ),
         )
 
@@ -183,10 +184,10 @@ def _check_xor_folds(
         )
 
 
-def _check_record_salt(ctx: ValidationContext, value: object, weightings: list) -> None:
+def _check_record_salt(ctx: ValidationContext, value: object, share_sets: list) -> None:
     """Check `record_salt`, which must be None or a block of RECORD_SALT_KEYS.
 
-    Its ``field`` must be in every one of ``weightings``. Its ``length`` must
+    Its ``field`` must be in every one of ``share_sets``. Its ``length`` must
     be a whole number above 0, or None for the field's whole value.
     """
     if value is None:
@@ -197,7 +198,7 @@ def _check_record_salt(ctx: ValidationContext, value: object, weightings: list) 
         return
     field, length = value.get("field"), value.get("length")
     if "field" in value and not (
-        is_text(field) and all(field in fields for fields in weightings)
+        is_text(field) and all(field in fields for fields in share_sets)
     ):
         ctx.fail(
             Label.RECORD_SALT,
@@ -212,21 +213,23 @@ def _check_record_salt(ctx: ValidationContext, value: object, weightings: list) 
         )
 
 
-def _field_bits(fields: dict, hash_length: int, fill_ratio: float) -> dict:
-    """Return the number of bits for each field.
+def _field_bits(fields: dict, hash_length: int, fill: float) -> dict:
+    """Return the number of bit positions that each field writes.
 
-    Each field gets a share of ``fill_ratio`` × ``hash_length`` in proportion
-    to its weight, and at least 1 bit.
+    A record writes positions at random, so some are written more than once:
+    writing ``n`` × ``hash_length`` positions sets about 1 - e ** -``n`` of
+    the bits. The record writes enough for ``fill`` of them to be set, and
+    each field writes its share of those, at least 1. A record with an empty
+    field, or with repeated bigrams, sets fewer.
 
-    >>> fields = {"name": {"weight": 0.5}, "dob": {"weight": 0.25}}
-    >>> _field_bits(fields, 1024, 1.0)
-    {'name': 683, 'dob': 341}
+    >>> fields = {"name": {"share": 0.75}, "dob": {"share": 0.25}}
+    >>> _field_bits(fields, 1024, 0.5)
+    {'name': 532, 'dob': 177}
     """
-    weights = field_weights(fields)
-    total = sum(weights.values())
+    positions = -math.log1p(-fill) * hash_length
     return {
-        name: max(1, round(weight / total * fill_ratio * hash_length))
-        for name, weight in weights.items()
+        name: max(1, round(share * positions))
+        for name, share in field_shares(fields).items()
     }
 
 
@@ -252,21 +255,21 @@ def settle(fields: dict, hashing: dict) -> Encoding:
     """Settle how records are hashed, from ``fields`` and the hashing settings.
 
     ``fields`` and ``hashing``, which holds every one of SETTINGS, must already
-    be checked. Each field's bits come from `hash_length` and
-    `fill_ratio` (see ``_field_bits``).
+    be checked. Each field's bits come from `hash_length` and `fill` (see
+    ``_field_bits``).
 
     Records are hashed into `hash_length` × 2 ** `xor_folds` bits, which are
     then folded down to `hash_length`. This way each field gets the same
     number of bits however many folds there are.
 
-    >>> hashing = {"hash_length": 512, "fill_ratio": 1.5, "xor_folds": 0,
+    >>> hashing = {"hash_length": 512, "fill": 0.5, "xor_folds": 0,
     ...            "record_salt": None}
-    >>> fields = {"name": {"weight": 1}, "dob": {"weight": 2}}
+    >>> fields = {"name": {"share": 0.5}, "dob": {"share": 0.5}}
     >>> settled = settle(fields, hashing)
     >>> settled.fields, settled.bits
-    (('name', 'dob'), (256, 512))
+    (('name', 'dob'), (177, 177))
     """
-    bits = _field_bits(fields, hashing["hash_length"], hashing["fill_ratio"])
+    bits = _field_bits(fields, hashing["hash_length"], hashing["fill"])
     return Encoding(
         fields=tuple(bits),
         bits=tuple(bits.values()),

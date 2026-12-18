@@ -17,6 +17,7 @@ links as those libraries, bit for bit:
 """
 
 import json
+import math
 
 import numpy as np
 import pandas as pd
@@ -56,12 +57,22 @@ def test_hashes(workers: int, case: str) -> None:
 
     Hashed in worker processes, each record's hash is still in its place.
     """
-    fields = {
-        name: spec if isinstance(spec, dict) else {"weight": spec}
+    # The answers give each field a weight, and the positions that all fields
+    # write as a multiple of the hash length (fill_ratio). A field's share is
+    # its weight over all weights, and fill is the share of bits that those
+    # positions set.
+    weights = {
+        name: spec["weight"] if isinstance(spec, dict) else spec
         for name, spec in CLKHASH["fields"].items()
     }
+    fields = {
+        name: {"share": weight / sum(weights.values())}
+        for name, weight in weights.items()
+    }
     # The answers give only the settings that a case uses.
-    hashing = HASHING | CLKHASH["cases"][case]["settings"]
+    settings = dict(CLKHASH["cases"][case]["settings"])
+    fill_ratio = settings.pop("fill_ratio")
+    hashing: dict = HASHING | settings | {"fill": 1 - math.exp(-fill_ratio)}
     if hashing["record_salt"] is not None:
         hashing["record_salt"] = {"length": None} | hashing["record_salt"]
     rows = pd.DataFrame(CLKHASH["records"], columns=list(fields))

@@ -39,7 +39,7 @@ pytestmark = pytest.mark.reliability
 SHARED = 40
 
 
-def _check_settings(ctx: ValidationContext, config: dict, _weightings: list) -> None:
+def _check_settings(ctx: ValidationContext, config: dict, _share_sets: list) -> None:
     if config["digest_bytes"] < 1:
         ctx.fail("digest_bytes", "Too short.")
 

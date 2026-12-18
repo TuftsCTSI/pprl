@@ -872,7 +872,7 @@ class TestReliability:
         assert (assessed[["precision", "recall"]].astype(float) == 1.0).all().all(), (
             "Identical records of one person should all be found, and nothing else"
         )
-        assert list(assessed["weight_name"]) == ["500", "500"], "The weights as given"
+        assert list(assessed["share_name"]) == ["0.36", "0.36"], "The shares as given"
 
     def test_sweep_required_field(self, tmp_path: Path) -> None:
         """A sweep shows what a required field costs.
@@ -887,7 +887,7 @@ class TestReliability:
         patients.loc[patients.index[:5], "dob"] = ""
         path.unlink()
         write_csv_frame(patients, path)
-        required = hashed_field(300, "date", required=True)
+        required = SYNTH_FIELDS["dob"] | {"required": True}
         write_yaml(
             tmp_path / "sweep.yml",
             {
@@ -1572,9 +1572,9 @@ class TestSelection:
             "demographics": scores | {"columns": ["person_id", "sex"]},
             "scores": scores,
         }
-        fields = SYNTH_FIELDS | {
-            "name": hashed_field(0.45, required=True),
-            "dob": hashed_field(0.25, "date", required=True),
+        fields = {
+            name: spec | {"required": name in ("name", "dob")}
+            for name, spec in SYNTH_FIELDS.items()
         }
         make_workspace(tmp_path, tables=tables, fields=fields)
         ids = ["1", "2", "3", "4", "MRN-0451"]

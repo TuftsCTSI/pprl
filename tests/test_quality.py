@@ -177,7 +177,7 @@ class TestQuality:
         its length.
         """
         prepare = PREPARERS["text"]
-        fields = {"name": hashed_field(1), "zip": hashed_field(1, "zip")}
+        fields = {"name": hashed_field(0.5), "zip": hashed_field(0.5, "zip")}
         rows = pd.DataFrame(
             {
                 "study_id": ["1", "2", "3", "4"],

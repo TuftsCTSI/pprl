@@ -121,9 +121,9 @@ SWEEP_MISTAKES: list[tuple[dict, str, Message]] = [
     ({"assessment": "yes"}, "`assessment`", msg.CONFIG_NOT_TRUE_FALSE),
     ({"fields": [SYNTH_FIELDS, "name"]}, "", pprl_msg.FIELDS_NOT_SETTINGS),
     (
-        {"hashing": HASHING | {"fill_ratio": 5}},
+        {"hashing": HASHING | {"fill": 5}},
         "is 5",
-        pprl_msg.FILL_RATIO_INVALID,
+        pprl_msg.FILL_INVALID,
     ),
     ({"output": "../sweep.csv"}, "output", pprl_msg.NAME_OUTSIDE),
 ]
@@ -173,8 +173,8 @@ class TestTools:
             assert rc == 1, output
             assert f"`{left_out}`" in output
 
-    def test_sweep_of_weights(self, tmp_path: Path) -> None:
-        """Sweep tries every set of weights, and suggests settings."""
+    def test_sweep_of_shares(self, tmp_path: Path) -> None:
+        """Sweep tries every set of shares, and suggests settings."""
         assert run_scenario(tmp_path, two_site_scenario(shared=5), "sites") == 0
         name, city = SYNTH_FIELDS["name"], SYNTH_FIELDS["city"]
         write_yaml(
@@ -182,7 +182,10 @@ class TestTools:
             {
                 "patients": [f"sites/{site}/patients.csv" for site in SITES],
                 "patient_id": SYNTH_ID,
-                "fields": [{"name": name}, {"name": name, "city": city}],
+                "fields": [
+                    {"name": name | {"share": 1}},
+                    {"name": name | {"share": 0.7}, "city": city | {"share": 0.3}},
+                ],
                 "hashing": HASHING,
                 "thresholds": [0.9, 0.95],
                 "assessment": False,
@@ -190,7 +193,7 @@ class TestTools:
         )
         rc, output = run_in(tmp_path, ["sweep", "sweep.yml"])
         assert rc == 0, output
-        assert "Configuration 2/2 (name=500, city=200): done" in output
+        assert "Configuration 2/2 (name=0.7, city=0.3): done" in output
         assert shows(msg.SWEEP_SUGGESTED, output), output
 
     @pytest.mark.parametrize("tool", ["synth", "sweep"])

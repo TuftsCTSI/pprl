@@ -871,9 +871,9 @@ class TestWithheld:
             "xor_folds",
             "XOR",
             "density",
-            "weight",
+            "share",
             "hash_length",
-            "fill_ratio",
+            "fill",
         ):
             assert detail not in log, f"{detail} logged:\n{log}"
 
@@ -889,7 +889,7 @@ class TestWithheld:
                     "record_salt": {"field": CANARY, "length": 3},
                     "xor_folds": -918273,
                     "hash_length": 918272,
-                    "fill_ratio": 918.273,
+                    "fill": 918.273,
                 },
             },
         )

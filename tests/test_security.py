@@ -25,7 +25,6 @@ These tests check what pprl promises:
 import base64
 import contextlib
 import io
-import math
 import os
 import shutil
 import uuid
@@ -197,10 +196,10 @@ class TestSecurity:
         min_density = min(bit_densities)
         max_density = max(bit_densities)
 
-        expected_density = 1 - math.exp(-HASHING["fill_ratio"])
+        expected_density = HASHING["fill"]
         assert abs(avg_density - expected_density) < 0.1, (
-            f"Average bit density {avg_density:.3f}, but with fill ratio "
-            f"{HASHING['fill_ratio']} it should be about {expected_density:.3f}."
+            f"Average bit density {avg_density:.3f}, but with fill "
+            f"{expected_density:.3f} it should be about the same."
         )
 
         density_range = max_density - min_density

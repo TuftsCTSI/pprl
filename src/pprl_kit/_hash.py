@@ -161,7 +161,7 @@ def hash_records(
     secret : str
         Shared secret for HMAC-based hashing.
     fields : dict
-        The columns to hash, each with its weight and type.
+        The columns to hash, each with its share and type.
     output : str
         Output filename for the hash file (in output_folder).
     provenance : dict
