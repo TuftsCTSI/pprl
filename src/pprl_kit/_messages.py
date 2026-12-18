@@ -320,10 +320,104 @@ PROJECT_NAME_INVALID = Message(
     "`name` should be the project's name, such as Study 2026, but is {value}.",
     "Write the project's name after `name:` in project.yml.",
 )
-SITES_NOT_LIST = Message(
-    "`sites` should list 2 or more site names, but is {value}.",
-    "Write them as a list, such as `sites: [site_a, site_b]`; the first is "
-    "the one whose values merge prefers.",
+OUTPUT_INVALID = Message(
+    "`output` should be what the project produces, one of {allowed}, but is {value}.",
+    "Write `output: merged_dataset`.",
+    kind=SETTINGS,
+)
+# The participants in `people`, and what each holds. A person is named by
+# what they hold, never by their name or email address.
+PEOPLE_NOT_LIST = Message(
+    "`people` should list each participant, with what they hold, but is {value}.",
+    "Write one entry for each, such as "
+    "`- {{name: Ana Example, email: ana@example.org, site: site_a}}`.",
+    kind=SETTINGS,
+)
+PERSON_WITH_ROLE = Message("the person with `role: {role}`")
+PERSON_WITH_SITE = Message("the person with `site: {site}`")
+PERSON_AT = Message("the person in entry {n}")
+PERSON_NOT_BLOCK = Message(
+    "Each entry of `people` should give a name, an email address and what the "
+    "person holds, but {who} is {value}.",
+    "Write it as `{{name: Ana Example, email: ana@example.org, site: site_a}}`.",
+    kind=SETTINGS,
+)
+PERSON_SETTINGS_MISSING = Message(
+    "In `people`, {who} leaves out the {keys:setting(s)}.",
+    "Add each one.",
+    kind=SETTINGS,
+)
+PERSON_SETTINGS_UNKNOWN = Message(
+    "In `people`, {who} has the {keys:setting(s)}, which pprl does not read. It "
+    "may have: {allowed}.",
+    "Remove them, or correct their spelling.",
+    kind=SETTINGS,
+)
+PERSON_CONTACT_INVALID = Message(
+    "In `people`, {who} should have a name and an email address, such as Ana "
+    "Example and ana@example.org.",
+    "Correct the person's `name` and `email`.",
+    kind=SETTINGS,
+)
+PERSON_HOLDS_NOTHING = Message(
+    "In `people`, {who} holds no role and no site.",
+    "Give the person a `role` or a `site`, or remove the entry.",
+    kind=SETTINGS,
+)
+PERSON_ROLE_INVALID = Message(
+    "`role` should be one of {allowed}, but {who} has {value}.",
+    "Write one role, such as `role: link`.",
+    kind=SETTINGS,
+)
+EMAILS_REPEATED = Message(
+    "More than one person has the same email address, ignoring upper and lower "
+    "case: {who}.",
+    "List each person once, with every role and site they hold.",
+    kind=SETTINGS,
+)
+SITES_TOO_FEW = Message(
+    "`people` should name 2 or more sites, but names {count}.",
+    "Give each site's participant a `site`, such as `site: site_a`.",
+    kind=SETTINGS,
+)
+ROLE_MISSING = Message(
+    "Nobody in `people` holds the {roles:role(s)}.",
+    "Give each to one person, such as `role: link`.",
+    kind=SETTINGS,
+)
+ROLE_REPEATED = Message(
+    "More than one person in `people` holds the {roles:role(s)}.",
+    "Give each role to one person only.",
+    kind=SETTINGS,
+)
+ROLES_COMBINED = Message(
+    "Each role should be held by a different person, but {who} holds more than one.",
+    "Give each role and each site to a different person in `people`.",
+    kind=SETTINGS,
+)
+WAIVE_INVALID = Message(
+    "`waive_role_separation` should be true or false, but is {value}.",
+    "Write `waive_role_separation: false`.",
+    kind=SETTINGS,
+)
+WAIVE_UNNEEDED = Message(
+    "`waive_role_separation` is true, but every role in `people` is held by a "
+    "different person.",
+    "Write `waive_role_separation: false`.",
+    kind=SETTINGS,
+)
+SITE_PRIORITY_INVALID = Message(
+    "`site_priority` should list every site once, the one whose values merge "
+    "prefers first, but is {value}. The sites are: {sites}.",
+    "Write them as a list, such as `site_priority: [site_a, site_b, site_c]`.",
+    kind=SETTINGS,
+)
+PPRL_VERSION_INVALID = Message(
+    "`pprl_version` is {value}, but this is pprl-kit {release}. Every participant "
+    "installs the version that `pprl_version` names.",
+    "Install pprl-kit {value} and run this command again, or write "
+    "`pprl_version: {release}` to use this version.",
+    kind=SETTINGS,
 )
 # What is wrong with the names of sites or tables, which become part of paths.
 NAMES_NOT_TEXT = Message(
@@ -434,25 +528,6 @@ SETTING_NO_BUNDLE = Message(
 begin_section("Guides")
 # ---------------------------------------------------------------------------
 
-CONTACTS_INVALID = Message(
-    "`contacts` should give the name and email address of one person for each "
-    "of {keys}, but {problem}.",
-    "Write one line for each, such as "
-    "`site_a: {{name: Ana Example, email: ana@example.org}}`.",
-)
-# What is wrong with `contacts`, as the ending of CONTACTS_INVALID.
-CONTACTS_PROBLEMS = {
-    "not contacts": Message("it is {value}"),
-    "missing": Message("{keys} is missing"),
-    "unknown": Message("it also has {keys}"),
-    "invalid": Message("{keys} has no valid name and email address"),
-}
-WHEEL_INVALID = Message(
-    "`wheel` should be the https address of a pprl-kit wheel, optionally ending "
-    "in #sha256= and the wheel's 64-character SHA-256, but is {value}.",
-    "Leave `wheel` out to install pprl-kit {release} from PyPI, or give the "
-    "address your sites install from.",
-)
 GUIDE_EXISTS = Message(
     _EXISTS,
     "To write them again, first delete every earlier guide.",
@@ -1502,8 +1577,11 @@ class Label:
     BUNDLE = Message("{who} bundle")
     INVITATION = Message("{who} invitation")
     GUIDE = Message("{who} guide")
-    CONTACTS = "contacts"
-    WHEEL = "wheel"
+    PROJECT_OUTPUT = "project output"
+    PEOPLE = "people"
+    WAIVE = "waive_role_separation"
+    SITE_PRIORITY = "site_priority"
+    PPRL_VERSION = "pprl_version"
     IDS = "ids"
     IDENTIFIERS = "identifying values"
     COLUMNS = "columns"
@@ -1642,7 +1720,7 @@ HELP_DESCRIPTIONS = {
     "destroy": "Delete every file in this workspace",
     "invite": "Write every role's invitation from project.yml",
     "bundles": "Write every role's bundle, with a new secret, from project.yml",
-    "guides": "Write every role's guide from project.yml and deployment.yml",
+    "guides": "Write every role's guide from project.yml",
     "report": "Write the final report from the receipts of every role",
     "select": "Filter and validate data files for merging",
     "clean": "Filter and validate patient identifiers for hashing",
@@ -1698,7 +1776,7 @@ HELP_FILES = {
         "every role's bundle, locked to its owner's public key, in outbox/<role>/",
     ),
     "guides": (
-        "project.yml and deployment.yml",
+        "project.yml",
         "every other role's guide, in outbox/<role>/, and coordinator.guide.pdf",
     ),
     "report": (

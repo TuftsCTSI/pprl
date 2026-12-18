@@ -1,6 +1,6 @@
 """Read YAML settings files and run a command function.
 
-The settings files are project.yml, deployment.yml, and those of the
+The settings files are project.yml and those of the
 developer tools.
 """
 

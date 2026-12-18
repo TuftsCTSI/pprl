@@ -4,9 +4,14 @@ The coordinator writes project.yml in a new folder, and runs ``pprl init``
 there to make the folder their workspace:
 
     name: Study 2026
+    pprl_version: 5.0.0              # the pprl-kit that everyone installs
+    output: merged_dataset           # what the project produces
+    people:                          # each participant, and what they hold
+      - {name: Jo Example, email: jo@example.org, role: coordinator}
+      - {name: Ana Example, email: ana@example.org, site: site_a}
+      - ...                          # every site, link, merge and recipient
+    waive_role_separation: false     # true only for a combination of roles
     patient_id: person_id            # each site's id column
-    sites: [site_a, site_b, site_c]  # also merge's tie-breaking order,
-                                     # the definitive site first
     fields:                          # what is hashed
       dob: {type: date, weight: 0.25, required: false}
     hashing:
@@ -19,22 +24,27 @@ there to make the folder their workspace:
       threshold: 0.80
       expected_overlap: 0.20         # a guess at the share of the smaller
                                      # site's records that link
+    site_priority: [site_a, site_b]  # merge's tie-breaking order, the
+                                     # definitive site first
     tables: {...}                    # each table's selection and merge rules
 
 It gives every setting, even one that the project does not use, so nothing
-about the project is left to a default.
+about the project is left to a default. `pprl_version` is the release of
+pprl-kit that is running, and that every guide installs from PyPI. The
+sites are in the order of
+`people`, which only `site_priority` overrides, for the merge.
 
 ``pprl invite`` then writes one invitation for each site, each agent and the
 recipient into the workspace's outbox, in the folder of the role it is for:
 outbox/site_a/site_a.invitation.pprl, outbox/link/link.invitation.pprl and
 so on. Each carries the public half of the coordinator's signing key, which
-``pprl init`` made. Otherwise ``pprl invite`` needs only the project's name
-and sites, so the coordinator can send the invitations while still choosing
-the other settings. Each role's ``pprl init`` makes a workspace and a key
-pair from its invitation, and the role sends its public key to the
-coordinator, who saves the public keys in this workspace, as
-site_a.public_key.pprl, link.public_key.pprl, merge.public_key.pprl,
-recipient.public_key.pprl and so on.
+``pprl init`` made. Otherwise ``pprl invite`` needs only the project's
+name, pprl version, output and people, so the coordinator can send the
+invitations while still choosing the other settings. Each role's
+``pprl init`` makes a workspace and a key pair from its invitation, and
+the role sends its public key to the coordinator, who saves the public
+keys in this workspace, as site_a.public_key.pprl, link.public_key.pprl,
+merge.public_key.pprl, recipient.public_key.pprl and so on.
 
 Once every public key is saved and the settings are final, ``pprl bundles``
 writes one bundle for each role into the outbox in the same way:
@@ -75,7 +85,6 @@ from ._inputs import (
     check_id_column,
     check_number_in_range,
     check_pprl_input,
-    check_sites,
     checked_key_file,
     new_secret,
 )
@@ -88,7 +97,9 @@ from ._merge_checks import (
 )
 from ._merge_rules import table_columns
 from ._messages import Label
+from ._people import Person, check_people, sites_of
 from ._pprl_file import PprlFileError, file_name
+from ._process import OUTPUTS
 from ._rules import check_site_tables
 from ._settings import form_problems
 from ._shared import (
@@ -113,11 +124,15 @@ if TYPE_CHECKING:
 
 PROJECT_KEYS = (
     "name",
+    "pprl_version",
+    "output",
+    "people",
+    "waive_role_separation",
     "patient_id",
-    "sites",
     "fields",
     "hashing",
     "linkage",
+    "site_priority",
     "tables",
 )
 LINKAGE_KEYS = ("threshold", "expected_overlap")
@@ -131,6 +146,64 @@ def _check_name(ctx: ValidationContext, name: object) -> bool:
         return True
     ctx.fail(Label.PROJECT_NAME, msg.PROJECT_NAME_INVALID(value=_wording.shown(name)))
     return False
+
+
+def _check_output(ctx: ValidationContext, output: object) -> bool:
+    """Check `output`, what the project produces. Return whether it is valid."""
+    if output in OUTPUTS:
+        return True
+    ctx.fail(
+        Label.PROJECT_OUTPUT,
+        msg.OUTPUT_INVALID(
+            allowed=_wording.listed(OUTPUTS), value=_wording.shown(output)
+        ),
+    )
+    return False
+
+
+def _check_participants(ctx: ValidationContext, project: dict) -> list[Person] | None:
+    """Check `output`, `people` and `waive_role_separation`.
+
+    Return the people, or None if they can't be used; ``ctx`` records each
+    problem.
+    """
+    if "output" in project:
+        _check_output(ctx, project["output"])
+    if "people" not in project:
+        return None
+    # A missing waiver is reported with the other missing settings.
+    waive = project.get("waive_role_separation", False)
+    return check_people(ctx, project["people"], waive)
+
+
+def _check_site_priority(
+    ctx: ValidationContext, priority: object, sites: list[str] | None
+) -> None:
+    """Check `site_priority`: every one of ``sites`` once, in any order.
+
+    ``sites`` is None if the sites in `people` can't be used, and then only
+    the form of the list is checked.
+    """
+    names = isinstance(priority, list) and all(isinstance(s, str) for s in priority)
+    if names and (sites is None or sorted(priority) == sorted(sites)):
+        return
+    ctx.fail(
+        Label.SITE_PRIORITY,
+        msg.SITE_PRIORITY_INVALID(
+            value=_wording.shown(priority),
+            sites=_wording.listed(sites or ["those in `people`"]),
+        ),
+    )
+
+
+def _check_pprl_version(ctx: ValidationContext, version: object) -> None:
+    """Check `pprl_version`: the release of pprl-kit that is running."""
+    if version == RELEASE:
+        return
+    ctx.fail(
+        Label.PPRL_VERSION,
+        msg.PPRL_VERSION_INVALID(value=_wording.shown(version), release=RELEASE),
+    )
 
 
 def _check_expected_overlap(ctx: ValidationContext, value: object) -> None:
@@ -204,9 +277,10 @@ def _merge_tables(tables: dict) -> dict:
 def _bundles(project: dict, sites: list[str], project_id: str) -> dict[str, dict]:
     """Return each bundle's contents, by its owner.
 
-    Each bundle holds its role's settings from
-    project.yml. A site's bundle also holds the site's own name. Each bundle
-    holds only the table rules that its role applies.
+    Each bundle holds its role's settings from project.yml. A site's bundle
+    also holds the site's own name. Each bundle holds only the table rules
+    that its role applies. The link agent's bundle lists ``sites``, in the
+    order of `people`, and the merge agent's lists them in `site_priority`'s.
     """
     common = {
         "project": {"id": project_id, "name": project["name"]},
@@ -220,7 +294,7 @@ def _bundles(project: dict, sites: list[str], project_id: str) -> dict[str, dict
     bundles = {}
     for role, site in roles_sent_to(sites):
         settings = project | {
-            "sites": sites,
+            "sites": project["site_priority"] if role == Role.MERGE else sites,
             "site": site,
             "tables": tables.get(role),
         }
@@ -264,8 +338,8 @@ def _check_project_tables(
         check_site_tables(ctx, site_tables(tables), id_column, Label.SELECTION)
 
 
-def check_project(ctx: ValidationContext, project: dict) -> bool:
-    """Check every setting in project.yml. Return whether its sites are usable.
+def check_project(ctx: ValidationContext, project: dict) -> list[Person] | None:
+    """Check every setting in project.yml. Return its people, if they are usable.
 
     Every setting that project.yml leaves out is reported, in every block.
     """
@@ -274,22 +348,25 @@ def check_project(ctx: ValidationContext, project: dict) -> bool:
         ctx.fail(Label.CONFIG_FILE, problem)
     if "name" in project:
         _check_name(ctx, project["name"])
+    if "pprl_version" in project:
+        _check_pprl_version(ctx, project["pprl_version"])
+    people = _check_participants(ctx, project)
     fields = project.get("fields")
     id_column = None
     if "patient_id" in project and check_id_column(ctx, project["patient_id"], fields):
         id_column = project["patient_id"]
-    sites_ok = "sites" in project and check_sites(
-        ctx, project["sites"], msg.SITES_NOT_LIST, 2
-    )
     if "fields" in project:
         check_fields(ctx, fields)
     if "hashing" in project:
         _encoding.check_settings(ctx, project["hashing"], [fields])
     if "linkage" in project:
         _check_linkage(ctx, project["linkage"])
+    if "site_priority" in project:
+        sites = sites_of(people) if people is not None else None
+        _check_site_priority(ctx, project["site_priority"], sites)
     if "tables" in project:
         _check_project_tables(ctx, project["tables"], id_column)
-    return sites_ok
+    return people
 
 
 def _refuse_existing(
@@ -331,29 +408,36 @@ def _signing_file(
 def write_invitations(marker: Marker, folder: Path) -> int:
     """Run ``pprl invite``: write every role's invitation to the outbox.
 
-    Check the project's name and sites in project.yml, in the workspace
-    ``folder``, whose marker is ``marker``, and the coordinator's signing
-    key there. Then write an invitation for each site, both agents and the
-    recipient, with the key's public half. Return the exit code.
+    Check the project's name, pprl version, output and people in
+    project.yml, in the workspace ``folder``, whose marker is ``marker``, and
+    the coordinator's signing key there. Then write an invitation for each
+    site, both agents and the recipient, with the key's public half. Return
+    the exit code.
     """
     project = load_config(PROJECT_FILE, PROJECT_KEYS)
     if isinstance(project, int):
         return project
 
     ctx = ValidationContext()
-    _check_name(ctx, project.get("name"))
-    sites = project.get("sites")
-    if check_sites(ctx, sites, msg.SITES_NOT_LIST, 2):
-        sites = cast("list[str]", sites)
-        paths = _outbox_paths(sites, invitation_name)
+    place = msg.PLACE_PROJECT(name=PROJECT_FILE)
+    needed = ("name", "pprl_version", "output", "people", "waive_role_separation")
+    for problem in form_problems(place, project, needed, PROJECT_KEYS):
+        ctx.fail(Label.CONFIG_FILE, problem)
+    if "name" in project:
+        _check_name(ctx, project["name"])
+    if "pprl_version" in project:
+        _check_pprl_version(ctx, project["pprl_version"])
+    people = _check_participants(ctx, project)
+    if people is not None:
+        paths = _outbox_paths(sites_of(people), invitation_name)
         _refuse_existing(ctx, folder, paths, (Label.INVITATION, msg.INVITATION_EXISTS))
     signing_file = _signing_file(ctx, folder, marker.project)
     if ctx.conclude():
         return 1
 
-    # This is None only after a failure, which conclude has reported.
+    # These are None only after a failure, which conclude has reported.
     signing = _locking.public_signing_key(present(signing_file))
-    sites = cast("list[str]", sites)
+    sites = sites_of(present(people))
     paths = {owner: folder / path for owner, path in paths.items()}
     add_work(len(paths))
     with for_writing_together(*paths.values()):
@@ -455,17 +539,18 @@ def write_bundles(marker: Marker, folder: Path) -> int:
 
     ctx = ValidationContext()
     found: dict[str, PprlFile] = {}
-    if check_project(ctx, project):
-        paths = _outbox_paths(project["sites"], bundle_name)
+    people = check_project(ctx, project)
+    if people is not None:
+        paths = _outbox_paths(sites_of(people), bundle_name)
         _refuse_existing(ctx, folder, paths, (Label.BUNDLE, msg.BUNDLE_EXISTS))
-        found = _public_keys(ctx, project["sites"], folder, marker.project)
+        found = _public_keys(ctx, sites_of(people), folder, marker.project)
     signing_file = _signing_file(ctx, folder, marker.project)
     if ctx.conclude():
         return 1
 
-    # This is None only after a failure, which conclude has reported.
+    # These are None only after a failure, which conclude has reported.
     signing_file = present(signing_file)
-    sites = project["sites"]
+    sites = sites_of(present(people))
     bundles = _bundles(project, sites, marker.project)
     keys = _key_members(sites, found)
     paths = {owner: folder / path for owner, path in paths.items()}

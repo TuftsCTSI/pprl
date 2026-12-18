@@ -155,7 +155,6 @@ def _coordinator(
     coordinator = project / "coordinator"
     coordinator.mkdir()
     shutil.copy(EXAMPLES / "project.yml", coordinator)
-    shutil.copy(EXAMPLES / "deployment.yml", coordinator)
     for command in ("init", "invite", "guides"):
         _run(f"pprl {command}", [pprl, command], coordinator, env=env)
     if not (coordinator / "coordinator.guide.pdf").is_file():

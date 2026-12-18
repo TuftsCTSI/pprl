@@ -409,6 +409,7 @@ Save each site's tables in your workspace:
 
 - #file("site_a.tables.pprl");, from site\_a
 - #file("site_b.tables.pprl");, from site\_b
+- #file("site_c.tables.pprl");, from site\_c
 Once every site's are in, run:
 
 #cmd("pprl merge")

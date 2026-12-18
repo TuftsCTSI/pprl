@@ -26,7 +26,6 @@ from bitarray import bitarray
 
 from pprl_kit import _hash, _link, _pprl_file, _ui
 from pprl_kit import _messages as msg
-from pprl_kit._config import read_config
 from pprl_kit._encoding import (
     HASH_LENGTH_MAX,
     HASH_LENGTH_MIN,
@@ -35,7 +34,6 @@ from pprl_kit._encoding import (
     hash_text,
     settle,
 )
-from pprl_kit._guides import DEPLOYMENT_FILE
 from pprl_kit._hash import hash_all
 from pprl_kit._inputs import (
     check_hash_files,
@@ -54,7 +52,6 @@ from pprl_kit._shared import PERSON_KEY, STUDY_ID
 from pprl_kit._workers import worker_pool
 from tests.helpers import (
     CONFIG_DIR,
-    EXAMPLES,
     EXAMPLES_DIR,
     EXPECTED_DIR,
     HASHING,
@@ -794,9 +791,6 @@ class TestReliability:
         write_yaml(tmp_path / "project.yml", PROJECT_SETTINGS)
         if command == "bundles":
             save_public_keys(tmp_path)
-        if command == "guides":
-            deployment = read_config(EXAMPLES / DEPLOYMENT_FILE)
-            write_yaml(tmp_path / DEPLOYMENT_FILE, deployment)
         before = files_in(tmp_path)
         rc, output = run_in(tmp_path, [command])
         assert rc == 0, output

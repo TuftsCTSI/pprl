@@ -1,36 +1,27 @@
-"""Check deployment.yml, and render the guides that ``pprl guides`` writes from it.
+"""Render the guides that ``pprl guides`` writes from project.yml.
 
-Each role follows a guide, which is one PDF file. pprl puts each guide
+Each participant follows a guide, which is one PDF file. pprl puts each guide
 together from the text of each of its steps, in Typst's markup, using the
-project's settings (project.yml) and the deployment's details, then compiles
-it to PDF/A with Typst. A guide is a checklist: its steps each have a box to
-tick, and say only what to do and how to tell it worked. The rules that hold
-for every step are said once, before the first, in the same words for every
-role. A step that is an exception to a rule says so itself. Each guide is
-addressed to its reader by name, and starts with the process diagram. The
-text of each step is stored once, whichever guides have it, and the project's
-protocol decides which guides those are.
-The coordinator writes those details in deployment.yml, next to
-project.yml:
+project's settings, then compiles it to PDF/A with Typst. A guide is a
+checklist: its steps each have a box to tick, and say only what to do and how
+to tell it worked. The rules that hold for every step are said once, before
+the first, in the same words for every role. A step that is an exception to
+a rule says so itself. Each guide is addressed to its reader by name, and
+starts with the process diagram. The text of each step is stored once,
+whichever guides have it, and the project's protocol decides which guides
+those are.
 
-    contacts:  # one person for each role, and for each of the project's sites
-      coordinator: {name: Jo Example, email: jo@example.org}
-      site_a: {name: Ana Example, email: ana@example.org}
-      site_b: {name: Ben Example, email: ben@example.org}
-      link: {name: Lee Example, email: lee@example.org}
-      merge: {name: Max Example, email: max@example.org}
-      recipient: {name: Rae Example, email: rae@example.org}
-    wheel: https://...     # optional: a wheel to install pprl from instead
-                           # of PyPI, and its #sha256=... if known
+The guides are the only files that hold the names and email addresses in
+`people`. Every guide installs the release that `pprl_version` names, from
+PyPI.
 
 ``pprl guides`` writes every other role's guide into that role's outbox
-folder, next to its bundle: outbox/site_a/site_a.guide.pdf and one for each other
-site, outbox/link/link.guide.pdf, outbox/merge/merge.guide.pdf and
-outbox/recipient/recipient.guide.pdf.
-The coordinator's own guide, coordinator.guide.pdf, is never sent, so it
-goes in the workspace itself. Every guide names the running pprl-kit release, as the
-bundles do. A guide holds nothing from another role's bundle unless its own
-role needs it.
+folder, next to its bundle: outbox/site_a/site_a.guide.pdf and one for each
+other site, outbox/link/link.guide.pdf, outbox/merge/merge.guide.pdf and
+outbox/recipient/recipient.guide.pdf. The coordinator's own guide,
+coordinator.guide.pdf, is never sent, so it goes in the workspace itself.
+Every guide names the running pprl-kit release, as the bundles do. A guide
+holds nothing from another role's bundle unless its own role needs it.
 
 Wherever a guide says to send a file, it names the person who receives it.
 Questions and problems always go to the coordinator.
@@ -53,7 +44,8 @@ from ._destroy import RECEIPTS, REPORT, receipt_name
 from ._diagram import draw
 from ._io import display_name, for_writing, for_writing_together, read_text
 from ._messages import Label
-from ._process import MERGED_DATASET, Protocol, protocol, separate_roles
+from ._people import HELD_ROLES, Person, project_roles, read_people, sites_of
+from ._process import Protocol, protocol
 from ._project import (
     BUNDLE_ROLES,
     PROJECT_KEYS,
@@ -64,14 +56,12 @@ from ._project import (
 from ._rules import rendered, rendered_requirements
 from ._schema import field_types, required_fields
 from ._shared import (
-    AGENTS,
     DISTRIBUTION,
     OUTBOX,
     PROJECT_FILE,
     RELEASE,
     Role,
     guide_name,
-    is_text,
     log_name,
     now,
     outbox,
@@ -84,13 +74,9 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
     from datetime import datetime
 
-DEPLOYMENT_FILE = "deployment.yml"
-DEPLOYMENT_KEYS = ("contacts", "wheel")
 # Every role other than the sites that gets a guide: the agents, the
 # recipient, and the coordinator, last.
 GUIDE_ROLES = (*BUNDLE_ROLES, Role.COORDINATOR)
-# The roles other than the sites that each name a contact in deployment.yml.
-CONTACT_ROLES = (Role.COORDINATOR, *AGENTS, Role.RECIPIENT)
 # The steps that every guide begins and ends with, which are not part of a
 # project's protocol.
 FIRST_STEPS = ("install_uv", "install")
@@ -116,8 +102,8 @@ UV_VERSION = "uv --version"
 UV_UPDATE_SHELL = "uv tool update-shell"
 UNINSTALL_PPRL = f"uv tool uninstall {DISTRIBUTION}"
 UV_COMMANDS = (UV_VERSION, UV_UPDATE_SHELL, UNINSTALL_PPRL)
-# How every guide installs pprl: the release from PyPI, unless deployment.yml
-# gives a wheel. uv picks the one wheel that PyPI holds for the release, and
+# How every guide installs pprl: the project's release, from PyPI. uv picks
+# the one wheel that PyPI holds for the release, and
 # refuses it on a computer that its platform tags leave out.
 # PyPI never replaces a file it holds, so the release names one wheel.
 INSTALL = "uv tool install --compile-bytecode {requirement}"
@@ -145,85 +131,6 @@ def _guide_path(role: str, site: str | None = None) -> str:
     """
     name = guide_name(role, site)
     return name if role == Role.COORDINATOR else outbox(site or role, name)
-
-
-# ---------------------------------------------------------------------------
-# deployment.yml
-# ---------------------------------------------------------------------------
-
-
-def contact_names(sites: list[str]) -> list[str]:
-    """List whom deployment.yml names a contact for, in the order it shows them.
-
-    >>> contact_names(["site_a", "site_b"])
-    ['coordinator', 'site_a', 'site_b', 'link', 'merge', 'recipient']
-    """
-    first, *others = CONTACT_ROLES
-    return [str(first), *sites, *map(str, others)]
-
-
-def _is_person(value: object) -> bool:
-    """Say whether ``value`` gives a name and an email address, and no more."""
-    return (
-        isinstance(value, dict)
-        and set(value) == {"name", "email"}
-        and all(is_text(v) for v in value.values())
-        and re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", value["email"]) is not None
-    )
-
-
-def _check_contacts(
-    ctx: ValidationContext, contacts: object, sites: list[str] | None
-) -> None:
-    """Check that ``contacts`` names one valid person for each role and site.
-
-    If project.yml's sites are not valid, ``sites`` is None: then only the
-    roles other than the sites are checked for, and any other entry may be a
-    site.
-    """
-    expected = contact_names(sites or [])
-    keys = _wording.listed(contact_names(sites or ["each site"]))
-
-    def fail(problem: str) -> None:
-        ctx.fail(Label.CONTACTS, msg.CONTACTS_INVALID(keys=keys, problem=problem))
-
-    if not isinstance(contacts, dict) or not contacts:
-        fail(msg.CONTACTS_PROBLEMS["not contacts"](value=_wording.shown(contacts)))
-        return
-    named = list(map(str, contacts))
-    problems = msg.CONTACTS_PROBLEMS
-    if missing := [k for k in expected if k not in named]:
-        fail(problems["missing"](keys=_wording.listed(missing)))
-    if sites and (unknown := [k for k in named if k not in expected]):
-        fail(problems["unknown"](keys=_wording.listed(unknown)))
-    if invalid := [str(k) for k, v in contacts.items() if not _is_person(v)]:
-        fail(problems["invalid"](keys=_wording.listed(invalid)))
-
-
-def _check_wheel(ctx: ValidationContext, wheel: object, release: str) -> None:
-    if wheel is None:
-        return
-    if isinstance(wheel, str) and re.fullmatch(
-        r"https://\S+\.whl(#sha256=[0-9a-f]{64})?", wheel
-    ):
-        return
-    ctx.fail(
-        Label.WHEEL, msg.WHEEL_INVALID(value=_wording.shown(wheel), release=release)
-    )
-
-
-def check_deployment(
-    ctx: ValidationContext,
-    deployment: dict,
-    release: str,
-    sites: list[str] | None,
-) -> None:
-    """Check every setting in deployment.yml.
-
-    ``sites`` are project.yml's sites, or None if they are not valid.
-    """
-    _check_contacts(ctx, deployment.get("contacts"), sites)
-    _check_wheel(ctx, deployment.get("wheel"), release)
 
 
 # ---------------------------------------------------------------------------
@@ -272,11 +179,10 @@ def _listed(items: Iterable[str]) -> str:
     return ", ".join(rest) + " and " + last
 
 
-def _person(person: dict) -> str:
-    """Format a contact as a name with an email link: Jo Example (jo@example.org)."""
-    email = person["email"]
-    mailto = _literal(f"mailto:{email}")
-    return f"{_e(person['name'])} (#link({mailto})[{_e(email)}])"
+def _person(person: Person) -> str:
+    """Format a person as a name with an email link: Jo Example (jo@example.org)."""
+    mailto = _literal(f"mailto:{person.email}")
+    return f"{_e(person.name)} (#link({mailto})[{_e(person.email)}])"
 
 
 def _cells(*cells: str) -> str:
@@ -336,6 +242,7 @@ def guide_steps(steps: Protocol, person: str) -> dict[str, tuple[int, ...]]:
     project's steps that it covers. A template refers to a step only as
     $step_<name>, which is the step's letter.
 
+    >>> from pprl_kit._process import MERGED_DATASET, separate_roles
     >>> separate = protocol(MERGED_DATASET, separate_roles(["site_a", "site_b"]))
     >>> guide_steps(separate, "coordinator")["bundles"]
     (6, 7, 8)
@@ -366,6 +273,7 @@ def pprl_steps(numbers: Iterable[int]) -> str:
 def step_letters(steps: Protocol, person: str) -> dict[str, str]:
     """Return the letter of each step of ``person``'s guide, from A.
 
+    >>> from pprl_kit._process import MERGED_DATASET, separate_roles
     >>> separate = protocol(MERGED_DATASET, separate_roles(["site_a", "site_b"]))
     >>> letters = step_letters(separate, "merge")
     >>> letters["install_uv"], letters["merge"], letters["end"]
@@ -376,7 +284,6 @@ def step_letters(steps: Protocol, person: str) -> dict[str, str]:
 
 def _values(
     project: dict,
-    deployment: dict,
     release: str,
     role: str,
     site: str | None = None,
@@ -389,21 +296,21 @@ def _values(
     A command is a Typst string, which the template shows on a line of its
     own or in a sentence.
     """
-    requirement = deployment.get("wheel") or f"{DISTRIBUTION}=={release}"
-    contacts = deployment["contacts"]
-    contact = contacts[Role.COORDINATOR]
+    requirement = f"{DISTRIBUTION}=={release}"
+    contacts = {person.owner: person for person in read_people(project)}
+    contact = contacts[steps.holder(Role.COORDINATOR)]
     values = {
         "project": _e(project["name"]),
         "release": _e(release),
         "generated": _e(
             f"{generated:{GENERATED_FORMAT}} {_wording.utc_offset(generated)}"
         ),
-        "reader": _e(contacts[owner_name(role, site)]["name"]),
+        "reader": _e(contacts[owner_name(role, site)].name),
         # The coordinator, whom every role writes to with questions
-        "contact_name": _e(contact["name"]),
+        "contact_name": _e(contact.name),
         "contact": _person(contact),
         # Whom each role sends files to
-        **{f"contact_{r}": _person(contacts[r]) for r in CONTACT_ROLES},
+        **{f"contact_{r}": _person(contacts[steps.holder(r)]) for r in HELD_ROLES},
         "install": _literal(INSTALL.format(requirement=requirement)),
         "uv_install": f"#link({_literal(UV_INSTALL_URL)})",
         "uv_version": _literal(UV_VERSION),
@@ -431,7 +338,7 @@ def _values(
             FILES["public_key"].written(owner_name(role, site)), "file"
         )
     if role in ROLE_FILES:
-        values |= _file_values(role, site, project)
+        values |= _file_values(role, site, sites_of(read_people(project)))
     if role == Role.SITE:
         values |= {
             "patient_columns": _patient_columns(
@@ -488,7 +395,7 @@ def _step_texts(steps: Protocol, person: str, values: dict) -> list[str]:
     ]
 
 
-def _file_values(role: str, site: str | None, project: dict) -> dict:
+def _file_values(role: str, site: str | None, sites: list[str]) -> dict:
     """List a role's files, keyed by what they are (the keys of FILES).
 
     - A file the role reads or writes is listed by its name.
@@ -498,6 +405,8 @@ def _file_values(role: str, site: str | None, project: dict) -> dict:
     - A file the role downloads is listed by its name, or as a list of each
       site's copy together with its site, under the key with ``_received``
       added.
+
+    ``sites`` are the project's sites, in order.
     """
     files = ROLE_FILES[Role(role)]
     values = {}
@@ -507,8 +416,7 @@ def _file_values(role: str, site: str | None, project: dict) -> dict:
         file = FILES[key]
         if file.sent_to == SITE and site is None:
             values[f"{key}_out"] = "\n".join(
-                f"- {code(file.written(s), 'file')}, for {_e(s)}"
-                for s in file.sites(project)
+                f"- {code(file.written(s), 'file')}, for {_e(s)}" for s in sites
             )
         else:
             values[f"{key}_out"] = code(file.written(site), "file")
@@ -516,15 +424,14 @@ def _file_values(role: str, site: str | None, project: dict) -> dict:
         file = FILES[key]
         if file.of_site and file.sent_to != SITE:
             values[f"{key}_received"] = "\n".join(
-                f"- {code(file.named(s), 'file')}, from {_e(s)}"
-                for s in file.sites(project)
+                f"- {code(file.named(s), 'file')}, from {_e(s)}" for s in sites
             )
         else:
             values[key] = code(file.named(site), "file")
     return values
 
 
-def _sends(key: str, sites: list[str], contacts: dict) -> str:
+def _sends(key: str, sites: list[str], contacts: dict[str, Person]) -> str:
     """List whom an agent's guide sends each of ``sites``' copies of FILES[key] to.
 
     A table of sends names each file alone, without the outbox folder it is in.
@@ -539,7 +446,7 @@ def _sends(key: str, sites: list[str], contacts: dict) -> str:
     )
 
 
-def _coordinator_values(steps: Protocol, contacts: dict) -> dict:
+def _coordinator_values(steps: Protocol, contacts: dict[str, Person]) -> dict:
     """List which files the coordinator's guide sends to whom, by name alone."""
 
     def sends(step: str, *names: Callable[[str, str | None], str]) -> str:
@@ -558,7 +465,6 @@ def _coordinator_values(steps: Protocol, contacts: dict) -> dict:
     ]
     return {
         "project_file": code(PROJECT_FILE, "file"),
-        "deployment_file": code(DEPLOYMENT_FILE, "file"),
         "keys": _listed(code(key, "file") for key in keys),
         "invitation_sends": sends("send_invitations", invitation_name, guide_name),
         "bundle_sends": sends("send_bundles", bundle_name),
@@ -567,7 +473,6 @@ def _coordinator_values(steps: Protocol, contacts: dict) -> dict:
 
 def render(
     project: dict,
-    deployment: dict,
     release: str,
     role: str,
     site: str | None = None,
@@ -578,10 +483,8 @@ def render(
 
     ``generated`` is when ``pprl guides`` ran, which the guide shows.
     """
-    steps = protocol(MERGED_DATASET, separate_roles(project["sites"]))
-    values = _values(
-        project, deployment, release, role, site, steps=steps, generated=generated
-    )
+    steps = protocol(project["output"], project_roles(read_people(project)))
+    values = _values(project, release, role, site, steps=steps, generated=generated)
     person = owner_name(role, site)
     values |= _parts(steps, person, values)
     body = [
@@ -610,7 +513,7 @@ def pdf(source: str, generated: datetime) -> bytes:
     )
 
 
-def guides(project: dict, deployment: dict, release: str, generated: datetime) -> dict:
+def guides(project: dict, release: str, generated: datetime) -> dict:
     """Return every guide's Typst document, keyed by its path in the workspace.
 
     The path is the one in the coordinator's workspace. Every guide shows
@@ -618,30 +521,25 @@ def guides(project: dict, deployment: dict, release: str, generated: datetime) -
     """
     return {
         _guide_path(role, site): render(
-            project, deployment, release, role, site, generated=generated
+            project, release, role, site, generated=generated
         )
-        for role, site in roles_sent_to(project["sites"], GUIDE_ROLES)
+        for role, site in roles_sent_to(sites_of(read_people(project)), GUIDE_ROLES)
     }
 
 
 def write_guides(folder: Path) -> int:
     """Run ``pprl guides``: write every guide, and return the exit code.
 
-    First check project.yml and deployment.yml in the coordinator's workspace
-    ``folder``.
+    First check project.yml in the coordinator's workspace ``folder``.
     """
     project = load_config(PROJECT_FILE, PROJECT_KEYS)
     if isinstance(project, int):
         return project
-    deployment = load_config(DEPLOYMENT_FILE, DEPLOYMENT_KEYS)
-    if isinstance(deployment, int):
-        return deployment
 
     ctx = ValidationContext()
-    sites_ok = check_project(ctx, project)
-    check_deployment(ctx, deployment, RELEASE, project["sites"] if sites_ok else None)
-    if sites_ok:
-        for role, site in roles_sent_to(project["sites"], GUIDE_ROLES):
+    people = check_project(ctx, project)
+    if people is not None:
+        for role, site in roles_sent_to(sites_of(people), GUIDE_ROLES):
             name = _guide_path(role, site)
             label = Label.GUIDE(who=Path(name).name.split(".")[0])
             if (folder / name).exists():
@@ -650,7 +548,7 @@ def write_guides(folder: Path) -> int:
         return 1
 
     generated = now()
-    written = guides(project, deployment, RELEASE, generated)
+    written = guides(project, RELEASE, generated)
     add_work(len(written))
     with for_writing_together(*(folder / name for name in written)):
         for name, source in written.items():

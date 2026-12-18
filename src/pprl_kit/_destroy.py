@@ -136,8 +136,7 @@ def known_names(marker: Marker | None, settings: dict | None) -> set:
     known.add(marker.log_name)
     if marker.role == Role.COORDINATOR:
         private_key = FILES["private_key"].named(marker.role)
-        settings_files = {PROJECT_FILE, "deployment.yml"}
-        return known | {private_key} | settings_files | {*_guides(settings or {})}
+        return known | {private_key, PROJECT_FILE} | {*_guides(settings or {})}
     known.add(marker.bundle_name)
     known.add(invitation_name(marker.role, marker.site))
     settings = settings or {}
@@ -177,13 +176,16 @@ def _guides(settings: dict) -> list[str]:
 
     The coordinator's own guide is in the workspace itself, and every other
     role's in that role's outbox folder. ``settings`` are the project's, in
-    which only the sites that are text are listed.
+    which only the sites in `people` that are text are listed.
 
-    >>> _guides({"sites": ["site_a", 2]})[:2]
+    >>> _guides({"people": [{"site": "site_a"}, {"site": 2}, "jo"]})[:2]
     ['coordinator.guide.pdf', 'outbox/site_a/site_a.guide.pdf']
     """
-    sites = settings.get("sites")
-    sites = [s for s in sites if is_text(s)] if isinstance(sites, list) else []
+    people = settings.get("people")
+    entries = people if isinstance(people, list) else []
+    sites = [
+        e["site"] for e in entries if isinstance(e, dict) and is_text(e.get("site"))
+    ]
     others = (*AGENTS, Role.RECIPIENT)
     sent = [*((Role.SITE, s) for s in sites), *((r, None) for r in others)]
     return [

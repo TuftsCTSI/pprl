@@ -60,6 +60,7 @@ from tests.helpers import (
     save_public_keys,
     shows,
     synthesize_patients,
+    with_sites,
     write_locked_hashes,
     write_locked_tables,
     write_yaml,
@@ -407,7 +408,7 @@ class TestSecurity:
         study, outside = tmp_path / "study", tmp_path / "elsewhere"
         make_workspace(study, role=role)
         if role == "coordinator":
-            write_yaml(study / "project.yml", PROJECT_SETTINGS | {"sites": SITES})
+            write_yaml(study / "project.yml", PROJECT_SETTINGS | with_sites(SITES))
             save_public_keys(study, SITES)
         outside.mkdir()
         write_text(outside / "keep.txt", "keep\n")

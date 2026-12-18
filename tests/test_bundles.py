@@ -39,11 +39,15 @@ from tests.helpers import (
     make_workspace,
     open_test_bundle,
     owner_key_files,
+    people,
+    project_sites,
     read_test_bundle,
     rewrite_header,
     run_in,
     save_public_keys,
     shows,
+    with_sites,
+    write_yaml,
 )
 from tests.test_usability import style_problems
 
@@ -55,7 +59,7 @@ if TYPE_CHECKING:
     from pprl_kit._workspace import Marker
 
 SITES = ["site_a", "site_b", "site_c"]
-PROJECT = PROJECT_SETTINGS | {"sites": SITES}
+PROJECT = PROJECT_SETTINGS | with_sites(SITES)
 
 
 def _block(project: dict, path: tuple) -> dict:
@@ -256,6 +260,54 @@ class TestBundleContents:
         second = _read(_bundle_path(tmp_path, "site_a.bundle.pprl"))
         assert first["project"] == second["project"], "The same project"
         assert first["bundle_set"] != second["bundle_set"], "A new set"
+
+    def test_sites_in_order(self, tmp_path: Path) -> None:
+        """The link agent's bundle lists the sites in the order of `people`.
+
+        The merge agent's lists them in the order of `site_priority`, which
+        breaks the merge's ties.
+        """
+        order = ["site_b", "site_c", "site_a"]
+        priority = ["site_c", "site_a", "site_b"]
+        _coordinator(tmp_path, people=people(order), site_priority=priority)
+        assert _read(_bundle_path(tmp_path, "link.bundle.pprl"))["sites"] == order
+        assert _read(_bundle_path(tmp_path, "merge.bundle.pprl"))["sites"] == priority
+
+    def test_people_only_in_guides(self, tmp_path: Path) -> None:
+        """No file but a guide holds a participant's name or email address.
+
+        The coordinator writes the invitations, bundles and guides. The
+        invitations, the bundles as their owners open them, and the log hold
+        neither.
+        """
+        make_workspace(tmp_path, role="coordinator")
+        write_yaml(tmp_path / "project.yml", PROJECT)
+        save_public_keys(tmp_path, SITES)
+        for command in ("invite", "bundles", "guides"):
+            rc, output = run_in(tmp_path, [command])
+            assert rc == 0, output
+        private = [
+            text.lower()
+            for person in people(SITES)
+            for text in (person["name"], person["email"])
+        ]
+        contents = {}
+        for name in files_in(tmp_path):
+            path = tmp_path / name
+            if name == "project.yml" or name.endswith(".guide.pdf"):
+                continue
+            if name.endswith(".bundle.pprl"):
+                opened = open_test_bundle(path, path.name.partition(".")[0])
+                contents[name] = repr(opened.members)
+            elif name.endswith(".invitation.pprl"):
+                contents[name] = repr(_pprl_file.read(path).members)
+            elif path.is_file():
+                contents[name] = path.read_bytes().decode(errors="replace")
+        assert any(n.endswith(".invitation.pprl") for n in contents), contents
+        assert any(n.endswith(".bundle.pprl") for n in contents), contents
+        for name, text in contents.items():
+            for shown in private:
+                assert shown not in text.lower(), (name, shown)
 
 
 @pytest.mark.reliability
@@ -465,13 +517,14 @@ class TestProjectCommands:
         make_workspace(tmp_path, role="coordinator")
         example = EXAMPLES / "project.yml"
         write_text(tmp_path / "project.yml", read_text(example))
-        save_public_keys(tmp_path, yaml.safe_load(read_text(example))["sites"])
+        save_public_keys(tmp_path, project_sites(yaml.safe_load(read_text(example))))
         rc, output = run_in(tmp_path, ["bundles"])
         assert rc == 0, output
         assert (_bundle_path(tmp_path, "link.bundle.pprl")).exists()
         assert (_bundle_path(tmp_path, "merge.bundle.pprl")).exists()
         assert (_bundle_path(tmp_path, "recipient.bundle.pprl")).exists()
-        assert (_bundle_path(tmp_path, "site_b.bundle.pprl")).exists()
+        for site in ("site_a", "site_b", "site_c"):
+            assert (_bundle_path(tmp_path, f"{site}.bundle.pprl")).exists()
 
     def test_rules_as_written(self, tmp_path: Path) -> None:
         """Rules written unquoted, as the reference doc shows them, are read correctly.

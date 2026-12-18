@@ -69,8 +69,8 @@ if TYPE_CHECKING:
 
 # The commands on the project, which the coordinator runs. Each reads its
 # config under a fixed name in the workspace, and takes no file argument:
-# invite reads project.yml, bundles reads project.yml and the public keys,
-# guides reads deployment.yml, and report reads the receipts.
+# invite and guides read project.yml, bundles reads it and the public keys,
+# and report reads it and the receipts.
 PROJECT_COMMANDS = ("invite", "bundles", "guides", "report")
 # Besides those and the commands on data, there are the
 # commands on the workspace. init makes the current folder a workspace, or

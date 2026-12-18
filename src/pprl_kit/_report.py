@@ -43,8 +43,9 @@ from ._guides import TEMPLATES, pdf
 from ._histogram import histogram_svg
 from ._io import display_name, for_writing, read_text
 from ._messages import Label
+from ._people import read_people, sites_of
 from ._pprl_file import PprlFileError, read
-from ._project import BUNDLE_ROLES, PROJECT_KEYS
+from ._project import BUNDLE_ROLES, PROJECT_KEYS, check_project
 from ._rules import rendered
 from ._shared import PROJECT_FILE, RELEASE, Role, log_name, now
 from ._ui import (
@@ -945,7 +946,7 @@ def build(
     with its settings ``project``. ``generated`` is when the report is
     written, in the coordinator's local time, which it shows.
     """
-    sites = [str(site) for site in project["sites"]]
+    sites = sites_of(read_people(project))
     coordinator = _read_role(
         [read_text(path, errors="replace")]
         if (path := folder / log_name(Role.COORDINATOR)).is_file()
@@ -976,16 +977,19 @@ def build(
 def write_report(marker: Marker, folder: Path) -> int:
     """Run ``pprl report``: write the final report, and return the exit code.
 
-    It reads project.yml, the coordinator's log and the receipts saved in the
-    coordinator's workspace ``folder``, whose marker is ``marker``.
+    It checks project.yml, then reads it, the coordinator's log and the
+    receipts saved in the coordinator's workspace ``folder``, whose marker is
+    ``marker``.
     """
     project = load_config(PROJECT_FILE, PROJECT_KEYS)
     if isinstance(project, int):
         return project
+    ctx = ValidationContext()
+    check_project(ctx, project)
     if (folder / REPORT).exists():
-        return ValidationContext().fail_once(
-            Label.OUTPUT_FILE, msg.REPORT_EXISTS(name=REPORT)
-        )
+        ctx.fail(Label.OUTPUT_FILE, msg.REPORT_EXISTS(name=REPORT))
+    if ctx.conclude():
+        return 1
 
     add_work(1)
     generated = now()

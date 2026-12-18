@@ -398,7 +398,7 @@ In it, write the project's settings to #file("project.yml");. Then run the follo
 
 #cmd("pprl invite")
 
-Write #file("deployment.yml"); beside #file("project.yml");, then run:
+Then run:
 
 #cmd("pprl guides")
 
@@ -411,6 +411,7 @@ Send each user their files by encrypted email:
   table.header([To], [Contact], [Files]),
   [the site\_a participant], [Ana Example (#link("mailto:ana@example.org")[ana\@example.org])], [#file("site_a.invitation.pprl"); and #file("site_a.guide.pdf");],
   [the site\_b participant], [Ben Example (#link("mailto:ben@example.org")[ben\@example.org])], [#file("site_b.invitation.pprl"); and #file("site_b.guide.pdf");],
+  [the site\_c participant], [Cam Example (#link("mailto:cam@example.org")[cam\@example.org])], [#file("site_c.invitation.pprl"); and #file("site_c.guide.pdf");],
   [the link agent], [Lee Example (#link("mailto:lee@example.org")[lee\@example.org])], [#file("link.invitation.pprl"); and #file("link.guide.pdf");],
   [the merge agent], [Max Example (#link("mailto:max@example.org")[max\@example.org])], [#file("merge.invitation.pprl"); and #file("merge.guide.pdf");],
   [the recipient], [Rae Example (#link("mailto:rae@example.org")[rae\@example.org])], [#file("recipient.invitation.pprl"); and #file("recipient.guide.pdf");],
@@ -429,6 +430,7 @@ Send each bundle by encrypted email:
   table.header([To], [Contact], [File]),
   [the site\_a participant], [Ana Example (#link("mailto:ana@example.org")[ana\@example.org])], [#file("site_a.bundle.pprl");],
   [the site\_b participant], [Ben Example (#link("mailto:ben@example.org")[ben\@example.org])], [#file("site_b.bundle.pprl");],
+  [the site\_c participant], [Cam Example (#link("mailto:cam@example.org")[cam\@example.org])], [#file("site_c.bundle.pprl");],
   [the link agent], [Lee Example (#link("mailto:lee@example.org")[lee\@example.org])], [#file("link.bundle.pprl");],
   [the merge agent], [Max Example (#link("mailto:max@example.org")[max\@example.org])], [#file("merge.bundle.pprl");],
   [the recipient], [Rae Example (#link("mailto:rae@example.org")[rae\@example.org])], [#file("recipient.bundle.pprl");],

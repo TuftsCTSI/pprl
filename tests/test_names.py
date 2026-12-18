@@ -17,9 +17,11 @@ from tests.helpers import (
     TOOLS,
     files_in,
     make_workspace,
+    project_sites,
     run_in,
     save_public_keys,
     shows,
+    with_sites,
     write_yaml,
 )
 
@@ -78,7 +80,7 @@ class Setting:
         contents = self.contents(names)
         write_yaml(folder / self.file, contents)
         if self.command == "bundles":
-            save_public_keys(folder, contents["sites"])
+            save_public_keys(folder, project_sites(contents))
         before = {*files_in(folder), "coordinator.log"}
         argv = [self.command, self.file] if self.command in TOOLS else [self.command]
         rc, output = run_in(folder, argv)
@@ -92,7 +94,10 @@ def _project_tables(names: list) -> dict:
 
 SETTINGS = {
     "project sites": Setting(
-        SITE, "invite", "project.yml", lambda names: PROJECT_SETTINGS | {"sites": names}
+        SITE,
+        "invite",
+        "project.yml",
+        lambda names: PROJECT_SETTINGS | with_sites(names),
     ),
     "project tables": Setting(TABLE, "bundles", "project.yml", _project_tables),
     "scenario sites": Setting(

@@ -1,12 +1,24 @@
 # An example project.yml: what the coordinator writes in its
-# workspace, then runs `pprl bundles` on. CI makes
-# its test bundles from it. The weights, hash length, fill ratio and
-# threshold are examples only: a project chooses its own, with the synth
-# and sweep tools. Every setting is written: pprl refuses a file that leaves
-# one out.
+# workspace, then runs `pprl invite`, `pprl guides` and `pprl bundles` on. CI
+# makes its test bundles and example guides from it. The weights, hash length,
+# fill ratio and threshold are examples only: a project chooses its own, with
+# the synth and sweep tools. Every setting is written: pprl refuses a file
+# that leaves one out.
 name: Example project
+pprl_version: 5.0.0.dev0  # the pprl-kit that runs this file, and that every guide installs from PyPI
+output: merged_dataset  # what the project produces
+# Each participant, with the one role or site they hold. The sites are in this
+# order. The guides are the only files that hold these names and addresses.
+people:
+  - {name: Jo Example, email: jo@example.org, role: coordinator}
+  - {name: Ana Example, email: ana@example.org, site: site_a}
+  - {name: Ben Example, email: ben@example.org, site: site_b}
+  - {name: Cam Example, email: cam@example.org, site: site_c}
+  - {name: Lee Example, email: lee@example.org, role: link}
+  - {name: Max Example, email: max@example.org, role: merge}
+  - {name: Rae Example, email: rae@example.org, role: recipient}
+waive_role_separation: false  # every role is held by a different person
 patient_id: person_id  # the column of each site's patient file and tables that holds its id
-sites: [site_a, site_b]  # also merge's tie-breaking order: the definitive site first
 # Each field to hash. Write `required: true` to link only patients with a value
 # in the field. The others' rows in the tables are still merged, unlinked.
 fields:
@@ -26,6 +38,7 @@ linkage:
   # A guess at the share of the smaller site's records that link, for every
   # pair of sites. pprl never stops for it.
   expected_overlap: 0.20
+site_priority: [site_a, site_b, site_c]  # merge's tie-breaking order: the definitive site first
 tables:  # each table's rows in the study, and how its columns are merged
   scores:
     primary_key: [person_id]

@@ -83,6 +83,15 @@ class Protocol:
         [found] = [step for step in self.steps if step.name == name]
         return found
 
+    def holder(self, role: str) -> str:
+        """Return the participant who holds ``role``, which is not a site's.
+
+        >>> protocol(MERGED_DATASET, separate_roles(["site_a"])).holder("link")
+        'link'
+        """
+        [found] = [p for p, held in self.participants.items() if role in held.roles]
+        return found
+
     def receivers(self, name: str) -> list[str]:
         """List the participants who are sent something in the step ``name``."""
         return list(dict.fromkeys(to for _, to in self.step(name).sends))

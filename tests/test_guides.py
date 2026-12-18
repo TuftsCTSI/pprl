@@ -27,7 +27,6 @@ from pprl_kit._commands import (
 from pprl_kit._config import read_config
 from pprl_kit._destroy import RECEIPTS, REPORT, receipt_name
 from pprl_kit._guides import (
-    DEPLOYMENT_FILE,
     FIRST_STEPS,
     GUIDE_ROLES,
     LAST_STEPS,
@@ -43,6 +42,7 @@ from pprl_kit._guides import (
     render,
 )
 from pprl_kit._io import read_text
+from pprl_kit._people import read_people, sites_of
 from pprl_kit._process import (
     MERGED_DATASET,
     Protocol,
@@ -131,9 +131,14 @@ def _stored(name: str) -> Path:
     return EXAMPLE_GUIDES / Path(name).with_suffix(".typ").name
 
 
+def _sites(project: dict) -> list[str]:
+    """List the example project's sites, in the order of `people`."""
+    return sites_of(read_people(project))
+
+
 def _stored_sites(project: dict) -> list[str]:
     """List the sites whose guides are stored: the example project's first site."""
-    return project["sites"][:1]
+    return _sites(project)[:1]
 
 
 def _example() -> tuple[dict, dict]:
@@ -147,12 +152,12 @@ def _example() -> tuple[dict, dict]:
 
 def _protocol(project: dict) -> Protocol:
     """Return the protocol of the example project, with every role separate."""
-    return protocol(MERGED_DATASET, separate_roles(project["sites"]))
+    return protocol(MERGED_DATASET, separate_roles(_sites(project)))
 
 
 def _known_files(project: dict, role: str, site: str) -> set[str]:
     """Return every file and folder a role's guide may name, as the code names them."""
-    sites, tables = project["sites"], project["tables"]
+    sites, tables = _sites(project), project["tables"]
     common = {log_name(role, site), f"{OUTBOX}/", MARKER_NAME}
     common.add(f"{RECEIPTS}/{receipt_name(owner_name(role, site), 1)}")
     if role == "site":
@@ -205,7 +210,6 @@ def _known_files(project: dict, role: str, site: str) -> set[str]:
     ]
     return common | {
         PROJECT_FILE,
-        DEPLOYMENT_FILE,
         guide_name("coordinator"),
         *(FILES["public_key"].named(o) for o in [*sites, *BUNDLE_ROLES]),
         REPORT,
@@ -251,10 +255,9 @@ def render_examples(release: str) -> dict:
     guide, and every other role's.
     """
     project = read_config(EXAMPLES / PROJECT_FILE)
-    deployment = read_config(EXAMPLES / DEPLOYMENT_FILE)
     return {
         guide_name(role, site): render(
-            project, deployment, release, role, site, generated=EXAMPLE_GENERATED
+            project, release, role, site, generated=EXAMPLE_GENERATED
         )
         for role, site in roles_sent_to(_stored_sites(project), GUIDE_ROLES)
     }
@@ -322,7 +325,7 @@ class TestGuides:
                     continue
                 who, letters = guide.group(1), re.findall(r"\b[A-Z]\b", guide.group(2))
                 site = "site_a" if who == "site" else who
-                role = "site" if site in project["sites"] else who
+                role = "site" if site in _sites(project) else who
                 roles.add(role)
                 name = guide_name(role, site if role == "site" else None)
                 if name not in guides:
@@ -355,10 +358,8 @@ class TestGuides:
         """The site guide says which fields a patient needs to be linked."""
         project = read_config(EXAMPLES / PROJECT_FILE)
         project["fields"]["dob"] = project["fields"]["dob"] | {"required": True}
-        deployment = read_config(EXAMPLES / DEPLOYMENT_FILE)
         guide = render(
             project,
-            deployment,
             RELEASE,
             "site",
             "site_a",
@@ -370,10 +371,9 @@ class TestGuides:
     def test_generated_at(self) -> None:
         """Every guide from one run shows the same time, in its footer only."""
         project = read_config(EXAMPLES / PROJECT_FILE)
-        deployment = read_config(EXAMPLES / DEPLOYMENT_FILE)
-        pages = guides(project, deployment, RELEASE, EXAMPLE_GENERATED)
+        pages = guides(project, RELEASE, EXAMPLE_GENERATED)
         shown = "2026-11-16 08:30:00 UTC-05:00"
-        assert len(pages) == len(roles_sent_to(project["sites"], GUIDE_ROLES))
+        assert len(pages) == len(roles_sent_to(_sites(project), GUIDE_ROLES))
         for name, page in pages.items():
             text = _unescaped(page)
             assert text.count(shown) == 1, name

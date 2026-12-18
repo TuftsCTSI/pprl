@@ -14,7 +14,7 @@ fail, and the case should be updated to the new behavior, without its
 import io
 from importlib.metadata import version
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 import yaml
@@ -38,9 +38,11 @@ from tests.helpers import (
     other_public_key,
     owner_key_files,
     packed_tables,
+    people,
     provenance,
     read_test_bundle,
     site_key,
+    with_sites,
     write_again,
     write_locked_tables,
     write_selected,
@@ -182,6 +184,31 @@ def config_cases(command: str, **expect: dict | None) -> list[Case]:
 # pprl, bundles
 # ---------------------------------------------------------------------------
 
+
+def _holds(entry: dict, holds: str) -> bool:
+    """Tell whether an entry of `people` holds the role or site ``holds``."""
+    return holds in (entry.get("role"), entry.get("site"))
+
+
+def _people_with(holds: str, **changes: object) -> list[dict]:
+    """Return the test project's `people`, with one entry's settings changed.
+
+    The entry is the one that holds the role or site ``holds``. A change to
+    DROP removes that setting.
+    """
+    return [
+        {key: value for key, value in (entry | changes).items() if value is not DROP}
+        if _holds(entry, holds)
+        else entry
+        for entry in people()
+    ]
+
+
+def _people_without(holds: str) -> list[dict]:
+    """Return the test project's `people`, without the entry that holds ``holds``."""
+    return [entry for entry in people() if not _holds(entry, holds)]
+
+
 PPRL = [
     Case(
         "pprl",
@@ -261,6 +288,162 @@ NO_RULES: dict[str, object] = {
     "columns": {},
 }
 
+ANA = {"name": "Ana Example", "email": "ana@example.org"}
+
+# The mistakes in `people`, `waive_role_separation`, `output` and
+# `site_priority`. pprl bundles checks them as pprl invite and pprl guides do.
+PEOPLE_CASES = [
+    Case(
+        "bundles",
+        "missing-key",
+        "left out the email address of the link agent",
+        (
+            msg.PERSON_SETTINGS_MISSING,
+            "the person with `role: link` leaves out the setting email.",
+        ),
+        config={"people": _people_with("link", email=DROP)},
+    ),
+    Case(
+        "bundles",
+        "missing-key",
+        "named a person who holds no role and no site",
+        (msg.PERSON_HOLDS_NOTHING, "the person in entry 7"),
+        config={"people": [*people(), ANA]},
+    ),
+    Case(
+        "bundles",
+        "missing-key",
+        "named nobody as the link agent",
+        (msg.ROLE_MISSING, "role link."),
+        config={"people": _people_without("link")},
+    ),
+    Case(
+        "bundles",
+        "wrong-type",
+        "gave a person as a name alone",
+        (msg.PERSON_NOT_BLOCK, "the person in entry 7 is Ana Example"),
+        config={"people": [*people(), "Ana Example"]},
+    ),
+    Case(
+        "bundles",
+        "wrong-type",
+        "gave an email address without an @",
+        (msg.PERSON_CONTACT_INVALID, "the person with `role: merge`"),
+        config={"people": _people_with("merge", email="max.example.org")},
+    ),
+    Case(
+        "bundles",
+        "wrong-type",
+        "gave a person an empty list of roles",
+        (msg.PERSON_ROLE_INVALID, "has empty"),
+        config={"people": _people_with("recipient", role=[])},
+    ),
+    Case(
+        "bundles",
+        "unknown-choice",
+        "gave a person the role of a site",
+        (msg.PERSON_ROLE_INVALID, "the person with `role: site` has site"),
+        config={"people": _people_with("site_a", site=DROP, role="site")},
+    ),
+    Case(
+        "bundles",
+        "project",
+        "named a pprl version other than the one running",
+        (msg.PPRL_VERSION_INVALID, "`pprl_version` is 4.2.0,"),
+        config={"pprl_version": "4.2.0"},
+    ),
+    Case(
+        "bundles",
+        "unknown-choice",
+        "asked for a linkage report",
+        (msg.OUTPUT_INVALID, "is linkage_report"),
+        config={"output": "linkage_report"},
+    ),
+    Case(
+        "bundles",
+        "wrong-type",
+        "waived role separation in words",
+        (msg.WAIVE_INVALID, "is sometimes"),
+        config={"waive_role_separation": "sometimes"},
+    ),
+    Case(
+        "bundles",
+        "project",
+        "named two people as the link agent",
+        (msg.ROLE_REPEATED, "role link."),
+        config={"people": [*people(), ANA | {"role": "link"}]},
+    ),
+    Case(
+        "bundles",
+        "project",
+        "gave the coordinator a site too",
+        (msg.ROLES_COMBINED, "the person with `site: site_a` holds more than one"),
+        config={
+            "people": [
+                entry | {"site": "site_a"} if _holds(entry, "coordinator") else entry
+                for entry in _people_without("site_a")
+            ]
+        },
+    ),
+    Case(
+        "bundles",
+        "project",
+        "gave the merge agent the recipient's role too",
+        (msg.ROLES_COMBINED, "the person with `role: merge` holds more than one"),
+        config={
+            "people": _people_with("merge", role=["merge", "recipient"])[:-1],
+        },
+    ),
+    Case(
+        "bundles",
+        "project",
+        "gave two people the same email address, in other capitals",
+        (
+            msg.EMAILS_REPEATED,
+            "the person with `site: site_b`, the person with `role: link`",
+        ),
+        config={"people": _people_with("site_b", email="LEE@example.org")},
+    ),
+    Case(
+        "bundles",
+        "project",
+        "waived role separation, though every role is held by a different person",
+        msg.WAIVE_UNNEEDED,
+        config={"waive_role_separation": True},
+    ),
+    Case(
+        "bundles",
+        "project",
+        "left a site out of the site priority",
+        (msg.SITE_PRIORITY_INVALID, "is [site_a]. The sites are: site_a, site_b."),
+        config={"site_priority": ["site_a"]},
+    ),
+    Case(
+        "bundles",
+        "project",
+        "listed a site twice in the site priority",
+        msg.SITE_PRIORITY_INVALID,
+        config={"site_priority": ["site_a", "site_b", "site_a"]},
+    ),
+    Case(
+        "bundles",
+        "every-choice",
+        "gave the link agent's role as a list of one",
+        BUNDLES_WROTE,
+        config={"people": _people_with("link", role=["link"])},
+        accepted=True,
+    ),
+    Case(
+        "bundles",
+        "every-choice",
+        "put the second site first in the site priority",
+        BUNDLES_WROTE,
+        config={"site_priority": ["site_b", "site_a"]},
+        accepted=True,
+    ),
+]
+
+
 BUNDLES = [
     *config_cases("bundles", missing=None, outside=None, absolute=None),
     Case(
@@ -306,16 +489,16 @@ BUNDLES = [
     Case(
         "bundles",
         "wrong-type",
-        "gave each site with a patient file, instead of a list of sites",
-        msg.SITES_NOT_LIST,
-        config={"sites": {"site_a": "patients_a.csv", "site_b": "patients_b.csv"}},
+        "gave each site with an email address, instead of a list of people",
+        msg.PEOPLE_NOT_LIST,
+        config={"people": {"site_a": "ana@example.org", "site_b": "ben@example.org"}},
     ),
     Case(
         "bundles",
         "wrong-type",
         "gave a site name with a space",
         (msg.NAMES_BAD_CHARACTERS, "site a"),
-        config={"sites": ["site a", "site_b"]},
+        config=with_sites(["site a", "site_b"]),
     ),
     Case(
         "bundles",
@@ -625,24 +808,25 @@ BUNDLES = [
     Case(
         "bundles",
         "too-few",
-        "listed one site",
-        msg.SITES_NOT_LIST,
-        config={"sites": ["site_a"]},
+        "named one site",
+        (msg.SITES_TOO_FEW, "names 1."),
+        config=with_sites(["site_a"]),
     ),
     Case(
         "bundles",
         "project",
-        "listed a site twice",
+        "gave a site to two people",
         (msg.NAMES_REPEATED, "site_a"),
-        config={"sites": ["site_a", "site_b", "site_a"]},
+        config=with_sites(["site_a", "site_b", "site_a"]),
     ),
     Case(
         "bundles",
         "project",
         "named a site for the merge agent",
         (msg.NAMES_OF_ROLES, "the role's: merge"),
-        config={"sites": ["site_a", "merge"]},
+        config=with_sites(["site_a", "merge"]),
     ),
+    *PEOPLE_CASES,
     Case(
         "bundles",
         "output-exists",
@@ -2400,106 +2584,63 @@ GUIDES_WROTE = (
     "Wrote outbox/site_a/site_a.guide.pdf, outbox/site_b/site_b.guide.pdf, "
     "outbox/link/link.guide.pdf, outbox/merge/merge.guide.pdf"
 )
-CONTACTS = cast("dict[str, dict]", DEFAULT_CONFIGS["guides"]["contacts"])
-
-
-def _project_text(**changes: object) -> str:
-    """Make project.yml text with ``changes``, as guides reads it."""
-    project = {**DEFAULT_CONFIGS["bundles"], **changes}
-    return yaml.dump(project, sort_keys=False)
-
-
 GUIDES = [
     *config_cases("guides", missing=None, outside=None, absolute=None),
     Case(
         "guides",
         "config-missing",
-        "has no deployment.yml",
-        (msg.CONFIG_NOT_FOUND, "deployment.yml"),
+        "has no project.yml",
+        (msg.CONFIG_NOT_FOUND, "project.yml"),
         config_text=DROP,
     ),
     Case(
         "guides",
         "missing-key",
-        "left out the contacts",
-        (msg.CONTACTS_INVALID, "it is missing"),
-        config={"contacts": DROP},
+        "left out the people",
+        (msg.SETTINGS_MISSING, "leaves out the setting people."),
+        config={"people": DROP},
     ),
     Case(
         "guides",
         "missing-key",
-        "left out the merge agent's contact",
-        (msg.CONTACTS_INVALID, "merge is missing"),
-        config={"contacts": {k: v for k, v in CONTACTS.items() if k != "merge"}},
+        "named nobody as the merge agent",
+        (msg.ROLE_MISSING, "role merge."),
+        config={"people": _people_without("merge")},
     ),
     Case(
         "guides",
         "wrong-type",
-        "gave one person for every role",
-        (
-            msg.CONTACTS_INVALID,
-            "coordinator, site_a, site_b, link, merge, recipient is missing",
-        ),
-        config={"contacts": {"name": "Jo Example", "email": "jo@example.org"}},
-    ),
-    Case(
-        "guides",
-        "wrong-type",
-        "gave a site's contact as a name alone",
-        (msg.CONTACTS_INVALID, "site_a has no valid name and email address"),
-        config={"contacts": CONTACTS | {"site_a": "Ana Example"}},
-    ),
-    Case(
-        "guides",
-        "wrong-type",
-        "gave a contact's email address without an @",
-        (msg.CONTACTS_INVALID, "merge has no valid name and email address"),
+        "gave a site's participant as a name alone",
+        (msg.PERSON_NOT_BLOCK, "the person in entry 2 is Ana Example"),
         config={
-            "contacts": CONTACTS
-            | {"merge": {"name": "Max Example", "email": "max.example.org"}}
-        },
-    ),
-    Case(
-        "guides",
-        "deployment",
-        "named a contact for a site the project does not have",
-        (msg.CONTACTS_INVALID, "it also has site_c"),
-        config={
-            "contacts": CONTACTS
-            | {"site_c": {"name": "Cy Example", "email": "cy@example.org"}}
+            "people": [
+                "Ana Example" if _holds(entry, "site_a") else entry
+                for entry in people()
+            ]
         },
     ),
     Case(
         "guides",
         "wrong-type",
-        "gave the wheel's address over http",
-        msg.WHEEL_INVALID,
-        config={"wheel": "http://example.org/pprl_kit-3.0.0-py3-none-any.whl"},
+        "gave the pprl version as a number",
+        (msg.PPRL_VERSION_INVALID, "`pprl_version` is 5.0,"),
+        config={"pprl_version": 5.0},
     ),
     Case(
         "guides",
-        "every-choice",
-        "gave the wheel's address with its SHA-256",
-        GUIDES_WROTE,
-        config={
-            "wheel": "https://example.org/pprl/pprl_kit-3.0.0-py3-none-any.whl#sha256="
-            + "0123456789abcdef" * 4
-        },
-        accepted=True,
+        "too-few",
+        "named one site",
+        msg.SITES_TOO_FEW,
+        config=with_sites(["site_a"]),
     ),
     Case(
         "guides",
         "project",
-        "has no project.yml",
-        (msg.CONFIG_NOT_FOUND, "project.yml"),
-        files={"project.yml": DROP},
-    ),
-    Case(
-        "guides",
-        "project",
-        "listed one site in project.yml",
-        msg.SITES_NOT_LIST,
-        files={"project.yml": _project_text(sites=["site_a"])},
+        "gave the merge agent the recipient's role too",
+        msg.ROLES_COMBINED,
+        config={
+            "people": _people_with("merge", role=["merge", "recipient"])[:-1],
+        },
     ),
     Case(
         "guides",

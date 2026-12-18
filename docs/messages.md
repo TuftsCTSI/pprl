@@ -92,7 +92,26 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 | Message | [IDEA] |
 | --- | --- |
 | `name` should be the project's name, such as Study 2026, but is {value}. | Write the project's name after `name:` in project.yml. |
-| `sites` should list 2 or more site names, but is {value}. | Write them as a list, such as `sites: [site_a, site_b]`; the first is the one whose values merge prefers. |
+| `output` should be what the project produces, one of {allowed}, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Write `output: merged_dataset`.) |
+| `people` should list each participant, with what they hold, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Write one entry for each, such as `- {{name: Ana Example, email: ana@example.org, site: site_a}}`.) |
+| the person with `role: {role}` |  |
+| the person with `site: {site}` |  |
+| the person in entry {n} |  |
+| Each entry of `people` should give a name, an email address and what the person holds, but {who} is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Write it as `{{name: Ana Example, email: ana@example.org, site: site_a}}`.) |
+| In `people`, {who} leaves out the {keys:setting(s)}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Add each one.) |
+| In `people`, {who} has the {keys:setting(s)}, which pprl does not read. It may have: {allowed}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Remove them, or correct their spelling.) |
+| In `people`, {who} should have a name and an email address, such as Ana Example and ana@example.org. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Correct the person's `name` and `email`.) |
+| In `people`, {who} holds no role and no site. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Give the person a `role` or a `site`, or remove the entry.) |
+| `role` should be one of {allowed}, but {who} has {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Write one role, such as `role: link`.) |
+| More than one person has the same email address, ignoring upper and lower case: {who}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: List each person once, with every role and site they hold.) |
+| `people` should name 2 or more sites, but names {count}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Give each site's participant a `site`, such as `site: site_a`.) |
+| Nobody in `people` holds the {roles:role(s)}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Give each to one person, such as `role: link`.) |
+| More than one person in `people` holds the {roles:role(s)}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Give each role to one person only.) |
+| Each role should be held by a different person, but {who} holds more than one. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Give each role and each site to a different person in `people`.) |
+| `waive_role_separation` should be true or false, but is {value}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Write `waive_role_separation: false`.) |
+| `waive_role_separation` is true, but every role in `people` is held by a different person. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Write `waive_role_separation: false`.) |
+| `site_priority` should list every site once, the one whose values merge prefers first, but is {value}. The sites are: {sites}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Write them as a list, such as `site_priority: [site_a, site_b, site_c]`.) |
+| `pprl_version` is {value}, but this is pprl-kit {release}. Every participant installs the version that `pprl_version` names. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Install pprl-kit {value} and run this command again, or write `pprl_version: {release}` to use this version.) |
 | A {what} name should be text, which these are not: {names}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Write each name in quotes, such as "1".) |
 | A {what} name may contain only the letters A to Z (in either case), digits and underscores, which rules out: {names}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Use a name such as {example}.) |
 | A {what} name may have at most {longest} characters, which rules out: {names}. | Send your log (the .log file in this folder) to the coordinator by encrypted email. (For the coordinator: Shorten each name.) |
@@ -116,8 +135,6 @@ Every message a user can see is defined in src/pprl_kit/_messages.py; this page 
 
 | Message | [IDEA] |
 | --- | --- |
-| `contacts` should give the name and email address of one person for each of {keys}, but {problem}. | Write one line for each, such as `site_a: {{name: Ana Example, email: ana@example.org}}`. |
-| `wheel` should be the https address of a pprl-kit wheel, optionally ending in #sha256= and the wheel's 64-character SHA-256, but is {value}. | Leave `wheel` out to install pprl-kit {release} from PyPI, or give the address your sites install from. |
 | {name} already exists, and pprl never replaces a file or folder. | To write them again, first delete every earlier guide. |
 | Wrote {guides}, and {own}. |  |
 

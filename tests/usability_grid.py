@@ -29,9 +29,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, cast, overload
 
 from pprl_kit import _bundle, _hash, _link, _merge, _pprl_file
-from pprl_kit._config import read_config
 from pprl_kit._encoding import hash_from_text, hash_text
-from pprl_kit._guides import DEPLOYMENT_FILE
 from pprl_kit._io import read_csv_frame, write_csv_frame, write_text
 from pprl_kit._pprl_file import file_name
 from pprl_kit._shared import Member
@@ -39,7 +37,6 @@ from pprl_kit._wording import Message
 from pprl_kit._workspace import read as read_workspace
 from pprl_kit.cli import main
 from tests.helpers import (
-    EXAMPLES,
     HASHING,
     MERGE_TABLES,
     PROJECT_SETTINGS,
@@ -126,7 +123,7 @@ COMMANDS = {
         ),
         _command(
             "guides",
-            "Every role's guide, from deployment.yml (the coordinator)",
+            "Every role's guide, from project.yml (the coordinator)",
             "config",
             "output",
         ),
@@ -454,7 +451,6 @@ INPUTS = {
         ),
         Input("merge-data", "Command-specific", "Site data mistakes", "merge"),
         Input("project", "Command-specific", "Project mistakes", ("bundles", "guides")),
-        Input("deployment", "Command-specific", "Deployment mistakes", "guides"),
     )
 }
 
@@ -470,16 +466,23 @@ NOT_APPLICABLE = {
         "config-outside",
         "reads project.yml, in the workspace, and no file it is given",
         "bundles",
-    ),
-    **_na(
-        "config-outside",
-        "reads deployment.yml and project.yml, in the workspace, and no file it is "
-        "given",
         "guides",
     ),
-    **_na("unknown-choice", "no setting with a fixed set of choices", "guides"),
-    **_na("too-few", "no list settings", "guides"),
-    **_na("out-of-range", "no numeric settings", "guides"),
+    **_na(
+        "unknown-choice",
+        "checks project.yml as pprl bundles does, which these cells cover",
+        "guides",
+    ),
+    **_na(
+        "out-of-range",
+        "checks project.yml as pprl bundles does, which these cells cover",
+        "guides",
+    ),
+    **_na(
+        "every-choice",
+        "checks project.yml as pprl bundles does, which these cells cover",
+        "guides",
+    ),
     **_na("setting-missing", "reads no settings", "inspect"),
     **_na(
         "setting-missing",
@@ -585,16 +588,9 @@ class Case:
 # The config file each command reads by default, and its valid contents.
 CONFIG_NAMES = {
     command: f"{command}.yml" for command, c in COMMANDS.items() if "config" in c.takes
-} | {"bundles": "project.yml", "guides": "deployment.yml"}
+} | dict.fromkeys(("bundles", "guides"), "project.yml")
 
-DEFAULT_CONFIGS = {
-    "bundles": PROJECT_SETTINGS,
-    "guides": read_config(EXAMPLES / DEPLOYMENT_FILE),
-}
-
-
-# Config files a command reads besides its own. guides also reads project.yml.
-OTHER_CONFIGS = {"guides": {"project.yml": DEFAULT_CONFIGS["bundles"]}}
+DEFAULT_CONFIGS = dict.fromkeys(("bundles", "guides"), PROJECT_SETTINGS)
 
 
 def build_inputs(folder: Path) -> None:
@@ -831,9 +827,6 @@ def prepare_case(case: Case, inputs: Path, folder: Path) -> list[str]:
         _write_case_bundle(case, folder)
     if case.command == "bundles":
         save_public_keys(folder)
-    # The other config file a command reads, as the cases leave it.
-    for name, config in OTHER_CONFIGS.get(case.command, {}).items():
-        write_yaml(folder / name, config)
     _write_case_files(case, folder)
     _write_case_config(case, folder)
     if case.argv is None:

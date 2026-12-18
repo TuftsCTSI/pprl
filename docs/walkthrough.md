@@ -30,8 +30,17 @@ Create `coordinator/project.yml`:
 
 ```yaml
 name: Walkthrough project
+pprl_version: 5.0.0.dev0
+output: merged_dataset
+people:
+  - {name: Jo Example, email: jo@example.org, role: coordinator}
+  - {name: Ana Example, email: ana@example.org, site: site_a}
+  - {name: Ben Example, email: ben@example.org, site: site_b}
+  - {name: Lee Example, email: lee@example.org, role: link}
+  - {name: Max Example, email: max@example.org, role: merge}
+  - {name: Rae Example, email: rae@example.org, role: recipient}
+waive_role_separation: false
 patient_id: person_id
-sites: [site_a, site_b]
 fields:
   name: {type: text, weight: 0.45, required: false}
   city: {type: text, weight: 0.10, required: false}
@@ -47,6 +56,7 @@ hashing:
 linkage:
   threshold: 0.90
   expected_overlap: 0.20
+site_priority: [site_a, site_b]
 tables:
   observation_period:
     primary_key: [person_id]
@@ -67,8 +77,11 @@ tables:
 
 What these settings mean:
 
+- **`pprl_version`** is the version of pprl-kit that every participant installs, from PyPI. It must be the version the coordinator is running.
+- **`output`** is what the project produces: here, a merged dataset.
+- **`people`** lists each participant, with their name, their email address, and the role or site they hold. Only the guides show the names and addresses.
+- **`waive_role_separation`** is `false`, since each role is held by a different person.
 - **`patient_id`** names the column in each site's exports that holds the site's own patient id.
-- **`sites`** lists the sites. Their order breaks ties when the merge agent merges a person's rows.
 - **`fields`** are the identifying details to hash, each with its type, its weight, and whether a patient must have a value in it to be linked. The fields share the hash's bits in proportion to their weights; in total they set `fill_ratio` × `hash_length` bits.
 - **`hashing`** says how records are hashed. `xor_folds`, `project_salt` and `record_salt` are not used here, so they are `0` and `null`.
 - **`linkage`** says how hashes are compared. `expected_overlap` is the predicted proportion of the smaller site's records that will be linked.
@@ -77,6 +90,7 @@ What these settings mean:
   - **`keep`** says which rows belong in the study: here, periods with both a start and an end date.
   - **`censor`** lists columns that each site empties before anything leaves the site. `observation_period_id` is a site's own number, meaningless anywhere else.
   - **`columns`** tells the merge agent how to combine a person's rows from different sites. The merged period covers every site's: the earliest start date and the latest end date. `period_type_concept_id` comes from the same row as the end date. `observation_period_id` is dropped from the merged table. The order of the rules sets the order of the merged table's columns.
+- **`site_priority`** lists the sites in the order that breaks ties when the merge agent merges a person's rows.
 
 In `coordinator`, run:
 
@@ -96,7 +110,7 @@ In `coordinator`, run:
 pprl invite
 ```
 
-`invite` writes each role's invitation: `coordinator/outbox/site_a/site_a.invitation.pprl`, `coordinator/outbox/site_b/site_b.invitation.pprl`, `coordinator/outbox/link/link.invitation.pprl`, `coordinator/outbox/merge/merge.invitation.pprl` and `coordinator/outbox/recipient/recipient.invitation.pprl`. An invitation holds only the project, the role it is for, and the coordinator's public signing key, which is all a role needs to make its workspace and its key pair, and to check its bundle's signature. It reads only the project's name and sites from `project.yml`, so the other settings can still change until the bundles are written.
+`invite` writes each role's invitation: `coordinator/outbox/site_a/site_a.invitation.pprl`, `coordinator/outbox/site_b/site_b.invitation.pprl`, `coordinator/outbox/link/link.invitation.pprl`, `coordinator/outbox/merge/merge.invitation.pprl` and `coordinator/outbox/recipient/recipient.invitation.pprl`. An invitation holds only the project, the role it is for, and the coordinator's public signing key, which is all a role needs to make its workspace and its key pair, and to check its bundle's signature. It reads only the project's name, pprl version, output and people from `project.yml`, so the other settings can still change until the bundles are written.
 
 Files that should be transferred are written to a workspace's `outbox/`.
 
@@ -104,19 +118,7 @@ Files that should be transferred are written to a workspace's `outbox/`.
 
 > **Guide:** coordinator guide, step D.
 
-Each role follows a guide written for this project, covering what to install, which files to export or expect, which commands to run, and what to send to whom. The guides are generated from `project.yml` and `deployment.yml`.
-
-Create `coordinator/deployment.yml`:
-
-```yaml
-contacts:
-  coordinator: {name: Jo Example, email: jo@example.org}
-  site_a: {name: Ana Example, email: ana@example.org}
-  site_b: {name: Ben Example, email: ben@example.org}
-  link: {name: Lee Example, email: lee@example.org}
-  merge: {name: Max Example, email: max@example.org}
-  recipient: {name: Rae Example, email: rae@example.org}
-```
+Each role follows a guide written for this project, covering what to install, which files to export or expect, which commands to run, and what to send to whom. The guides are generated from `project.yml`.
 
 In `coordinator`, run:
 

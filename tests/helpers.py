@@ -52,6 +52,7 @@ from pprl_kit._shared import (
     GROUP_ID,
     OUTBOX,
     PERSON_KEY,
+    RELEASE,
     STUDY_ID,
     Member,
 )
@@ -76,7 +77,7 @@ if TYPE_CHECKING:
 
 TEST_DIR = Path(__file__).resolve().parent
 SOURCE_ROOT = TEST_DIR.parent
-# The folder with the example project.yml, deployment.yml and scenarios.
+# The folder with the example project.yml and scenarios.
 EXAMPLES = SOURCE_ROOT / "examples"
 EXAMPLES_DIR = EXAMPLES / "scenarios"
 CONFIG_DIR = TEST_DIR / "configs"
@@ -140,12 +141,52 @@ SITE_TABLES = {
 SITES = ("site_a", "site_b")
 LINKAGE = {"threshold": 0.95, "expected_overlap": 0.20}
 
+
+def people(sites: Sequence[object] = SITES) -> list[dict]:
+    """Return `people` for a test project with ``sites``, every role separate.
+
+    Each site's participant has a name and an address of their own, whatever
+    the site is called.
+    """
+    return [
+        {"name": "Jo Example", "email": "jo@example.org", "role": "coordinator"},
+        *(
+            {"name": f"Site {n} Example", "email": f"site{n}@example.org", "site": s}
+            for n, s in enumerate(sites, 1)
+        ),
+        {"name": "Lee Example", "email": "lee@example.org", "role": "link"},
+        {"name": "Max Example", "email": "max@example.org", "role": "merge"},
+        {"name": "Rae Example", "email": "rae@example.org", "role": "recipient"},
+    ]
+
+
+def with_sites(sites: Sequence[object]) -> dict:
+    """Return the settings that name a test project's sites, in this order.
+
+    They are `people` and `site_priority`, to update a project.yml with.
+    """
+    return {"people": people(sites), "site_priority": list(sites)}
+
+
+def project_sites(settings: dict) -> list[str]:
+    """List the sites in a test project's `people` that are text, in order."""
+    entries = settings.get("people")
+    return [
+        entry["site"]
+        for entry in (entries if isinstance(entries, list) else [])
+        if isinstance(entry, dict) and isinstance(entry.get("site"), str)
+    ]
+
+
 # A test project's project.yml, as the coordinator writes it for pprl bundles
 # (see ``coordinator_workspace``).
 PROJECT_SETTINGS = {
     "name": "Test project",
+    "pprl_version": RELEASE,
+    "output": "merged_dataset",
+    **with_sites(SITES),
+    "waive_role_separation": False,
     "patient_id": SYNTH_ID,
-    "sites": list(SITES),
     "fields": SYNTH_FIELDS,
     "hashing": HASHING,
     "linkage": LINKAGE,
@@ -1082,11 +1123,7 @@ def coordinator_workspace(folder: Path, **settings: object) -> Marker:
     """
     make_workspace(folder, role="coordinator")
     write_yaml(Path(folder) / "project.yml", PROJECT_SETTINGS | settings)
-    sites = (PROJECT_SETTINGS | settings)["sites"]
-    save_public_keys(
-        folder,
-        [s for s in sites if isinstance(s, str)] if isinstance(sites, list) else [],
-    )
+    save_public_keys(folder, project_sites(PROJECT_SETTINGS | settings))
     rc, output = run_in(folder, ["bundles"])
     assert rc == 0, output
     return read_workspace(folder)

@@ -409,6 +409,7 @@ Save each site's hashes in your workspace:
 
 - #file("site_a.hashes.pprl");, from site\_a
 - #file("site_b.hashes.pprl");, from site\_b
+- #file("site_c.hashes.pprl");, from site\_c
 Once every site's are in, run:
 
 #cmd("pprl link")
@@ -422,6 +423,7 @@ Send each over your secure channel with its site's participant:
   table.header([To], [Contact], [File]),
   [the site\_a participant], [Ana Example (#link("mailto:ana@example.org")[ana\@example.org])], [#file("site_a.linkage.pprl");],
   [the site\_b participant], [Ben Example (#link("mailto:ben@example.org")[ben\@example.org])], [#file("site_b.linkage.pprl");],
+  [the site\_c participant], [Cam Example (#link("mailto:cam@example.org")[cam\@example.org])], [#file("site_c.linkage.pprl");],
 )
 
 == #step[G.] At the end of the project #pprl-step[(PPRL steps 24 to 26)]

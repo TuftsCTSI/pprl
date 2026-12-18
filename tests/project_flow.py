@@ -10,15 +10,13 @@ from typing import TYPE_CHECKING
 
 from pprl_kit import _bundle, _locking, _pprl_file
 from pprl_kit import _messages as msg
-from pprl_kit._config import read_config
-from pprl_kit._guides import DEPLOYMENT_FILE
 from pprl_kit._io import read_csv_frame, write_csv_frame
 from pprl_kit._shared import OUTBOX
 from tests.commands import DESTROY_YES
 from tests.helpers import (
-    EXAMPLES,
     PROJECT_SETTINGS,
     RECEIPT_GLOB,
+    with_sites,
     write_yaml,
 )
 
@@ -89,14 +87,14 @@ def coordinator(
 
     The coordinator writes project.yml (named ``name``, if given), creates
     the workspace, and makes every invitation and test data from
-    ``scenario``. With ``guides``, the coordinator also writes the
-    deployment file, with a contact for each site, and every role's guide.
+    ``scenario``. With ``guides``, the coordinator also writes every role's
+    guide.
     Return the workspace.
     """
     workspace = flow.workspace("coordinator")
     flow.say("The coordinator writes project.yml, and creates its workspace")
     workspace.mkdir()
-    settings = PROJECT_SETTINGS | {"sites": flow.sites}
+    settings = PROJECT_SETTINGS | with_sites(flow.sites)
     if name is not None:
         settings |= {"name": name}
     write_yaml(workspace / "project.yml", settings)
@@ -107,12 +105,6 @@ def coordinator(
     flow.tool("coordinator", "synth", "synth.yml")
     if guides:
         flow.say("The coordinator writes every role's guide")
-        deployment = read_config(EXAMPLES / DEPLOYMENT_FILE)
-        deployment["contacts"] |= {
-            site: {"name": f"{site} Example", "email": f"{site}@example.org"}
-            for site in flow.sites
-        }
-        write_yaml(workspace / DEPLOYMENT_FILE, deployment)
         flow.pprl("coordinator", "guides")
     return workspace
 

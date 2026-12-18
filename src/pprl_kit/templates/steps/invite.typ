@@ -2,6 +2,6 @@
 
 #cmd($invite)
 
-Write $deployment_file beside $project_file, then run:
+Then run:
 
 #cmd($guides)
